@@ -108,6 +108,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS squad spread, scaling, per-defender cards, and inactive defenders")
+	var speed_error := _check_double_speed(db)
+	if speed_error != "":
+		push_error(speed_error)
+		failed = true
+	else:
+		print("PASS 2x reaches the same state in half the wall frames")
 	if failed:
 		print("SMOKE FAIL")
 		return 1
@@ -149,8 +155,11 @@ func _check_content(db: ContentDB) -> String:
 	if db.weapons.has("starter_rifle"):
 		return "starter rifle is still in the weapon folder"
 	var pistol: WeaponData = db.weapons["starter_pistol"]
-	if pistol.shots_per_second < 2.5 or pistol.shots_per_second > 3.0:
-		return "pistol fires at %.2f shots/s, wanted 2.5-3" % pistol.shots_per_second
+	if pistol.shots_per_second < 2.7 or pistol.shots_per_second > 3.35:
+		return "pistol close rate is %.2f shots/s, wanted 2.7-3.35" % pistol.shots_per_second
+	var aim_error := _check_aim_rate(db, pistol)
+	if aim_error != "":
+		return aim_error
 	if pistol.reload_seconds < 1.8 or pistol.reload_seconds > 2.0:
 		return "pistol reload %.2f is outside 1.8-2.0s" % pistol.reload_seconds
 	if pistol.magazine_size < 6 or pistol.magazine_size > 8:
@@ -243,7 +252,7 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		_wins += 1
 	if wave_no >= 12:
 		_reached_mid += 1
-	if wave_no >= 10:
+	if wave_no >= 11:
 		_reached_ten += 1
 	if not won and wave_no >= 16:
 		_late_losses += 1
@@ -253,7 +262,7 @@ func _check_campaign_band() -> String:
 	if _wins < 3 or _wins > 5:
 		return "%d of 8 seeds cleared wave 20, wanted 3-5" % _wins
 	if _reached_ten < SEEDS.size():
-		return "only %d of 8 seeds reached wave 10" % _reached_ten
+		return "only %d of 8 seeds reached wave 11" % _reached_ten
 	if _reached_mid < 6:
 		return "only %d of 8 seeds reached wave 12" % _reached_mid
 	return ""
@@ -359,6 +368,8 @@ func _check_live_cap(db: ContentDB) -> String:
 
 func _check_wisp_cap() -> String:
 	var layer = WispLayerScript.new()
+	if layer == null:
+		return "wisp layer script did not construct"
 	for _i in 40:
 		layer.spawn_xp(Vector2(120.0, 400.0), 11.0, false)
 	if layer.count() != layer.MAX_WISPS:
@@ -1052,3 +1063,70 @@ func _enemy_y(sim: GameSimulation, enemy_id: int) -> float:
 	if enemy == null:
 		return -1.0
 	return enemy.y
+
+func _check_aim_rate(db: ContentDB, pistol: WeaponData) -> String:
+	var sim := _fresh(db, 1)
+	var player := sim.players[0]
+	var near := _aim_foe(player.x, db.config.attack_line_y)
+	var far := _aim_foe(player.x, db.config.spawn_y)
+	var mid := _aim_foe(player.x, (db.config.attack_line_y + db.config.spawn_y) * 0.5)
+	var near_scale := sim.aim_rate_scale(player, near)
+	var far_scale := sim.aim_rate_scale(player, far)
+	var mid_scale := sim.aim_rate_scale(player, mid)
+	if absf(near_scale - 1.0) > 0.02:
+		return "close aim scale is %.3f, wanted about 1" % near_scale
+	if absf(far_scale - GameSimulation.AIM_FAR_SCALE) > 0.02:
+		return "far aim scale is %.3f, wanted %.2f" % [far_scale, GameSimulation.AIM_FAR_SCALE]
+	if mid_scale <= far_scale + 0.02 or mid_scale >= near_scale - 0.02:
+		return "mid aim scale %.3f is not between close and far" % mid_scale
+	player.stacks["fire_rate"] = 5
+	var close_rate := sim.aimed_shots_per_second(player, pistol, near)
+	var far_rate := sim.aimed_shots_per_second(player, pistol, far)
+	var boosted := 1.0 + 0.06 * 5.0
+	if absf(close_rate - pistol.shots_per_second * near_scale * boosted) > 0.05:
+		return "fire rate upgrade did not multiply the close end (%.3f)" % close_rate
+	if absf(far_rate - pistol.shots_per_second * far_scale * boosted) > 0.05:
+		return "fire rate upgrade did not multiply the far end (%.3f)" % far_rate
+	if far_rate > close_rate * 0.70:
+		return "far rate %.3f is not about 33%% under the close rate %.3f" % [far_rate, close_rate]
+	return ""
+
+func _aim_foe(x: float, y: float) -> EnemyState:
+	var foe := EnemyState.new()
+	foe.type_id = "regular_zombie"
+	foe.x = x
+	foe.y = y
+	foe.hp = 10.0
+	return foe
+
+func _check_double_speed(db: ContentDB) -> String:
+	var slow := _fresh(db, 4)
+	var fast := _fresh(db, 4)
+	var ticks := 300
+	for _i in ticks:
+		slow.tick(STEP)
+		slow.consume_events()
+	var accum := 0.0
+	var frames := ticks / 2
+	for _frame in frames:
+		accum += STEP * 2.0
+		var guard := 0
+		while accum >= STEP and guard < 8:
+			fast.tick(STEP)
+			fast.consume_events()
+			accum -= STEP
+			guard += 1
+	if slow.phase != fast.phase:
+		return "2x phase %s differs from 1x %s" % [str(fast.phase), str(slow.phase)]
+	if not is_equal_approx(slow.phase_time, fast.phase_time):
+		return "2x phase_time %.4f differs from 1x %.4f" % [fast.phase_time, slow.phase_time]
+	if not is_equal_approx(slow.house_hp, fast.house_hp):
+		return "2x house HP drifted"
+	if slow.kills != fast.kills or slow.wave_index != fast.wave_index:
+		return "2x kills or wave drifted"
+	if slow.enemies.size() != fast.enemies.size():
+		return "2x enemy count drifted (%d vs %d)" % [fast.enemies.size(), slow.enemies.size()]
+	for i in slow.enemies.size():
+		if not is_equal_approx(slow.enemies[i].x, fast.enemies[i].x) or not is_equal_approx(slow.enemies[i].y, fast.enemies[i].y):
+			return "2x enemy position drifted"
+	return ""

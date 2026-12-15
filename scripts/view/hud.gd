@@ -43,12 +43,26 @@ var on_reroll: Callable = Callable()
 var on_retry: Callable = Callable()
 var on_menu: Callable = Callable()
 var on_resume: Callable = Callable()
+var on_gear: Callable = Callable()
+var on_settings: Callable = Callable()
 var overlay_mode := ""
 var _pause_root: Control
 var _pause_title: Label
 var _pause_body: Label
 var _pause_resume: Button
 var _waiting: Label
+var _speed_badge: PanelContainer
+var _speed_label: Label
+var _hint_speed: Label
+var _fps_label: Label
+var _gear: Button
+var _menu_open := false
+var _pause_page: VBoxContainer
+var _settings_page: VBoxContainer
+var _pause_panel: PanelContainer
+var _remote_root: Control
+var _remote_title: Label
+var _shown_speed := 1
 
 func build() -> void:
 	_build_top_bar()
@@ -57,6 +71,7 @@ func build() -> void:
 	_build_end_panel()
 	_build_level_up()
 	_build_pause()
+	_build_chrome()
 
 func bind_wisps(wisps) -> void:
 	_wisps = wisps
@@ -164,9 +179,30 @@ func _build_top_bar() -> void:
 	wave_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wave_box.add_theme_constant_override("separation", 4)
 	row.add_child(wave_box)
+	var wave_head := HBoxContainer.new()
+	wave_head.alignment = BoxContainer.ALIGNMENT_CENTER
+	wave_head.add_theme_constant_override("separation", 10)
+	wave_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wave_box.add_child(wave_head)
 	_wave_label = _label("Wave 1 / 20", 32)
 	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wave_box.add_child(_wave_label)
+	wave_head.add_child(_wave_label)
+	_speed_badge = PanelContainer.new()
+	_speed_badge.visible = false
+	_speed_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = Color("3A2418")
+	badge_style.border_color = Color("F0D48A")
+	badge_style.set_border_width_all(2)
+	badge_style.set_corner_radius_all(8)
+	badge_style.content_margin_left = 8
+	badge_style.content_margin_right = 8
+	badge_style.content_margin_top = 2
+	badge_style.content_margin_bottom = 2
+	_speed_badge.add_theme_stylebox_override("panel", badge_style)
+	_speed_label = _label("2x", 22, Color("F0D48A"))
+	_speed_badge.add_child(_speed_label)
+	wave_head.add_child(_speed_badge)
 	_progress = _bar(Color("F0D48A"))
 	_progress.custom_minimum_size = Vector2(260, 20)
 	_progress.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -374,7 +410,12 @@ func _note_phase(sim: GameSimulation) -> void:
 		flourish = FLOURISH_WAIT
 
 func _process(delta: float) -> void:
+	delta *= Net.presentation_scale
 	pulse = maxf(pulse - delta, 0.0)
+	if _fps_label != null:
+		_fps_label.visible = Net.show_fps
+		if Net.show_fps:
+			_fps_label.text = "FPS %d" % int(Engine.get_frames_per_second())
 	if _sim == null:
 		return
 	if _sim.phase != GameSimulation.Phase.LEVEL_UP:
@@ -605,6 +646,45 @@ func _waiting_text(sim: GameSimulation, player: PlayerState) -> String:
 		head += names[i]
 	return "Waiting on %s, and %s" % [head, last]
 
+func set_match_chrome(menu_open: bool, banner: String, speed: int) -> void:
+	_shown_speed = 2 if speed >= 2 else 1
+	if _speed_badge != null:
+		_speed_badge.visible = _shown_speed >= 2
+	_menu_open = menu_open
+	var ended := _sim != null and (_sim.phase == GameSimulation.Phase.WON or _sim.phase == GameSimulation.Phase.LOST)
+	if _gear != null:
+		_gear.visible = not menu_open and not ended
+	if _hint_speed != null:
+		_hint_speed.visible = not menu_open and banner == "" and not ended
+	if _pause_root != null:
+		_pause_root.visible = menu_open
+	if _remote_root != null:
+		var show_banner_pause := banner != "" and not menu_open
+		_remote_root.visible = show_banner_pause
+		if show_banner_pause and _remote_title != null:
+			_remote_title.text = banner
+			_fit_remote()
+	if menu_open and _pause_root != null:
+		_pause_root.move_to_front()
+		_fit_pause_panel()
+	elif _remote_root != null and _remote_root.visible:
+		_remote_root.move_to_front()
+
+func show_settings_page(speed_locked: bool, shown_speed: int) -> void:
+	_fill_settings(speed_locked, shown_speed)
+	if _pause_page != null:
+		_pause_page.visible = false
+	if _settings_page != null:
+		_settings_page.visible = true
+	_fit_pause_panel()
+
+func show_pause_page() -> void:
+	if _pause_page != null:
+		_pause_page.visible = true
+	if _settings_page != null:
+		_settings_page.visible = false
+	_fit_pause_panel()
+
 func set_overlay(mode: String) -> void:
 	overlay_mode = mode
 	if _pause_root == null:
@@ -619,6 +699,36 @@ func set_overlay(mode: String) -> void:
 		_pause_body.text = "The hill holds still."
 		_pause_resume.text = "Resume"
 
+func _build_chrome() -> void:
+	_gear = preload("res://scripts/view/gear_button.gd").new()
+	_gear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_gear.offset_left = -70.0
+	_gear.offset_right = -22.0
+	_gear.offset_top = 180.0
+	_gear.offset_bottom = 226.0
+	_gear.pressed.connect(func() -> void:
+		if on_gear.is_valid():
+			on_gear.call()
+	)
+	add_child(_gear)
+	_hint_speed = _label("F2: speed", 18, Color("E7D3A1"))
+	_hint_speed.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_hint_speed.offset_left = 48.0
+	_hint_speed.offset_top = -76.0
+	_hint_speed.offset_right = 220.0
+	_hint_speed.offset_bottom = -50.0
+	_hint_speed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hint_speed)
+	_fps_label = _label("", 18, Color("F6EBD4"))
+	_fps_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_fps_label.offset_left = 28.0
+	_fps_label.offset_top = 180.0
+	_fps_label.offset_right = 180.0
+	_fps_label.offset_bottom = 210.0
+	_fps_label.visible = false
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fps_label)
+
 func _build_pause() -> void:
 	_pause_root = Control.new()
 	_pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -626,59 +736,127 @@ func _build_pause() -> void:
 	_pause_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_pause_root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.015, 0.04, 0.55)
+	dim.color = Color(0.02, 0.015, 0.04, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_root.add_child(dim)
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -280.0
-	panel.offset_right = 280.0
-	panel.offset_top = -150.0
-	panel.offset_bottom = 150.0
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_panel = PanelContainer.new()
+	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_pause_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("2A1C16")
 	style.border_color = Color("E7D3A1")
 	style.set_border_width_all(4)
 	style.set_corner_radius_all(16)
-	style.content_margin_left = 36.0
-	style.content_margin_right = 36.0
-	style.content_margin_top = 28.0
-	style.content_margin_bottom = 28.0
-	panel.add_theme_stylebox_override("panel", style)
-	_pause_root.add_child(panel)
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 14)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	panel.add_child(box)
-	_pause_title = _label("Paused", 48)
+	style.content_margin_left = 32.0
+	style.content_margin_right = 32.0
+	style.content_margin_top = 24.0
+	style.content_margin_bottom = 24.0
+	_pause_panel.add_theme_stylebox_override("panel", style)
+	_pause_root.add_child(_pause_panel)
+	_pause_page = VBoxContainer.new()
+	_pause_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_page.add_theme_constant_override("separation", 12)
+	_pause_page.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pause_panel.add_child(_pause_page)
+	_pause_title = _label("Paused", 46)
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_pause_title)
-	_pause_body = _label("The hill holds still.", 24)
+	_pause_page.add_child(_pause_title)
+	_pause_body = _label("The hill holds still for everyone.\nF2: speed", 22)
 	_pause_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pause_body.custom_minimum_size = Vector2(440, 0)
-	box.add_child(_pause_body)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(row)
+	_pause_page.add_child(_pause_body)
 	_pause_resume = _end_button("Resume", func() -> void:
 		if on_resume.is_valid():
 			on_resume.call()
-		else:
-			set_overlay("")
 	)
-	row.add_child(_pause_resume)
-	row.add_child(_end_button("Main Menu", func() -> void:
+	_pause_page.add_child(_pause_resume)
+	_pause_page.add_child(_end_button("Settings", func() -> void:
+		if on_settings.is_valid():
+			on_settings.call()
+	))
+	_pause_page.add_child(_end_button("Main Menu", func() -> void:
 		if on_menu.is_valid():
 			on_menu.call()
-		else:
-			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	))
+	_settings_page = VBoxContainer.new()
+	_settings_page.visible = false
+	_settings_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_settings_page.add_theme_constant_override("separation", 8)
+	_pause_panel.add_child(_settings_page)
+	_remote_root = Control.new()
+	_remote_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_remote_root.visible = false
+	_remote_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_remote_root)
+	var remote_dim := ColorRect.new()
+	remote_dim.color = Color(0.02, 0.015, 0.04, 0.45)
+	remote_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	remote_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_remote_root.add_child(remote_dim)
+	var remote_panel := PanelContainer.new()
+	remote_panel.set_anchors_preset(Control.PRESET_CENTER)
+	remote_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	remote_panel.add_theme_stylebox_override("panel", style)
+	_remote_root.add_child(remote_panel)
+	var remote_box := VBoxContainer.new()
+	remote_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	remote_box.add_theme_constant_override("separation", 14)
+	remote_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	remote_panel.add_child(remote_box)
+	_remote_title = _label("Paused", 36)
+	_remote_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_remote_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_remote_title.custom_minimum_size = Vector2(520, 0)
+	remote_box.add_child(_remote_title)
+	var remote_hint := _label("The hill holds still until every menu is closed.", 22, Color("E7D3A1"))
+	remote_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	remote_box.add_child(remote_hint)
+	remote_box.add_child(_end_button("Menu", func() -> void:
+		if on_gear.is_valid():
+			on_gear.call()
+	))
+
+func _fill_settings(speed_locked: bool, shown_speed: int) -> void:
+	if _settings_page == null:
+		return
+	for child in _settings_page.get_children():
+		_settings_page.remove_child(child)
+		child.queue_free()
+	var heading := _label("Settings", 40)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_settings_page.add_child(heading)
+	preload("res://scripts/view/settings_form.gd").populate(_settings_page, speed_locked, shown_speed)
+	_settings_page.add_child(_end_button("Back", func() -> void:
+		show_pause_page()
+	))
+
+func _fit_pause_panel() -> void:
+	if _pause_panel == null:
+		return
+	var page := _settings_page if _settings_page != null and _settings_page.visible else _pause_page
+	if page == null:
+		return
+	var min_size := page.get_combined_minimum_size()
+	var width := clampf(min_size.x + 80.0, 520.0, 640.0)
+	var height := min_size.y + 64.0
+	_pause_panel.offset_left = -width * 0.5
+	_pause_panel.offset_right = width * 0.5
+	_pause_panel.offset_top = -height * 0.5
+	_pause_panel.offset_bottom = height * 0.5
+
+func _fit_remote() -> void:
+	if _remote_root == null or _remote_root.get_child_count() < 2:
+		return
+	var panel := _remote_root.get_child(1) as Control
+	var min_size := panel.get_combined_minimum_size()
+	var width := clampf(min_size.x, 560.0, 760.0)
+	var height := maxf(min_size.y, 180.0)
+	panel.offset_left = -width * 0.5
+	panel.offset_right = width * 0.5
+	panel.offset_top = -height * 0.5
+	panel.offset_bottom = height * 0.5
 
 func _fit_banner() -> void:
 	var min_size := _banner.get_combined_minimum_size()
@@ -702,11 +880,11 @@ func _fit_center(panel: Control) -> void:
 	panel.offset_top = -min_size.y * 0.5
 	panel.offset_bottom = min_size.y * 0.5
 
-func _label(text: String, size: int) -> Label:
+func _label(text: String, size: int, color: Color = Color("F6EBD4")) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", Color("F6EBD4"))
+	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 	label.add_theme_constant_override("shadow_offset_x", 2)
 	label.add_theme_constant_override("shadow_offset_y", 2)

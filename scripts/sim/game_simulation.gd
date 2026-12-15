@@ -203,6 +203,31 @@ func enemies_remaining() -> int:
 			alive += 1
 	return alive + spawn_queue.size()
 
+## 1 at the house, 0.67 at the far spawn. Fire Rate stacks multiply both ends.
+const AIM_FAR_SCALE := 0.67
+
+func aimed_shots_per_second(player: PlayerState, weapon: WeaponData, target: EnemyState) -> float:
+	var stacks := 1.0 + _stat_sum(player, UpgradeData.Stat.FIRE_RATE)
+	return weapon.shots_per_second * aim_rate_scale(player, target) * stacks
+
+func aim_rate_scale(player: PlayerState, target: EnemyState) -> float:
+	if player == null or target == null:
+		return 1.0
+	var muzzle := muzzle_position(player)
+	var dist := muzzle.distance_to(_body_center(target))
+	var near_d := _aim_anchor(player, config.attack_line_y)
+	var far_d := _aim_anchor(player, config.spawn_y)
+	if far_d <= near_d + 1.0:
+		return 1.0
+	var t := clampf((dist - near_d) / (far_d - near_d), 0.0, 1.0)
+	t = t * t * (3.0 - 2.0 * t)
+	return lerpf(1.0, AIM_FAR_SCALE, t)
+
+func _aim_anchor(player: PlayerState, feet_y: float) -> float:
+	var height := 108.0 * config.depth_scale(feet_y)
+	var center := Vector2(player.x, feet_y - height * 0.45)
+	return muzzle_position(player).distance_to(center)
+
 func muzzle_position(player: PlayerState) -> Vector2:
 	return Vector2(
 		player.x + config.muzzle_x,
@@ -527,7 +552,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			continue
 		if not allow_fire or target == null or player.cooldown > 0.0:
 			continue
-		var rate := weapon.shots_per_second * (1.0 + _stat_sum(player, UpgradeData.Stat.FIRE_RATE))
+		var rate := aimed_shots_per_second(player, weapon, target)
 		_fire(player, target, weapon)
 		player.cooldown = 1.0 / maxf(rate, 0.01)
 		if mag > 0:
@@ -656,6 +681,7 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 			"kind": "hit",
 			"enemy_id": best.id,
 			"pos": current,
+			"amount": shot.damage,
 			"killed": killed,
 		})
 		if killed:

@@ -5,6 +5,7 @@ extends Node2D
 ## reads the mouse. [member local_player_id] is the only "which player am I" fact.
 
 const STEP := 1.0 / 60.0
+const STEP_CAP := 8
 
 @export var local_player_id: int = 1
 
@@ -27,7 +28,7 @@ var _shake := 0.0
 var _capturing := false
 var _hold_level_up := false
 var _online := false
-var _solo_paused := false
+var _menu_open := false
 var _session: CoopSession
 
 func _ready() -> void:
@@ -67,6 +68,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_pace_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "ui" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_ui_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -77,10 +82,13 @@ func _process(delta: float) -> void:
 		return
 	if _online and (_session == null or _session.phase != CoopSession.PHASE_PLAYING):
 		return
-	if not _solo_paused:
-		_accum += delta
+	var speed := _match_speed()
+	var menu_paused := _menu_open or _menu_paused()
+	Net.presentation_scale = 0.0 if menu_paused else speed
+	if not menu_paused:
+		_accum += delta * speed
 		var guard := 0
-		while _accum >= STEP and guard < 5:
+		while _accum >= STEP and guard < STEP_CAP:
 			if _online and _session.is_host:
 				_apply_events(_session.tick_host(STEP), true)
 			elif _online:
@@ -96,32 +104,39 @@ func _process(delta: float) -> void:
 			if not snap.is_empty():
 				sim.apply_snapshot(snap)
 			_apply_events(_session.take_events(), true)
-	_shake = maxf(_shake - delta, 0.0)
-	if _shake > 0.0:
+	else:
+		_accum = 0.0
+		if _online and not _session.is_host:
+			_apply_events(_session.take_events(), false)
+	_shake = maxf(_shake - delta * Net.presentation_scale, 0.0)
+	if Net.screen_shake and _shake > 0.0:
 		_world.position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake * 10.0
 	else:
 		_world.position = Vector2.ZERO
 	_sync_views()
 	_hud.refresh(sim)
+	_hud.set_match_chrome(_menu_open, _pause_banner(), int(speed))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if sim == null or _capturing:
 		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key := event as InputEventKey
+		if key.keycode == KEY_F2 or key.keycode == KEY_TAB:
+			_toggle_speed()
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("ui_cancel"):
 		if sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST:
 			return
-		if _online:
-			_hud.set_overlay("" if _hud.overlay_mode == "leave" else "leave")
-		else:
-			_solo_paused = not _solo_paused
-			_hud.set_overlay("pause" if _solo_paused else "")
+		_toggle_menu()
 		get_viewport().set_input_as_handled()
 		return
 	if sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST:
 		if event.is_action_pressed("ui_accept"):
 			_retry_match()
 		return
-	if _solo_paused or _hud.overlay_mode != "":
+	if _menu_open or _menu_paused():
 		return
 	if sim.phase == GameSimulation.Phase.LEVEL_UP:
 		return
@@ -175,21 +190,29 @@ func _wire_hud() -> void:
 	_hud.on_reroll = _reroll_card
 	_hud.on_retry = _retry_match
 	_hud.on_menu = _leave_to_menu
-	_hud.on_resume = _resume_solo
+	_hud.on_resume = _close_menu
+	_hud.on_gear = _open_menu
+	_hud.on_settings = _open_settings
 
 func _choose_card(index: int) -> void:
+	if _menu_open or _menu_paused():
+		return
 	if _online and _session != null:
 		_session.send_choose(index)
 	elif sim != null:
 		sim.command_choose(local_player_id, index)
 
 func _reroll_card() -> void:
+	if _menu_open or _menu_paused():
+		return
 	if _online and _session != null:
 		_session.send_reroll()
 	elif sim != null:
 		sim.command_reroll(local_player_id)
 
 func _focus_enemy(enemy_id: int) -> void:
+	if _menu_open or _menu_paused():
+		return
 	if _online and _session != null:
 		_session.send_focus(enemy_id)
 	elif sim != null:
@@ -201,12 +224,59 @@ func _retry_match() -> void:
 		return
 	get_tree().reload_current_scene()
 
-func _resume_solo() -> void:
-	_solo_paused = false
-	_hud.set_overlay("")
+func _close_menu() -> void:
+	_set_menu(false)
+	_hud.show_pause_page()
+
+func _open_menu() -> void:
+	if sim == null:
+		return
+	if sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST:
+		return
+	_set_menu(true)
+	_hud.show_pause_page()
+
+func _toggle_menu() -> void:
+	if _menu_open:
+		_close_menu()
+	else:
+		_open_menu()
+
+func _open_settings() -> void:
+	var locked := _online and _session != null and not _session.is_host
+	_hud.show_settings_page(locked, int(_match_speed()))
+
+func _set_menu(open: bool) -> void:
+	_menu_open = open
+	if _online and _session != null:
+		_session.set_local_pause(open)
+	Net.presentation_scale = 0.0 if _menu_paused() else _match_speed()
+
+func _toggle_speed() -> void:
+	if _online and _session != null and not _session.is_host:
+		return
+	Net.set_test_speed(1 if _match_speed() >= 1.5 else 2)
+
+func _match_speed() -> float:
+	if _online and _session != null:
+		return 2.0 if _session.sim_speed >= 2 else 1.0
+	return 2.0 if Net.test_speed >= 2 else 1.0
+
+func _menu_paused() -> bool:
+	if _online and _session != null:
+		return _session.paused()
+	return _menu_open
+
+func _pause_banner() -> String:
+	if _menu_open or not _menu_paused():
+		return ""
+	if _online and _session != null:
+		return _session.pause_label()
+	return ""
 
 func _leave_to_menu() -> void:
-	_solo_paused = false
+	_menu_open = false
+	Net.presentation_scale = 1.0
 	if _session != null:
 		_session.leave()
 	if Net.session == _session:
@@ -293,6 +363,7 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					_sfx.play("reload_clack", 1.0)
 			"hit":
 				_fx.hit(event["pos"])
+				_fx.number(event["pos"], float(event.get("amount", 0.0)))
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
 				if view != null:
 					view.punch()
@@ -416,6 +487,66 @@ func _run_capture() -> void:
 	await _shot("07_defeat")
 	print("CAPTURE_DONE phase=", sim.phase)
 	get_tree().quit(0)
+
+func _run_ui_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_fast_forward(func() -> bool:
+		if sim.wave_index < 2 or sim.phase != GameSimulation.Phase.COMBAT:
+			return false
+		var far := 0
+		for enemy in sim.enemies:
+			if enemy.hp > 0.0 and enemy.y > sim.config.attack_line_y + 180.0:
+				far += 1
+		return far >= 1
+	, 40000)
+	Net.set_test_speed(2)
+	_hud.set_match_chrome(false, "", 2)
+	await _shot("speed_2x")
+	_stage_far_aim()
+	Net.set_test_speed(1)
+	_hud.set_match_chrome(false, "", 1)
+	await _shot("aim_far")
+	Net.set_test_speed(2)
+	_hud.set_match_chrome(false, "", 2)
+	_set_menu(true)
+	_hud.show_pause_page()
+	_hud.set_match_chrome(true, "", 2)
+	await get_tree().process_frame
+	_hud._fit_pause_panel()
+	await _shot("pause_menu")
+	_hud.show_settings_page(false, 2)
+	await get_tree().process_frame
+	_hud._fit_pause_panel()
+	await _shot("pause_settings")
+	_set_menu(false)
+	_hud.set_match_chrome(false, "Ada paused the game", 2)
+	await get_tree().process_frame
+	_hud._fit_remote()
+	await _shot("pause_banner")
+	Net.set_test_speed(1)
+	print("UI_CAPTURE_DONE")
+	get_tree().quit(0)
+
+func _stage_far_aim() -> void:
+	var local := sim.player_by_id(local_player_id)
+	if local == null:
+		return
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.enemies.clear()
+	sim.spawn_queue.clear()
+	sim.projectiles.clear()
+	var foe := EnemyState.new()
+	foe.id = 9001
+	foe.type_id = "regular_zombie"
+	foe.x = local.x
+	foe.y = sim.config.spawn_y
+	foe.hp = 80.0
+	sim.enemies.append(foe)
+	local.cooldown = 0.02
+	local.ammo = 8
+	local.reload_left = 0.0
+	local.reload_duration = 0.0
 
 func _run_pace_capture() -> void:
 	await get_tree().process_frame

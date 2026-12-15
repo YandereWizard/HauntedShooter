@@ -10,6 +10,7 @@ func setup() -> void:
 			_streams[name] = load(path)
 	for _i in 8:
 		var voice := AudioStreamPlayer.new()
+		voice.bus = "SFX"
 		voice.volume_db = -8.0
 		add_child(voice)
 		_voices.append(voice)

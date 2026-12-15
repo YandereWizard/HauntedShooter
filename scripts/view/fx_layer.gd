@@ -5,12 +5,24 @@ extends Node2D
 var _flashes: Array = []
 var _bits: Array = []
 var _fades: Array = []
+var _numbers: Array = []
 
 func clear() -> void:
 	_flashes.clear()
 	_bits.clear()
 	_fades.clear()
+	_numbers.clear()
 	queue_redraw()
+
+func number(at: Vector2, amount: float) -> void:
+	if not Net.show_damage or amount <= 0.0:
+		return
+	_numbers.append({
+		"pos": at + Vector2(0, -18),
+		"text": str(int(round(amount))),
+		"t": 0.0,
+		"life": 0.7,
+	})
 
 func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN) -> void:
 	var dir := direction
@@ -95,9 +107,11 @@ func death(tex: Texture2D, at: Vector2, fitted_scale: float, height: float) -> v
 		})
 
 func _process(delta: float) -> void:
+	delta *= Net.presentation_scale
 	_advance(_flashes, delta)
 	_advance(_bits, delta)
 	_advance(_fades, delta)
+	_advance(_numbers, delta)
 	for bit in _bits:
 		var vel: Vector2 = bit["vel"]
 		bit["pos"] = (bit["pos"] as Vector2) + vel * delta
@@ -157,6 +171,14 @@ func _draw() -> void:
 			draw_circle(pos, float(bit["r"]), color)
 	for flash in _flashes:
 		_draw_muzzle(flash)
+	var font := ThemeDB.fallback_font
+	for pop in _numbers:
+		var life := float(pop["life"])
+		var t := clampf(float(pop["t"]) / life, 0.0, 1.0)
+		var pos: Vector2 = pop["pos"] + Vector2(0, -28.0 * t)
+		var color := Color("FFF6D0")
+		color.a = 1.0 - t
+		draw_string(font, pos + Vector2(-18, 0), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, color)
 
 func _draw_muzzle(flash: Dictionary) -> void:
 	# A short bright streak along the shot. A convex quad, so it stays a flash

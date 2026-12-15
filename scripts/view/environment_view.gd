@@ -38,7 +38,7 @@ func hurt() -> void:
 
 func _process(delta: float) -> void:
 	if flash > 0.0:
-		flash = maxf(flash - delta, 0.0)
+		flash = maxf(flash - delta * Net.presentation_scale, 0.0)
 		if mansion != null:
 			mansion.modulate = Color(1.35, 0.62, 0.5) if flash > 0.0 else Color.WHITE
 	queue_redraw()
