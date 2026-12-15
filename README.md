@@ -14,11 +14,11 @@ From a terminal, if `godot` is on your PATH:
 godot --path .
 ```
 
-Left-click a monster to make it the priority target for about a second. After that, targeting returns to the nearest monster. Movement and firing are automatic. The defender stays on the rooftop deck. The walk lane is about 500 pixels wide, enough for four defenders later.
+Left-click a monster to make it the priority target for about a second. After that, targeting returns to the nearest monster. Movement and firing are automatic. The pistol holds 8 rounds and reloads in about 1.1 seconds. Reserve ammo does not run out. A reload starts on its own when the magazine is empty, and a partial magazine reloads after about 1.5 seconds with nothing to shoot. The defender does not fire during a reload. One upgrade card shortens that reload, up to four stacks. The defender stays on the rooftop deck. The walk lane is about 500 pixels wide, enough for four defenders later.
 
 ## Test
 
-The headless smoke test plays the real simulation through all 5 waves for several seeds. On each level-up it takes the strongest of the three cards and does not spend the reroll. It also checks click-priority, a mid-wave snapshot, a monster destroying the house, and that a level-up pauses the match, accepts one pick, allows one reroll, and drops an upgrade once it is maxed:
+The headless smoke test plays the real simulation through all 5 waves for several seeds. On each level-up it takes the strongest of the three cards and does not spend the reroll. It also checks click-priority, a mid-wave snapshot, a monster destroying the house, that a level-up pauses the match, accepts one pick, allows one reroll, and drops an upgrade once it is maxed, and that an empty magazine reloads before the defender can fire again:
 
 ```bash
 godot --headless --path . --import
@@ -36,7 +36,7 @@ All of these are resources, so you can edit them in the Godot inspector or as te
 | `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed, and bite |
 | `assets/data/enemies/heavy_zombie.tres` | Heavy zombie |
 | `assets/data/enemies/fast_skeleton.tres` | Fast skeleton |
-| `assets/data/weapons/starter_pistol.tres` | Pistol damage, fire rate, bullet speed, and range |
+| `assets/data/weapons/starter_pistol.tres` | Pistol damage, fire rate, bullet speed, magazine size, and reload time |
 | `assets/data/upgrades/*.tres` | Character upgrades: effect, amount per stack, and max stacks |
 | `assets/data/progression.tres` | XP required for each level, and the base crit multiplier |
 | `assets/data/waves/wave_01.tres` … `wave_05.tres` | Who spawns, how many, and the pause between spawns |

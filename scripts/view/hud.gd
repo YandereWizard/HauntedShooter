@@ -2,6 +2,7 @@ extends CanvasLayer
 
 var _house_bar: ProgressBar
 var _house_label: Label
+var _ammo_label: Label
 var _wave_label: Label
 var _left_label: Label
 var _progress: ProgressBar
@@ -64,6 +65,10 @@ func refresh(sim: GameSimulation) -> void:
 	else:
 		_left_label.text = "Fallen"
 	_kills_label.text = "Kills  %d" % sim.kills
+	if sim.players.is_empty():
+		_ammo_label.text = "0 / ∞"
+	else:
+		_ammo_label.text = "%d / ∞" % sim.players[0].ammo
 	_refresh_xp(sim)
 	_refresh_level_up(sim)
 
@@ -123,6 +128,9 @@ func _build_top_bar() -> void:
 	_house_bar = _bar(Color("3EBE4A"))
 	_house_bar.custom_minimum_size = Vector2(360, 26)
 	house_box.add_child(_house_bar)
+	_ammo_label = _label("8 / ∞", 22)
+	_ammo_label.add_theme_color_override("font_color", Color("F0D48A"))
+	house_box.add_child(_ammo_label)
 
 	var wave_box := VBoxContainer.new()
 	wave_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL

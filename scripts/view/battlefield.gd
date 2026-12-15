@@ -149,6 +149,9 @@ func _apply_events(ev: Array, audio: bool) -> void:
 				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN))
 				if audio:
 					_sfx.play("shot", randf_range(0.94, 1.06))
+			"reload_started":
+				if audio:
+					_sfx.play("reload", 1.0)
 			"hit":
 				_fx.hit(event["pos"])
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
@@ -207,6 +210,18 @@ func _run_capture() -> void:
 	await _shot("02_wave1")
 	_fast_forward_shot()
 	await _shot("03_firing")
+	_fast_forward(func() -> bool:
+		return _reload_ratio_between(0.12, 0.28)
+	, 4000)
+	await _shot("09_reload_early")
+	_fast_forward(func() -> bool:
+		return _reload_ratio_between(0.42, 0.62)
+	, 4000)
+	await _shot("09_reload")
+	_fast_forward(func() -> bool:
+		return _reload_ratio_between(0.78, 0.92)
+	, 4000)
+	await _shot("09_reload_late")
 	_hold_level_up = true
 	_fast_forward(func() -> bool:
 		return sim.phase == GameSimulation.Phase.LEVEL_UP
@@ -256,7 +271,7 @@ func _fast_forward(pred: Callable, max_steps: int = 8000) -> void:
 
 func _auto_pick() -> bool:
 	var order: Array[String] = [
-		"damage", "fire_rate", "pierce", "repair", "max_hp",
+		"damage", "fire_rate", "reload_speed", "pierce", "repair", "max_hp",
 		"crit_chance", "projectile_speed", "crit_damage", "xp_gain", "move_speed",
 	]
 	var best := 0
@@ -269,6 +284,15 @@ func _auto_pick() -> bool:
 			best_rank = rank
 			best = i
 	return sim.command_choose(best)
+
+func _reload_ratio_between(low: float, high: float) -> bool:
+	for player in sim.players:
+		if player.reload_duration <= 0.0 or player.reload_left <= 0.0:
+			continue
+		var ratio := 1.0 - player.reload_left / player.reload_duration
+		if ratio >= low and ratio <= high:
+			return true
+	return false
 
 func _someone_attacking() -> bool:
 	for enemy in sim.enemies:

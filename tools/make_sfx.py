@@ -47,6 +47,29 @@ def shot() -> None:
     save("shot", samples)
 
 
+def reload() -> None:
+    # A magazine click, then the slide clacking home.
+    n = int(RATE * 0.34)
+    rng = random.Random(12)
+    samples = [0.0] * n
+
+    def hit_at(at: float, freq: float, decay: float, amp: float) -> None:
+        start = int(at * RATE)
+        length = int(0.07 * RATE)
+        for i in range(length):
+            idx = start + i
+            if idx >= n:
+                break
+            t = i / RATE
+            tone = math.sin(2 * math.pi * freq * t)
+            noise = rng.uniform(-1.0, 1.0)
+            samples[idx] += (tone * 0.7 + noise * 0.3) * math.exp(-t * decay) * amp
+
+    hit_at(0.0, 2100.0, 80.0, 0.55)
+    hit_at(0.15, 740.0, 28.0, 0.72)
+    save("reload", samples)
+
+
 def hit() -> None:
     n = int(RATE * 0.06)
     samples = []
@@ -114,6 +137,7 @@ def lose() -> None:
 
 if __name__ == "__main__":
     shot()
+    reload()
     hit()
     death()
     house()

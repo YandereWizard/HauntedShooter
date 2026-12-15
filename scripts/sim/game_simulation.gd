@@ -94,6 +94,8 @@ func setup(
 		player.id = i + 1
 		player.x = config.walk_center()
 		player.weapon_id = config.starting_weapon_id
+		var starter: WeaponData = weapons.get(player.weapon_id)
+		player.ammo = starter.magazine_size if starter != null else 0
 		players.append(player)
 	events.append({"kind": "prep", "wave": 1})
 
@@ -437,14 +439,34 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		var move_speed := config.player_move_speed * (1.0 + _stat_sum(UpgradeData.Stat.MOVE_SPEED))
 		player.x = move_toward(player.x, destination, move_speed * delta)
 		player.x = clampf(player.x, config.walk_x_min, config.walk_x_max)
-		if not allow_fire or target == null or player.cooldown > 0.0:
-			continue
 		var weapon: WeaponData = weapons.get(player.weapon_id)
 		if weapon == null or weapon.shots_per_second <= 0.0:
+			continue
+		if target == null:
+			player.no_target_time += delta
+		else:
+			player.no_target_time = 0.0
+		if player.reload_left > 0.0:
+			player.reload_left = maxf(player.reload_left - delta, 0.0)
+			if player.reload_left > 0.0:
+				continue
+			_finish_reload(player, weapon)
+		var mag := _magazine_size(weapon)
+		if mag > 0 and player.ammo <= 0:
+			_begin_reload(player, weapon)
+			continue
+		if mag > 0 and player.ammo < mag and player.no_target_time >= weapon.idle_reload_seconds:
+			_begin_reload(player, weapon)
+			continue
+		if not allow_fire or target == null or player.cooldown > 0.0:
 			continue
 		var rate := weapon.shots_per_second * (1.0 + _stat_sum(UpgradeData.Stat.FIRE_RATE))
 		_fire(player, target, weapon)
 		player.cooldown = 1.0 / maxf(rate, 0.01)
+		if mag > 0:
+			player.ammo -= 1
+			if player.ammo <= 0:
+				_begin_reload(player, weapon)
 
 func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 	var muzzle := muzzle_position(player)
@@ -740,6 +762,31 @@ func _roll_offer(avoid: Array) -> Array[String]:
 				break
 			picked.append(id)
 	return picked
+
+func _magazine_size(weapon: WeaponData) -> int:
+	return maxi(weapon.magazine_size, 0)
+
+func _reload_seconds(weapon: WeaponData) -> float:
+	var faster := clampf(_stat_sum(UpgradeData.Stat.RELOAD_SPEED), 0.0, 0.65)
+	return weapon.reload_seconds * (1.0 - faster)
+
+func _begin_reload(player: PlayerState, weapon: WeaponData) -> void:
+	if player.reload_left > 0.0 or _magazine_size(weapon) <= 0:
+		return
+	var duration := _reload_seconds(weapon)
+	if duration <= 0.0:
+		player.ammo = _magazine_size(weapon)
+		return
+	player.reload_duration = duration
+	player.reload_left = duration
+	events.append({"kind": "reload_started", "player_id": player.id})
+
+func _finish_reload(player: PlayerState, weapon: WeaponData) -> void:
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.ammo = _magazine_size(weapon)
+	player.no_target_time = 0.0
+	events.append({"kind": "reload_finished", "player_id": player.id})
 
 func _stat_sum(stat: UpgradeData.Stat) -> float:
 	var total := 0.0

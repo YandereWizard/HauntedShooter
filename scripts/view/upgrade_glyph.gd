@@ -37,6 +37,8 @@ func _draw() -> void:
 		"xp_gain":
 			draw_circle(center, 16.0, accent)
 			_text_bar(center, ink)
+		"reload_speed":
+			_reload(center, accent)
 		_:
 			draw_circle(center, 12.0, accent)
 
@@ -110,6 +112,14 @@ func _shield(center: Vector2, color: Color) -> void:
 	]), color)
 	draw_rect(Rect2(center + Vector2(-4, -8), Vector2(8, 18)), Color("3A291C"), true)
 	draw_rect(Rect2(center + Vector2(-10, -2), Vector2(20, 6)), Color("3A291C"), true)
+
+func _reload(center: Vector2, color: Color) -> void:
+	draw_arc(center, 16.0, PI * 0.2, TAU * 0.85, 24, color, 4.0, true)
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(8, -16),
+		center + Vector2(18, -6),
+		center + Vector2(6, -4),
+	]), color)
 
 func _text_bar(center: Vector2, color: Color) -> void:
 	draw_line(center + Vector2(-10, 4), center + Vector2(-2, -8), color, 4.0, true)

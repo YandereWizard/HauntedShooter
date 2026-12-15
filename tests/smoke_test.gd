@@ -10,7 +10,7 @@ const SEEDS: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
 const MAX_SECONDS := 180.0
 ## Unattended runs take the strongest of the three cards and skip the reroll.
 const PICK_ORDER: Array[String] = [
-	"damage", "fire_rate", "pierce", "repair", "max_hp",
+	"damage", "fire_rate", "reload_speed", "pierce", "repair", "max_hp",
 	"crit_chance", "projectile_speed", "crit_damage", "xp_gain", "move_speed",
 ]
 
@@ -60,6 +60,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS maxed upgrades leave the offer")
+	var reload_error := _check_reload(db)
+	if reload_error != "":
+		push_error(reload_error)
+		failed = true
+	else:
+		print("PASS magazine reload, idle reload, fire rate, and snapshot")
 	if failed:
 		print("SMOKE FAIL")
 		return 1
@@ -373,6 +379,107 @@ func _check_max_stack(db: ContentDB) -> String:
 	for id in sim.offer_ids:
 		if id == kept:
 			return "the maxed upgrade was offered again"
+	return ""
+
+func _check_reload(db: ContentDB) -> String:
+	var pistol: WeaponData = db.weapons.get("starter_pistol")
+	if pistol == null:
+		return "pistol resource missing"
+	if pistol.magazine_size < 6 or pistol.magazine_size > 16:
+		return "pistol magazine %d is outside the tuned range" % pistol.magazine_size
+	if pistol.reload_seconds < 0.6 or pistol.reload_seconds > 1.6:
+		return "pistol reload %.2f is outside the tuned range" % pistol.reload_seconds
+	var sim := _fresh(db, 31)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	var player := sim.players[0]
+	player.cooldown = 0.0
+	player.ammo = 1
+	var foe := EnemyState.new()
+	foe.id = 4
+	foe.type_id = "heavy_zombie"
+	foe.x = player.x
+	foe.y = db.config.attack_line_y + 30.0
+	foe.hp = 9000.0
+	foe.attacking = true
+	foe.attack_timer = 30.0
+	sim.enemies.append(foe)
+	sim.tick(STEP)
+	sim.consume_events()
+	if player.ammo != 0:
+		return "the last round did not empty the magazine"
+	if player.reload_left <= 0.0:
+		return "an empty magazine did not start a reload"
+	var extra_shots := 0
+	for _i in 24:
+		sim.tick(STEP)
+		for event in sim.consume_events():
+			if str(event["kind"]) == "shot":
+				extra_shots += 1
+	if extra_shots > 0:
+		return "the defender fired during a reload"
+	if player.reload_left <= 0.0:
+		return "reload finished too quickly"
+	var saved_ammo := player.ammo
+	var saved_left := player.reload_left
+	var mid := sim.snapshot()
+	player.ammo = 99
+	player.reload_left = 0.0
+	sim.apply_snapshot(mid)
+	if sim.players[0].ammo != saved_ammo or not is_equal_approx(sim.players[0].reload_left, saved_left):
+		return "snapshot did not restore magazine and reload"
+	player = sim.players[0]
+	# Drop the target so the tick that finishes the reload does not spend the first new round.
+	sim.enemies.clear()
+	var guard := 0
+	while player.reload_left > 0.0 and guard < 120:
+		sim.tick(STEP)
+		sim.consume_events()
+		guard += 1
+	if player.ammo != pistol.magazine_size:
+		return "reload filled %d rounds, magazine is %d" % [player.ammo, pistol.magazine_size]
+	var before_rate := player.cooldown
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	foe.hp = 9000.0
+	foe.attack_timer = 30.0
+	sim.enemies = [foe]
+	sim.stacks["fire_rate"] = 4
+	player.cooldown = 0.0
+	player.ammo = pistol.magazine_size
+	sim.tick(STEP)
+	sim.consume_events()
+	var boosted := player.cooldown
+	sim.stacks.erase("fire_rate")
+	var base_cooldown := 1.0 / pistol.shots_per_second
+	if boosted <= 0.0 or boosted >= base_cooldown - 0.005:
+		return "fire rate upgrade did not shorten the shot cooldown (%.3f vs %.3f, was %.3f)" % [boosted, base_cooldown, before_rate]
+	# Partial magazine reloads on its own once the hill is empty.
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	player.ammo = 3
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.no_target_time = 0.0
+	var idle_steps := int(pistol.idle_reload_seconds / STEP) - 2
+	for _i in idle_steps:
+		sim.tick(STEP)
+		sim.consume_events()
+	if player.reload_left > 0.0:
+		return "idle reload started before %.2fs" % pistol.idle_reload_seconds
+	for _i in 8:
+		sim.tick(STEP)
+		sim.consume_events()
+	if player.reload_left <= 0.0:
+		return "a partial magazine did not reload after the idle delay"
+	var snap := sim.snapshot()
+	var ammo := player.ammo
+	var left := player.reload_left
+	player.ammo = 99
+	player.reload_left = 0.0
+	sim.apply_snapshot(snap)
+	if sim.players[0].ammo != ammo or not is_equal_approx(sim.players[0].reload_left, left):
+		return "snapshot did not restore magazine and reload"
 	return ""
 
 func _choose_upgrade(sim: GameSimulation) -> bool:

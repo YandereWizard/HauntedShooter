@@ -15,6 +15,7 @@ enum Stat {
 	REPAIR,
 	MAX_HP,
 	XP_GAIN,
+	RELOAD_SPEED,
 }
 
 @export var id: String = ""
