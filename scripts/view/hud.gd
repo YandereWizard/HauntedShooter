@@ -67,7 +67,9 @@ var _level_label: Label
 var _xp_line: Control
 var _xp_ratio := 0.0
 var _xp_glow := 0.0
+var _ability_meter: AbilityMeter
 var shop_panel
+var ability_picker
 
 func build() -> void:
 	_build_top_bar()
@@ -77,6 +79,9 @@ func build() -> void:
 	shop_panel = preload("res://scripts/view/shop_panel.gd").new()
 	shop_panel.name = "Shop"
 	add_child(shop_panel)
+	ability_picker = preload("res://scripts/view/ability_picker.gd").new()
+	ability_picker.name = "AbilityPicker"
+	add_child(ability_picker)
 	_build_pause()
 	_build_chrome()
 
@@ -112,6 +117,8 @@ func refresh(sim: GameSimulation) -> void:
 		_left_label.text = "Level up"
 	elif sim.phase == GameSimulation.Phase.SHOP:
 		_left_label.text = "Shop"
+	elif sim.phase == GameSimulation.Phase.PICK:
+		_left_label.text = "Ability"
 	elif sim.phase == GameSimulation.Phase.WON:
 		_left_label.text = "Clear"
 	else:
@@ -136,10 +143,13 @@ func refresh(sim: GameSimulation) -> void:
 		var gun_name := gun.display_name if gun != null else "Gun"
 		_ammo_label.text = "%s   %d / ∞" % [gun_name, shooter.ammo]
 		_coins_label.text = "Coins  %d" % shooter.coins
+	_refresh_ability(sim, shooter)
 	_refresh_level_up(sim)
 	if shop_panel != null:
 		shop_panel.refresh(sim, local_player_id)
-	var shopping := sim.phase == GameSimulation.Phase.SHOP
+	if ability_picker != null:
+		ability_picker.refresh(sim, local_player_id)
+	var shopping := sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK
 	if _hint_speed != null and not _menu_open:
 		_hint_speed.visible = not shopping and not (_sim.phase == GameSimulation.Phase.WON or _sim.phase == GameSimulation.Phase.LOST)
 
@@ -165,6 +175,29 @@ func refresh(sim: GameSimulation) -> void:
 		_end_kills.text = "Kills  %d    Level %d" % [sim.kills, sim.level]
 	if ended:
 		_fit_center(_end_panel)
+
+func _refresh_ability(sim: GameSimulation, shooter: PlayerState) -> void:
+	if _ability_meter == null:
+		return
+	if shooter == null or shooter.ability_id == "":
+		_ability_meter.visible = false
+		return
+	_ability_meter.visible = true
+	var stats := AbilityRules.stats_for(sim, shooter)
+	var cost := maxi(int(stats.get("cost", 1)), 1)
+	var charge := mini(shooter.ability_charge, cost)
+	var ready := shooter.ability_charge >= cost and sim.phase == GameSimulation.Phase.COMBAT
+	_ability_meter.ratio = float(charge) / float(cost)
+	_ability_meter.meter_ready = ready
+	var short_name := str(stats.get("short", "Ability"))
+	if ready:
+		_ability_meter.caption = "%s   READY   E" % short_name
+	elif shooter.ability_left > 0.05:
+		_ability_meter.caption = "%s   %.1fs" % [short_name, shooter.ability_left]
+	else:
+		_ability_meter.caption = "%s   %d / %d" % [short_name, shooter.ability_charge, cost]
+	_ability_meter.queue_redraw()
+
 
 func _build_top_bar() -> void:
 	# Text only. Outlines keep it readable, and there is no panel to cover the moon.
@@ -194,6 +227,15 @@ func _build_top_bar() -> void:
 	_xp_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_xp_line.draw.connect(_draw_xp_line)
 	left.add_child(_xp_line)
+	# Slot under the ammo and level lines. The meter fills this and nothing else.
+	var ability_gap := Control.new()
+	ability_gap.name = "AbilityGap"
+	ability_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ability_gap.custom_minimum_size = Vector2(220, 36)
+	left.add_child(ability_gap)
+	_ability_meter = preload("res://scripts/view/ability_meter.gd").new()
+	_ability_meter.name = "AbilityMeter"
+	ability_gap.add_child(_ability_meter)
 
 	var right := VBoxContainer.new()
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE

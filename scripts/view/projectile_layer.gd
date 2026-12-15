@@ -26,7 +26,14 @@ func _draw() -> void:
 			width = 2.6
 			color = Color("F4F7FF")
 			tip = Color("FFFFFF")
+		if shot.spectral:
+			length += 52.0
+			width += 5.0
+			color = Color("9EE7FF")
+			tip = Color("F4FEFF")
 		if vel.length_squared() > 1.0:
 			tail = pos - vel.normalized() * length
+		if shot.spectral:
+			draw_line(tail, pos, Color(0.45, 0.75, 0.95, 0.45), width + 6.0, true)
 		draw_line(tail, pos, color, width, true)
 		draw_circle(pos, width, tip)

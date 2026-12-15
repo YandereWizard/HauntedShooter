@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_data.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "salt"
+display_name = "Salt Line"
+short_name = "Salt Line"
+blurb = "A glowing salt barrier on the hill. Enemies cannot cross it and take a little damage while held."
+charge_cost = 20
+duration = 5.0
+width = 220.0
+dps = 7.0
+sound = "ability_salt"

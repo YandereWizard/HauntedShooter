@@ -18,7 +18,11 @@ static func coins_for(data: EnemyData, wave_index: int) -> int:
 static func upgrade_price(data: WeaponUpgradeData, have: int) -> int:
 	if data == null:
 		return 0
-	return maxi(data.price, 0) * (maxi(have, 0) + 1)
+	return stack_price(data.price, have)
+
+
+static func stack_price(base: int, have: int) -> int:
+	return maxi(base, 0) * (maxi(have, 0) + 1)
 
 
 static func repair_cost(missing_hp: float, per_hp: float) -> int:

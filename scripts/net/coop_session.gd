@@ -310,6 +310,13 @@ func send_shop(action: String, id: String, full: bool = true) -> void:
 	elif link != null:
 		link.send(1, {"type": "input", "kind": "shop", "action": action, "id": id, "full": full}, true)
 
+func send_ability(action: String, id: String = "") -> void:
+	if is_host:
+		if sim != null and not paused() and sim.command_ability(local_slot, action, id):
+			_flush_state()
+	elif link != null:
+		link.send(1, {"type": "input", "kind": "ability", "action": action, "id": id}, true)
+
 func send_weapon_slot(slot: int) -> void:
 	if is_host:
 		if sim != null and not paused() and sim.command_weapon_slot(local_slot, slot):
@@ -517,6 +524,8 @@ func _host_input(peer_id: int, msg: Dictionary) -> void:
 			changed = sim.command_shop(slot_id, str(msg.get("action", "")), str(msg.get("id", "")), bool(msg.get("full", true)))
 		"weapon":
 			changed = sim.command_weapon_slot(slot_id, int(msg.get("slot", -1)))
+		"ability":
+			changed = sim.command_ability(slot_id, str(msg.get("action", "")), str(msg.get("id", "")))
 	if changed:
 		_flush_state()
 
@@ -572,7 +581,7 @@ func _client_start(msg: Dictionary) -> void:
 	_apply_roster(msg.get("slots", []))
 	replica = GameSimulation.new()
 	var count := maxi(slots.size(), 1)
-	replica.setup(content.config, content.enemies, content.weapons, content.waves, match_seed, count, content.upgrades, content.progression, content.weapon_upgrades, content.defenses)
+	replica.setup(content.config, content.enemies, content.weapons, content.waves, match_seed, count, content.upgrades, content.progression, content.weapon_upgrades, content.defenses, content.abilities, content.ability_upgrades)
 	phase = PHASE_PLAYING
 	_was_connected = true
 	_connecting = false
@@ -604,7 +613,7 @@ func _client_snapshot(msg: Dictionary) -> void:
 func _build_sim(seed_value: int) -> void:
 	sim = GameSimulation.new()
 	var count := maxi(slots.size(), 1)
-	sim.setup(content.config, content.enemies, content.weapons, content.waves, seed_value, count, content.upgrades, content.progression, content.weapon_upgrades, content.defenses)
+	sim.setup(content.config, content.enemies, content.weapons, content.waves, seed_value, count, content.upgrades, content.progression, content.weapon_upgrades, content.defenses, content.abilities, content.ability_upgrades)
 	for i in mini(slots.size(), sim.players.size()):
 		var slot: Dictionary = slots[i]
 		var player := sim.players[i]

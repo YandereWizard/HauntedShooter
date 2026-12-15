@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AbilityUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "lantern_oil"
+ability_id = "lantern"
+display_name = "Brighter Oil"
+effect_text = "+22 radius, +0.12s stun, +12 knockback, and 1 fewer kill to charge."
+max_stacks = 3
+price = 26
+radius = 22.0
+stun = 0.12
+knockback = 12.0
+charge = 1

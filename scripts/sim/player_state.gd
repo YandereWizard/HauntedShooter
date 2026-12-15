@@ -43,6 +43,16 @@ var gun_ranks: Dictionary = {}
 var ammo_by_gun: Dictionary = {}
 ## True after they press Ready in the shop.
 var shop_ready: bool = false
+## Equipped active ability. Empty until the pre-wave picker (or a switch).
+var ability_id: String = ""
+## Kill-points toward the next cast. Heavies add two. Capped at the cost.
+var ability_charge: int = 0
+## Seconds left on Spectral Rounds. Other abilities keep this at 0.
+var ability_left: float = 0.0
+## Ability upgrade id -> stacks. Kept per ability when the player switches.
+var ability_ranks: Dictionary = {}
+## True after they confirm the pre-wave ability card.
+var pick_ready: bool = false
 
 func to_dict() -> Dictionary:
 	var ids: Array = []
@@ -77,6 +87,13 @@ func to_dict() -> Dictionary:
 	var mag_rounds: Array = []
 	for mag_id in mag_ids:
 		mag_rounds.append(int(mags.get(mag_id, 0)))
+	var ability_ids: Array = []
+	for rank_id in ability_ranks.keys():
+		ability_ids.append(str(rank_id))
+	ability_ids.sort()
+	var ability_stacks: Array = []
+	for rank_id in ability_ids:
+		ability_stacks.append(int(ability_ranks.get(rank_id, 0)))
 	return {
 		"id": id,
 		"x": x,
@@ -105,6 +122,12 @@ func to_dict() -> Dictionary:
 		"gun_stacks": gun_stacks,
 		"mag_ids": mag_ids,
 		"mag_rounds": mag_rounds,
+		"ability_id": ability_id,
+		"ability_charge": ability_charge,
+		"ability_left": ability_left,
+		"ability_rank_ids": ability_ids,
+		"ability_rank_stacks": ability_stacks,
+		"pick_ready": pick_ready,
 	}
 
 static func from_dict(data: Dictionary) -> PlayerState:
@@ -151,4 +174,13 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	var mag_rounds: Array = data.get("mag_rounds", [])
 	for i in mag_ids.size():
 		state.ammo_by_gun[str(mag_ids[i])] = int(mag_rounds[i])
+	state.ability_id = str(data.get("ability_id", ""))
+	state.ability_charge = int(data.get("ability_charge", 0))
+	state.ability_left = float(data.get("ability_left", 0.0))
+	state.pick_ready = bool(data.get("pick_ready", false))
+	state.ability_ranks = {}
+	var ability_ids: Array = data.get("ability_rank_ids", [])
+	var ability_stacks: Array = data.get("ability_rank_stacks", [])
+	for i in ability_ids.size():
+		state.ability_ranks[str(ability_ids[i])] = int(ability_stacks[i])
 	return state

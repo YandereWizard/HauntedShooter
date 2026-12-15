@@ -14,7 +14,7 @@ godot --path .
 
 ### Solo
 
-Play Solo. Left-click a monster to focus it. Movement and firing are automatic. Keys 1, 2, and 3 equip the pistol, rifle, and SMG when that gun is owned. Q cycles the owned guns. Esc, or the gear in the corner, opens a pause menu with Resume, Settings, and Main Menu. The hill stays frozen until that menu is closed. A level-up that was already waiting on a card stays waiting, and a shop countdown does not tick while the menu is open. F2 or Tab toggles 1x and 2x test speed, including during a shop. A small 2x badge sits beside the wave counter, and "F2: speed" sits above the XP bar. The win and defeat screens have Retry and Main Menu.
+Play Solo. Before wave 1, pick one ability and press Ready. Left-click a monster to focus it. Movement and firing are automatic. E, or the west gamepad button, spends a full ability meter. Keys 1, 2, and 3 equip the pistol, rifle, and SMG when that gun is owned. Q cycles the owned guns. Esc, or the gear in the corner, opens a pause menu with Resume, Settings, and Main Menu. The hill stays frozen until that menu is closed. A level-up that was already waiting on a card stays waiting, and a shop countdown does not tick while the menu is open. F2 or Tab toggles 1x and 2x test speed, including during a shop. A small 2x badge sits beside the wave counter, and "F2: speed" sits above the XP bar. The win and defeat screens have Retry and Main Menu.
 
 ### Host a private game
 
@@ -78,24 +78,24 @@ godot --headless --path . -s res://tests/smoke_test.gd
 godot --headless --path . -s res://tests/net_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. The buyer takes the rifle and the SMG, boards, the gate, and the gun upgrade that helps the gun in hand, and it repairs when the house is hurting. It also checks priority, snapshots, house bites, level-up, reload, the distance-based fire rate on every gun, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, side spawns, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, and 3 to 5 should clear wave 20. A passing run prints `SMOKE PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle and the SMG, boards, the gate, and the gun upgrade that helps the gun in hand, and it repairs when the house is hurting. It buys at most two flask tiers, and only while the house is at least half health. It also checks the ability picker, charge, each cast, a switch that keeps ranks, priority, snapshots, house bites, level-up, reload, the distance-based fire rate on every gun, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, side spawns, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, and 3 to 5 should clear wave 20. A passing run prints `SMOKE PASS`.
 
-A solo buyer on the current numbers, seeds 1–8. Every seed buys the SMG and a pistol reload after wave 5, the rifle, boards, and the first SMG spread and damage tracks after wave 10, then the gate, a boards repair, and the rest of the SMG tracks after wave 15.
+A solo buyer on the current numbers, seeds 1–8. Every seed buys the SMG and a pistol reload after wave 5, the rifle, boards, and the first SMG spread and damage tracks after wave 10, then the gate and a boards repair after wave 15. Seeds that still have the house above half health also buy two Consecrated Brew tiers in that shop.
 
-| Seed | Result | Wave | House left | Kills | Boards repair at wave 15 |
+| Seed | Result | Wave | House left | Kills | Flask tiers at wave 15 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Lost | 19 | 0 / 608 | 267 / 297 | 9, after the gate |
-| 2 | Lost | 19 | 0 / 608 | 275 / 297 | 9, before the gate |
-| 3 | Won | 20 | 306 / 580 (53%) | 297 / 297 | 5, after the gate |
-| 4 | Lost | 20 | 0 / 580 | 293 / 297 | 9, after the gate |
-| 5 | Won | 20 | 308 / 580 (53%) | 297 / 297 | 9, after the gate |
-| 6 | Won | 20 | 209 / 608 (34%) | 297 / 297 | 9, after the gate |
-| 7 | Lost | 19 | 0 / 580 | 268 / 297 | 9, after the gate |
-| 8 | Lost | 20 | 0 / 608 | 284 / 297 | 9, after the gate |
+| 1 | Lost | 20 | 0 / 608 | 290 / 297 | 2, after a 5-point boards repair |
+| 2 | Won | 20 | 565 / 636 (89%) | 297 / 297 | 2 |
+| 3 | Lost | 19 | 0 / 580 | 267 / 297 | 0, house too hurt |
+| 4 | Lost | 20 | 0 / 580 | 289 / 297 | 0, house too hurt |
+| 5 | Won | 20 | 463 / 608 (76%) | 297 / 297 | 2 |
+| 6 | Won | 20 | 8 / 636 (1%) | 297 / 297 | 2 |
+| 7 | Lost | 20 | 0 / 608 | 290 / 297 | 0, house too hurt |
+| 8 | Lost | 20 | 0 / 580 | 296 / 297 | 2 |
 
-Three of eight clear wave 20. All eight reach wave 12. The losses are on waves 19 and 20. The smoke log prints each seed's purchases on the same line.
+Three of eight clear wave 20. All eight reach wave 12. The losses are on waves 19 and 20. Before abilities, the same eight seeds also cleared 3 of 8 (seeds 3, 5, and 6). The smoke log prints each seed's purchases on the same line.
 
-`net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, a shop purchase and Ready sync, the shop timeout, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click. A passing run prints `NET PASS`.
+`net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, the ability picker (one Ready does not start the hill; each player's choice survives the snapshot), a lantern cast the host applies, an ability upgrade that syncs, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, a shop purchase and Ready sync, the shop timeout, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click. A passing run prints `NET PASS`.
 
 ## Tune
 
@@ -109,6 +109,8 @@ Three of eight clear wave 20. All eight reach wave 12. The losses are on waves 1
 | `assets/data/weapons/smg.tres` | SMG damage, close rate, far falloff, spread, magazine, reload, and shop price |
 | `assets/data/weapon_upgrades/*.tres` | Shop tracks for one gun: effect, amount, max stacks, and base price |
 | `assets/data/defenses/*.tres` | Boards and the gate: health, price, and repair cost per missing point |
+| `assets/data/abilities/*.tres` | The four kill-charged abilities: charge cost, damage, radius, duration |
+| `assets/data/ability_upgrades/*.tres` | The three-tier Armory track for each ability |
 | `assets/data/upgrades/*.tres` | Per-defender level-up cards: effect, amount per stack, and max stacks |
 | `assets/data/progression.tres` | XP required for each level, and the base crit multiplier. The first seven steps are the original curve; later steps keep a defender gaining levels through wave 20 |
 | `assets/data/waves/wave_01.tres` … `wave_20.tres` | Who spawns, how many, the pause between spawns, and that wave's health multiplier |
@@ -118,4 +120,4 @@ Waves, enemies, weapons, and upgrades are loaded from their folders in filename 
 
 ## Screenshots
 
-`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). The pause pass adds a 2x mid-wave (`speed_2x.png`), the pause menu (`pause_menu.png`), the in-match settings (`pause_settings.png`), the "Ada paused the game" banner (`pause_banner.png`), and a far-target aim pose (`aim_far.png`). The shop pass adds the armory (`shop.png`, `shop_owned.png`), each gun in hand (`gun_starter_pistol.png`, `gun_rifle.png`, `gun_smg.png`), boards and the gate intact, cracked, and broken, and a flank coming up the hill (`side_spawns.png`). Older solo captures are in the same folder.
+`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). The pause pass adds a 2x mid-wave (`speed_2x.png`), the pause menu (`pause_menu.png`), the in-match settings (`pause_settings.png`), the "Ada paused the game" banner (`pause_banner.png`), and a far-target aim pose (`aim_far.png`). The shop pass adds the armory (`shop.png`, `shop_owned.png`), each gun in hand (`gun_starter_pistol.png`, `gun_rifle.png`, `gun_smg.png`), boards and the gate intact, cracked, and broken, and a flank coming up the hill (`side_spawns.png`). The ability pass adds the picker (`ability_picker.png`, `ability_picker_flask.png`), the meter empty, half full, and ready (`meter_empty.png`, `meter_partial.png`, `meter_ready.png`), each cast (`ability_flask.png`, `ability_salt.png`, `ability_spectral.png`, `ability_lantern.png`), and the Armory ability page (`armory_ability.png`). Older solo captures are in the same folder.

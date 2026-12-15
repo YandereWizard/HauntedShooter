@@ -10,7 +10,7 @@ class_name GameSimulation
 ## hill during either. A menu pause can call [method set_menu_hold] and the same
 ## gate freezes combat and the shop's ready timeout together.
 
-enum Phase { PREP, COMBAT, WON, LOST, LEVEL_UP, SHOP }
+enum Phase { PREP, COMBAT, WON, LOST, LEVEL_UP, SHOP, PICK }
 
 const STEP_HINT := 1.0 / 60.0
 
@@ -25,8 +25,16 @@ var weapon_upgrades: Dictionary = {}
 var defense_defs: Dictionary = {}
 ## id -> {owned: bool, hp: float}. Shared by the team.
 var defense_state: Dictionary = {}
+var abilities: Dictionary = {}
+var ability_upgrades: Dictionary = {}
 var shop_time: float = 0.0
+var pick_time: float = 0.0
 var purchase_log: Array[String] = []
+var flasks: Array = []
+var salts: Array = []
+var flares: Array = []
+var splashes: Array = []
+var next_effect_id: int = 1
 ## Menu pause. While set, combat and the shop countdown both hold still.
 var menu_hold: bool = false
 var progression: ProgressionData
@@ -64,7 +72,9 @@ func setup(
 	upgrade_map: Dictionary = {},
 	progression_data: ProgressionData = null,
 	weapon_upgrade_map: Dictionary = {},
-	defense_map: Dictionary = {}
+	defense_map: Dictionary = {},
+	ability_map: Dictionary = {},
+	ability_upgrade_map: Dictionary = {}
 ) -> void:
 	config = match_config
 	enemy_defs = enemy_map
@@ -73,11 +83,13 @@ func setup(
 	upgrades = upgrade_map
 	weapon_upgrades = weapon_upgrade_map
 	defense_defs = defense_map
+	abilities = ability_map
+	ability_upgrades = ability_upgrade_map
 	progression = progression_data
 	if waves.is_empty():
 		push_error("GameSimulation.setup requires at least one wave")
 	rng.seed = seed_value
-	phase = Phase.PREP
+	phase = Phase.PICK if not abilities.is_empty() else Phase.PREP
 	phase_time = 0.0
 	wave_index = 0
 	house_hp = config.house_max_hp
@@ -97,8 +109,14 @@ func setup(
 	xp = 0.0
 	pending_level_ups = 0
 	shop_time = 0.0
+	pick_time = 0.0
 	purchase_log = []
 	menu_hold = false
+	flasks = []
+	salts = []
+	flares = []
+	splashes = []
+	next_effect_id = 1
 	defense_state = {}
 	for defense_id in defense_defs.keys():
 		defense_state[str(defense_id)] = {"owned": false, "hp": 0.0}
@@ -118,8 +136,15 @@ func setup(
 		player.ammo_by_gun[player.weapon_id] = player.ammo
 		player.coins = 0
 		player.shop_ready = false
+		player.ability_id = ""
+		player.ability_charge = 0
+		player.ability_left = 0.0
+		player.pick_ready = false
 		players.append(player)
-	events.append({"kind": "prep", "wave": 1})
+	if phase == Phase.PICK:
+		events.append({"kind": "pick", "timeout": AbilityRules.PICK_TIMEOUT})
+	else:
+		events.append({"kind": "prep", "wave": 1})
 
 func house_max() -> float:
 	var bonus := 0.0
@@ -172,6 +197,9 @@ func tick(delta: float) -> void:
 	if phase == Phase.SHOP:
 		_tick_shop(delta)
 		return
+	if phase == Phase.PICK:
+		_tick_pick(delta)
+		return
 	delta = clampf(delta, 0.0, 0.05)
 	if delta <= 0.0:
 		return
@@ -185,15 +213,18 @@ func tick(delta: float) -> void:
 		return
 	phase_time += delta
 	_spawn(delta)
+	AbilityRules.tick_status(self, delta)
 	_move_enemies(delta)
 	_tick_players(delta, true)
 	_tick_projectiles(delta)
+	AbilityRules.tick_effects(self, delta)
 	_remove_dead()
 	_enemy_attacks(delta)
 	if house_hp <= 0.0:
 		house_hp = 0.0
 		phase = Phase.LOST
 		projectiles.clear()
+		AbilityRules.clear_effects(self)
 		events.append({"kind": "lost", "wave": wave_index + 1, "kills": kills})
 		return
 	if _open_level_up_if_needed():
@@ -356,6 +387,12 @@ func snapshot() -> Dictionary:
 		"xp": xp,
 		"pending_level_ups": pending_level_ups,
 		"shop_time": shop_time,
+		"pick_time": pick_time,
+		"next_effect_id": next_effect_id,
+		"flasks": AbilityRules._copy_rows(flasks),
+		"salts": AbilityRules._copy_rows(salts),
+		"flares": AbilityRules._copy_rows(flares),
+		"splashes": AbilityRules._copy_rows(splashes),
 		"defenses": _defense_rows(),
 		"players": player_rows,
 		"enemies": enemy_rows,
@@ -383,6 +420,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	xp = float(data.get("xp", 0.0))
 	pending_level_ups = int(data.get("pending_level_ups", 0))
 	shop_time = float(data.get("shop_time", 0.0))
+	AbilityRules.apply_effects(self, data)
 	if data.has("defenses"):
 		for row in data["defenses"]:
 			var defense_id := str(row.get("id", ""))
@@ -408,6 +446,7 @@ func _enter_prep() -> void:
 	phase_time = 0.0
 	spawn_queue = []
 	spawn_timer = 0.0
+	AbilityRules.clear_effects(self)
 	events.append({"kind": "prep", "wave": wave_index + 1})
 
 func _begin_combat() -> void:
@@ -541,7 +580,11 @@ func _impact_point(enemy: EnemyState, data: EnemyData) -> Vector2:
 
 func _move_enemies(delta: float) -> void:
 	for enemy in enemies:
-		if enemy.attacking or enemy.hp <= 0.0:
+		if enemy.hp <= 0.0:
+			continue
+		if enemy.stun_left > 0.0:
+			continue
+		if enemy.attacking:
 			continue
 		var data: EnemyData = enemy_defs.get(enemy.type_id)
 		if data == null or data.move_speed <= 0.0:
@@ -549,7 +592,7 @@ func _move_enemies(delta: float) -> void:
 		var goal := _attack_goal(enemy, data)
 		var y_left := enemy.y - goal.y
 		var x_left := goal.x - enemy.x
-		var step := data.move_speed * delta
+		var step := data.move_speed * AbilityRules.move_scale(enemy) * delta
 		# Climb at full move_speed. Close the slot sideways over the same
 		# climb so reaching the house does not add a long detour, and so they
 		# are spread across the front when they get there.
@@ -565,11 +608,12 @@ func _move_enemies(delta: float) -> void:
 		else:
 			enemy.y -= step
 			enemy.x += x_left * (step / y_left)
+		AbilityRules.hold_salt(self, enemy)
 
 func _enemy_attacks(delta: float) -> void:
 	var gate_up := _gate_up()
 	for enemy in enemies:
-		if not enemy.attacking or enemy.hp <= 0.0:
+		if enemy.stun_left > 0.0 or not enemy.attacking or enemy.hp <= 0.0:
 			continue
 		var data: EnemyData = enemy_defs.get(enemy.type_id)
 		if data == null:
@@ -636,16 +680,19 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			player.no_target_time += delta
 		else:
 			player.no_target_time = 0.0
-		if player.reload_left > 0.0:
+		var ghost := AbilityRules.spectral_on(player)
+		if ghost and player.reload_left > 0.0:
+			_finish_reload(player, weapon)
+		if not ghost and player.reload_left > 0.0:
 			player.reload_left = maxf(player.reload_left - delta, 0.0)
 			if player.reload_left > 0.0:
 				continue
 			_finish_reload(player, weapon)
 		var mag := _magazine_size(player, weapon)
-		if mag > 0 and player.ammo <= 0:
+		if not ghost and mag > 0 and player.ammo <= 0:
 			_begin_reload(player, weapon)
 			continue
-		if mag > 0 and player.ammo < mag and player.no_target_time >= weapon.idle_reload_seconds:
+		if not ghost and mag > 0 and player.ammo < mag and player.no_target_time >= weapon.idle_reload_seconds:
 			_begin_reload(player, weapon)
 			continue
 		if not allow_fire or target == null or player.cooldown > 0.0:
@@ -653,7 +700,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		var rate := aimed_shots_per_second(player, weapon, target)
 		_fire(player, target, weapon)
 		player.cooldown = 1.0 / maxf(rate, 0.01)
-		if mag > 0:
+		if not ghost and mag > 0:
 			player.ammo -= 1
 			if player.ammo <= 0:
 				_begin_reload(player, weapon)
@@ -690,6 +737,11 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 	)
 	shot.max_range = weapon.max_range
 	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
+	if AbilityRules.spectral_on(player):
+		var ghost_stats := AbilityRules.stats_for(self, player)
+		shot.damage *= float(ghost_stats.get("mult", 1.0))
+		shot.pierce += int(ghost_stats.get("pierce", 0))
+		shot.spectral = true
 	var crit_chance := clampf(_stat_sum(player, UpgradeData.Stat.CRIT_CHANCE), 0.0, 0.8)
 	var crit := false
 	if crit_chance > 0.0 and rng.randf() < crit_chance:
@@ -708,6 +760,7 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		"crit": crit,
 		"sound": weapon.shot_sound if weapon.shot_sound != "" else "shot",
 		"flash": shot.kind,
+		"spectral": shot.spectral,
 	})
 
 func _approach_velocity(enemy: EnemyState) -> Vector2:
@@ -792,33 +845,8 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 	var guard := 0
 	while best != null and guard < 8:
 		guard += 1
-		best.hp -= shot.damage
 		shot.hit_ids.append(best.id)
-		var killed := best.hp <= 0.0
-		events.append({
-			"kind": "hit",
-			"enemy_id": best.id,
-			"pos": current,
-			"amount": shot.damage,
-			"killed": killed,
-		})
-		if killed:
-			best.hp = 0.0
-			kills += 1
-			wave_killed += 1
-			_clear_priority(best.id)
-			var gained := _grant_xp(best, shot.owner_id)
-			var coins := _grant_coins(best, shot.owner_id)
-			events.append({
-				"kind": "died",
-				"enemy_id": best.id,
-				"type_id": best.type_id,
-				"pos": Vector2(best.x, best.y),
-				"height": body_height_of(best),
-				"xp": gained,
-				"coins": coins,
-				"owner_id": shot.owner_id,
-			})
+		hurt_enemy(best, shot.damage, shot.owner_id, current)
 		if shot.pierce <= 0:
 			return true
 		shot.pierce -= 1
@@ -863,6 +891,46 @@ func _remove_dead() -> void:
 
 ## Credits the kill immediately. The HUD may draw the bar behind the real total
 ## while soul wisps are still in flight; that delay is presentation only.
+func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2) -> void:
+	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0:
+		return
+	enemy.hp -= amount
+	var killed := enemy.hp <= 0.0
+	events.append({
+		"kind": "hit",
+		"enemy_id": enemy.id,
+		"pos": at,
+		"amount": amount,
+		"killed": killed,
+	})
+	if killed:
+		_note_kill(enemy, owner_id)
+
+
+func _note_kill(enemy: EnemyState, owner_id: int) -> void:
+	enemy.hp = 0.0
+	kills += 1
+	wave_killed += 1
+	_clear_priority(enemy.id)
+	var gained := _grant_xp(enemy, owner_id)
+	var coins := _grant_coins(enemy, owner_id)
+	AbilityRules.grant_charge(self, enemy, owner_id)
+	events.append({
+		"kind": "died",
+		"enemy_id": enemy.id,
+		"type_id": enemy.type_id,
+		"pos": Vector2(enemy.x, enemy.y),
+		"height": body_height_of(enemy),
+		"xp": gained,
+		"coins": coins,
+		"owner_id": owner_id,
+	})
+
+
+func magazine_size(player: PlayerState, weapon: WeaponData) -> int:
+	return _magazine_size(player, weapon)
+
+
 func _grant_xp(enemy: EnemyState, owner_id: int) -> float:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	if data == null:
@@ -1027,6 +1095,7 @@ func _resume_after_cards() -> void:
 		house_hp = 0.0
 		phase = Phase.LOST
 		projectiles.clear()
+		AbilityRules.clear_effects(self)
 		events.append({"kind": "lost", "wave": wave_index + 1, "kills": kills})
 		return
 	if spawn_queue.is_empty() and enemies.is_empty():
@@ -1301,6 +1370,7 @@ func _advance_after_clear() -> void:
 	if wave_index >= waves.size() - 1:
 		phase = Phase.WON
 		projectiles.clear()
+		AbilityRules.clear_effects(self)
 		events.append({"kind": "won", "kills": kills})
 		return
 	var cleared := wave_index + 1
@@ -1312,10 +1382,142 @@ func _advance_after_clear() -> void:
 	_enter_prep()
 
 
+func _tick_pick(delta: float) -> void:
+	pick_time += delta
+	if pick_time >= AbilityRules.PICK_TIMEOUT:
+		_close_pick(true)
+		return
+	if _everyone_picked():
+		_close_pick(false)
+
+
+func _close_pick(timed_out: bool) -> void:
+	if phase != Phase.PICK:
+		return
+	for player in players:
+		if player.ability_id == "" or not abilities.has(player.ability_id):
+			if abilities.has(AbilityRules.DEFAULT_ID):
+				player.ability_id = AbilityRules.DEFAULT_ID
+		player.pick_ready = false
+		player.ability_charge = 0
+		player.ability_left = 0.0
+	pick_time = 0.0
+	events.append({"kind": "pick_closed", "timed_out": timed_out})
+	_enter_prep()
+
+
+func _everyone_picked() -> bool:
+	var any := false
+	for player in players:
+		if not player.active:
+			continue
+		any = true
+		if player.ability_id == "" or not player.pick_ready:
+			return false
+	return any
+
+
+func choosing_pick_names() -> PackedStringArray:
+	var names := PackedStringArray()
+	for player in players:
+		if not player.active:
+			continue
+		var label := player.display_name if player.display_name != "" else "Player %d" % player.id
+		var state := "ready" if player.pick_ready else ("picked" if player.ability_id != "" else "choosing")
+		names.append("%s|%s" % [label, state])
+	return names
+
+
+func command_pick(player_id: int, ability_id: String) -> bool:
+	if phase != Phase.PICK:
+		return false
+	var player := player_by_id(player_id)
+	if player == null or not player.active or not abilities.has(ability_id):
+		return false
+	player.ability_id = ability_id
+	player.pick_ready = false
+	events.append({"kind": "pick_choice", "player_id": player.id, "id": ability_id})
+	return true
+
+
+func command_pick_ready(player_id: int) -> bool:
+	if phase != Phase.PICK:
+		return false
+	var player := player_by_id(player_id)
+	if player == null or not player.active or player.ability_id == "":
+		return false
+	player.pick_ready = true
+	events.append({"kind": "pick_ready", "player_id": player.id})
+	if _everyone_picked():
+		_close_pick(false)
+	return true
+
+
+func command_cast(player_id: int) -> bool:
+	return AbilityRules.cast(self, player_by_id(player_id))
+
+
+func command_switch_ability(player_id: int, ability_id: String) -> bool:
+	if phase != Phase.SHOP:
+		return false
+	var player := player_by_id(player_id)
+	if player == null or not player.active or not abilities.has(ability_id):
+		return false
+	if player.ability_id == ability_id:
+		return true
+	if player.coins < AbilityRules.SWITCH_COST:
+		return false
+	player.coins -= AbilityRules.SWITCH_COST
+	player.ability_id = ability_id
+	player.ability_charge = 0
+	player.ability_left = 0.0
+	purchase_log.append("switch %s" % ability_id)
+	events.append({"kind": "purchase", "player_id": player.id, "id": ability_id, "what": "ability"})
+	return true
+
+
+func command_buy_ability(player_id: int, upgrade_id: String) -> bool:
+	if phase != Phase.SHOP:
+		return false
+	var player := player_by_id(player_id)
+	var data: AbilityUpgradeData = ability_upgrades.get(upgrade_id)
+	if player == null or not player.active or data == null:
+		return false
+	if data.ability_id != player.ability_id:
+		return false
+	var have := int(player.ability_ranks.get(upgrade_id, 0))
+	if have >= data.max_stacks:
+		return false
+	var cost := AbilityRules.price(data, have)
+	if cost <= 0 or player.coins < cost:
+		return false
+	player.coins -= cost
+	player.ability_ranks[upgrade_id] = have + 1
+	var cap := AbilityRules.charge_cost(self, player)
+	if cap > 0:
+		player.ability_charge = mini(player.ability_charge, cap)
+	purchase_log.append("ability %s" % upgrade_id)
+	events.append({"kind": "purchase", "player_id": player.id, "id": upgrade_id, "what": "ability_upgrade"})
+	return true
+
+
+func command_ability(player_id: int, action: String, id: String = "") -> bool:
+	match action:
+		"pick":
+			return command_pick(player_id, id)
+		"ready":
+			return command_pick_ready(player_id)
+		"cast":
+			return command_cast(player_id)
+		_:
+			return false
+
+
 func _open_shop(cleared: int) -> void:
 	phase = Phase.SHOP
 	shop_time = 0.0
 	projectiles.clear()
+	AbilityRules.clear_effects(self)
 	for player in players:
 		player.shop_ready = false
 	purchase_log.append("shop after wave %d" % cleared)
@@ -1544,6 +1746,10 @@ func command_shop(player_id: int, action: String, id: String, full: bool = true)
 			return command_buy_defense(player_id, id)
 		"repair":
 			return command_repair(player_id, id, full)
+		"ability":
+			return command_switch_ability(player_id, id)
+		"ability_upgrade":
+			return command_buy_ability(player_id, id)
 		"ready":
 			return command_shop_ready(player_id, true)
 		"equip":

@@ -4,7 +4,7 @@ var _streams: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
 
 func setup() -> void:
-	for name in ["shot", "shot_rifle", "shot_smg", "coin", "reload_click", "reload_clack", "chime", "hit", "death", "house", "wave", "win", "lose"]:
+	for name in ["shot", "shot_rifle", "shot_smg", "coin", "reload_click", "reload_clack", "chime", "hit", "death", "house", "wave", "win", "lose", "ability_flask", "ability_salt", "ability_spectral", "ability_lantern"]:
 		var path := "res://assets/audio/%s.wav" % name
 		if ResourceLoader.exists(path):
 			_streams[name] = load(path)

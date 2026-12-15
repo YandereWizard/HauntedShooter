@@ -12,6 +12,11 @@ var attacking: bool = false
 var slot_x: float = 0.0
 ## Seconds of strike pose left. The view reads this; it does not affect damage.
 var swing: float = 0.0
+## Seconds of holy-water slow left, and the fraction of speed removed.
+var slow_left: float = 0.0
+var slow_amount: float = 0.0
+## Seconds a lantern flare keeps this enemy from moving or biting.
+var stun_left: float = 0.0
 
 func to_dict() -> Dictionary:
 	return {
@@ -24,6 +29,9 @@ func to_dict() -> Dictionary:
 		"attacking": attacking,
 		"slot_x": slot_x,
 		"swing": swing,
+		"slow_left": slow_left,
+		"slow_amount": slow_amount,
+		"stun_left": stun_left,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -37,4 +45,7 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.attacking = bool(data["attacking"])
 	state.slot_x = float(data.get("slot_x", 0.0))
 	state.swing = float(data.get("swing", 0.0))
+	state.slow_left = float(data.get("slow_left", 0.0))
+	state.slow_amount = float(data.get("slow_amount", 0.0))
+	state.stun_left = float(data.get("stun_left", 0.0))
 	return state

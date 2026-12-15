@@ -119,6 +119,10 @@ func _run_net() -> String:
 		var why := "match did not start (ada=%s tick=%d bo=%s tick=%d)" % [ada.phase, ada.latest_tick, bo.phase, bo.latest_tick]
 		_close_all(sessions)
 		return why
+	var pick_error := _check_ability_pick(sessions, host, ada, bo)
+	if pick_error != "":
+		_close_all(sessions)
+		return pick_error
 	host.sim.phase_time = host.sim.config.prep_seconds
 	for i in 90:
 		host.tick_host(STEP)
@@ -210,6 +214,10 @@ func _run_net() -> String:
 	if shop_error != "":
 		_close_all(sessions)
 		return shop_error
+	var cast_error := _check_ability_cast(sessions, host, ada)
+	if cast_error != "":
+		_close_all(sessions)
+		return cast_error
 	var ada_slot := ada.local_slot
 	ada.leave()
 	if not _until(sessions, func() -> bool:
@@ -632,6 +640,80 @@ func _close_all(sessions: Array) -> void:
 	for session in sessions:
 		if session != null:
 			session.leave()
+
+func _check_ability_pick(sessions: Array, host: CoopSession, ada: CoopSession, bo: CoopSession) -> String:
+	if host.sim.phase != GameSimulation.Phase.PICK:
+		return "co-op did not open the ability picker"
+	ada.send_ability("pick", "salt")
+	if not _until(sessions, func() -> bool:
+		var player := host.sim.player_by_id(ada.local_slot)
+		return player != null and player.ability_id == "salt"
+	, 1.0):
+		return "Ada's ability pick did not reach the host"
+	ada.send_ability("ready", "")
+	_pump_once(sessions)
+	if host.sim.phase != GameSimulation.Phase.PICK:
+		return "one ready player closed the ability picker"
+	host.sim.command_pick(host.local_slot, "flask")
+	host.sim.command_pick_ready(host.local_slot)
+	bo.send_ability("pick", "lantern")
+	bo.send_ability("ready", "")
+	if not _until(sessions, func() -> bool:
+		return host.sim.phase != GameSimulation.Phase.PICK and int(ada.latest_snapshot.get("phase", int(GameSimulation.Phase.PICK))) != GameSimulation.Phase.PICK
+	, 1.0):
+		return "the ability picker stayed open after everyone was ready"
+	var ada_row := _player_row(ada.latest_snapshot, ada.local_slot)
+	if str(ada_row.get("ability_id", "")) != "salt":
+		return "Ada's client did not keep the salt pick"
+	return ""
+
+
+func _check_ability_cast(sessions: Array, host: CoopSession, ada: CoopSession) -> String:
+	host.sim.phase = GameSimulation.Phase.COMBAT
+	host.sim.enemies.clear()
+	host.sim.spawn_queue.clear()
+	host.sim.projectiles.clear()
+	host.sim.pending_level_ups = 0
+	var ada_player := host.sim.player_by_id(ada.local_slot)
+	if ada_player == null:
+		return "Ada was missing for the ability cast"
+	ada_player.ability_id = "lantern"
+	ada_player.ability_charge = AbilityRules.charge_cost(host.sim, ada_player)
+	ada_player.ability_left = 0.0
+	var foe := EnemyState.new()
+	foe.id = 91
+	foe.type_id = "regular_zombie"
+	foe.x = ada_player.x
+	foe.y = host.sim.config.attack_line_y
+	foe.hp = 80.0
+	foe.attacking = true
+	foe.attack_timer = 4.0
+	foe.slot_x = foe.x
+	host.sim.enemies = [foe]
+	var y_before := foe.y
+	ada.send_ability("cast", "")
+	if not _until(sessions, func() -> bool:
+		var row := _player_row(ada.latest_snapshot, ada.local_slot)
+		return int(row.get("ability_charge", -1)) == 0 and not (ada.latest_snapshot.get("flares", []) as Array).is_empty()
+	, 1.0):
+		return "Ada's lantern cast did not sync"
+	var stunned := false
+	for enemy in host.sim.enemies:
+		if enemy.id == 91 and enemy.stun_left > 0.5 and enemy.y > y_before + 40.0:
+			stunned = true
+	if not stunned:
+		return "the host did not stun the lantern target"
+	host.sim.phase = GameSimulation.Phase.SHOP
+	ada_player.coins = 80
+	ada_player.ability_ranks.clear()
+	ada.send_shop("ability_upgrade", "lantern_oil", true)
+	if not _until(sessions, func() -> bool:
+		var player := host.sim.player_by_id(ada.local_slot)
+		return player != null and int(player.ability_ranks.get("lantern_oil", 0)) == 1 and player.coins < 80
+	, 1.0):
+		return "Ada's ability upgrade did not sync"
+	return ""
+
 
 func _click_control(button: Button) -> void:
 	var point := button.get_global_rect().get_center()
