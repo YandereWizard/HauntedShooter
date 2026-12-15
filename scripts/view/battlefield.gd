@@ -78,6 +78,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_armory_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "lane" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_lane_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -1021,6 +1025,71 @@ func _run_armory_capture() -> void:
 	await _shot("side_spawns")
 	print("ARMORY_CAPTURE_DONE")
 	get_tree().quit(0)
+
+func _run_lane_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_fast_forward(func() -> bool:
+		return sim.phase == GameSimulation.Phase.COMBAT and sim.wave_index == 0 and sim.enemies.size() >= 2
+	)
+	await _shot("lane_view")
+	_place_spawn_heavies()
+	await _shot("lane_spawn_hidden")
+	var entered := false
+	for _i in 180:
+		sim.tick(STEP)
+		sim.consume_events()
+		if _spawn_entered():
+			entered = true
+			break
+	await _shot("lane_spawn_enter")
+	for _i in 36:
+		sim.tick(STEP)
+		sim.consume_events()
+	await _shot("lane_spawn_in")
+	_open_menu()
+	_hud.set_match_chrome(true, "", 1)
+	await _shot("lane_pause")
+	_close_menu()
+	_hud.set_match_chrome(false, "", 1)
+	sim.phase = GameSimulation.Phase.SHOP
+	_hud.refresh(sim)
+	await _shot("lane_shop")
+	sim.phase = GameSimulation.Phase.COMBAT
+	get_window().mode = Window.MODE_FULLSCREEN
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	await _shot("lane_fullscreen")
+	print("LANE_CAPTURE_DONE entered=", entered, " feet=", SpawnLanes.FEET_Y, " left=", SpawnLanes.LEFT_X, " attack=", sim.config.attack_line_y, " window=", get_window().size, " mode=", get_window().mode)
+	get_tree().quit(0)
+
+func _place_spawn_heavies() -> void:
+	sim.enemies.clear()
+	sim.spawn_queue.clear()
+	for player in sim.players:
+		player.cooldown = 999.0
+	var spots := [
+		Vector2(SpawnLanes.LEFT_X, SpawnLanes.FEET_Y),
+		Vector2((sim.config.spawn_x_min + sim.config.spawn_x_max) * 0.5, SpawnLanes.FEET_Y),
+		Vector2(SpawnLanes.RIGHT_X, SpawnLanes.FEET_Y),
+	]
+	for i in spots.size():
+		var foe := EnemyState.new()
+		foe.id = 40 + i
+		foe.type_id = "heavy_zombie"
+		foe.x = spots[i].x
+		foe.y = spots[i].y
+		foe.hp = 500.0
+		foe.slot_x = sim.config.mansion_center_x
+		sim.enemies.append(foe)
+
+func _spawn_entered() -> bool:
+	for enemy in sim.enemies:
+		var height := sim.body_height_of(enemy)
+		var head := enemy.y - height
+		if head < SpawnLanes.VIEW_H - 8.0 and enemy.x > 8.0 and enemy.x < SpawnLanes.VIEW_W - 8.0:
+			return true
+	return false
 
 func _shot(name: String) -> void:
 	_sync_views()

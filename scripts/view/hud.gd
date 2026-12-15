@@ -160,53 +160,52 @@ func refresh(sim: GameSimulation) -> void:
 		_fit_center(_end_panel)
 
 func _build_top_bar() -> void:
-	var bar := PanelContainer.new()
-	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_left = 20.0
-	bar.offset_top = 16.0
-	bar.offset_right = -20.0
-	bar.offset_bottom = 168.0
-	bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.04, 0.08, 0.82)
-	style.border_color = Color(0.9, 0.82, 0.64, 0.28)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(14)
-	style.content_margin_left = 22.0
-	style.content_margin_right = 22.0
-	style.content_margin_top = 12.0
-	style.content_margin_bottom = 12.0
-	bar.add_theme_stylebox_override("panel", style)
-	add_child(bar)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 36)
-	bar.add_child(row)
-
+	# Edge clusters only. The center of the top is the roof the defenders stand on.
+	var left := _edge_panel()
+	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	left.offset_left = 16.0
+	left.offset_top = 12.0
+	left.offset_right = 312.0
+	left.offset_bottom = 168.0
+	add_child(left)
 	var house_box := VBoxContainer.new()
-	house_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	house_box.add_theme_constant_override("separation", 6)
-	row.add_child(house_box)
-	_house_label = _label("House", 32)
+	house_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	house_box.add_theme_constant_override("separation", 4)
+	left.add_child(house_box)
+	_house_label = _label("House", 26)
 	house_box.add_child(_house_label)
 	_house_bar = _bar(Color("3EBE4A"))
-	_house_bar.custom_minimum_size = Vector2(360, 26)
+	_house_bar.custom_minimum_size = Vector2(250, 16)
+	_house_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	house_box.add_child(_house_bar)
-	_ammo_label = _label("8 / ∞", 22)
+	_ammo_label = _label("8 / ∞", 20)
 	_ammo_label.add_theme_color_override("font_color", Color("F0D48A"))
 	house_box.add_child(_ammo_label)
+	# Room under the ammo line for an ability meter. Nothing else sits here.
+	var ability_gap := Control.new()
+	ability_gap.name = "AbilityGap"
+	ability_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ability_gap.custom_minimum_size = Vector2(250, 36)
+	house_box.add_child(ability_gap)
 
+	var right := _edge_panel()
+	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	right.offset_left = -400.0
+	right.offset_top = 12.0
+	right.offset_right = -74.0
+	right.offset_bottom = 196.0
+	add_child(right)
 	var wave_box := VBoxContainer.new()
-	wave_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wave_box.add_theme_constant_override("separation", 4)
-	row.add_child(wave_box)
+	wave_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wave_box.add_theme_constant_override("separation", 3)
+	right.add_child(wave_box)
 	var wave_head := HBoxContainer.new()
-	wave_head.alignment = BoxContainer.ALIGNMENT_CENTER
-	wave_head.add_theme_constant_override("separation", 10)
+	wave_head.alignment = BoxContainer.ALIGNMENT_END
+	wave_head.add_theme_constant_override("separation", 8)
 	wave_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wave_box.add_child(wave_head)
-	_wave_label = _label("Wave 1 / 20", 32)
-	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wave_label = _label("Wave 1 / 20", 26)
+	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wave_head.add_child(_wave_label)
 	_speed_badge = PanelContainer.new()
 	_speed_badge.visible = false
@@ -221,27 +220,38 @@ func _build_top_bar() -> void:
 	badge_style.content_margin_top = 2
 	badge_style.content_margin_bottom = 2
 	_speed_badge.add_theme_stylebox_override("panel", badge_style)
-	_speed_label = _label("2x", 22, Color("F0D48A"))
+	_speed_label = _label("2x", 20, Color("F0D48A"))
 	_speed_badge.add_child(_speed_label)
 	wave_head.add_child(_speed_badge)
 	_progress = _bar(Color("F0D48A"))
-	_progress.custom_minimum_size = Vector2(260, 20)
-	_progress.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_progress.custom_minimum_size = Vector2(220, 18)
+	_progress.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wave_box.add_child(_progress)
-	_left_label = _label("Get ready", 22)
-	_left_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_left_label = _label("Get ready", 20)
+	_left_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wave_box.add_child(_left_label)
-
-	var kill_box := VBoxContainer.new()
-	kill_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(kill_box)
-	_kills_label = _label("Kills  0", 30)
+	_kills_label = _label("Kills  0", 22)
 	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	kill_box.add_child(_kills_label)
-	_coins_label = _label("Coins  0", 26)
+	wave_box.add_child(_kills_label)
+	_coins_label = _label("Coins  0", 22)
 	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_coins_label.add_theme_color_override("font_color", Color("F0C14A"))
-	kill_box.add_child(_coins_label)
+	wave_box.add_child(_coins_label)
+
+
+func _edge_panel() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.04, 0.03, 0.07, 0.28)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	panel.add_theme_stylebox_override("panel", style)
+	return panel
 
 
 func coin_home() -> Vector2:
@@ -737,10 +747,10 @@ func set_overlay(mode: String) -> void:
 func _build_chrome() -> void:
 	_gear = preload("res://scripts/view/gear_button.gd").new()
 	_gear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_gear.offset_left = -70.0
-	_gear.offset_right = -22.0
-	_gear.offset_top = 180.0
-	_gear.offset_bottom = 226.0
+	_gear.offset_left = -62.0
+	_gear.offset_right = -16.0
+	_gear.offset_top = 14.0
+	_gear.offset_bottom = 60.0
 	_gear.pressed.connect(func() -> void:
 		if on_gear.is_valid():
 			on_gear.call()
@@ -756,10 +766,10 @@ func _build_chrome() -> void:
 	add_child(_hint_speed)
 	_fps_label = _label("", 18, Color("F6EBD4"))
 	_fps_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_fps_label.offset_left = 28.0
-	_fps_label.offset_top = 180.0
+	_fps_label.offset_left = 20.0
+	_fps_label.offset_top = 176.0
 	_fps_label.offset_right = 180.0
-	_fps_label.offset_bottom = 210.0
+	_fps_label.offset_bottom = 206.0
 	_fps_label.visible = false
 	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fps_label)
@@ -920,9 +930,12 @@ func _label(text: String, size: int, color: Color = Color("F6EBD4")) -> Label:
 	label.text = text
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	label.add_theme_constant_override("shadow_offset_x", 2)
 	label.add_theme_constant_override("shadow_offset_y", 2)
+	label.add_theme_constant_override("outline_size", 5)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
 	return label
 
 func _bar(fill: Color) -> ProgressBar:
@@ -934,7 +947,9 @@ func _bar(fill: Color) -> ProgressBar:
 
 func _paint_bar(bar: ProgressBar, fill: Color) -> void:
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.5)
+	back.bg_color = Color(0.16, 0.12, 0.1, 0.78)
+	back.border_color = Color(0.91, 0.83, 0.65, 0.75)
+	back.set_border_width_all(1)
 	back.set_corner_radius_all(7)
 	var front := StyleBoxFlat.new()
 	front.bg_color = fill

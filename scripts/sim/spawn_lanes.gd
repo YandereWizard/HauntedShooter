@@ -1,18 +1,23 @@
 extends RefCounted
 class_name SpawnLanes
 
-## Feet start just below the 1920×1080 frame, and the side lanes start just
-## outside it, so a body walks into view instead of appearing whole.
+## Feet start below the 1920×1080 frame, and the side lanes start outside it,
+## so a body walks into view instead of appearing whole.
 ## The climb itself stays in the simulation: y decreases every step, and x
 ## only eases toward the porch. Nobody walks sideways along the roof.
 
 const VIEW_W := 1920.0
 const VIEW_H := 1080.0
-## Tall enough that a heavy's head is still below the frame. Shorter types
-## start a little further down, which keeps one spawn line for every lane.
-const FEET_Y := 1272.0
-const LEFT_X := -78.0
-const RIGHT_X := 1998.0
+## Heavy art is 514px tall and up to 454px wide. At the near depth scale the
+## body is 132×1.28, about 169px above the feet and 84px past them on either
+## side. 48px more keeps that sprite off the frame through camera shake, at
+## 16:9 and in fullscreen (the viewport stays this size).
+const SPRITE_ABOVE_FEET := 176.0
+const SPRITE_HALF_WIDTH := 84.0
+const SPAWN_MARGIN := 48.0
+const FEET_Y := VIEW_H + SPRITE_ABOVE_FEET + SPAWN_MARGIN
+const LEFT_X := -(SPRITE_HALF_WIDTH + SPAWN_MARGIN)
+const RIGHT_X := VIEW_W + SPRITE_HALF_WIDTH + SPAWN_MARGIN
 
 static func pick(config: MatchConfig, rng: RandomNumberGenerator, enemies: Array) -> Vector2:
 	# 0 left, 1 right, 2 and 3 the old center band. Center stays the common path.
