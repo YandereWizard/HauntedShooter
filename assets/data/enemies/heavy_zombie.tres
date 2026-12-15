@@ -6,11 +6,11 @@
 script = ExtResource("1_enemy")
 id = "heavy_zombie"
 display_name = "Heavy Zombie"
-max_health = 96.0
-move_speed = 96.0
+max_health = 84.0
+move_speed = 53.0
 attack_damage = 12.0
-attack_interval = 1.20
-attack_windup = 0.18
+attack_interval = 1.50
+attack_windup = 0.26
 attack_range = 0.0
 body_height = 132.0
 body_radius = 40.0

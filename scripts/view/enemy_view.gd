@@ -57,7 +57,9 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 		if enemy.attacking:
 			tex = _walk[0]
 		else:
-			var index := int(_travel / 22.0) % _walk.size()
+			# Distance, not a clock, so a slower walk plays the cycle slower
+			# and the planted foot stays with the ground.
+			var index := int(_travel / _step_pixels()) % _walk.size()
 			tex = _walk[index]
 	if tex == null:
 		_sprite.texture = null
@@ -86,6 +88,17 @@ func _process(delta: float) -> void:
 	flash = maxf(flash - delta, 0.0)
 	if _sprite != null:
 		_sprite.modulate = Color(2.4, 2.4, 2.4) if flash > 0.0 else Color.WHITE
+
+## World pixels of travel for one walk frame. Matches the gap between the
+## two feet in the art, at each type's on-screen height.
+func _step_pixels() -> float:
+	match type_id:
+		"heavy_zombie":
+			return 36.0
+		"fast_skeleton":
+			return 16.0
+		_:
+			return 16.0
 
 func _sole_texel(tex: Texture2D) -> Vector2:
 	var key := tex.resource_path if not tex.resource_path.is_empty() else str(tex.get_rid())

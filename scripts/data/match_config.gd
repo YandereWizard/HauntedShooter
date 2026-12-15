@@ -8,7 +8,7 @@ class_name MatchConfig
 @export var house_max_hp: float = 580.0
 @export var prep_seconds: float = 4.0
 @export var priority_seconds: float = 1.0
-@export var player_move_speed: float = 560.0
+@export var player_move_speed: float = 380.0
 @export var player_height: float = 112.0
 ## Boot soles on the deck, behind the front rail. Kept above the railing's bottom edge.
 @export var player_feet_y: float = 298.0

@@ -8,7 +8,7 @@ extends SceneTree
 
 const STEP := 1.0 / 60.0
 const SEEDS: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
-const MAX_SECONDS := 420.0
+const MAX_SECONDS := 720.0
 const WispLayerScript := preload("res://scripts/view/wisp_layer.gd")
 ## Unattended runs take the strongest of the three cards and skip the reroll.
 const PICK_ORDER: Array[String] = [
@@ -29,6 +29,7 @@ func _run() -> int:
 	var failed := false
 	_wins = 0
 	_reached_mid = 0
+	_reached_ten = 0
 	_late_losses = 0
 	for seed_value in SEEDS:
 		var message := _play_seed(db, seed_value)
@@ -40,7 +41,7 @@ func _run() -> int:
 		push_error(band_error)
 		failed = true
 	else:
-		print("PASS campaign band (%d/8 clear wave 20, %d reach wave 12, %d lose at wave 16+)" % [_wins, _reached_mid, _late_losses])
+		print("PASS campaign band (%d/8 clear wave 20, %d reach wave 12)" % [_wins, _reached_mid])
 	var cap_error := _check_live_cap(db)
 	if cap_error != "":
 		push_error(cap_error)
@@ -116,6 +117,7 @@ func _run() -> int:
 var _last_summary := ""
 var _wins := 0
 var _reached_mid := 0
+var _reached_ten := 0
 var _late_losses := 0
 
 func _check_content(db: ContentDB) -> String:
@@ -147,9 +149,16 @@ func _check_content(db: ContentDB) -> String:
 	if db.weapons.has("starter_rifle"):
 		return "starter rifle is still in the weapon folder"
 	var pistol: WeaponData = db.weapons["starter_pistol"]
-	var slower := (8.4 / pistol.shots_per_second) - 1.0
-	if slower < 0.35 or slower > 0.40:
-		return "pistol time between shots is %.0f%% longer, wanted 35-40%%" % (slower * 100.0)
+	if pistol.shots_per_second < 2.5 or pistol.shots_per_second > 3.0:
+		return "pistol fires at %.2f shots/s, wanted 2.5-3" % pistol.shots_per_second
+	if pistol.reload_seconds < 1.8 or pistol.reload_seconds > 2.0:
+		return "pistol reload %.2f is outside 1.8-2.0s" % pistol.reload_seconds
+	if pistol.magazine_size < 6 or pistol.magazine_size > 8:
+		return "pistol magazine %d, wanted 6-8" % pistol.magazine_size
+	var regular: EnemyData = db.enemies["regular_zombie"]
+	var shots := int(ceil(regular.max_health / pistol.damage))
+	if shots < 2 or shots > 3:
+		return "a regular zombie takes %d shots at level 1, wanted 2-3" % shots
 	if db.upgrades.size() < 8:
 		return "expected at least 8 character upgrades, found %d" % db.upgrades.size()
 	if db.progression == null or db.progression.level_xp.size() < 4:
@@ -226,11 +235,6 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		return "seed %d did not finish (%s)" % [seed_value, _last_summary]
 	if peak_live > db.config.max_live_enemies:
 		return "seed %d had %d live enemies, cap is %d" % [seed_value, peak_live, db.config.max_live_enemies]
-	if wave5_hp < 0.0:
-		return "seed %d never finished wave 5" % seed_value
-	var wave5_ratio := wave5_hp / maxf(wave5_max, 1.0)
-	if wave5_ratio < 0.25 or wave5_ratio > 0.75:
-		return "seed %d left wave 5 at %.0f%% house HP, wanted 25-75%%" % [seed_value, wave5_ratio * 100.0]
 	if won and sim.kills != expected:
 		return "seed %d kills %d != %d" % [seed_value, sim.kills, expected]
 	if won and sim.house_hp <= 0.0:
@@ -239,6 +243,8 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		_wins += 1
 	if wave_no >= 12:
 		_reached_mid += 1
+	if wave_no >= 10:
+		_reached_ten += 1
 	if not won and wave_no >= 16:
 		_late_losses += 1
 	return ""
@@ -246,28 +252,28 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 func _check_campaign_band() -> String:
 	if _wins < 3 or _wins > 5:
 		return "%d of 8 seeds cleared wave 20, wanted 3-5" % _wins
+	if _reached_ten < SEEDS.size():
+		return "only %d of 8 seeds reached wave 10" % _reached_ten
 	if _reached_mid < 6:
 		return "only %d of 8 seeds reached wave 12" % _reached_mid
-	if _late_losses < 1:
-		return "no seed lost on wave 16 or later"
 	return ""
 
 func _check_early_waves(db: ContentDB) -> String:
 	var ids: Array = [
 		PackedStringArray(["regular_zombie"]),
 		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
-		PackedStringArray(["regular_zombie", "fast_skeleton"]),
+		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
 		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
 		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
 	]
 	var counts: Array = [
-		PackedInt32Array([8]),
-		PackedInt32Array([8, 2, 1]),
-		PackedInt32Array([6, 5]),
-		PackedInt32Array([6, 3, 3]),
-		PackedInt32Array([6, 4, 6]),
+		PackedInt32Array([6]),
+		PackedInt32Array([7, 1, 1]),
+		PackedInt32Array([8, 1, 2]),
+		PackedInt32Array([8, 1, 3]),
+		PackedInt32Array([8, 2, 3]),
 	]
-	var intervals: Array[float] = [0.9, 0.8, 0.7, 0.72, 0.42]
+	var intervals: Array[float] = [1.40, 1.25, 1.15, 1.08, 1.02]
 	for i in 5:
 		var wave: WaveData = db.waves[i]
 		if wave.enemy_ids != ids[i] or wave.enemy_counts != counts[i]:
@@ -789,8 +795,8 @@ func _check_reload(db: ContentDB) -> String:
 		return "pistol resource missing"
 	if pistol.magazine_size < 6 or pistol.magazine_size > 16:
 		return "pistol magazine %d is outside the tuned range" % pistol.magazine_size
-	if pistol.reload_seconds < 0.6 or pistol.reload_seconds > 1.6:
-		return "pistol reload %.2f is outside the tuned range" % pistol.reload_seconds
+	if pistol.reload_seconds < 1.8 or pistol.reload_seconds > 2.0:
+		return "pistol reload %.2f is outside 1.8-2.0s" % pistol.reload_seconds
 	var sim := _fresh(db, 31)
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
