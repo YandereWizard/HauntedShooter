@@ -278,7 +278,7 @@ func _fill_guns(player: PlayerState) -> void:
 	_guns.add_child(_label("Guns", 26, Color("2A1C16")))
 	var hand := _weapon_name(_loadout_id(player, player.active_slot))
 	var holster := _weapon_name(_loadout_id(player, 1 - clampi(player.active_slot, 0, 1)))
-	var carrying := _label("In hand  %s     Holster  %s" % [hand, holster], 18, Color("6B4A28"))
+	var carrying := _label("In hand  %s     Holster  %s" % [hand, holster], 22, Color("5C4030"))
 	_guns.add_child(carrying)
 	var ids: Array = _sim.weapons.keys()
 	ids.sort_custom(func(a: String, b: String) -> bool:
@@ -293,7 +293,7 @@ func _fill_guns(player: PlayerState) -> void:
 		if data.slot <= 0 and data.shop_price <= 0 and id != _sim.config.starting_weapon_id:
 			continue
 		_guns.add_child(_gun_card(player, data))
-	var hint := _label("Space swaps     1 and 2 select a slot", 18, Color("6B4A28"))
+	var hint := _label("Space or Y swaps", 22, Color("5C4030"))
 	_guns.add_child(hint)
 
 
@@ -357,7 +357,7 @@ func _replace_row(player: PlayerState, data: WeaponData, owned: bool) -> VBoxCon
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 4)
-	column.add_child(_label("Replaces", 16, Color("6B4A28")))
+	column.add_child(_label("Replace which gun?", 22, Color("2A1C16")))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 8)

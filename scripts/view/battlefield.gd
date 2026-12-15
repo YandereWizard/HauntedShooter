@@ -188,17 +188,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_weapon_slot(0)
 			get_viewport().set_input_as_handled()
 			return
-		if event is InputEventKey and event.pressed and not event.echo:
-			var key := event as InputEventKey
-			var slot := -1
-			if key.keycode == KEY_1 or key.physical_keycode == KEY_1:
-				slot = 1
-			elif key.keycode == KEY_2 or key.physical_keycode == KEY_2:
-				slot = 2
-			if slot > 0:
-				_weapon_slot(slot)
-				get_viewport().set_input_as_handled()
-				return
 	if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK:
 		return
 	var echoed := event is InputEventKey and (event as InputEventKey).echo

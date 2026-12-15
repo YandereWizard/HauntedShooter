@@ -1861,6 +1861,7 @@ func command_equip(player_id: int, weapon_id: String, replace_slot: int = -1) ->
 
 
 ## Slot 0 swaps the two carried guns. Slots 1 and 2 draw that loadout slot.
+## Space and gamepad Y send slot 0. There is no direct slot key.
 func command_weapon_slot(player_id: int, slot: int) -> bool:
 	if slot <= 0:
 		return command_swap(player_id)

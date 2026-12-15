@@ -229,7 +229,7 @@ func _build_top_bar() -> void:
 	_ammo_label = _label("8 / ∞", 20)
 	_ammo_label.add_theme_color_override("font_color", Color("F0D48A"))
 	left.add_child(_ammo_label)
-	_holster_label = _label("", 15, Color("B7A88A"))
+	_holster_label = _label("", 16, Color("B7A88A"))
 	left.add_child(_holster_label)
 	_level_label = _label("Lv 1    0 / 45", 20, Color("F6E7C8"))
 	left.add_child(_level_label)
@@ -1090,7 +1090,7 @@ func _build_pause() -> void:
 	_pause_title = _label("Paused", 46)
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_page.add_child(_pause_title)
-	_pause_body = _label("The hill holds still for everyone.\nSpace swaps guns.  1 and 2 pick a slot.\nF2: speed", 22)
+	_pause_body = _label("The hill holds still for everyone.\nSpace or Y swaps guns.\nF2: speed", 22)
 	_pause_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pause_body.custom_minimum_size = Vector2(440, 0)
