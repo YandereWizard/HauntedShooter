@@ -2203,4 +2203,44 @@ func _check_match_stats(db: ContentDB) -> String:
 		return "restored hits exceed shots"
 	if restored.stat_kills + sim.survivor_kills != sim.kills:
 		return "restored kills do not match the sim"
+	# A shot already in the air keeps the gun that fired it, even if the defender swaps.
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	player = sim.players[0]
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.ammo = 8
+	if not sim.command_swap(player.id) or player.weapon_id != "starter_pistol":
+		return "could not draw the pistol before a credited swap"
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	var far := _plant(player.x, db.config.spawn_y - 80.0, 20.0)
+	far.id = 77
+	sim.enemies = [far]
+	sim.tick(STEP)
+	sim.consume_events()
+	if sim.projectiles.is_empty() or str(sim.projectiles[0].weapon_id) != "starter_pistol":
+		return "the pistol did not stamp the shot that was still in flight"
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	if not sim.command_swap(player.id) or player.weapon_id != "rifle":
+		return "could not swap while a pistol shot was in flight"
+	var guard := 0
+	while far.hp > 0.0 and guard < 200:
+		sim.tick(STEP)
+		sim.consume_events()
+		guard += 1
+	if far.hp > 0.0:
+		return "the in-flight pistol shot never landed"
+	if int(player.stat_weapon_kills.get("starter_pistol", 0)) != 1:
+		return "a swapped-away pistol shot was credited to %s" % player.favourite_weapon_id()
+	if int(player.stat_weapon_kills.get("rifle", 0)) != 2:
+		return "swapping moved a rifle kill onto another gun"
+	if player.favourite_weapon_id() != "rifle":
+		return "favourite gun became %s after one pistol kill" % player.favourite_weapon_id()
 	return ""
