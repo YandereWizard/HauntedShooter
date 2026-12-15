@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "starter_rifle"
+display_name = "Starter Rifle"
+damage = 15.0
+shots_per_second = 6.5
+projectile_speed = 1300.0

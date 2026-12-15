@@ -1,0 +1,216 @@
+extends SceneTree
+
+## Headless match simulation.
+##   godot --headless --path . -s res://tests/smoke_test.gd
+## Plays every seed in SEEDS through all 5 waves, then checks click-priority,
+## snapshot restore, and the house-destroyed loss.
+
+const STEP := 1.0 / 60.0
+const SEEDS: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
+const MAX_SECONDS := 180.0
+
+func _init() -> void:
+	var code := _run()
+	quit(code)
+
+func _run() -> int:
+	var db := ContentDB.load_default()
+	var content_error := _check_content(db)
+	if content_error != "":
+		push_error(content_error)
+		return 1
+	var failed := false
+	for seed_value in SEEDS:
+		var message := _play_seed(db, seed_value)
+		if message != "":
+			push_error(message)
+			failed = true
+	var priority_error := _check_priority(db)
+	if priority_error != "":
+		push_error(priority_error)
+		failed = true
+	else:
+		print("PASS priority targeting returns to nearest after 1s")
+	var snap_error := _check_snapshot(db)
+	if snap_error != "":
+		push_error(snap_error)
+		failed = true
+	else:
+		print("PASS snapshot roundtrip")
+	var loss_error := _check_loss(db)
+	if loss_error != "":
+		push_error(loss_error)
+		failed = true
+	else:
+		print("PASS house destruction ends the match")
+	if failed:
+		print("SMOKE FAIL")
+		return 1
+	print("SMOKE PASS")
+	return 0
+
+var _last_summary := ""
+
+func _check_content(db: ContentDB) -> String:
+	if db.config == null:
+		return "match_config.tres did not load"
+	if db.waves.size() != 5:
+		return "expected 5 waves, found %d" % db.waves.size()
+	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton"]:
+		if not db.enemies.has(id):
+			return "missing enemy %s" % id
+	if not db.weapons.has(db.config.starting_weapon_id):
+		return "missing starter weapon"
+	var total := 0
+	for wave in db.waves:
+		total += wave.total_count()
+		if wave.total_count() <= 0:
+			return "a wave has no enemies"
+	if total < 20:
+		return "waves look empty (%d enemies)" % total
+	return ""
+
+func _play_seed(db: ContentDB, seed_value: int) -> String:
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1)
+	var elapsed := 0.0
+	var hp_marks: PackedStringArray = PackedStringArray()
+	var seen_wave := 0
+	while elapsed < MAX_SECONDS and sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
+		sim.tick(STEP)
+		sim.consume_events()
+		elapsed += STEP
+		if sim.wave_index != seen_wave:
+			hp_marks.append("w%d:%d" % [seen_wave + 1, int(round(sim.house_hp))])
+			seen_wave = sim.wave_index
+	var expected := 0
+	for wave in db.waves:
+		expected += wave.total_count()
+	_last_summary = "seed %d: %s hp=%d/%d kills=%d/%d leaked=%d t=%.1fs [%s]" % [
+		seed_value,
+		"WON" if sim.phase == GameSimulation.Phase.WON else ("LOST" if sim.phase == GameSimulation.Phase.LOST else "TIMEOUT"),
+		int(round(sim.house_hp)),
+		int(round(db.config.house_max_hp)),
+		sim.kills,
+		expected,
+		int(round(sim.damage_to_house)),
+		elapsed,
+		", ".join(hp_marks),
+	]
+	print(_last_summary)
+	if sim.phase != GameSimulation.Phase.WON:
+		return "seed %d did not clear 5 waves (%s)" % [seed_value, _last_summary]
+	if sim.kills != expected:
+		return "seed %d kills %d != %d" % [seed_value, sim.kills, expected]
+	if sim.house_hp <= 0.0:
+		return "seed %d won with a dead house" % seed_value
+	return ""
+
+func _check_priority(db: ContentDB) -> String:
+	var config := db.config.duplicate() as MatchConfig
+	var sim := GameSimulation.new()
+	sim.setup(config, db.enemies, db.weapons, db.waves, 11, 1)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	var player := sim.players[0]
+	player.cooldown = 100.0
+	var close := EnemyState.new()
+	close.id = 1
+	close.type_id = "regular_zombie"
+	close.x = player.x
+	close.y = config.attack_line_y
+	close.hp = 800.0
+	close.attacking = true
+	close.attack_timer = 5.0
+	var distant := EnemyState.new()
+	distant.id = 2
+	distant.type_id = "fast_skeleton"
+	distant.x = config.porch_x_min
+	distant.y = config.spawn_y
+	distant.hp = 800.0
+	sim.enemies.append(close)
+	sim.enemies.append(distant)
+	var nearest := sim.current_target(player)
+	if nearest == null or nearest.id != close.id:
+		return "nearest target was not the closer zombie"
+	sim.command_priority(player.id, distant.id)
+	if sim.current_target(player).id != distant.id:
+		return "click priority did not override nearest"
+	for _i in 30:
+		sim.tick(STEP)
+		sim.consume_events()
+	if sim.current_target(sim.players[0]).id != distant.id:
+		return "priority dropped before 1 second"
+	for _i in 50:
+		sim.tick(STEP)
+		sim.consume_events()
+	if sim.players[0].priority_time > 0.0:
+		return "priority timer still active after 1 second"
+	var back := sim.current_target(sim.players[0])
+	if back == null or back.id != close.id:
+		return "targeting did not return to the nearest enemy"
+	return ""
+
+func _check_snapshot(db: ContentDB) -> String:
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, 3, 1)
+	for _i in 180:
+		sim.tick(STEP)
+		sim.consume_events()
+	var snap := sim.snapshot()
+	for _i in 90:
+		sim.tick(STEP)
+		sim.consume_events()
+	var house := sim.house_hp
+	var kills := sim.kills
+	var marks: Array = []
+	for enemy in sim.enemies:
+		marks.append("%d:%.2f:%.2f:%.2f" % [enemy.id, enemy.x, enemy.y, enemy.hp])
+	marks.sort()
+	var player_x := sim.players[0].x
+	sim.apply_snapshot(snap)
+	for _i in 90:
+		sim.tick(STEP)
+		sim.consume_events()
+	if not is_equal_approx(sim.house_hp, house):
+		return "snapshot house hp %s != %s" % [sim.house_hp, house]
+	if sim.kills != kills:
+		return "snapshot kills diverged"
+	if not is_equal_approx(sim.players[0].x, player_x):
+		return "snapshot player x diverged"
+	var again: Array = []
+	for enemy in sim.enemies:
+		again.append("%d:%.2f:%.2f:%.2f" % [enemy.id, enemy.x, enemy.y, enemy.hp])
+	again.sort()
+	if again.size() != marks.size():
+		return "snapshot enemy count diverged"
+	for i in marks.size():
+		if again[i] != marks[i]:
+			return "snapshot enemy state diverged (%s vs %s)" % [again[i], marks[i]]
+	return ""
+
+func _check_loss(db: ContentDB) -> String:
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, 1, 1)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.house_hp = 8.0
+	var foe := EnemyState.new()
+	foe.id = 1
+	foe.type_id = "regular_zombie"
+	foe.x = 900.0
+	foe.y = db.config.attack_line_y
+	foe.hp = 9999.0
+	foe.attacking = true
+	foe.attack_timer = 0.02
+	sim.enemies.append(foe)
+	for _i in 180:
+		sim.tick(STEP)
+		sim.consume_events()
+		if sim.phase == GameSimulation.Phase.LOST:
+			break
+	if sim.phase != GameSimulation.Phase.LOST:
+		return "house was not destroyed by an enemy at the door"
+	if sim.house_hp > 0.0:
+		return "loss left house hp above zero"
+	return ""

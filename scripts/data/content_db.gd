@@ -1,0 +1,38 @@
+extends RefCounted
+class_name ContentDB
+
+## Loads the tunable .tres files. Adding a wave_XX.tres or an enemy file
+## picks it up without a code change; waves run in filename order.
+
+var config: MatchConfig
+var enemies: Dictionary = {}
+var weapons: Dictionary = {}
+var waves: Array = []
+
+static func load_default() -> ContentDB:
+	var db := ContentDB.new()
+	db.config = load("res://assets/data/match_config.tres") as MatchConfig
+	db.enemies = _load_by_id("res://assets/data/enemies")
+	db.weapons = _load_by_id("res://assets/data/weapons")
+	db.waves = _load_sorted("res://assets/data/waves")
+	return db
+
+static func _load_by_id(dir_path: String) -> Dictionary:
+	var out := {}
+	for res in _load_sorted(dir_path):
+		out[res.id] = res
+	return out
+
+static func _load_sorted(dir_path: String) -> Array:
+	var out: Array = []
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		push_error("ContentDB could not open %s" % dir_path)
+		return out
+	var names := dir.get_files()
+	names.sort()
+	for name in names:
+		if not name.ends_with(".tres"):
+			continue
+		out.append(load(dir_path.path_join(name)))
+	return out

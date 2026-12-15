@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "regular_zombie"
+display_name = "Regular Zombie"
+max_health = 44.0
+move_speed = 78.0
+attack_damage = 10.0
+attack_interval = 1.05
+attack_windup = 0.4
+body_height = 108.0
+body_radius = 26.0

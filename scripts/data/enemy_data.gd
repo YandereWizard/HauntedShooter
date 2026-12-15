@@ -1,0 +1,16 @@
+extends Resource
+class_name EnemyData
+
+## Gameplay stats for one enemy type. Art is selected separately by [member id].
+
+@export var id: String = ""
+@export var display_name: String = ""
+@export var max_health: float = 30.0
+@export var move_speed: float = 40.0
+@export var attack_damage: float = 8.0
+@export var attack_interval: float = 1.0
+@export var attack_windup: float = 0.4
+## World height in pixels at depth scale 1. The view uses the same value.
+@export var body_height: float = 100.0
+## Horizontal hit radius in pixels at depth scale 1.
+@export var body_radius: float = 22.0
