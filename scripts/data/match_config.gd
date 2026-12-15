@@ -10,8 +10,8 @@ class_name MatchConfig
 @export var priority_seconds: float = 1.0
 @export var player_move_speed: float = 560.0
 @export var player_height: float = 112.0
-## Deck planks the defender stands on, just behind the front lip.
-@export var player_feet_y: float = 304.0
+## Boot soles on the deck, behind the front rail. Kept above the railing's bottom edge.
+@export var player_feet_y: float = 298.0
 ## Walk lane along the deck, inset so a defender's body stays on the planks.
 ## About 500px, enough for four defenders.
 @export var walk_x_min: float = 846.0

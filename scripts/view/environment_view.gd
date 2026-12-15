@@ -138,19 +138,17 @@ func _add_mansion() -> void:
 	add_child(mansion)
 
 func _deck_bounds() -> Rect2:
-	# Flat floor wider than the old shingle band, across the main roof and a
-	# short gallery past the right wall. Inset the walk lane from these edges.
+	# Flat floor across the main roof and a short gallery past the right wall.
+	# Fixed on the screen so raising the defender does not drag the fascia up.
 	var left := config.walk_x_min - 28.0
 	var right := config.walk_x_max + 28.0
-	var top := config.player_feet_y - 36.0
-	var bottom := config.player_feet_y + 24.0
-	return Rect2(left, top, right - left, bottom - top)
+	return Rect2(left, 268.0, right - left, 60.0)
 
 func _add_roof_deck() -> void:
 	# Planks sit in front of the mansion art and behind the defenders, so the
 	# shingle slope below the lip stays the roof face and not the floor.
 	var bounds := _deck_bounds()
-	var floor_h := config.player_feet_y + 8.0 - bounds.position.y
+	var floor_h := 44.0
 	var boards := 5
 	var gap := 2.0
 	var board_h := (floor_h - gap * float(boards - 1)) / float(boards)
@@ -164,7 +162,7 @@ func _add_roof_deck() -> void:
 			_add_rect(bounds.position.x, y, bounds.size.x, gap, Color(0.28, 0.14, 0.07), 5)
 			y += gap
 	# Near edge of the floor, then the lip that turns down toward the slope.
-	var lip_top := config.player_feet_y + 8.0
+	var lip_top := 312.0
 	_add_rect(bounds.position.x, lip_top, bounds.size.x, 3.0, Color(0.86, 0.62, 0.38), 5)
 	_add_rect(bounds.position.x, lip_top + 3.0, bounds.size.x, bounds.end.y - lip_top - 3.0, Color(0.42, 0.22, 0.12), 5)
 	_add_rect(bounds.position.x, bounds.position.y, bounds.size.x, 2.0, Color(0.22, 0.11, 0.06), 6)
@@ -215,11 +213,13 @@ func _add_roof_rail() -> void:
 	sprite.texture = tex
 	sprite.centered = true
 	var bounds := _deck_bounds()
-	var rail_h := config.player_height * 0.28
+	# Tall enough that the solid bottom rail covers the boot soles.
+	var rail_h := 42.0
 	sprite.scale = Vector2(bounds.size.x / float(tex.get_width()), rail_h / float(tex.get_height()))
 	sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
-	# Bottom of the rail sits above the boot soles, on the front edge.
-	sprite.position = Vector2(bounds.position.x + bounds.size.x * 0.5, config.player_feet_y - 12.0)
+	# Texture bottom is this y. It sits below the soles, so the boots stay
+	# behind the base and never hang onto the fascia.
+	sprite.position = Vector2(bounds.position.x + bounds.size.x * 0.5, 304.0)
 	# Absolute, so the balusters stay in front of the defenders even though
 	# those nodes live under a different parent.
 	sprite.z_as_relative = false

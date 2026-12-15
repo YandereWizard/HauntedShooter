@@ -45,13 +45,14 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 		fitted *= _attack_scale
 	_sprite.scale = Vector2(fitted, fitted)
 	_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
-	var bob := sin(player.x * 0.09) * 1.0 if moving else 0.0
+	# Only lift. A downward bob would drop the soles under the bottom rail.
+	var bob := -absf(sin(player.x * 0.09)) * 0.8 if moving else 0.0
 	_sprite.position = Vector2(0.0, bob)
 	queue_redraw()
 
 func _draw() -> void:
 	# Contact shadow on the planks behind the boots. The front railing draws later
 	# and in front, so the shadow stays on the deck instead of the roof slope.
-	DrawUtil.ellipse(self, Vector2(0.0, -18.0), _height * 0.12, 3.0, Color(0, 0, 0, 0.34))
+	DrawUtil.ellipse(self, Vector2(0.0, -14.0), _height * 0.12, 3.0, Color(0, 0, 0, 0.34))
 	if _sprite.texture == null:
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
