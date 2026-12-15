@@ -1,0 +1,8 @@
+.godot/
+*.translation
+.DS_Store
+*.tmp
+export_presets.cfg
+.import/
+__pycache__/
+*.pyc

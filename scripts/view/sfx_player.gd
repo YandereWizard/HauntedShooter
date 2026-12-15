@@ -1,0 +1,29 @@
+extends Node
+
+var _streams: Dictionary = {}
+var _voices: Array[AudioStreamPlayer] = []
+
+func setup() -> void:
+	for name in ["shot", "hit", "death", "house", "wave", "win", "lose"]:
+		var path := "res://assets/audio/%s.wav" % name
+		if ResourceLoader.exists(path):
+			_streams[name] = load(path)
+	for _i in 8:
+		var voice := AudioStreamPlayer.new()
+		voice.volume_db = -8.0
+		add_child(voice)
+		_voices.append(voice)
+
+func play(name: String, pitch: float = 1.0) -> void:
+	if not _streams.has(name):
+		return
+	var voice: AudioStreamPlayer = null
+	for candidate in _voices:
+		if not candidate.playing:
+			voice = candidate
+			break
+	if voice == null:
+		voice = _voices[0]
+	voice.stream = _streams[name]
+	voice.pitch_scale = pitch
+	voice.play()

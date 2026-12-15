@@ -1,0 +1,68 @@
+extends RefCounted
+class_name ArtBank
+
+## Frames keyed by enemy id (and "player"). Missing files are skipped so a
+## half-imported project still runs with whatever art is present.
+
+const ATTACK_SCALE := {
+	"player": 1.0,
+	"regular_zombie": 1.05,
+	"heavy_zombie": 1.08,
+	"fast_skeleton": 1.22,
+}
+
+const _FILES := {
+	"player": {
+		"walk": [
+			"res://assets/art/characters/player_walk_a.png",
+			"res://assets/art/characters/player_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/player_shoot.png"],
+	},
+	"regular_zombie": {
+		"walk": [
+			"res://assets/art/characters/zombie_walk_a.png",
+			"res://assets/art/characters/zombie_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/zombie_attack.png"],
+	},
+	"heavy_zombie": {
+		"walk": [
+			"res://assets/art/characters/heavy_walk_a.png",
+			"res://assets/art/characters/heavy_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/heavy_attack.png"],
+	},
+	"fast_skeleton": {
+		"walk": [
+			"res://assets/art/characters/skeleton_walk_a.png",
+			"res://assets/art/characters/skeleton_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/skeleton_attack.png"],
+	},
+}
+
+var frames: Dictionary = {}
+
+func load_all() -> void:
+	frames.clear()
+	for id in _FILES.keys():
+		var entry: Dictionary = _FILES[id]
+		frames[id] = {
+			"walk": _load_list(entry["walk"]),
+			"attack": _load_list(entry["attack"]),
+			"attack_scale": float(ATTACK_SCALE.get(id, 1.0)),
+		}
+
+func get_frames(id: String) -> Dictionary:
+	return frames.get(id, {"walk": [], "attack": [], "attack_scale": 1.0})
+
+func _load_list(paths: Array) -> Array:
+	var out: Array = []
+	for path in paths:
+		if not ResourceLoader.exists(path):
+			continue
+		var tex := load(path) as Texture2D
+		if tex != null:
+			out.append(tex)
+	return out

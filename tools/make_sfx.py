@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Synthesize the short sound effects used by the milestone."""
+import math
+import random
+import struct
+import wave
+from pathlib import Path
+
+RATE = 22050
+OUT = Path(__file__).resolve().parents[1] / "assets" / "audio"
+
+
+def save(name: str, samples: list[float]) -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"{name}.wav"
+    with wave.open(str(path), "w") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(RATE)
+        frames = bytearray()
+        for sample in samples:
+            value = max(-1.0, min(1.0, sample))
+            frames += struct.pack("<h", int(value * 32767))
+        handle.writeframes(frames)
+    print(path, len(samples))
+
+
+def env(i: int, n: int, attack: float = 0.01) -> float:
+    t = i / RATE
+    dur = n / RATE
+    a = min(1.0, t / attack) if attack > 0 else 1.0
+    release = max(0.0, 1.0 - t / dur)
+    return a * release
+
+
+def shot() -> None:
+    n = int(RATE * 0.09)
+    rng = random.Random(3)
+    samples = []
+    for i in range(n):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        tone = math.sin(2 * math.pi * (420 - t * 1800) * t)
+        samples.append((noise * 0.65 + tone * 0.35) * env(i, n, 0.004) * 0.7)
+    save("shot", samples)
+
+
+def hit() -> None:
+    n = int(RATE * 0.06)
+    samples = []
+    for i in range(n):
+        t = i / RATE
+        body = math.sin(2 * math.pi * 880 * t) * 0.4 + math.sin(2 * math.pi * 1320 * t) * 0.25
+        samples.append(body * env(i, n, 0.002) * 0.55)
+    save("hit", samples)
+
+
+def death() -> None:
+    n = int(RATE * 0.22)
+    rng = random.Random(9)
+    samples = []
+    for i in range(n):
+        t = i / RATE
+        noise = rng.uniform(-1.0, 1.0)
+        tone = math.sin(2 * math.pi * (240 - t * 500) * t)
+        samples.append((noise * 0.45 + tone * 0.4) * env(i, n, 0.005) * 0.6)
+    save("death", samples)
+
+
+def house() -> None:
+    n = int(RATE * 0.28)
+    samples = []
+    for i in range(n):
+        t = i / RATE
+        body = math.sin(2 * math.pi * 70 * t) * 0.7 + math.sin(2 * math.pi * 42 * t) * 0.3
+        samples.append(body * env(i, n, 0.008) * 0.8)
+    save("house", samples)
+
+
+def wave_start() -> None:
+    notes = [523.25, 659.25, 783.99]
+    samples: list[float] = []
+    for freq in notes:
+        n = int(RATE * 0.09)
+        for i in range(n):
+            t = i / RATE
+            samples.append(math.sin(2 * math.pi * freq * t) * env(i, n, 0.005) * 0.35)
+    save("wave", samples)
+
+
+def win() -> None:
+    notes = [523.25, 659.25, 783.99, 1046.5]
+    samples: list[float] = []
+    for freq in notes:
+        n = int(RATE * 0.12)
+        for i in range(n):
+            t = i / RATE
+            samples.append(math.sin(2 * math.pi * freq * t) * env(i, n, 0.006) * 0.35)
+    save("win", samples)
+
+
+def lose() -> None:
+    notes = [392.0, 311.13, 233.08]
+    samples: list[float] = []
+    for freq in notes:
+        n = int(RATE * 0.16)
+        for i in range(n):
+            t = i / RATE
+            samples.append(math.sin(2 * math.pi * freq * t) * env(i, n, 0.008) * 0.4)
+    save("lose", samples)
+
+
+if __name__ == "__main__":
+    shot()
+    hit()
+    death()
+    house()
+    wave_start()
+    win()
+    lose()
