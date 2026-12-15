@@ -138,7 +138,7 @@ static func weapon_upgrade(sim: GameSimulation, player: PlayerState, data: Weapo
 		"state": state,
 		"action": action,
 		"price": price,
-		"capstone": have < max_stacks and have + 1 == max_stacks and state != "owned",
+		"capstone": _capstone(have, max_stacks, state),
 		"stats": lines,
 		"heading": data.display_name,
 		"accent": Color("C47A32"),
@@ -244,7 +244,7 @@ static func survivor(sim: GameSimulation, player: PlayerState) -> Dictionary:
 		"state": state,
 		"action": action,
 		"price": price,
-		"capstone": owned + 1 == total and owned < total,
+		"capstone": _capstone(owned, total, state),
 		"stats": lines,
 		"heading": "Survivor",
 		"accent": Color("6E3A28"),
@@ -294,7 +294,7 @@ static func ability_upgrade(sim: GameSimulation, player: PlayerState, data: Abil
 		"state": state,
 		"action": action,
 		"price": price,
-		"capstone": have < data.max_stacks and have + 1 == data.max_stacks,
+		"capstone": _capstone(have, data.max_stacks, state),
 		"stats": lines,
 		"heading": data.display_name,
 		"accent": Color("3E6B8A"),
@@ -350,7 +350,7 @@ static func level_card(sim: GameSimulation, player: PlayerState, id: String) -> 
 		"state": "buy",
 		"action": "Choose",
 		"price": "",
-		"capstone": data != null and have < max_stacks and have + 1 == max_stacks,
+		"capstone": data != null and _capstone(have, max_stacks, "buy"),
 		"stats": _level_lines(sim, player, data, have),
 		"heading": title,
 		"accent": Color("C47A32"),
@@ -732,6 +732,12 @@ static func _fmt(value: float, decimals: int, trim: bool) -> String:
 	if text.ends_with("."):
 		text = text.substr(0, text.length() - 1)
 	return text
+
+
+static func _capstone(have: int, max_stacks: int, state: String) -> bool:
+	# The last step of a one-rank track is just the upgrade. Capstone is the
+	# final rank of a track with room to climb.
+	return max_stacks >= 3 and state != "owned" and state != "locked" and have + 1 == max_stacks
 
 
 static func _summary(table: Dictionary, id: String, fallback: String) -> String:

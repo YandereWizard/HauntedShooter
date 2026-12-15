@@ -43,7 +43,8 @@ var _preview_hover := false
 var _info_hot := false
 var _force_tip := false
 var _info: Control
-var _tip: PanelContainer
+var _tip: Control
+var _tip_panel := Vector2.ZERO
 
 
 static func choice_pair(left: ShopCard, right: ShopCard) -> Control:
@@ -103,10 +104,11 @@ func configure(spec: Dictionary) -> void:
 	box.set_anchors_preset(PRESET_FULL_RECT)
 	box.offset_left = 14.0
 	box.offset_top = 10.0
-	box.offset_right = -36.0
+	box.offset_right = -46.0
 	box.offset_bottom = -12.0
 	box.add_theme_constant_override("separation", 4)
 	add_child(box)
+	z_index = 2 if _capstone else 0
 	if _capstone:
 		box.add_child(_ribbon())
 	var glyph_kind := str(spec.get("glyph", ""))
@@ -117,7 +119,7 @@ func configure(spec: Dictionary) -> void:
 		box.add_child(glyph)
 	var centered := bool(spec.get("center", false))
 	if centered:
-		box.offset_left = 36.0
+		box.offset_left = 46.0
 	var title := _label(title_text, _title_size, colors["title"])
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
@@ -144,10 +146,10 @@ func configure(spec: Dictionary) -> void:
 	_info = InfoDot.new()
 	_info.name = "Info"
 	_info.set_anchors_preset(PRESET_TOP_RIGHT)
-	_info.offset_left = -32.0
-	_info.offset_top = 8.0
+	_info.offset_left = -40.0
+	_info.offset_top = 6.0
 	_info.offset_right = -8.0
-	_info.offset_bottom = 32.0
+	_info.offset_bottom = 38.0
 	_info.focus_mode = FOCUS_ALL
 	(_info as InfoDot).ink = Color("3A2E26") if state == STATE_LOCKED else _GOLD
 	_info.mouse_entered.connect(func() -> void:
@@ -174,6 +176,12 @@ func _wire_info_focus() -> void:
 	_info.focus_neighbor_top = _info.get_path_to(self)
 	_info.focus_neighbor_bottom = _info.get_path_to(self)
 	focus_neighbor_right = get_path_to(_info)
+
+
+func tip_rect() -> Rect2:
+	if _tip == null or not _tip.visible:
+		return Rect2()
+	return _tip.get_global_rect()
 
 
 func reveal_stats() -> void:
@@ -258,42 +266,32 @@ func _ribbon() -> Control:
 
 
 func _build_tip() -> void:
-	_tip = PanelContainer.new()
-	_tip.visible = false
-	_tip.top_level = true
-	_tip.mouse_filter = MOUSE_FILTER_IGNORE
-	_tip.z_index = 80
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("FFF6E4")
-	style.border_color = Color("8A4E16")
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 10
-	style.content_margin_bottom = 12
-	style.shadow_color = Color(0, 0, 0, 0.35)
-	style.shadow_size = 8
-	_tip.add_theme_stylebox_override("panel", style)
+	var bubble := TipBubble.new()
+	bubble.visible = false
+	bubble.top_level = true
+	bubble.mouse_filter = MOUSE_FILTER_IGNORE
+	bubble.z_index = 80
+	_tip = bubble
 	var column := VBoxContainer.new()
+	column.name = "Stats"
 	column.mouse_filter = MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 2)
-	_tip.add_child(column)
+	column.add_theme_constant_override("separation", 4)
+	bubble.add_child(column)
 	var font := ThemeDB.fallback_font
+	var number_size := maxi(_summary_size, 20)
+	var label_size := number_size + 2
 	var body_width := 0.0
 	var body_height := 0.0
 	for line in _stats:
-		var row := _stat_row(line)
-		column.add_child(row)
-		body_width = maxf(body_width, _stat_width(font, line))
-		body_height += font.get_height(18) + 2.0
+		column.add_child(_stat_row(line, number_size, label_size))
+		body_width = maxf(body_width, _stat_width(font, line, number_size, label_size))
+		body_height += maxf(font.get_height(number_size), font.get_height(label_size)) + 4.0
 	if body_height > 0.0:
-		body_height -= 2.0
-	# The card already shows the title, so the tip is only the numbers.
-	var width := clampf(body_width + 36.0, 180.0, 480.0)
-	_tip.custom_minimum_size = Vector2(width, body_height + 28.0)
-	_tip.size = _tip.custom_minimum_size
-	add_child(_tip)
+		body_height -= 4.0
+	_tip_panel = Vector2(clampf(body_width + 28.0, 200.0, 520.0), body_height + 24.0)
+	bubble.custom_minimum_size = _tip_panel
+	bubble.size = _tip_panel
+	add_child(bubble)
 
 
 func _process(_delta: float) -> void:
@@ -310,45 +308,74 @@ func _sync_tip() -> void:
 	if show:
 		_place_tip()
 	if _info is InfoDot:
-		(_info as InfoDot).set_hot(info_focus or _info_hot)
-
-
-func _tip_top() -> float:
-	# Clear the title (and the capstone ribbon above it) plus the tip shadow,
-	# so the popup never cuts a glyph in half.
-	var top := global_position.y + 36.0
-	var body := get_node_or_null("Body")
-	if body == null:
-		return top
-	for child in body.get_children():
-		if child is Label and str((child as Label).text) == title_text:
-			return (child as Label).get_global_rect().end.y + 10.0
-	return top
+		(_info as InfoDot).set_hot(info_focus or _info_hot or _force_tip)
 
 
 func _place_tip() -> void:
-	if _tip == null:
+	if _tip == null or not (_tip is TipBubble):
 		return
+	var bubble := _tip as TipBubble
 	var view := get_viewport().get_visible_rect()
 	var margin := 12.0
-	var tip_size := _tip.get_combined_minimum_size()
-	if tip_size.x < 8.0:
-		tip_size = _tip.custom_minimum_size
-	_tip.size = tip_size
+	var gap := 8.0
+	var pointer := TipBubble.POINTER
 	var card := get_global_rect()
-	# Span this card. A narrower tip slices the line it sits on ("Rifle hits ha").
-	var width := tip_size.x
-	var inner := maxf(card.size.x - 16.0, width)
-	if card.size.x > 32.0:
-		width = minf(inner, card.size.x - 12.0)
-	var height := tip_size.y
-	_tip.size = Vector2(width, height)
-	var pos := Vector2(card.position.x + 8.0, _tip_top())
-	var max_x := maxf(view.position.x + margin, view.end.x - margin - width)
-	var max_y := maxf(view.position.y + margin, view.end.y - margin - height)
-	pos.x = clampf(pos.x, view.position.x + margin, max_x)
-	pos.y = clampf(pos.y, view.position.y + margin, max_y)
-	_tip.global_position = pos
+	var icon := Rect2(card.position + Vector2(card.size.x - 36.0, 8.0), Vector2(26, 26))
+	if _info != null and _info.size.x > 1.0:
+		icon = _info.get_global_rect()
+	var aim := icon.get_center()
+	var panel := _tip_panel
+	if panel.x < 8.0:
+		panel = bubble.custom_minimum_size
+	var side := "right"
+	var size := Vector2(panel.x + pointer, panel.y)
+	var pos := Vector2(card.end.x + gap, aim.y - size.y * 0.42)
+	if pos.x + size.x > view.end.x - margin:
+		side = "left"
+		pos.x = card.position.x - gap - size.x
+	if side == "left" and pos.x < view.position.x + margin:
+		side = "above"
+		size = Vector2(panel.x, panel.y + pointer)
+		pos = Vector2(aim.x - size.x * 0.72, card.position.y - gap - size.y)
+	if side == "right" or side == "left":
+		var max_y := maxf(view.position.y + margin, view.end.y - margin - size.y)
+		pos.y = clampf(pos.y, view.position.y + margin, max_y)
+		bubble.pointer_at = clampf(aim.y - pos.y, 20.0, size.y - 20.0)
+	else:
+		var max_x := maxf(view.position.x + margin, view.end.x - margin - size.x)
+		var max_y := maxf(view.position.y + margin, view.end.y - margin - size.y)
+		pos.x = clampf(pos.x, view.position.x + margin, max_x)
+		pos.y = clampf(pos.y, view.position.y + margin, max_y)
+		bubble.pointer_at = clampf(aim.x - pos.x, 20.0, size.x - 20.0)
+		# A clamp that pulls the tip down onto its card loses the "above" slot.
+		# Slide it to the side with more free space instead of covering the card.
+		if Rect2(pos, size).intersects(card.grow(-2.0)):
+			var room_right := view.end.x - margin - (card.end.x + gap)
+			var room_left := card.position.x - gap - (view.position.x + margin)
+			side = "right" if room_right >= room_left else "left"
+			size = Vector2(panel.x + pointer, panel.y)
+			pos.x = card.end.x + gap if side == "right" else card.position.x - gap - size.x
+			pos.x = clampf(pos.x, view.position.x + margin, maxf(view.position.x + margin, view.end.x - margin - size.x))
+			pos.y = clampf(aim.y - size.y * 0.42, view.position.y + margin, maxf(view.position.y + margin, view.end.y - margin - size.y))
+			bubble.pointer_at = clampf(aim.y - pos.y, 20.0, size.y - 20.0)
+	bubble.side = side
+	bubble.size = size
+	_seat_tip_text(bubble, side)
+	bubble.queue_redraw()
+	bubble.global_position = pos
+
+
+func _seat_tip_text(bubble: TipBubble, side: String) -> void:
+	var column := bubble.get_node_or_null("Stats") as Control
+	if column == null:
+		return
+	var origin := Vector2(14.0, 12.0)
+	if side == "right":
+		origin.x += TipBubble.POINTER
+	var pointer_x := TipBubble.POINTER if side == "right" or side == "left" else 0.0
+	var pointer_y := TipBubble.POINTER if side == "above" else 0.0
+	column.position = origin
+	column.size = Vector2(maxf(bubble.size.x - origin.x - 14.0 - (pointer_x if side == "left" else 0.0), 40.0), maxf(bubble.size.y - origin.y - 12.0 - pointer_y, 20.0))
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -382,8 +409,13 @@ func _draw() -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = colors["fill"]
 	style.border_color = colors["border"]
-	style.set_border_width_all(4)
+	var thick := _capstone and state != STATE_LOCKED
+	style.set_border_width_all(8 if thick else 4)
 	style.set_corner_radius_all(14)
+	if thick:
+		style.shadow_color = Color(0.90, 0.68, 0.16, 0.85)
+		style.shadow_size = 18
+		style.shadow_offset = Vector2.ZERO
 	style.draw(get_canvas_item(), Rect2(Vector2.ZERO, size))
 
 
@@ -432,26 +464,87 @@ func _clear() -> void:
 	_tip = null
 
 
-func _stat_row(line: String) -> Control:
-	var parts := _split_arrow(line)
-	if parts.is_empty():
-		return _label(line, 18, _BODY)
+func _stat_row(line: String, number_size: int, label_size: int) -> Control:
+	var pair := _parse_pair(line)
+	if pair.is_empty():
+		return _label(line, number_size, _BODY)
 	var row := HBoxContainer.new()
 	row.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 6)
-	row.add_child(_label(parts[0], 18, _BODY))
-	row.add_child(ArrowMark.new())
-	row.add_child(_label(parts[1], 18, _BODY))
+	row.add_theme_constant_override("separation", 7)
+	row.add_child(_label(str(pair["label"]), label_size, _INK))
+	row.add_child(_label(str(pair["before"]), number_size, _BODY))
+	var arrow := ArrowMark.new()
+	arrow.custom_minimum_size = Vector2(22, label_size + 4)
+	row.add_child(arrow)
+	var after_color := _GREEN if bool(pair["improved"]) else _BODY
+	row.add_child(_label(str(pair["after"]), number_size, after_color))
 	return row
 
 
-func _stat_width(font: Font, line: String) -> float:
+func _stat_width(font: Font, line: String, number_size: int, label_size: int) -> float:
+	var pair := _parse_pair(line)
+	if pair.is_empty():
+		return font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, number_size).x
+	var width := font.get_string_size(str(pair["label"]), HORIZONTAL_ALIGNMENT_LEFT, -1, label_size).x
+	width += font.get_string_size(str(pair["before"]), HORIZONTAL_ALIGNMENT_LEFT, -1, number_size).x
+	width += font.get_string_size(str(pair["after"]), HORIZONTAL_ALIGNMENT_LEFT, -1, number_size).x
+	return width + 22.0 + 21.0
+
+
+func _parse_pair(line: String) -> Dictionary:
 	var parts := _split_arrow(line)
 	if parts.is_empty():
-		return font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	var left := font.get_string_size(parts[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	var right := font.get_string_size(parts[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	return left + right + 20.0 + 12.0
+		return {}
+	var bits := _split_label_value(parts[0])
+	var label := bits[0]
+	var before := bits[1]
+	var after := parts[1].strip_edges()
+	return {
+		"label": label,
+		"before": before,
+		"after": after,
+		"improved": _improved(label, before, after),
+	}
+
+
+func _split_label_value(text: String) -> PackedStringArray:
+	var trimmed := text.strip_edges()
+	var split_at := -1
+	for i in range(trimmed.length() - 1, 0, -1):
+		if trimmed.substr(i, 1) == " ":
+			split_at = i
+			break
+	if split_at <= 0:
+		return PackedStringArray([trimmed, ""])
+	return PackedStringArray([trimmed.substr(0, split_at), trimmed.substr(split_at + 1)])
+
+
+func _improved(label: String, before: String, after: String) -> bool:
+	var left := _leading_number(before)
+	var right := _leading_number(after)
+	if is_nan(left) or is_nan(right) or is_equal_approx(left, right):
+		return false
+	if label in ["Reload", "Close cone", "Far cone", "Bloom", "Bloom cap", "Charge"]:
+		return right < left
+	return right > left
+
+
+func _leading_number(text: String) -> float:
+	var cleaned := ""
+	var started := false
+	for i in text.length():
+		var ch := text.substr(i, 1)
+		var digit := ch >= "0" and ch <= "9"
+		if digit or (ch == "." and started):
+			cleaned += ch
+			started = true
+		elif ch == "-" and not started:
+			cleaned = "-"
+		elif started:
+			break
+	if cleaned == "" or cleaned == "-" or cleaned == ".":
+		return NAN
+	return float(cleaned)
 
 
 func _split_arrow(line: String) -> PackedStringArray:
@@ -498,7 +591,7 @@ class InfoDot extends Control:
 	var hot := false
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(24, 24)
+		custom_minimum_size = Vector2(32, 32)
 		mouse_filter = MOUSE_FILTER_STOP
 		focus_mode = FOCUS_ALL
 
@@ -510,29 +603,77 @@ class InfoDot extends Control:
 
 	func _draw() -> void:
 		var center := size * 0.5
-		var ring := Color("F0A030") if hot or has_focus() else ink
-		draw_circle(center, 10.0, Color("FFF6E4"))
-		draw_arc(center, 9.5, 0.0, TAU, 32, ring, 2.2, true)
+		var lit := hot or has_focus()
+		if lit:
+			draw_circle(center, 16.0, Color(0.94, 0.62, 0.16, 0.45))
+		draw_circle(center, 13.0, Color("FFE3A3") if lit else Color("FFF6E4"))
+		var ring := Color("E08A10") if lit else ink
+		draw_arc(center, 12.2, 0.0, TAU, 36, ring, 2.6 if lit else 2.2, true)
 		var font := ThemeDB.fallback_font
-		var width := font.get_string_size("i", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		var baseline := center.y + font.get_ascent(16) * 0.36
-		draw_string(font, Vector2(center.x - width * 0.5, baseline), "i", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+		var width := font.get_string_size("i", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		var baseline := center.y + font.get_ascent(18) * 0.36
+		draw_string(font, Vector2(center.x - width * 0.5, baseline), "i", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ink if not lit else Color("6A3A08"))
 
 
 class ArrowMark extends Control:
 	func _ready() -> void:
-		custom_minimum_size = Vector2(20, 22)
+		custom_minimum_size = Vector2(22, 24)
 		mouse_filter = MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
 		var ink := Color("5C4030")
 		var y := size.y * 0.5 + 1.0
-		draw_line(Vector2(1, y), Vector2(11, y), ink, 2.4, true)
+		draw_line(Vector2(1, y), Vector2(12, y), ink, 2.6, true)
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(9, y - 5.5),
-			Vector2(19, y),
-			Vector2(9, y + 5.5),
+			Vector2(10, y - 6.0),
+			Vector2(21, y),
+			Vector2(10, y + 6.0),
 		]), ink)
+
+
+class TipBubble extends Control:
+	const POINTER := 12.0
+	var side := "right"
+	var pointer_at := 28.0
+
+	func _draw() -> void:
+		var half := 9.0
+		var body := Rect2(Vector2.ZERO, size)
+		var tip := Vector2.ZERO
+		var base_a := Vector2.ZERO
+		var base_b := Vector2.ZERO
+		if side == "left":
+			body = Rect2(0, 0, size.x - POINTER, size.y)
+			var y := clampf(pointer_at, half + 10.0, size.y - half - 10.0)
+			tip = Vector2(size.x, y)
+			base_a = Vector2(size.x - POINTER, y - half)
+			base_b = Vector2(size.x - POINTER, y + half)
+		elif side == "above":
+			body = Rect2(0, 0, size.x, size.y - POINTER)
+			var x := clampf(pointer_at, half + 10.0, size.x - half - 10.0)
+			tip = Vector2(x, size.y)
+			base_a = Vector2(x - half, size.y - POINTER)
+			base_b = Vector2(x + half, size.y - POINTER)
+		else:
+			body = Rect2(POINTER, 0, size.x - POINTER, size.y)
+			var y := clampf(pointer_at, half + 10.0, size.y - half - 10.0)
+			tip = Vector2(0, y)
+			base_a = Vector2(POINTER, y - half)
+			base_b = Vector2(POINTER, y + half)
+		var panel := StyleBoxFlat.new()
+		panel.bg_color = Color("FFF6E4")
+		panel.border_color = Color("8A4E16")
+		panel.set_border_width_all(3)
+		panel.set_corner_radius_all(12)
+		panel.shadow_color = Color(0.22, 0.10, 0.02, 0.45)
+		panel.shadow_size = 14
+		panel.shadow_offset = Vector2(0, 4)
+		panel.draw(get_canvas_item(), body)
+		var shade := Color(0.22, 0.10, 0.02, 0.28)
+		draw_colored_polygon(PackedVector2Array([tip + Vector2(1, 3), base_a + Vector2(1, 3), base_b + Vector2(1, 3)]), shade)
+		draw_colored_polygon(PackedVector2Array([tip, base_a, base_b]), Color("FFF6E4"))
+		draw_line(tip, base_a, Color("8A4E16"), 3.0, true)
+		draw_line(tip, base_b, Color("8A4E16"), 3.0, true)
 
 
 class CheckMark extends Control:

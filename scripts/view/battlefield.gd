@@ -1090,7 +1090,7 @@ func _run_card_capture() -> void:
 	shop._key = ""
 	_hud.refresh(sim)
 	await get_tree().process_frame
-	var capstone = shop.find_card("Deeper Pierce")
+	var capstone = shop.find_card("Match Sights")
 	if capstone != null:
 		capstone.set_preview_hover(true)
 		capstone.reveal_stats()
@@ -1110,7 +1110,10 @@ func _print_card_layout(tag: String) -> void:
 	var cards: Array = []
 	shop._collect_cards(shop, cards)
 	for card in cards:
-		print("  card ", card.title_text, " ", card.state, " ", card.get_global_rect(), " capstone=", card._capstone)
+		var own: Rect2 = card.get_global_rect()
+		var tip: Rect2 = card.tip_rect()
+		var hit := tip.size.x > 1.0 and tip.intersects(own.grow(-2.0))
+		print("  card ", card.title_text, " ", card.state, " ", own, " capstone=", card._capstone, " tip=", tip, " covers_self=", hit)
 
 
 func _run_armory_capture() -> void:
