@@ -11,6 +11,15 @@ var _last_x: float = 0.0
 var _height: float = 110.0
 var _reloading: bool = false
 var _reload_ratio: float = 0.0
+var _coat_mat: ShaderMaterial
+var _coat_applied := -1
+
+const COAT_COLORS: Array[Color] = [
+	Color("F08A24"),
+	Color("1A4FA8"),
+	Color("1B7A3A"),
+	Color("6E2E9A"),
+]
 
 func setup(id: int, art: Dictionary) -> void:
 	player_id = id
@@ -24,20 +33,26 @@ func setup(id: int, art: Dictionary) -> void:
 	_sprite.z_index = 1
 	add_child(_sprite)
 	z_as_relative = false
-	z_index = 2000
+	z_index = 2000 + id
 
 func sync(player: PlayerState, sim: GameSimulation) -> void:
+	if player.active:
+		modulate = Color.WHITE
+		_apply_coat(player.coat)
+	else:
+		modulate = Color(0.38, 0.38, 0.4)
+		if _coat_applied != -2:
+			_sprite.material = null
+			_coat_applied = -2
 	var step := absf(player.x - _last_x)
-	var moving := step > 0.35 and step < 40.0
+	var moving := player.active and step > 0.35 and step < 40.0
 	_last_x = player.x
 	position = Vector2(player.x, sim.config.player_feet_y)
 	_height = sim.config.player_height
-	var target := sim.current_target(player) if sim.phase == GameSimulation.Phase.COMBAT else null
-	var destination := sim.config.walk_center()
-	if target != null:
-		destination = clampf(target.x, sim.config.walk_x_min, sim.config.walk_x_max)
-	var traveling := absf(player.x - destination) > 6.0
-	_reloading = player.reload_duration > 0.0 and player.reload_left > 0.0
+	var target := sim.current_target(player) if player.active and sim.phase == GameSimulation.Phase.COMBAT else null
+	var destination := player.goal_x
+	var traveling := player.active and absf(player.x - destination) > 8.0
+	_reloading = player.active and player.reload_duration > 0.0 and player.reload_left > 0.0
 	if _reloading:
 		_reload_ratio = clampf(1.0 - player.reload_left / player.reload_duration, 0.0, 1.0)
 	else:
@@ -45,7 +60,7 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	# A reload leans the whole pose around the soles, so the pistol stays in the hand
 	# and the boots stay on the deck.
 	_sprite.rotation = -0.18 if _reloading else 0.0
-	var braced := target != null and not _reloading and absf(player.x - target.x) <= 36.0 and not _attack.is_empty()
+	var braced := player.active and target != null and not _reloading and not traveling and not _attack.is_empty()
 	var tex: Texture2D = null
 	if braced:
 		tex = _attack[0]
@@ -85,3 +100,18 @@ func _draw() -> void:
 		draw_rect(bar, Color("E7D3A1"), false, 1.0)
 	if _sprite.texture == null:
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
+
+func _apply_coat(index: int) -> void:
+	var coat := posmod(index, 4)
+	if coat == _coat_applied:
+		return
+	_coat_applied = coat
+	if coat == 0:
+		_sprite.material = null
+		return
+	if _coat_mat == null:
+		_coat_mat = ShaderMaterial.new()
+		_coat_mat.shader = preload("res://shaders/coat.gdshader")
+	_coat_mat.set_shader_parameter("target", COAT_COLORS[coat])
+	_coat_mat.set_shader_parameter("amount", 1.0)
+	_sprite.material = _coat_mat

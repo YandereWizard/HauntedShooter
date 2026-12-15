@@ -7,9 +7,13 @@ config_version=5
 
 config/name="HauntedShooter"
 config/description="Defend a haunted mansion from five waves."
-run/main_scene="res://scenes/battlefield.tscn"
+run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"
+
+[autoload]
+
+Net="*res://scripts/net/net_service.gd"
 
 [display]
 

@@ -46,6 +46,11 @@ class_name MatchConfig
 @export var moon_x: float = 250.0
 @export var moon_y: float = 300.0
 @export var moon_display_height: float = 280.0
+## Extra enemies for each defender after the first. Quantity does most of the
+## scaling: 0.70 means two players spawn 1.70× and four players spawn 3.10×.
+@export var quantity_scale_per_extra_player: float = 0.70
+## Extra health for each defender after the first. Kept smaller than quantity.
+@export var health_scale_per_extra_player: float = 0.12
 
 func depth_scale(y: float) -> float:
 	var span := spawn_y - attack_line_y

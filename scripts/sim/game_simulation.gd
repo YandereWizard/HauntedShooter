@@ -3,8 +3,8 @@ class_name GameSimulation
 
 ## Host-side match simulation. It has no nodes, no drawing, and no idea which
 ## participant is sitting at this machine. Views read the state (or a snapshot)
-## and turn it into sprites. A later co-op milestone can tick this on the host
-## and send [method snapshot] to clients.
+## and turn it into sprites. Solo play ticks this locally. In co-op the host
+## ticks it and sends [method snapshot] to clients.
 
 enum Phase { PREP, COMBAT, WON, LOST, LEVEL_UP }
 
@@ -14,17 +14,13 @@ var config: MatchConfig
 var enemy_defs: Dictionary = {}
 var weapons: Dictionary = {}
 var waves: Array = []
-## Character upgrades are team-wide. A later co-op milestone shares this bar
-## and these stacks across every defender. Weapon upgrades stay a separate set.
+## Character upgrades live on each defender. XP and the level are shared.
+## Weapon upgrades stay a separate set.
 var upgrades: Dictionary = {}
 var progression: ProgressionData
 var level: int = 1
 var xp: float = 0.0
 var pending_level_ups: int = 0
-var offer_ids: Array[String] = []
-var reroll_available: bool = false
-var stacks: Dictionary = {}
-var bonus_max_hp: float = 0.0
 
 var phase: Phase = Phase.PREP
 var phase_time: float = 0.0
@@ -84,15 +80,15 @@ func setup(
 	level = 1
 	xp = 0.0
 	pending_level_ups = 0
-	offer_ids = []
-	reroll_available = false
-	stacks = {}
-	bonus_max_hp = 0.0
 	var count := maxi(player_count, 1)
 	for i in count:
 		var player := PlayerState.new()
 		player.id = i + 1
-		player.x = config.walk_center()
+		player.x = _spread_x(i, count)
+		player.goal_x = player.x
+		player.coat = i % 4
+		player.display_name = "Defender" if count == 1 else "Defender %d" % (i + 1)
+		player.active = true
 		player.weapon_id = config.starting_weapon_id
 		var starter: WeaponData = weapons.get(player.weapon_id)
 		player.ammo = starter.magazine_size if starter != null else 0
@@ -100,7 +96,10 @@ func setup(
 	events.append({"kind": "prep", "wave": 1})
 
 func house_max() -> float:
-	return config.house_max_hp + bonus_max_hp
+	var bonus := 0.0
+	for player in players:
+		bonus += _stat_sum(player, UpgradeData.Stat.MAX_HP)
+	return config.house_max_hp + bonus
 
 func tick(delta: float) -> void:
 	if phase == Phase.WON or phase == Phase.LOST or phase == Phase.LEVEL_UP:
@@ -150,7 +149,7 @@ func command_priority(player_id: int, enemy_id: int) -> void:
 		return
 	var player := player_by_id(player_id)
 	var enemy := enemy_by_id(enemy_id)
-	if player == null or enemy == null or enemy.hp <= 0.0:
+	if player == null or not player.active or enemy == null or enemy.hp <= 0.0:
 		return
 	player.priority_enemy_id = enemy_id
 	player.priority_time = config.priority_seconds
@@ -250,11 +249,6 @@ func snapshot() -> Dictionary:
 		"level": level,
 		"xp": xp,
 		"pending_level_ups": pending_level_ups,
-		"offer_ids": offer_ids.duplicate(),
-		"reroll_available": reroll_available,
-		"bonus_max_hp": bonus_max_hp,
-		"upgrade_ids": _stack_ids(),
-		"upgrade_stacks": _stack_counts(),
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -280,16 +274,6 @@ func apply_snapshot(data: Dictionary) -> void:
 	level = int(data.get("level", 1))
 	xp = float(data.get("xp", 0.0))
 	pending_level_ups = int(data.get("pending_level_ups", 0))
-	offer_ids = []
-	for entry in data.get("offer_ids", []):
-		offer_ids.append(str(entry))
-	reroll_available = bool(data.get("reroll_available", false))
-	bonus_max_hp = float(data.get("bonus_max_hp", 0.0))
-	stacks = {}
-	var stack_ids: Array = data.get("upgrade_ids", [])
-	var stack_counts: Array = data.get("upgrade_stacks", [])
-	for i in stack_ids.size():
-		stacks[str(stack_ids[i])] = int(stack_counts[i])
 	players = []
 	for row in data["players"]:
 		players.append(PlayerState.from_dict(row))
@@ -324,6 +308,7 @@ func _build_queue(wave: WaveData) -> Array[String]:
 	for i in wave.enemy_ids.size():
 		var type_id := str(wave.enemy_ids[i])
 		var count := int(wave.enemy_counts[i]) if i < wave.enemy_counts.size() else 0
+		count = _scaled_count(count)
 		if count <= 0 or not enemy_defs.has(type_id):
 			continue
 		var bucket: Array[String] = []
@@ -376,7 +361,7 @@ func _spawn_one(type_id: String) -> void:
 	enemy.type_id = type_id
 	enemy.x = _spawn_x()
 	enemy.y = config.spawn_y
-	enemy.hp = data.max_health
+	enemy.hp = data.max_health * _health_multiplier()
 	enemy.slot_x = _pick_slot_x()
 	enemies.append(enemy)
 	events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": type_id})
@@ -489,20 +474,28 @@ func _enemy_attacks(delta: float) -> void:
 		})
 
 func _tick_players(delta: float, allow_fire: bool) -> void:
+	var targets := {}
 	for player in players:
+		if not player.active:
+			player.goal_x = player.x
+			continue
 		player.cooldown = maxf(player.cooldown - delta, 0.0)
 		if player.priority_time > 0.0:
 			player.priority_time = maxf(player.priority_time - delta, 0.0)
-		var target := target_for(player) if allow_fire else null
-		var destination := config.walk_center()
-		if target != null:
-			destination = clampf(target.x, config.walk_x_min, config.walk_x_max)
-		var move_speed := config.player_move_speed * (1.0 + _stat_sum(UpgradeData.Stat.MOVE_SPEED))
+		targets[player.id] = target_for(player) if allow_fire else null
+	var destinations := _destinations(targets, allow_fire)
+	for player in players:
+		if not player.active:
+			continue
+		var destination: float = float(destinations[player.id])
+		player.goal_x = destination
+		var move_speed := config.player_move_speed * (1.0 + _stat_sum(player, UpgradeData.Stat.MOVE_SPEED))
 		player.x = move_toward(player.x, destination, move_speed * delta)
 		player.x = clampf(player.x, config.walk_x_min, config.walk_x_max)
 		var weapon: WeaponData = weapons.get(player.weapon_id)
 		if weapon == null or weapon.shots_per_second <= 0.0:
 			continue
+		var target: EnemyState = targets.get(player.id)
 		if target == null:
 			player.no_target_time += delta
 		else:
@@ -521,7 +514,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			continue
 		if not allow_fire or target == null or player.cooldown > 0.0:
 			continue
-		var rate := weapon.shots_per_second * (1.0 + _stat_sum(UpgradeData.Stat.FIRE_RATE))
+		var rate := weapon.shots_per_second * (1.0 + _stat_sum(player, UpgradeData.Stat.FIRE_RATE))
 		_fire(player, target, weapon)
 		player.cooldown = 1.0 / maxf(rate, 0.01)
 		if mag > 0:
@@ -531,7 +524,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 
 func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 	var muzzle := muzzle_position(player)
-	var speed := weapon.projectile_speed * (1.0 + _stat_sum(UpgradeData.Stat.PROJECTILE_SPEED))
+	var speed := weapon.projectile_speed * (1.0 + _stat_sum(player, UpgradeData.Stat.PROJECTILE_SPEED))
 	var velocity := _aim_velocity(muzzle, target, speed)
 	var shot := ProjectileState.new()
 	shot.id = next_projectile_id
@@ -543,16 +536,16 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 	shot.origin_y = muzzle.y
 	shot.vx = velocity.x
 	shot.vy = velocity.y
-	shot.damage = weapon.damage * (1.0 + _stat_sum(UpgradeData.Stat.DAMAGE))
-	shot.pierce = int(round(_stat_sum(UpgradeData.Stat.PIERCE)))
+	shot.damage = weapon.damage * (1.0 + _stat_sum(player, UpgradeData.Stat.DAMAGE))
+	shot.pierce = int(round(_stat_sum(player, UpgradeData.Stat.PIERCE)))
 	shot.max_range = weapon.max_range
-	var crit_chance := clampf(_stat_sum(UpgradeData.Stat.CRIT_CHANCE), 0.0, 0.8)
+	var crit_chance := clampf(_stat_sum(player, UpgradeData.Stat.CRIT_CHANCE), 0.0, 0.8)
 	var crit := false
 	if crit_chance > 0.0 and rng.randf() < crit_chance:
 		var multiplier := 1.5
 		if progression != null:
 			multiplier = progression.base_crit_multiplier
-		multiplier += _stat_sum(UpgradeData.Stat.CRIT_DAMAGE)
+		multiplier += _stat_sum(player, UpgradeData.Stat.CRIT_DAMAGE)
 		shot.damage *= multiplier
 		crit = true
 	projectiles.append(shot)
@@ -657,7 +650,7 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 			kills += 1
 			wave_killed += 1
 			_clear_priority(best.id)
-			var gained := _grant_xp(best)
+			var gained := _grant_xp(best, shot.owner_id)
 			events.append({
 				"kind": "died",
 				"enemy_id": best.id,
@@ -710,11 +703,14 @@ func _remove_dead() -> void:
 
 ## Credits the kill immediately. The HUD may draw the bar behind the real total
 ## while soul wisps are still in flight; that delay is presentation only.
-func _grant_xp(enemy: EnemyState) -> float:
+func _grant_xp(enemy: EnemyState, owner_id: int) -> float:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	if data == null:
 		return 0.0
-	var mult := 1.0 + _stat_sum(UpgradeData.Stat.XP_GAIN)
+	var owner := player_by_id(owner_id)
+	var mult := 1.0
+	if owner != null:
+		mult += _stat_sum(owner, UpgradeData.Stat.XP_GAIN)
 	var gained := data.xp_reward * mult
 	xp += gained
 	if progression == null:
@@ -730,55 +726,136 @@ func _grant_xp(enemy: EnemyState) -> float:
 func _open_level_up_if_needed() -> bool:
 	if pending_level_ups <= 0:
 		return false
-	var offer := _roll_offer([])
-	if offer.is_empty():
+	var anyone := false
+	for player in players:
+		player.offer_ids = []
+		player.reroll_available = false
+		player.choosing = false
+		player.resolved = false
+		if not player.active:
+			continue
+		var offer := _roll_offer(player, [])
+		if offer.is_empty():
+			player.resolved = true
+			continue
+		player.offer_ids = offer
+		player.reroll_available = true
+		player.choosing = true
+		anyone = true
+	if not anyone:
 		pending_level_ups = 0
 		events.append({"kind": "level_skipped", "level": level})
 		return false
 	pending_level_ups -= 1
-	offer_ids = offer
-	reroll_available = true
 	phase = Phase.LEVEL_UP
 	events.append({
 		"kind": "level_up",
 		"level": level,
-		"offer": offer.duplicate(),
+		"waiting": _choosing_name_list(),
 	})
 	return true
 
-func command_choose(index: int) -> bool:
+## Marks a dropped or returning defender. A reconnect during a level-up still
+## owes a card. A drop stops blocking the rest of the team.
+func set_player_active(player_id: int, active: bool) -> void:
+	var player := player_by_id(player_id)
+	if player == null or player.active == active:
+		if player != null and active and phase == Phase.LEVEL_UP and not player.resolved and not player.choosing:
+			_offer_returning_player(player)
+		return
+	player.active = active
+	if not active:
+		player.choosing = false
+		player.priority_time = 0.0
+		player.priority_enemy_id = -1
+		if phase == Phase.LEVEL_UP and not _someone_choosing():
+			_resume_after_cards()
+		return
+	if phase == Phase.LEVEL_UP and not player.resolved:
+		_offer_returning_player(player)
+
+func choosing_names() -> PackedStringArray:
+	var names := PackedStringArray()
+	for entry in _choosing_name_list():
+		names.append(str(entry))
+	return names
+
+func command_choose(player_id: int, index: int) -> bool:
 	if phase != Phase.LEVEL_UP:
 		return false
-	if index < 0 or index >= offer_ids.size():
+	var player := player_by_id(player_id)
+	if player == null or not player.active or not player.choosing:
 		return false
-	var id := offer_ids[index]
-	if not _apply_upgrade(id):
+	if index < 0 or index >= player.offer_ids.size():
 		return false
+	var id := player.offer_ids[index]
+	if not _apply_upgrade(player, id):
+		return false
+	player.choosing = false
+	player.resolved = true
+	player.reroll_available = false
+	player.offer_ids = []
 	events.append({
 		"kind": "upgrade_picked",
 		"id": id,
-		"stacks": int(stacks.get(id, 0)),
+		"player_id": player.id,
+		"stacks": int(player.stacks.get(id, 0)),
 	})
-	_resume_after_cards()
+	if not _someone_choosing():
+		_resume_after_cards()
 	return true
 
-func command_reroll() -> bool:
-	if phase != Phase.LEVEL_UP or not reroll_available:
+func command_reroll(player_id: int) -> bool:
+	if phase != Phase.LEVEL_UP:
 		return false
-	reroll_available = false
+	var player := player_by_id(player_id)
+	if player == null or not player.active or not player.choosing or not player.reroll_available:
+		return false
+	player.reroll_available = false
 	var previous: Array = []
-	for id in offer_ids:
+	for id in player.offer_ids:
 		previous.append(id)
-	offer_ids = _roll_offer(previous)
+	player.offer_ids = _roll_offer(player, previous)
 	events.append({
 		"kind": "reroll",
-		"offer": offer_ids.duplicate(),
+		"player_id": player.id,
+		"offer": player.offer_ids.duplicate(),
 	})
 	return true
 
+func _offer_returning_player(player: PlayerState) -> void:
+	var offer := _roll_offer(player, [])
+	if offer.is_empty():
+		player.resolved = true
+		player.choosing = false
+		player.offer_ids = []
+		if not _someone_choosing():
+			_resume_after_cards()
+		return
+	player.offer_ids = offer
+	player.reroll_available = true
+	player.choosing = true
+
+func _someone_choosing() -> bool:
+	for player in players:
+		if player.active and player.choosing:
+			return true
+	return false
+
+func _choosing_name_list() -> Array:
+	var names: Array = []
+	for player in players:
+		if not player.active or not player.choosing:
+			continue
+		var label := player.display_name if player.display_name != "" else "Player %d" % player.id
+		names.append(label)
+	return names
+
 func _resume_after_cards() -> void:
-	offer_ids = []
-	reroll_available = false
+	for player in players:
+		if not player.choosing:
+			player.offer_ids = []
+			player.reroll_available = false
 	if _open_level_up_if_needed():
 		return
 	if house_hp <= 0.0:
@@ -798,28 +875,27 @@ func _resume_after_cards() -> void:
 		return
 	phase = Phase.COMBAT
 
-func _apply_upgrade(id: String) -> bool:
+func _apply_upgrade(player: PlayerState, id: String) -> bool:
 	var data: UpgradeData = upgrades.get(id)
 	if data == null:
 		return false
-	var have := int(stacks.get(id, 0))
+	var have := int(player.stacks.get(id, 0))
 	if have >= data.max_stacks:
 		return false
-	stacks[id] = have + 1
+	player.stacks[id] = have + 1
 	if data.stat == UpgradeData.Stat.REPAIR:
 		house_hp = minf(house_hp + data.amount, house_max())
 	elif data.stat == UpgradeData.Stat.MAX_HP:
-		bonus_max_hp += data.amount
 		house_hp = minf(house_hp + data.amount, house_max())
 	return true
 
-func _roll_offer(avoid: Array) -> Array[String]:
+func _roll_offer(player: PlayerState, avoid: Array) -> Array[String]:
 	var pool: Array = []
 	for id in upgrades.keys():
 		var data: UpgradeData = upgrades.get(id)
 		if data == null:
 			continue
-		if int(stacks.get(id, 0)) < data.max_stacks:
+		if int(player.stacks.get(id, 0)) < data.max_stacks:
 			pool.append(str(id))
 	pool.sort()
 	_shuffle(pool)
@@ -845,14 +921,14 @@ func _roll_offer(avoid: Array) -> Array[String]:
 func _magazine_size(weapon: WeaponData) -> int:
 	return maxi(weapon.magazine_size, 0)
 
-func _reload_seconds(weapon: WeaponData) -> float:
-	var faster := clampf(_stat_sum(UpgradeData.Stat.RELOAD_SPEED), 0.0, 0.65)
+func _reload_seconds(player: PlayerState, weapon: WeaponData) -> float:
+	var faster := clampf(_stat_sum(player, UpgradeData.Stat.RELOAD_SPEED), 0.0, 0.65)
 	return weapon.reload_seconds * (1.0 - faster)
 
 func _begin_reload(player: PlayerState, weapon: WeaponData) -> void:
 	if player.reload_left > 0.0 or _magazine_size(weapon) <= 0:
 		return
-	var duration := _reload_seconds(weapon)
+	var duration := _reload_seconds(player, weapon)
 	if duration <= 0.0:
 		player.ammo = _magazine_size(weapon)
 		return
@@ -867,26 +943,86 @@ func _finish_reload(player: PlayerState, weapon: WeaponData) -> void:
 	player.no_target_time = 0.0
 	events.append({"kind": "reload_finished", "player_id": player.id})
 
-func _stat_sum(stat: UpgradeData.Stat) -> float:
+func _stat_sum(player: PlayerState, stat: UpgradeData.Stat) -> float:
 	var total := 0.0
-	for id in stacks.keys():
+	if player == null:
+		return 0.0
+	for id in player.stacks.keys():
 		var data: UpgradeData = upgrades.get(id)
 		if data != null and data.stat == stat:
-			total += data.amount * float(stacks[id])
+			total += data.amount * float(player.stacks[id])
 	return total
 
-func _stack_ids() -> Array:
-	var ids: Array = []
-	for id in stacks.keys():
-		ids.append(str(id))
-	ids.sort()
-	return ids
+func _quantity_multiplier() -> float:
+	var extra := maxi(players.size() - 1, 0)
+	return 1.0 + float(extra) * config.quantity_scale_per_extra_player
 
-func _stack_counts() -> Array:
-	var counts: Array = []
-	for id in _stack_ids():
-		counts.append(int(stacks.get(id, 0)))
-	return counts
+func _health_multiplier() -> float:
+	var extra := maxi(players.size() - 1, 0)
+	return 1.0 + float(extra) * config.health_scale_per_extra_player
+
+func _scaled_count(count: int) -> int:
+	if count <= 0:
+		return 0
+	return maxi(int(round(float(count) * _quantity_multiplier())), 1)
+
+func _spread_x(index: int, count: int) -> float:
+	if count <= 1:
+		return config.walk_center()
+	var left := config.walk_x_min + 28.0
+	var right := config.walk_x_max - 28.0
+	return lerpf(left, right, float(index) / float(count - 1))
+
+func _player_index(player: PlayerState) -> int:
+	for i in players.size():
+		if players[i].id == player.id:
+			return i
+	return 0
+
+func _home_x(player: PlayerState) -> float:
+	return _spread_x(_player_index(player), players.size())
+
+func _formation_offset(player: PlayerState) -> float:
+	var count := players.size()
+	if count <= 1:
+		return 0.0
+	var center := (float(count) - 1.0) * 0.5
+	return (float(_player_index(player)) - center) * 170.0
+
+func _destinations(targets: Dictionary, allow_fire: bool) -> Dictionary:
+	var desired := {}
+	var moving: Array[PlayerState] = []
+	for player in players:
+		if not player.active:
+			desired[player.id] = player.x
+			continue
+		var dest := _home_x(player)
+		if allow_fire:
+			var target: EnemyState = targets.get(player.id)
+			if target != null:
+				dest = clampf(target.x + _formation_offset(player), config.walk_x_min, config.walk_x_max)
+		desired[player.id] = dest
+		moving.append(player)
+	moving.sort_custom(func(a: PlayerState, b: PlayerState) -> bool:
+		return float(desired[a.id]) < float(desired[b.id])
+	)
+	var gap := 140.0
+	for i in range(1, moving.size()):
+		var prev: float = float(desired[moving[i - 1].id])
+		if float(desired[moving[i].id]) < prev + gap:
+			desired[moving[i].id] = prev + gap
+	if not moving.is_empty():
+		var overflow: float = float(desired[moving[moving.size() - 1].id]) - config.walk_x_max
+		if overflow > 0.0:
+			for walker in moving:
+				desired[walker.id] = desired[walker.id] - overflow
+		for i in range(1, moving.size()):
+			var left: float = float(desired[moving[i - 1].id])
+			if float(desired[moving[i].id]) < left + gap:
+				desired[moving[i].id] = left + gap
+		for walker in moving:
+			desired[walker.id] = clampf(float(desired[walker.id]), config.walk_x_min, config.walk_x_max)
+	return desired
 
 func _clear_priority(enemy_id: int) -> void:
 	for player in players:

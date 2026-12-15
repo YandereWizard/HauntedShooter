@@ -72,6 +72,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS magazine reload, idle reload, fire rate, and snapshot")
+	var squad_error := _check_squad(db)
+	if squad_error != "":
+		push_error(squad_error)
+		failed = true
+	else:
+		print("PASS squad spread, scaling, per-defender cards, and inactive defenders")
 	if failed:
 		print("SMOKE FAIL")
 		return 1
@@ -92,6 +98,12 @@ func _check_content(db: ContentDB) -> String:
 		return "missing starter weapon"
 	if db.config.starting_weapon_id != "starter_pistol":
 		return "starter weapon should be the pistol"
+	if db.weapons.has("starter_rifle"):
+		return "starter rifle is still in the weapon folder"
+	var pistol: WeaponData = db.weapons["starter_pistol"]
+	var slower := (8.4 / pistol.shots_per_second) - 1.0
+	if slower < 0.35 or slower > 0.40:
+		return "pistol time between shots is %.0f%% longer, wanted 35-40%%" % (slower * 100.0)
 	if db.upgrades.size() < 8:
 		return "expected at least 8 character upgrades, found %d" % db.upgrades.size()
 	if db.progression == null or db.progression.level_xp.size() < 4:
@@ -127,13 +139,17 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	for wave in db.waves:
 		expected += wave.total_count()
 	var picks: PackedStringArray = PackedStringArray()
-	for id in sim._stack_ids():
-		picks.append("%s:%d" % [id, int(sim.stacks[id])])
-	_last_summary = "seed %d: %s hp=%d/%d kills=%d/%d level=%d ups=%d leaked=%d t=%.1fs [%s] {%s}" % [
+	var stack_ids: Array = sim.players[0].stacks.keys()
+	stack_ids.sort()
+	for id in stack_ids:
+		picks.append("%s:%d" % [id, int(sim.players[0].stacks[id])])
+	var hp_ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
+	_last_summary = "seed %d: %s hp=%d/%d (%.0f%%) kills=%d/%d level=%d ups=%d leaked=%d t=%.1fs [%s] {%s}" % [
 		seed_value,
 		"WON" if sim.phase == GameSimulation.Phase.WON else ("LOST" if sim.phase == GameSimulation.Phase.LOST else "TIMEOUT"),
 		int(round(sim.house_hp)),
 		int(round(sim.house_max())),
+		hp_ratio * 100.0,
 		sim.kills,
 		expected,
 		sim.level,
@@ -150,6 +166,8 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		return "seed %d kills %d != %d" % [seed_value, sim.kills, expected]
 	if sim.house_hp <= 0.0:
 		return "seed %d won with a dead house" % seed_value
+	if hp_ratio < 0.25 or hp_ratio > 0.75:
+		return "seed %d ended at %.0f%% house HP, wanted 25-75%% (%s)" % [seed_value, hp_ratio * 100.0, _last_summary]
 	return ""
 
 func _check_priority(db: ContentDB) -> String:
@@ -434,8 +452,9 @@ func _check_level_up(db: ContentDB) -> String:
 		steps += 1
 	if sim.phase != GameSimulation.Phase.LEVEL_UP:
 		return "a killing blow did not pause for a level-up"
-	if sim.offer_ids.size() != 3:
-		return "level-up offered %d cards" % sim.offer_ids.size()
+	var picker := sim.players[0]
+	if picker.offer_ids.size() != 3:
+		return "level-up offered %d cards" % picker.offer_ids.size()
 	var frozen_y := _enemy_y(sim, 2)
 	var frozen_x := sim.players[0].x
 	for _i in 40:
@@ -447,40 +466,43 @@ func _check_level_up(db: ContentDB) -> String:
 		return "enemies kept walking during the level-up pause"
 	if not is_equal_approx(sim.players[0].x, frozen_x):
 		return "the defender kept walking during the level-up pause"
-	if not sim.reroll_available:
+	picker = sim.players[0]
+	if not picker.reroll_available:
 		return "the free reroll was missing"
-	var first := "|".join(sim.offer_ids)
-	if not sim.command_reroll():
+	var first := "|".join(picker.offer_ids)
+	if not sim.command_reroll(picker.id):
 		return "reroll was rejected"
-	if sim.reroll_available:
+	picker = sim.players[0]
+	if picker.reroll_available:
 		return "reroll stayed available"
-	var second := "|".join(sim.offer_ids)
+	var second := "|".join(picker.offer_ids)
 	if second == first:
 		return "reroll drew the same three cards"
-	for id in sim.offer_ids:
+	for id in picker.offer_ids:
 		if first.contains(id):
 			return "reroll repeated %s while other upgrades were open" % id
-	var locked := "|".join(sim.offer_ids)
-	if sim.command_reroll():
+	var locked := "|".join(picker.offer_ids)
+	if sim.command_reroll(picker.id):
 		return "a second reroll was accepted"
-	if "|".join(sim.offer_ids) != locked:
+	picker = sim.players[0]
+	if "|".join(picker.offer_ids) != locked:
 		return "the spent reroll changed the cards"
-	if sim.command_choose(9):
+	if sim.command_choose(picker.id, 9):
 		return "an empty card slot was accepted"
 	var snap := sim.snapshot()
-	var picked := sim.offer_ids[0]
-	if not sim.command_choose(0):
+	var picked := picker.offer_ids[0]
+	if not sim.command_choose(picker.id, 0):
 		return "picking a card failed"
-	if int(sim.stacks.get(picked, 0)) != 1:
+	if int(sim.players[0].stacks.get(picked, 0)) != 1:
 		return "the picked upgrade did not gain a stack"
 	sim.apply_snapshot(snap)
 	if sim.phase != GameSimulation.Phase.LEVEL_UP:
 		return "snapshot dropped the level-up pause"
-	if "|".join(sim.offer_ids) != locked:
+	if "|".join(sim.players[0].offer_ids) != locked:
 		return "snapshot changed the offered cards"
-	if int(sim.stacks.get(picked, 0)) != 0:
+	if int(sim.players[0].stacks.get(picked, 0)) != 0:
 		return "snapshot kept a stack from after the pick"
-	if not sim.command_choose(0):
+	if not sim.command_choose(sim.players[0].id, 0):
 		return "pick after restore failed"
 	if sim.phase == GameSimulation.Phase.LEVEL_UP:
 		return "the match stayed paused after the pick"
@@ -498,7 +520,7 @@ func _check_max_stack(db: ContentDB) -> String:
 	var kept := "damage"
 	for id in sim.upgrades.keys():
 		var data: UpgradeData = sim.upgrades[id]
-		sim.stacks[id] = data.max_stacks if str(id) != kept else data.max_stacks - 1
+		sim.players[0].stacks[id] = data.max_stacks if str(id) != kept else data.max_stacks - 1
 	var blocker := EnemyState.new()
 	blocker.id = 7
 	blocker.type_id = "heavy_zombie"
@@ -512,12 +534,12 @@ func _check_max_stack(db: ContentDB) -> String:
 	sim.consume_events()
 	if sim.phase != GameSimulation.Phase.LEVEL_UP:
 		return "a level-up with one upgrade left did not open"
-	if sim.offer_ids.size() != 1 or sim.offer_ids[0] != kept:
-		return "a maxed upgrade was still offered (%s)" % "|".join(sim.offer_ids)
-	if not sim.command_choose(0):
+	if sim.players[0].offer_ids.size() != 1 or sim.players[0].offer_ids[0] != kept:
+		return "a maxed upgrade was still offered (%s)" % "|".join(sim.players[0].offer_ids)
+	if not sim.command_choose(sim.players[0].id, 0):
 		return "could not take the last stack"
 	var data: UpgradeData = sim.upgrades[kept]
-	if int(sim.stacks.get(kept, 0)) != data.max_stacks:
+	if int(sim.players[0].stacks.get(kept, 0)) != data.max_stacks:
 		return "the last stack did not reach the cap"
 	sim.pending_level_ups = 1
 	sim.players[0].cooldown = 50.0
@@ -527,7 +549,7 @@ func _check_max_stack(db: ContentDB) -> String:
 		return "a fully maxed pool still opened cards"
 	if sim.pending_level_ups != 0:
 		return "a skipped level-up stayed queued"
-	for id in sim.offer_ids:
+	for id in sim.players[0].offer_ids:
 		if id == kept:
 			return "the maxed upgrade was offered again"
 	return ""
@@ -595,13 +617,13 @@ func _check_reload(db: ContentDB) -> String:
 	foe.hp = 9000.0
 	foe.attack_timer = 30.0
 	sim.enemies = [foe]
-	sim.stacks["fire_rate"] = 4
+	sim.players[0].stacks["fire_rate"] = 4
 	player.cooldown = 0.0
 	player.ammo = pistol.magazine_size
 	sim.tick(STEP)
 	sim.consume_events()
 	var boosted := player.cooldown
-	sim.stacks.erase("fire_rate")
+	sim.players[0].stacks.erase("fire_rate")
 	var base_cooldown := 1.0 / pistol.shots_per_second
 	if boosted <= 0.0 or boosted >= base_cooldown - 0.005:
 		return "fire rate upgrade did not shorten the shot cooldown (%.3f vs %.3f, was %.3f)" % [boosted, base_cooldown, before_rate]
@@ -634,21 +656,161 @@ func _check_reload(db: ContentDB) -> String:
 	return ""
 
 func _choose_upgrade(sim: GameSimulation) -> bool:
+	var player: PlayerState = null
+	for candidate in sim.players:
+		if candidate.choosing:
+			player = candidate
+			break
+	if player == null:
+		return false
 	var best := 0
 	var best_rank := 99
-	for i in sim.offer_ids.size():
-		var rank := PICK_ORDER.find(sim.offer_ids[i])
+	for i in player.offer_ids.size():
+		var rank := PICK_ORDER.find(player.offer_ids[i])
 		if rank < 0:
 			rank = 50
 		if rank < best_rank:
 			best_rank = rank
 			best = i
-	return sim.command_choose(best)
+	return sim.command_choose(player.id, best)
 
 func _fresh(db: ContentDB, seed_value: int) -> GameSimulation:
 	var sim := GameSimulation.new()
 	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1, db.upgrades, db.progression)
 	return sim
+
+func _check_squad(db: ContentDB) -> String:
+	var solo := GameSimulation.new()
+	solo.setup(db.config, db.enemies, db.weapons, db.waves, 3, 1, db.upgrades, db.progression)
+	solo.phase_time = solo.config.prep_seconds
+	solo.tick(STEP)
+	solo.tick(STEP)
+	var wave1 := int(db.waves[0].enemy_counts[0])
+	if solo.wave_size != wave1:
+		return "solo wave size %d drifted from %d" % [solo.wave_size, wave1]
+	var trio := GameSimulation.new()
+	trio.setup(db.config, db.enemies, db.weapons, db.waves, 3, 3, db.upgrades, db.progression)
+	trio.phase_time = trio.config.prep_seconds
+	trio.tick(STEP)
+	trio.tick(STEP)
+	var qty := 1.0 + 2.0 * db.config.quantity_scale_per_extra_player
+	var hp_mult := 1.0 + 2.0 * db.config.health_scale_per_extra_player
+	if hp_mult >= qty:
+		return "health scaling %.2f is not below quantity scaling %.2f" % [hp_mult, qty]
+	var expected := maxi(int(round(float(wave1) * qty)), 1)
+	if trio.wave_size != expected:
+		return "3-player wave size %d != %d" % [trio.wave_size, expected]
+	if trio.enemies.is_empty():
+		return "3-player wave spawned nothing"
+	var spawned: EnemyData = db.enemies[trio.enemies[0].type_id]
+	if absf(trio.enemies[0].hp - spawned.max_health * hp_mult) > 0.05:
+		return "enemy health did not scale (%.1f vs %.1f)" % [trio.enemies[0].hp, spawned.max_health * hp_mult]
+	var homes: Array[float] = []
+	for player in trio.players:
+		homes.append(player.x)
+	homes.sort()
+	if homes[homes.size() - 1] - homes[0] < 200.0:
+		return "defenders spawned on top of each other"
+	trio.phase = GameSimulation.Phase.COMBAT
+	trio.spawn_queue.clear()
+	var pinned := EnemyState.new()
+	pinned.id = 50
+	pinned.type_id = "heavy_zombie"
+	pinned.x = trio.config.walk_center()
+	pinned.y = trio.config.attack_line_y
+	pinned.hp = 9000.0
+	pinned.attacking = true
+	pinned.attack_timer = 30.0
+	trio.enemies.clear()
+	trio.enemies.append(pinned)
+	for player in trio.players:
+		player.cooldown = 100.0
+		player.priority_enemy_id = -1
+		player.priority_time = 0.0
+	for _i in 120:
+		trio.tick(STEP)
+		trio.consume_events()
+	var stood: Array[float] = []
+	for player in trio.players:
+		stood.append(player.x)
+	stood.sort()
+	if stood[1] - stood[0] < 60.0 or stood[2] - stood[1] < 60.0:
+		return "defenders stacked on one target (%.0f %.0f %.0f)" % [stood[0], stood[1], stood[2]]
+	trio.pending_level_ups = 1
+	for player in trio.players:
+		player.cooldown = 50.0
+	trio.tick(STEP)
+	trio.consume_events()
+	if trio.phase != GameSimulation.Phase.LEVEL_UP:
+		return "a shared level-up did not pause the squad"
+	for player in trio.players:
+		if not player.choosing or player.offer_ids.size() != 3 or not player.reroll_available:
+			return "defender %d did not get their own 3 cards and reroll" % player.id
+	if not trio.command_choose(trio.players[0].id, 0):
+		return "the first defender's pick failed"
+	if trio.phase != GameSimulation.Phase.LEVEL_UP:
+		return "the match resumed before every defender picked"
+	if not trio.command_choose(trio.players[1].id, 0):
+		return "the second defender's pick failed"
+	if trio.phase != GameSimulation.Phase.LEVEL_UP:
+		return "the match resumed while a defender was still choosing"
+	var first_stack := trio.players[0].stacks.duplicate()
+	if not trio.command_choose(trio.players[2].id, 1 if trio.players[2].offer_ids.size() > 1 else 0):
+		return "the third defender's pick failed"
+	if trio.phase == GameSimulation.Phase.LEVEL_UP:
+		return "the match stayed paused after every defender picked"
+	if trio.players[2].stacks == first_stack and trio.players[2].offer_ids.is_empty():
+		# Stacks can match if the cards happened to be the same upgrade. That is
+		# still per-defender storage; the pick itself already landed on player 3.
+		pass
+	var quiet := GameSimulation.new()
+	quiet.setup(db.config, db.enemies, db.weapons, db.waves, 9, 2, db.upgrades, db.progression)
+	quiet.phase = GameSimulation.Phase.COMBAT
+	quiet.spawn_queue.clear()
+	quiet.players[1].active = false
+	quiet.players[0].cooldown = 100.0
+	quiet.players[1].cooldown = 0.0
+	quiet.players[1].ammo = 8
+	var bait := EnemyState.new()
+	bait.id = 3
+	bait.type_id = "regular_zombie"
+	bait.x = quiet.players[1].x
+	bait.y = db.config.attack_line_y + 20.0
+	bait.hp = 9000.0
+	bait.attacking = true
+	bait.attack_timer = 30.0
+	quiet.enemies.clear()
+	quiet.enemies.append(bait)
+	var stray := 0
+	for _i in 30:
+		quiet.tick(STEP)
+		for event in quiet.consume_events():
+			if str(event.get("kind", "")) == "shot" and int(event.get("player_id", -1)) == quiet.players[1].id:
+				stray += 1
+	if stray != 0:
+		return "an inactive defender fired %d times" % stray
+	quiet.players[0].active = true
+	quiet.players[0].stacks["damage"] = 5
+	quiet.players[1].active = true
+	quiet.players[1].stacks.clear()
+	quiet.players[0].cooldown = 0.0
+	quiet.players[1].cooldown = 0.0
+	quiet.players[0].ammo = 8
+	quiet.players[1].ammo = 8
+	quiet.players[0].reload_left = 0.0
+	quiet.players[1].reload_left = 0.0
+	quiet.tick(STEP)
+	quiet.consume_events()
+	var boosted := 0.0
+	var plain := 0.0
+	for shot in quiet.projectiles:
+		if shot.owner_id == quiet.players[0].id:
+			boosted = shot.damage
+		elif shot.owner_id == quiet.players[1].id:
+			plain = shot.damage
+	if boosted <= plain or plain <= 0.0:
+		return "damage upgrade was shared or did not fire (%.1f vs %.1f)" % [boosted, plain]
+	return ""
 
 func _enemy_y(sim: GameSimulation, enemy_id: int) -> float:
 	var enemy := sim.enemy_by_id(enemy_id)

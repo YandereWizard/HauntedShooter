@@ -1,37 +1,54 @@
 # HauntedShooter
 
-Milestone 2 is a single-player run. One defender walks the railed rooftop of a haunted mansion and automatically fires a pistol down the hill. Kills fill a shared XP bar. Each level-up pauses the hill and offers three character upgrades; pick one, with one free reroll. Five fixed waves come up the slope. If the mansion's shared health reaches zero, the run is lost. Clearing wave 5 wins. Both screens have Retry and Quit.
+A 16:9 co-op horde defense on the roof of a haunted mansion. One to four defenders walk the railed deck and fire a pistol on their own. The only manual aim is a click: that monster stays the priority target for about a second. Clearing five waves wins. If the mansion's shared health reaches zero, the run is lost.
 
-The simulation does not know which participant is local. It keeps a list of defenders, and the scene sends mouse clicks in as commands for player 1. That split is there so a later milestone can run the same simulation on a host and replicate snapshots. There is no networking in this build.
+The main scene is the title screen. From there you can play solo, host a private game, join one, change the master volume and fullscreen, or quit. Solo never opens a network socket. Co-op is host-authoritative: the host runs the simulation, and clients send inputs and draw snapshots.
 
 ## Run
 
-Open this folder in **Godot 4.7** (developed against 4.7.2 stable) and press Play. The project is already set to the GL Compatibility renderer and a 16:9 viewport (1920×1080, stretched with the aspect kept).
-
-From a terminal, if `godot` is on your PATH:
+Open this folder in **Godot 4.7** (developed against 4.7.2 stable) and press Play. The project uses the GL Compatibility renderer and a 16:9 viewport (1920×1080, stretched with the aspect kept).
 
 ```bash
 godot --path .
 ```
 
-Left-click a monster to make it the priority target for about a second. After that, targeting returns to the nearest monster. Movement and firing are automatic. The pistol holds 8 rounds and reloads in about 1.1 seconds. Reserve ammo does not run out. A reload starts on its own when the magazine is empty, and a partial magazine reloads after about 1.5 seconds with nothing to shoot. The defender does not fire during a reload. One upgrade card shortens that reload, up to four stacks. The defender stays on the rooftop deck. The walk lane is about 500 pixels wide, enough for four defenders later.
+### Solo
 
-A kill releases cyan soul wisps. They rise off the corpse and curve into the XP bar along the bottom of the screen. The match credits that XP immediately, so a save stays exact; the bar itself fills as each wisp lands, chimes, and brightens. When the bar fills, it flashes, wisps swirl around the defender, and then the upgrade cards open.
+Play Solo. Left-click a monster to focus it. Movement and firing are automatic. Esc pauses, with Resume and Main Menu. The win and defeat screens have Retry and Main Menu.
+
+### Host a private game
+
+Host Co-op. The lobby shows your LAN addresses and the port (default **24555**, editable). Friends join with `ip:port` and a name. Anyone can mark Ready. Only the host has Start. Up to four players. Each defender gets a coat color and a spot on the same roof, and they stay spread apart instead of stacking.
+
+There is no public matchmaking. People on your network use one of the addresses on the host screen. Over the internet, forward **UDP 24555** (or whichever port you chose) on the host's router, or put everyone on a VPN such as Tailscale or ZeroTier and join the host's VPN address.
+
+### Join
+
+Join Co-op. Enter your name and an address like `192.168.1.20:24555`, then Connect. The fight starts when the host presses Start. If the host returns to the menu, everyone else is sent back with a message. A dropped player's defender stays on the roof, grey and not shooting, until someone rejoins with the same name.
+
+Connection failures and timeouts show on the join screen.
+
+### Shared fight, private upgrades
+
+Kills fill one XP bar for the whole team. When anyone levels up, the hill pauses until every connected player has picked. Each player gets their own three cards and their own free reroll. The screen names whoever is still choosing. Upgrades apply only to the defender who picked them. Enemy count and health scale with the number of players; count does most of the scaling (`quantity_scale_per_extra_player` and `health_scale_per_extra_player` in `match_config.tres`). Solo is unchanged by that scaling.
+
+Settings (master volume and fullscreen), plus the last name, port, and join address, are saved in `user://settings.cfg`.
+
+The pistol is the only starter weapon. It fires at 6.1 shots per second, about 38% slower than the old 8.4, with an 8-round magazine and a 1.1 second reload. Reserve ammo does not run out.
 
 ## Test
-
-The headless smoke test plays the real simulation through all 5 waves for several seeds. On each level-up it takes the strongest of the three cards and does not spend the reroll. It also checks click-priority, a mid-wave snapshot, that monsters who walk onto the house reduce its HP until a loss, that a level-up pauses the match, accepts one pick, allows one reroll, and drops an upgrade once it is maxed, and that an empty magazine reloads before the defender can fire again:
 
 ```bash
 godot --headless --path . --import
 godot --headless --path . -s res://tests/smoke_test.gd
+godot --headless --path . -s res://tests/net_test.gd
 ```
 
-A passing run prints `SMOKE PASS` and exits 0.
+`smoke_test.gd` plays the real solo simulation through all 5 waves for seeds 1–8, and checks priority, snapshots, house bites, level-up, reload, squad spacing, per-defender cards, and that an inactive defender does not shoot. A clear on those seeds is meant to end with the house between 25% and 75% health. A passing run prints `SMOKE PASS`.
+
+`net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, a level-up that stays paused until every player picks, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click.
 
 ## Tune
-
-All of these are resources, so you can edit them in the Godot inspector or as text:
 
 | File | What it changes |
 | --- | --- |
@@ -39,17 +56,13 @@ All of these are resources, so you can edit them in the Godot inspector or as te
 | `assets/data/enemies/heavy_zombie.tres` | Heavy zombie |
 | `assets/data/enemies/fast_skeleton.tres` | Fast skeleton |
 | `assets/data/weapons/starter_pistol.tres` | Pistol damage, fire rate, bullet speed, magazine size, and reload time |
-| `assets/data/upgrades/*.tres` | Character upgrades: effect, amount per stack, and max stacks |
+| `assets/data/upgrades/*.tres` | Per-defender upgrades: effect, amount per stack, and max stacks |
 | `assets/data/progression.tres` | XP required for each level, and the base crit multiplier |
 | `assets/data/waves/wave_01.tres` … `wave_05.tres` | Who spawns, how many, and the pause between spawns |
-| `assets/data/match_config.tres` | House HP, prep countdown, priority time, rooftop walk lane, house front, and spawn lines |
+| `assets/data/match_config.tres` | House HP, prep countdown, walk lane, and how enemy count and health grow with extra players |
 
-Waves are loaded from `assets/data/waves/` in filename order. A new `wave_06.tres` is picked up without a code change. Enemy, weapon, and upgrade files in their folders work the same way; the `id` field is the key. Enemy files also set `xp_reward`. Character upgrades are separate from weapons: a later shop can add weapon upgrades without mixing them into this pool.
-
-XP is team-wide. One bar, one set of stacks, shared by every defender when more of them exist. A level-up pauses the whole match until a card is picked. Each upgrade stops appearing once it reaches `max_stacks`.
-
-`match_config.tres` layout values are pixels in the 1920×1080 design: the rooftop the defender walks (`walk_x_min`, `walk_x_max`, `player_feet_y`), the porch line and the side-wall line where monsters bite, the x span they spread across, and where the mansion sits on the hill. An enemy's `attack_range` is how far down the hill it may stop and still hit; 0 means it has to reach that front. Waves 4 and 5 can set `lead_with` so one enemy type starts up the hill ahead of the rest.
+Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key.
 
 ## Screenshots
 
-`docs/screenshots/` has captures from a played match: the rooftop before wave 1, combat, soul wisps on their way to the XP bar, a level-up, mixed enemy types, a monster at the house, and the win and defeat screens.
+`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, and a greyed defender whose player disconnected. Older solo captures (waves, wisps, reload, win, defeat) are in the same folder.
