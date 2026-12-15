@@ -12,6 +12,13 @@ var _walk: Array = []
 var _attack: Array = []
 var _attack_scale: float = 1.0
 var _shown_height: float = 80.0
+var _travel: float = 0.0
+var _last_pos := Vector2.ZERO
+var _has_last := false
+## Planted sole of the frame on screen, in this node's space. The shadow sits on it.
+var _foot := Vector2.ZERO
+
+static var _sole_cache: Dictionary = {}
 
 func setup(kind: String, art: Dictionary) -> void:
 	type_id = kind
@@ -29,17 +36,29 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	enemy_id = enemy.id
 	show_priority = priority
 	show_target = targeted
-	position = Vector2(enemy.x, enemy.y)
+	var next := Vector2(enemy.x, enemy.y)
+	if _has_last:
+		_travel += _last_pos.distance_to(next)
+	_has_last = true
+	_last_pos = next
+	position = next
+	# Larger y is closer to the camera, so it draws in front of the porch.
 	z_index = int(enemy.y)
 	var height := sim.body_height_of(enemy)
 	_shown_height = height
 	var tex: Texture2D = null
-	var use_attack := enemy.attacking and not _attack.is_empty()
-	if use_attack:
-		tex = _attack[0]
+	var striking := enemy.attacking and enemy.swing > 0.02 and not _attack.is_empty()
+	if striking:
+		var frame := 0
+		if _attack.size() > 1:
+			frame = int(enemy.swing * 8.0) % _attack.size()
+		tex = _attack[frame]
 	elif not _walk.is_empty():
-		var index := int(absf(enemy.y) / 28.0) % _walk.size()
-		tex = _walk[index]
+		if enemy.attacking:
+			tex = _walk[0]
+		else:
+			var index := int(_travel / 22.0) % _walk.size()
+			tex = _walk[index]
 	if tex == null:
 		_sprite.texture = null
 		queue_redraw()
@@ -47,10 +66,17 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_sprite.texture = tex
 	var reference_h := float(_walk[0].get_height()) if not _walk.is_empty() else float(tex.get_height())
 	var fitted := height / reference_h
-	if use_attack:
+	if striking:
 		fitted *= _attack_scale
 	_sprite.scale = Vector2(fitted, fitted)
-	_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
+	# Canvas art has empty pixels under the shoe. Drop the frame so the planted
+	# sole, not the canvas edge, sits on this node (the ground).
+	var sole := _sole_texel(tex)
+	var tex_h := float(tex.get_height())
+	var tex_w := float(tex.get_width())
+	_sprite.offset = Vector2(0.0, tex_h * 0.5 - sole.y)
+	_sprite.position = Vector2.ZERO
+	_foot = Vector2((sole.x - tex_w * 0.5) * fitted, 0.0)
 	_sprite.modulate = Color(2.4, 2.4, 2.4) if flash > 0.0 else Color.WHITE
 	queue_redraw()
 
@@ -61,9 +87,48 @@ func _process(delta: float) -> void:
 	if _sprite != null:
 		_sprite.modulate = Color(2.4, 2.4, 2.4) if flash > 0.0 else Color.WHITE
 
+func _sole_texel(tex: Texture2D) -> Vector2:
+	var key := tex.resource_path if not tex.resource_path.is_empty() else str(tex.get_rid())
+	if _sole_cache.has(key):
+		return _sole_cache[key]
+	var image := tex.get_image()
+	var w := image.get_width()
+	var h := image.get_height()
+	var sole := Vector2(w * 0.5, h - 1.0)
+	for y in range(h - 1, -1, -1):
+		var run_start := -1
+		var best_run := 0
+		var best_mid := w * 0.5
+		for x in range(w):
+			var opaque := image.get_pixel(x, y).a > 0.35
+			if opaque:
+				if run_start < 0:
+					run_start = x
+			elif run_start >= 0:
+				var length := x - run_start
+				if length > best_run:
+					best_run = length
+					best_mid = (run_start + x - 1) * 0.5
+				run_start = -1
+		if run_start >= 0:
+			var length := w - run_start
+			if length > best_run:
+				best_run = length
+				best_mid = (run_start + w - 1) * 0.5
+		# A real sole, not a stray antialiased pixel on the canvas edge.
+		if best_run >= 8:
+			sole = Vector2(best_mid, float(y))
+			break
+	_sole_cache[key] = sole
+	return sole
+
 func _draw() -> void:
 	var radius := clampf(_shown_height * 0.22, 10.0, 36.0)
-	DrawUtil.ellipse(self, Vector2(0.0, 5.0), radius, radius * 0.38, Color(0, 0, 0, 0.35))
+	var ry := radius * 0.38
+	# Center the ellipse on the planted sole so that shoe sits in the top half
+	# of the blob instead of above it.
+	var center := Vector2(_foot.x, _foot.y + ry * 0.05)
+	DrawUtil.ellipse(self, center, radius, ry, Color(0, 0, 0, 0.35))
 	if _sprite.texture == null:
 		var body := Rect2(-radius, -_shown_height, radius * 2.0, _shown_height)
 		draw_rect(body, Color("6B8F4E"), true)

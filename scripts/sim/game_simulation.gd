@@ -377,6 +377,7 @@ func _spawn_one(type_id: String) -> void:
 	enemy.x = _spawn_x()
 	enemy.y = config.spawn_y
 	enemy.hp = data.max_health
+	enemy.slot_x = _pick_slot_x()
 	enemies.append(enemy)
 	events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": type_id})
 
@@ -394,37 +395,97 @@ func _spawn_x() -> float:
 			break
 	return chosen
 
+func _pick_slot_x() -> float:
+	var left := config.house_front_x_min
+	var right := config.house_front_x_max
+	if right <= left:
+		return config.mansion_center_x
+	var used: Array[float] = []
+	for enemy in enemies:
+		if enemy.slot_x >= left and enemy.slot_x <= right:
+			used.append(enemy.slot_x)
+	if used.is_empty():
+		return rng.randf_range(left, right)
+	used.sort()
+	var best_gap := used[0] - left
+	var best_x := left + best_gap * 0.5
+	for i in used.size() - 1:
+		var gap := used[i + 1] - used[i]
+		if gap > best_gap:
+			best_gap = gap
+			best_x = used[i] + gap * 0.5
+	var tail := right - used[used.size() - 1]
+	if tail > best_gap:
+		best_x = used[used.size() - 1] + tail * 0.5
+	return clampf(best_x, left, right)
+
+func _attack_goal(enemy: EnemyState, data: EnemyData) -> Vector2:
+	var x := enemy.slot_x
+	if x < config.house_front_x_min or x > config.house_front_x_max:
+		x = clampf(enemy.x, config.house_front_x_min, config.house_front_x_max)
+	var reach := maxf(data.attack_range, 0.0)
+	var y := config.house_contact_y(x) + reach
+	y = minf(y, config.spawn_y - 4.0)
+	return Vector2(x, y)
+
+func _impact_point(enemy: EnemyState, data: EnemyData) -> Vector2:
+	var goal := _attack_goal(enemy, data)
+	var contact_y := goal.y - maxf(data.attack_range, 0.0)
+	# Strike the boards at chest height so the chips land on the wall, not the shoes.
+	return Vector2(goal.x, contact_y - body_height_of(enemy) * 0.58)
+
 func _move_enemies(delta: float) -> void:
 	for enemy in enemies:
 		if enemy.attacking or enemy.hp <= 0.0:
 			continue
 		var data: EnemyData = enemy_defs.get(enemy.type_id)
-		if data == null:
+		if data == null or data.move_speed <= 0.0:
 			continue
-		enemy.y -= data.move_speed * delta
-		if enemy.y <= config.attack_line_y:
-			enemy.y = config.attack_line_y
-			enemy.attacking = true
-			enemy.attack_timer = data.attack_windup
+		var goal := _attack_goal(enemy, data)
+		var y_left := enemy.y - goal.y
+		var x_left := goal.x - enemy.x
+		var step := data.move_speed * delta
+		# Climb at full move_speed. Close the slot sideways over the same
+		# climb so reaching the house does not add a long detour, and so they
+		# are spread across the front when they get there.
+		if y_left <= step:
+			enemy.y = goal.y
+			if absf(x_left) <= step:
+				enemy.x = goal.x
+				enemy.attacking = true
+				enemy.attack_timer = data.attack_windup
+				enemy.swing = maxf(data.attack_windup, 0.18)
+			else:
+				enemy.x += signf(x_left) * step
+		else:
+			enemy.y -= step
+			enemy.x += x_left * (step / y_left)
 
 func _enemy_attacks(delta: float) -> void:
 	for enemy in enemies:
 		if not enemy.attacking or enemy.hp <= 0.0:
 			continue
-		enemy.attack_timer -= delta
-		if enemy.attack_timer > 0.0:
-			continue
 		var data: EnemyData = enemy_defs.get(enemy.type_id)
 		if data == null:
 			continue
+		enemy.swing = maxf(enemy.swing - delta, 0.0)
+		enemy.attack_timer -= delta
+		var wind := maxf(data.attack_windup, 0.0)
+		if enemy.swing <= 0.0 and wind > 0.0 and enemy.attack_timer <= wind and enemy.attack_timer > 0.0:
+			enemy.swing = enemy.attack_timer
+		if enemy.attack_timer > 0.0:
+			continue
 		house_hp -= data.attack_damage
 		damage_to_house += data.attack_damage
+		var follow := clampf(data.attack_interval * 0.4, 0.16, 0.32)
 		enemy.attack_timer = data.attack_interval
+		enemy.swing = maxf(enemy.swing, follow)
 		events.append({
 			"kind": "house_hit",
 			"damage": data.attack_damage,
 			"enemy_id": enemy.id,
-			"pos": Vector2(enemy.x, enemy.y),
+			"type_id": enemy.type_id,
+			"pos": _impact_point(enemy, data),
 		})
 
 func _tick_players(delta: float, allow_fire: bool) -> void:
@@ -503,12 +564,24 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		"crit": crit,
 	})
 
-func _aim_velocity(muzzle: Vector2, enemy: EnemyState, speed: float) -> Vector2:
+func _approach_velocity(enemy: EnemyState) -> Vector2:
+	if enemy.attacking or enemy.hp <= 0.0:
+		return Vector2.ZERO
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
+	if data == null or data.move_speed <= 0.0:
+		return Vector2.ZERO
+	var goal := _attack_goal(enemy, data)
+	var y_left := enemy.y - goal.y
+	var x_left := goal.x - enemy.x
+	if y_left <= 0.5:
+		if absf(x_left) <= 0.5:
+			return Vector2.ZERO
+		return Vector2(signf(x_left) * data.move_speed, 0.0)
+	return Vector2(x_left / y_left * data.move_speed, -data.move_speed)
+
+func _aim_velocity(muzzle: Vector2, enemy: EnemyState, speed: float) -> Vector2:
 	var center := _body_center(enemy)
-	var travel := Vector2.ZERO
-	if not enemy.attacking and data != null:
-		travel = Vector2(0.0, -data.move_speed)
+	var travel := _approach_velocity(enemy)
 	var to_target := center - muzzle
 	var a := travel.dot(travel) - speed * speed
 	var b := 2.0 * to_target.dot(travel)

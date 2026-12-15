@@ -10,6 +10,10 @@ class_name EnemyData
 @export var attack_damage: float = 8.0
 @export var attack_interval: float = 1.0
 @export var attack_windup: float = 0.4
+## How far down the hill from the house front this enemy can stop and still
+## attack. 0 means it has to reach the wall or the porch. A ranged type sets
+## this above 0 and keeps the same damage, interval, and windup fields.
+@export var attack_range: float = 0.0
 ## World height in pixels at depth scale 1. The view uses the same value.
 @export var body_height: float = 100.0
 ## Horizontal hit radius in pixels at depth scale 1.

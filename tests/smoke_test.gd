@@ -3,7 +3,7 @@ extends SceneTree
 ## Headless match simulation.
 ##   godot --headless --path . -s res://tests/smoke_test.gd
 ## Plays every seed in SEEDS through all 5 waves, then checks click-priority,
-## snapshot restore, and the house-destroyed loss.
+## snapshot restore, enemies that walk onto the house, and the loss that follows.
 
 const STEP := 1.0 / 60.0
 const SEEDS: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -42,6 +42,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS snapshot roundtrip")
+	var bite_error := _check_house_bites(db)
+	if bite_error != "":
+		push_error(bite_error)
+		failed = true
+	else:
+		print("PASS enemies standing at the house reduce its HP")
 	var loss_error := _check_loss(db)
 	if loss_error != "":
 		push_error(loss_error)
@@ -229,28 +235,173 @@ func _check_snapshot(db: ContentDB) -> String:
 			return "snapshot enemy state diverged (%s vs %s)" % [again[i], marks[i]]
 	return ""
 
+func _check_house_bites(db: ContentDB) -> String:
+	# The gun is unloaded and nobody starts already attacking. They have to
+	# walk from off the facade onto the house, then the shared HP has to fall
+	# at each type's own attack_damage / attack_interval.
+	var config := db.config
+	var sim := GameSimulation.new()
+	sim.setup(config, db.enemies, db.weapons, db.waves, 21, 1)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.players[0].weapon_id = ""
+	var queue: Array[String] = ["regular_zombie", "heavy_zombie", "fast_skeleton"]
+	sim.spawn_queue = queue
+	sim.spawn_timer = 0.0
+	sim.house_hp = config.house_max_hp
+	var arrived := 0
+	var guard := 0
+	while arrived < 3 and guard < 3600:
+		sim.tick(STEP)
+		for event in sim.consume_events():
+			if str(event.get("kind", "")) != "house_hit":
+				continue
+			var pos: Vector2 = event["pos"]
+			if pos.x < config.house_front_x_min - 1.0 or pos.x > config.house_front_x_max + 1.0:
+				return "house hit off the facade at x=%.1f" % pos.x
+		arrived = 0
+		for enemy in sim.enemies:
+			if enemy.attacking:
+				arrived += 1
+		guard += 1
+	if sim.enemies.size() != 3 or arrived != 3:
+		return "expected 3 attackers at the house, found %d attacking of %d" % [arrived, sim.enemies.size()]
+	var xs: Array[float] = []
+	for enemy in sim.enemies:
+		var data: EnemyData = db.enemies[enemy.type_id]
+		var goal_y := config.house_contact_y(enemy.slot_x) + data.attack_range
+		if enemy.slot_x < config.house_front_x_min or enemy.slot_x > config.house_front_x_max:
+			return "%s slot %.1f is not on the house" % [enemy.type_id, enemy.slot_x]
+		if absf(enemy.x - enemy.slot_x) > 1.5 or absf(enemy.y - goal_y) > 1.5:
+			return "%s stopped at (%.1f, %.1f), house contact is (%.1f, %.1f)" % [enemy.type_id, enemy.x, enemy.y, enemy.slot_x, goal_y]
+		xs.append(enemy.x)
+	xs.sort()
+	if xs[xs.size() - 1] - xs[0] < 80.0:
+		return "attackers piled up (x %.1f..%.1f)" % [xs[0], xs[xs.size() - 1]]
+	for i in xs.size() - 1:
+		if xs[i + 1] - xs[i] < 36.0:
+			return "two attackers share a spot (%.1f and %.1f)" % [xs[i], xs[i + 1]]
+	sim.house_hp = 300.0
+	for enemy in sim.enemies:
+		enemy.hp = 5000.0
+		enemy.attack_timer = 0.05
+	var steps := 120
+	var expected := 0.0
+	for enemy in sim.enemies:
+		var data: EnemyData = db.enemies[enemy.type_id]
+		expected += float(_hits_for(0.05, data.attack_interval, steps)) * data.attack_damage
+	for _i in steps:
+		sim.tick(STEP)
+		sim.consume_events()
+		if sim.phase == GameSimulation.Phase.LOST:
+			return "rate check ended the match early"
+	var dealt := 300.0 - sim.house_hp
+	if absf(dealt - expected) > 0.05:
+		return "standing attackers dealt %.1f, expected %.1f from their attack fields" % [dealt, expected]
+	if dealt <= 0.0:
+		return "enemies standing at the house did not reduce house HP"
+	var ranged_error := _check_ranged_bite(db)
+	if ranged_error != "":
+		return ranged_error
+	return ""
+
+func _check_ranged_bite(db: ContentDB) -> String:
+	# A type that does not exist in the content folder. It has to obey the same
+	# attack fields, and attack_range must stop it short of the wall.
+	var config := db.config
+	var spitter := (db.enemies["regular_zombie"] as EnemyData).duplicate() as EnemyData
+	spitter.id = "test_spitter"
+	spitter.display_name = "Test Spitter"
+	spitter.attack_range = 150.0
+	spitter.attack_damage = 6.0
+	spitter.attack_interval = 0.45
+	spitter.attack_windup = 0.08
+	spitter.move_speed = 220.0
+	var enemies := db.enemies.duplicate()
+	enemies[spitter.id] = spitter
+	var sim := GameSimulation.new()
+	sim.setup(config, enemies, db.weapons, db.waves, 4, 1)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.players[0].weapon_id = ""
+	sim.house_hp = config.house_max_hp
+	var foe := EnemyState.new()
+	foe.id = 1
+	foe.type_id = spitter.id
+	foe.x = 380.0
+	foe.y = config.spawn_y
+	foe.hp = 5000.0
+	foe.attacking = false
+	foe.slot_x = 980.0
+	sim.enemies.append(foe)
+	var guard := 0
+	while not foe.attacking and guard < 1800:
+		sim.tick(STEP)
+		sim.consume_events()
+		guard += 1
+	if not foe.attacking:
+		return "ranged enemy never started attacking"
+	var contact := config.house_contact_y(foe.slot_x)
+	if absf(foe.x - foe.slot_x) > 1.5:
+		return "ranged enemy x %.1f left its slot %.1f" % [foe.x, foe.slot_x]
+	if absf(foe.y - (contact + spitter.attack_range)) > 1.5:
+		return "ranged enemy stopped at y=%.1f, wanted %.1f (range %.0f)" % [foe.y, contact + spitter.attack_range, spitter.attack_range]
+	if foe.y < contact + 100.0:
+		return "ranged enemy walked onto the wall instead of using attack_range"
+	var timer_at_stop := foe.attack_timer
+	var before := sim.house_hp
+	for _i in 60:
+		sim.tick(STEP)
+		sim.consume_events()
+	var expected := spitter.attack_damage * float(_hits_for(timer_at_stop, spitter.attack_interval, 60))
+	var dealt := before - sim.house_hp
+	if dealt <= 0.5:
+		return "ranged enemy at range did not reduce house HP (dealt %.1f)" % dealt
+	if absf(dealt - expected) > 0.05:
+		return "ranged enemy dealt %.1f, expected %.1f from attack_damage %.0f" % [dealt, expected, spitter.attack_damage]
+	return ""
+
+func _hits_for(timer: float, interval: float, steps: int) -> int:
+	var hits := 0
+	var t := timer
+	for _i in steps:
+		t -= STEP
+		if t > 0.0:
+			continue
+		hits += 1
+		t = interval if interval > 0.0 else 0.0
+	return hits
+
 func _check_loss(db: ContentDB) -> String:
+	# Starts beside the path end, not already flagged as attacking. Arrival has
+	# to carry it onto the house before the bite can destroy the building.
 	var sim := GameSimulation.new()
 	sim.setup(db.config, db.enemies, db.weapons, db.waves, 1, 1, db.upgrades, db.progression)
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
+	sim.players[0].weapon_id = ""
 	sim.house_hp = 8.0
 	var foe := EnemyState.new()
 	foe.id = 1
 	foe.type_id = "regular_zombie"
-	foe.x = 900.0
-	foe.y = db.config.attack_line_y
+	foe.x = 400.0
+	foe.y = db.config.spawn_y
 	foe.hp = 9999.0
-	foe.attacking = true
-	foe.attack_timer = 0.02
+	foe.attacking = false
+	foe.attack_timer = 0.0
+	foe.slot_x = 960.0
 	sim.enemies.append(foe)
-	for _i in 180:
+	for _i in 1200:
 		sim.tick(STEP)
-		sim.consume_events()
+		for event in sim.consume_events():
+			if str(event.get("kind", "")) != "house_hit":
+				continue
+			var pos: Vector2 = event["pos"]
+			if pos.x < db.config.house_front_x_min - 1.0 or pos.x > db.config.house_front_x_max + 1.0:
+				return "loss hit was not on the house (x=%.1f)" % pos.x
 		if sim.phase == GameSimulation.Phase.LOST:
 			break
 	if sim.phase != GameSimulation.Phase.LOST:
-		return "house was not destroyed by an enemy at the door"
+		return "house was not destroyed by an enemy that walked to it (hp=%.1f x=%.1f y=%.1f attacking=%s)" % [sim.house_hp, foe.x, foe.y, foe.attacking]
 	if sim.house_hp > 0.0:
 		return "loss left house hp above zero"
 	return ""

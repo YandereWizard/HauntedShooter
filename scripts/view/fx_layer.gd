@@ -18,6 +18,49 @@ func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN) -> void:
 		dir = Vector2.DOWN
 	_flashes.append({"pos": at, "dir": dir.normalized(), "t": 0.0, "life": 0.07})
 
+func splinters(at: Vector2) -> void:
+	# Chips leave the boards beside the body, not a cloud over the shoes.
+	var woods: Array[Color] = [
+		Color("FFF3D2"),
+		Color("F6C45A"),
+		Color("FFE7A0"),
+		Color("E7C48A"),
+	]
+	_bits.append({
+		"pos": at,
+		"vel": Vector2.ZERO,
+		"t": 0.0,
+		"life": 0.09,
+		"color": Color(1.0, 0.94, 0.75, 0.95),
+		"r": 9.0,
+		"chip": false,
+	})
+	for i in 14:
+		var outward := -1.0 if i < 7 else 1.0
+		var speed := randf_range(70.0, 190.0)
+		var side := outward * randf_range(18.0, 46.0)
+		_bits.append({
+			"pos": at + Vector2(side, randf_range(-28.0, 6.0)),
+			"vel": Vector2(outward * speed, randf_range(-90.0, -10.0)),
+			"t": 0.0,
+			"life": randf_range(0.28, 0.48),
+			"color": woods[i % woods.size()],
+			"r": randf_range(3.4, 5.6),
+			"grav": 280.0,
+			"chip": true,
+		})
+	for i in 6:
+		_bits.append({
+			"pos": at + Vector2(randf_range(-36.0, 36.0), randf_range(-22.0, 4.0)),
+			"vel": Vector2(randf_range(-40.0, 40.0), randf_range(-36.0, -8.0)),
+			"t": 0.0,
+			"life": randf_range(0.22, 0.4),
+			"color": Color(0.82, 0.76, 0.66, 0.55),
+			"r": randf_range(3.0, 5.2),
+			"grav": 16.0,
+			"chip": false,
+		})
+
 func hit(at: Vector2) -> void:
 	for i in 4:
 		var angle := randf() * TAU
@@ -56,8 +99,11 @@ func _process(delta: float) -> void:
 	_advance(_bits, delta)
 	_advance(_fades, delta)
 	for bit in _bits:
-		bit["pos"] += bit["vel"] * delta
-		bit["vel"] = bit["vel"] * 0.92
+		var vel: Vector2 = bit["vel"]
+		bit["pos"] = (bit["pos"] as Vector2) + vel * delta
+		if bit.has("grav"):
+			vel.y += float(bit["grav"]) * delta
+		bit["vel"] = vel * 0.92
 	queue_redraw()
 
 func _advance(items: Array, delta: float) -> void:
@@ -85,8 +131,30 @@ func _draw() -> void:
 	for bit in _bits:
 		var alpha := 1.0 - float(bit["t"]) / float(bit["life"])
 		var color: Color = bit["color"]
-		color.a = alpha
-		draw_circle(bit["pos"], float(bit["r"]), color)
+		color.a *= alpha
+		var pos: Vector2 = bit["pos"]
+		if bool(bit.get("chip", false)):
+			var vel: Vector2 = bit["vel"]
+			var dir := vel.normalized() if vel.length_squared() > 4.0 else Vector2(0.3, -1.0).normalized()
+			var side := Vector2(-dir.y, dir.x)
+			var length := float(bit["r"]) * 2.4
+			var quad := PackedVector2Array([
+				pos + dir * length + side * 2.2,
+				pos + dir * length - side * 2.2,
+				pos - dir * length - side * 2.2,
+				pos - dir * length + side * 2.2,
+			])
+			var edge := Color(0.28, 0.14, 0.06, color.a)
+			draw_colored_polygon(quad, edge)
+			var inner := PackedVector2Array([
+				pos + dir * length * 0.62 + side * 1.1,
+				pos + dir * length * 0.62 - side * 1.1,
+				pos - dir * length * 0.62 - side * 1.1,
+				pos - dir * length * 0.62 + side * 1.1,
+			])
+			draw_colored_polygon(inner, color)
+		else:
+			draw_circle(pos, float(bit["r"]), color)
 	for flash in _flashes:
 		_draw_muzzle(flash)
 

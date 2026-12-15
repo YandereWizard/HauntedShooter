@@ -3,7 +3,7 @@ class_name MatchConfig
 
 ## Tunable match and layout values for the 1920x1080 battlefield.
 ## Positions are pixels in that design resolution. Defenders walk the rooftop
-## deck; enemies spawn along the bottom and stop on [member attack_line_y].
+## deck; enemies walk up the hill and bite once they are on the house front.
 
 @export var house_max_hp: float = 580.0
 @export var prep_seconds: float = 4.0
@@ -16,7 +16,18 @@ class_name MatchConfig
 ## About 500px, enough for four defenders.
 @export var walk_x_min: float = 846.0
 @export var walk_x_max: float = 1354.0
-@export var attack_line_y: float = 688.0
+## Feet y at the front of the porch steps (the part of the house closest to the camera).
+@export var attack_line_y: float = 676.0
+## Feet y on the grass just beside the steps, before the hill crest rises.
+@export var house_shoulder_y: float = 664.0
+## Feet y on the grass at the outer corners of the front wall.
+@export var house_wall_y: float = 658.0
+## Attackers spread between these x positions instead of stacking on the door.
+@export var house_front_x_min: float = 734.0
+@export var house_front_x_max: float = 1226.0
+## The porch steps occupy this span and sit downhill of the side walls.
+@export var house_steps_x_min: float = 856.0
+@export var house_steps_x_max: float = 1076.0
 @export var spawn_y: float = 1050.0
 @export var spawn_x_min: float = 320.0
 @export var spawn_x_max: float = 1600.0
@@ -45,3 +56,22 @@ func depth_scale(y: float) -> float:
 
 func walk_center() -> float:
 	return (walk_x_min + walk_x_max) * 0.5
+
+## Where feet should plant for an attacker whose slot is at [param x].
+## In front of the steps that is [member attack_line_y]. Toward the corners it
+## eases back to [member house_wall_y] so they meet the foundation instead of
+## stopping on open grass.
+func house_contact_y(x: float) -> float:
+	if house_steps_x_max <= house_steps_x_min:
+		return attack_line_y
+	if x >= house_steps_x_min and x <= house_steps_x_max:
+		return attack_line_y
+	var edge := house_steps_x_min if x < house_steps_x_min else house_steps_x_max
+	var dist := absf(x - edge)
+	# The grass beside the steps is only a little higher than the step front.
+	# Reaching the crest too soon leaves the feet hovering over that shoulder.
+	var shoulder_span := 72.0
+	if dist <= shoulder_span:
+		return lerpf(attack_line_y, house_shoulder_y, dist / shoulder_span)
+	var t := clampf((dist - shoulder_span) / 110.0, 0.0, 1.0)
+	return lerpf(house_shoulder_y, house_wall_y, t)

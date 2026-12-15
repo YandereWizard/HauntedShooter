@@ -8,6 +8,10 @@ var y: float = 0.0
 var hp: float = 1.0
 var attack_timer: float = 0.0
 var attacking: bool = false
+## Chosen spot along the house front. 0 means "not assigned".
+var slot_x: float = 0.0
+## Seconds of strike pose left. The view reads this; it does not affect damage.
+var swing: float = 0.0
 
 func to_dict() -> Dictionary:
 	return {
@@ -18,6 +22,8 @@ func to_dict() -> Dictionary:
 		"hp": hp,
 		"attack_timer": attack_timer,
 		"attacking": attacking,
+		"slot_x": slot_x,
+		"swing": swing,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -29,4 +35,6 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.hp = float(data["hp"])
 	state.attack_timer = float(data["attack_timer"])
 	state.attacking = bool(data["attacking"])
+	state.slot_x = float(data.get("slot_x", 0.0))
+	state.swing = float(data.get("swing", 0.0))
 	return state
