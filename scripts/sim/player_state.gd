@@ -39,6 +39,12 @@ var resolved: bool = false
 var coins: int = 0
 ## Gun ids this defender has bought. The starter is always here.
 var owned_weapons: Array[String] = []
+## Two carried guns. Index 0 is slot 1. An empty string is an open slot.
+var loadout: Array[String] = []
+## Which [member loadout] index is in hand.
+var active_slot: int = 0
+## Seconds left before this defender can fire after a swap.
+var swap_left: float = 0.0
 ## Shop upgrade id -> stacks. Separate from character [member stacks].
 var gun_ranks: Dictionary = {}
 ## Saved magazine for guns that are not currently in hand.
@@ -89,6 +95,14 @@ func to_dict() -> Dictionary:
 		owned.append(owned_id)
 	if owned.is_empty() and weapon_id != "":
 		owned.append(weapon_id)
+	var carried: Array = []
+	var slots: Array[String] = loadout.duplicate()
+	while slots.size() < 2:
+		slots.append("")
+	if slots[0] == "" and slots[1] == "" and weapon_id != "":
+		slots[0] = weapon_id
+	for i in 2:
+		carried.append(slots[i])
 	var gun_ids: Array = []
 	for rank_id in gun_ranks.keys():
 		gun_ids.append(str(rank_id))
@@ -137,6 +151,9 @@ func to_dict() -> Dictionary:
 		"upgrade_stacks": counts,
 		"coins": coins,
 		"owned_weapons": owned,
+		"loadout": carried,
+		"active_slot": active_slot,
+		"swap_left": swap_left,
 		"shop_ready": shop_ready,
 		"gun_ids": gun_ids,
 		"gun_stacks": gun_stacks,
@@ -199,6 +216,18 @@ static func from_dict(data: Dictionary) -> PlayerState:
 		state.owned_weapons.append(str(entry))
 	if state.owned_weapons.is_empty() and state.weapon_id != "":
 		state.owned_weapons.append(state.weapon_id)
+	state.loadout = []
+	for entry in data.get("loadout", []):
+		state.loadout.append(str(entry))
+	while state.loadout.size() < 2:
+		state.loadout.append("")
+	if state.loadout.size() > 2:
+		state.loadout = [state.loadout[0], state.loadout[1]]
+	state.active_slot = clampi(int(data.get("active_slot", 0)), 0, 1)
+	state.swap_left = maxf(float(data.get("swap_left", 0.0)), 0.0)
+	if state.loadout[0] == "" and state.loadout[1] == "" and state.weapon_id != "":
+		state.loadout[0] = state.weapon_id
+		state.active_slot = 0
 	state.gun_ranks = {}
 	var gun_ids: Array = data.get("gun_ids", [])
 	var gun_stacks: Array = data.get("gun_stacks", [])

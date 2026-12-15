@@ -3,6 +3,9 @@ extends CanvasLayer
 var _house_bar: ProgressBar
 var _house_label: Label
 var _ammo_label: Label
+var _holster_label: Label
+var _shown_weapon := ""
+var _swap_flash := 0.0
 var _wave_label: Label
 var _left_label: Label
 var _progress: ProgressBar
@@ -139,11 +142,18 @@ func refresh(sim: GameSimulation) -> void:
 		shooter = sim.players[0]
 	if shooter == null:
 		_ammo_label.text = "0 / ∞"
+		_holster_label.text = ""
 		_coins_label.text = "Coins  0"
 	else:
 		var gun: WeaponData = sim.weapons.get(shooter.weapon_id)
 		var gun_name := gun.display_name if gun != null else "Gun"
 		_ammo_label.text = "%s   %d / ∞" % [gun_name, shooter.ammo]
+		_holster_label.text = _holster_line(sim, shooter)
+		if shooter.weapon_id != _shown_weapon:
+			if _shown_weapon != "":
+				_swap_flash = 0.34
+			_shown_weapon = shooter.weapon_id
+		_paint_ammo_flash()
 		_coins_label.text = "Coins  %d" % shooter.coins
 	_refresh_ability(sim, shooter)
 	_refresh_level_up(sim)
@@ -190,7 +200,7 @@ func _refresh_ability(sim: GameSimulation, shooter: PlayerState) -> void:
 	_ability_meter.queue_redraw()
 
 
-## Parents the meter into AbilityGap, under the left-edge ammo and level lines.
+## Parents the meter into AbilityGap, under the ammo, holster, and level lines.
 ## The meter does not know about the rest of the HUD.
 func _mount_ability_meter(slot: Control) -> void:
 	_ability_meter = preload("res://scripts/view/ability_meter.gd").new()
@@ -219,6 +229,8 @@ func _build_top_bar() -> void:
 	_ammo_label = _label("8 / ∞", 20)
 	_ammo_label.add_theme_color_override("font_color", Color("F0D48A"))
 	left.add_child(_ammo_label)
+	_holster_label = _label("", 16, Color("B7A88A"))
+	left.add_child(_holster_label)
 	_level_label = _label("Lv 1    0 / 45", 20, Color("F6E7C8"))
 	left.add_child(_level_label)
 	# The climb starts at the bottom edge, so this meter stays under the level text.
@@ -322,7 +334,7 @@ func _build_banner() -> void:
 	_banner_sub = _label("Starts in 4", 32)
 	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_banner_sub)
-	_hint = _label("Click a monster to focus your fire", 24)
+	_hint = _label("Click a monster to focus fire.  Space swaps guns.", 24)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_hint)
 
@@ -727,6 +739,9 @@ func _note_phase(sim: GameSimulation) -> void:
 
 func _process(delta: float) -> void:
 	delta *= Net.presentation_scale
+	if _swap_flash > 0.0:
+		_swap_flash = maxf(_swap_flash - delta, 0.0)
+		_paint_ammo_flash()
 	pulse = maxf(pulse - delta, 0.0)
 	if _fps_label != null:
 		var match_over := _sim != null and (_sim.phase == GameSimulation.Phase.WON or _sim.phase == GameSimulation.Phase.LOST)
@@ -1075,7 +1090,7 @@ func _build_pause() -> void:
 	_pause_title = _label("Paused", 46)
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_page.add_child(_pause_title)
-	_pause_body = _label("The hill holds still for everyone.\nF2: speed", 22)
+	_pause_body = _label("The hill holds still for everyone.\nSpace or Y swaps guns.\nF2: speed", 22)
 	_pause_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pause_body.custom_minimum_size = Vector2(440, 0)
@@ -1192,6 +1207,30 @@ func _fit_center(panel: Control) -> void:
 	panel.offset_right = min_size.x * 0.5
 	panel.offset_top = -min_size.y * 0.5
 	panel.offset_bottom = min_size.y * 0.5
+
+func _holster_line(sim: GameSimulation, shooter: PlayerState) -> String:
+	if shooter.loadout.size() < 2:
+		return "Empty"
+	var other := 1 - clampi(shooter.active_slot, 0, 1)
+	var holster_id := str(shooter.loadout[other])
+	if holster_id == "":
+		return "Empty"
+	var gun: WeaponData = sim.weapons.get(holster_id)
+	var gun_name := gun.display_name if gun != null else "Gun"
+	var rounds := int(shooter.ammo_by_gun.get(holster_id, gun.magazine_size if gun != null else 0))
+	var mag := sim.magazine_size(shooter, gun) if gun != null else 0
+	if mag > 0:
+		rounds = mini(rounds, mag)
+		return "%s   %d / %d" % [gun_name, rounds, mag]
+	return "%s   %d / ∞" % [gun_name, rounds]
+
+
+func _paint_ammo_flash() -> void:
+	if _ammo_label == null:
+		return
+	var flash := clampf(_swap_flash / 0.34, 0.0, 1.0)
+	_ammo_label.add_theme_color_override("font_color", Color("F0D48A").lerp(Color("FFF8E0"), flash))
+
 
 func _label(text: String, size: int, color: Color = Color("F6EBD4")) -> Label:
 	var label := Label.new()

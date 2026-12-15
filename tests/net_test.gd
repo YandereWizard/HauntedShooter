@@ -748,6 +748,21 @@ func _check_shop_sync(sessions: Array, host: CoopSession, ada: CoopSession, bo: 
 	var host_ada := host.sim.player_by_id(ada.local_slot)
 	if host_ada == null or host_ada.weapon_id != "rifle":
 		return "the host did not equip Ada's rifle"
+	if host_ada.loadout.size() < 2 or host_ada.loadout[0] != "starter_pistol" or host_ada.loadout[1] != "rifle":
+		return "Ada's rifle did not take the empty slot"
+	ada.send_weapon_slot(1)
+	if not _until(sessions, func() -> bool:
+		var row := _player_row(ada.latest_snapshot, ada.local_slot)
+		return str(row.get("weapon_id", "")) == "starter_pistol"
+	, 1.0):
+		return "Ada's swap back to the pistol did not sync"
+	ada.send_weapon_slot(0)
+	if not _until(sessions, func() -> bool:
+		var row := _player_row(ada.latest_snapshot, ada.local_slot)
+		var carried: Array = row.get("loadout", [])
+		return str(row.get("weapon_id", "")) == "rifle" and carried.size() >= 2 and str(carried[1]) == "rifle"
+	, 1.0):
+		return "Ada's loadout swap did not sync"
 	host_ada.coins = 200
 	ada.send_shop("survivor", "", true)
 	if not _until(sessions, func() -> bool:

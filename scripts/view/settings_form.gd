@@ -57,6 +57,10 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 		speed_button.text = _speed_caption(_displayed_speed(), speed_locked)
 	)
 	box.add_child(speed_button)
+	var controls := UiKit.label("Space or gamepad Y (north) swaps the two guns you carry.", 20, Color("E7D3A1"))
+	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls.custom_minimum_size = Vector2(440, 0)
+	box.add_child(controls)
 
 static func _speed_caption(speed: int, locked: bool) -> String:
 	if locked:

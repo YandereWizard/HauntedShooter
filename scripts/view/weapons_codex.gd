@@ -72,6 +72,9 @@ func _build() -> void:
 		back_pressed.emit()
 	)
 	header.add_child(_back)
+	var note := _label("You carry two guns. Space or Y swaps them. A new gun fills an empty slot, or replaces the one you choose. Bought guns stay owned, with their upgrades.", 20, Color("6B4A28"))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(note)
 	var body := HBoxContainer.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL

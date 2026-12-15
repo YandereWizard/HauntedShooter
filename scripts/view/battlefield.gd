@@ -107,6 +107,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_stats_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "loadout" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_loadout_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -178,22 +182,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if sim.phase == GameSimulation.Phase.LEVEL_UP:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key := event as InputEventKey
-		if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.COMBAT or sim.phase == GameSimulation.Phase.PREP:
-			var slot := -1
-			if key.keycode == KEY_1:
-				slot = 1
-			elif key.keycode == KEY_2:
-				slot = 2
-			elif key.keycode == KEY_3:
-				slot = 3
-			elif key.keycode == KEY_Q:
-				slot = 0
-			if slot >= 0:
-				_weapon_slot(slot)
-				get_viewport().set_input_as_handled()
-				return
+	if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.COMBAT or sim.phase == GameSimulation.Phase.PREP:
+		var echoed := event is InputEventKey and (event as InputEventKey).echo
+		if not echoed and event.is_action_pressed("swap_weapon"):
+			_weapon_slot(0)
+			get_viewport().set_input_as_handled()
+			return
 	if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK:
 		return
 	var echoed := event is InputEventKey and (event as InputEventKey).echo
@@ -311,13 +305,13 @@ func _ability_action(action: String, id: String) -> void:
 		sim.command_ability(local_player_id, action, id)
 
 
-func _shop_action(action: String, id: String, full: bool) -> void:
+func _shop_action(action: String, id: String, full: bool, slot: int = -1) -> void:
 	if sim == null:
 		return
 	if _online and _session != null:
-		_session.send_shop(action, id, full)
+		_session.send_shop(action, id, full, slot)
 	else:
-		sim.command_shop(local_player_id, action, id, full)
+		sim.command_shop(local_player_id, action, id, full, slot)
 
 
 func _weapon_slot(slot: int) -> void:
@@ -1075,7 +1069,7 @@ func _run_armory_capture() -> void:
 	sim.wave_index = 4
 	await _shot("shop")
 	sim.command_buy_weapon(player.id, "rifle")
-	sim.command_buy_weapon(player.id, "smg")
+	sim.command_buy_weapon(player.id, "smg", 0)
 	sim.command_buy_defense(player.id, "boards")
 	sim.command_buy_defense(player.id, "gate")
 	player.shop_ready = false
@@ -1096,7 +1090,7 @@ func _run_armory_capture() -> void:
 	player.cooldown = 10.0
 	player.reload_left = 0.0
 	for gun in ["starter_pistol", "rifle", "smg"]:
-		sim.command_equip(player.id, gun)
+		sim.command_equip(player.id, gun, 0)
 		player.x = sim.config.walk_center()
 		player.goal_x = player.x
 		await _shot("gun_" + gun)
@@ -1132,7 +1126,7 @@ func _run_armory_capture() -> void:
 	mid.hp = 500.0
 	mid.slot_x = 980.0
 	sim.enemies = [left, right, mid]
-	sim.command_equip(player.id, "starter_pistol")
+	sim.command_equip(player.id, "starter_pistol", 0)
 	player.cooldown = 999.0
 	for _i in 160:
 		sim.tick(STEP)
@@ -1472,6 +1466,82 @@ func _paint_stats(player: PlayerState, regular: int, heavy: int, skeleton: int, 
 	player.stat_abilities = abilities
 	player.stat_best_streak = streak
 	player.stat_weapon_kills = weapons.duplicate()
+
+
+func _run_loadout_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var player := sim.players[0]
+	player.ability_id = "flask"
+	player.ability_charge = 8
+	player.coins = 120
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 8.0
+	sim.wave_index = 4
+	sim.command_buy_weapon(player.id, "rifle")
+	player.shop_ready = false
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "guns"
+	await _shot("shop_loadout")
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.wave_index = 6
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.projectiles.clear()
+	sim.enemies.clear()
+	sim.house_hp = sim.house_max() * 0.72
+	sim.kills = 48
+	player = sim.players[0]
+	sim.command_weapon_slot(player.id, 1)
+	player.ammo = 8
+	player.ammo_by_gun["starter_pistol"] = 8
+	player.ammo_by_gun["rifle"] = 5
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.swap_left = 0.0
+	player.cooldown = 0.45
+	player.bloom = 0.35
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	var crowd: Array[EnemyState] = []
+	for i in 4:
+		var foe := EnemyState.new()
+		foe.id = 30 + i
+		foe.type_id = "heavy_zombie" if i == 2 else "regular_zombie"
+		foe.x = player.x - 180.0 + float(i) * 120.0
+		foe.y = sim.config.attack_line_y + 160.0 + float(i % 2) * 70.0
+		foe.hp = 400.0
+		foe.attacking = false
+		foe.slot_x = foe.x
+		crowd.append(foe)
+	sim.enemies = crowd
+	for _i in 12:
+		player.cooldown = 0.45
+		sim.tick(STEP)
+		sim.consume_events()
+	player.ammo = 8
+	player.ammo_by_gun["starter_pistol"] = 8
+	player.ammo_by_gun["rifle"] = 5
+	player.swap_left = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	_hud._swap_flash = 0.0
+	_hud._shown_weapon = player.weapon_id
+	await _shot("loadout_hud")
+	sim.command_swap(player.id)
+	for _i in 6:
+		sim.tick(STEP)
+		sim.consume_events()
+	player.cooldown = 0.2
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	await _shot("loadout_swap")
+	print("LOADOUT_CAPTURE_DONE gun=", player.weapon_id, " loadout=", ",".join(player.loadout))
+	get_tree().quit(0)
 
 
 func _shot(name: String) -> void:

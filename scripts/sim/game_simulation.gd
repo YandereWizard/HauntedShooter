@@ -13,6 +13,8 @@ class_name GameSimulation
 enum Phase { PREP, COMBAT, WON, LOST, LEVEL_UP, SHOP, PICK }
 
 const STEP_HINT := 1.0 / 60.0
+## Twenty-one sim steps. A swap cannot fire until this elapses.
+const SWAP_LOCK := 21.0 / 60.0
 
 var config: MatchConfig
 var enemy_defs: Dictionary = {}
@@ -147,6 +149,9 @@ func setup(
 		player.active = true
 		player.weapon_id = config.starting_weapon_id
 		player.owned_weapons = [player.weapon_id]
+		player.loadout = [player.weapon_id, ""]
+		player.active_slot = 0
+		player.swap_left = 0.0
 		var starter: WeaponData = weapons.get(player.weapon_id)
 		player.ammo = starter.magazine_size if starter != null else 0
 		player.ammo_by_gun[player.weapon_id] = player.ammo
@@ -732,6 +737,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			player.goal_x = player.x
 			continue
 		player.cooldown = maxf(player.cooldown - delta, 0.0)
+		player.swap_left = maxf(player.swap_left - delta, 0.0)
 		if player.priority_time > 0.0:
 			player.priority_time = maxf(player.priority_time - delta, 0.0)
 		targets[player.id] = target_for(player) if allow_fire else null
@@ -768,7 +774,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		if not ghost and mag > 0 and player.ammo < mag and player.no_target_time >= weapon.idle_reload_seconds:
 			_begin_reload(player, weapon)
 			continue
-		if not allow_fire or target == null or player.cooldown > 0.0:
+		if not allow_fire or target == null or player.cooldown > 0.0 or player.swap_left > 0.0:
 			continue
 		var rate := aimed_shots_per_second(player, weapon, target)
 		_fire(player, target, weapon)
@@ -1828,7 +1834,7 @@ func command_shop_ready(player_id: int, ready: bool) -> bool:
 	return true
 
 
-func command_equip(player_id: int, weapon_id: String) -> bool:
+func command_equip(player_id: int, weapon_id: String, replace_slot: int = -1) -> bool:
 	if phase != Phase.COMBAT and phase != Phase.PREP and phase != Phase.SHOP:
 		return false
 	var player := player_by_id(player_id)
@@ -1836,9 +1842,80 @@ func command_equip(player_id: int, weapon_id: String) -> bool:
 		return false
 	if not player.owned_weapons.has(weapon_id) or not weapons.has(weapon_id):
 		return false
-	if player.weapon_id == weapon_id:
+	_ensure_loadout(player)
+	var existing := player.loadout.find(weapon_id)
+	if existing >= 0:
+		return _activate_loadout_slot(player, existing)
+	if player.swap_left > 0.0 and phase != Phase.SHOP:
+		return false
+	var index := player.loadout.find("")
+	if index < 0:
+		if replace_slot < 0 or replace_slot > 1:
+			return false
+		index = replace_slot
+	player.loadout[index] = weapon_id
+	var other := 1 - index
+	if player.loadout[other] == weapon_id:
+		player.loadout[other] = ""
+	return _activate_loadout_slot(player, index)
+
+
+## Slot 0 swaps the two carried guns. Slots 1 and 2 draw that loadout slot.
+## Space and gamepad Y send slot 0. There is no direct slot key.
+func command_weapon_slot(player_id: int, slot: int) -> bool:
+	if slot <= 0:
+		return command_swap(player_id)
+	if slot > 2:
+		return false
+	if phase != Phase.COMBAT and phase != Phase.PREP and phase != Phase.SHOP:
+		return false
+	var player := player_by_id(player_id)
+	if player == null or not player.active:
+		return false
+	_ensure_loadout(player)
+	return _activate_loadout_slot(player, slot - 1)
+
+
+func command_swap(player_id: int) -> bool:
+	if phase != Phase.COMBAT and phase != Phase.PREP and phase != Phase.SHOP:
+		return false
+	var player := player_by_id(player_id)
+	if player == null or not player.active:
+		return false
+	_ensure_loadout(player)
+	return _activate_loadout_slot(player, 1 - player.active_slot)
+
+
+func _ensure_loadout(player: PlayerState) -> void:
+	if player.loadout.size() > 2:
+		player.loadout = [player.loadout[0], player.loadout[1]]
+	while player.loadout.size() < 2:
+		player.loadout.append("")
+	if player.active_slot < 0 or player.active_slot > 1:
+		player.active_slot = 0
+	if player.loadout[0] == "" and player.loadout[1] == "" and player.weapon_id != "":
+		player.loadout[0] = player.weapon_id
+
+
+func _activate_loadout_slot(player: PlayerState, index: int) -> bool:
+	_ensure_loadout(player)
+	if index < 0 or index > 1:
+		return false
+	var weapon_id := str(player.loadout[index])
+	if weapon_id == "" or not weapons.has(weapon_id):
+		return false
+	if player.active_slot == index and player.weapon_id == weapon_id:
 		return true
-	player.ammo_by_gun[player.weapon_id] = player.ammo
+	if player.swap_left > 0.0 and phase != Phase.SHOP:
+		return false
+	if player.weapon_id != "":
+		player.ammo_by_gun[player.weapon_id] = player.ammo
+	# The gun going away does not finish its reload in the holster.
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.no_target_time = 0.0
+	player.bloom = 0.0
+	player.active_slot = index
 	player.weapon_id = weapon_id
 	var weapon: WeaponData = weapons[weapon_id]
 	if player.ammo_by_gun.has(weapon_id):
@@ -1848,53 +1925,18 @@ func command_equip(player_id: int, weapon_id: String) -> bool:
 	var cap := _magazine_size(player, weapon)
 	if cap > 0:
 		player.ammo = mini(player.ammo, cap)
-	player.reload_left = 0.0
-	player.reload_duration = 0.0
-	player.no_target_time = 0.0
-	player.bloom = 0.0
-	player.cooldown = maxf(player.cooldown, 0.12)
+	player.ammo_by_gun[weapon_id] = player.ammo
+	var live := phase == Phase.COMBAT or phase == Phase.PREP
+	if live:
+		player.swap_left = SWAP_LOCK
+		player.cooldown = maxf(player.cooldown, SWAP_LOCK)
+	else:
+		player.swap_left = 0.0
 	events.append({"kind": "weapon_swap", "player_id": player.id, "weapon_id": weapon_id})
 	return true
 
 
-func command_weapon_slot(player_id: int, slot: int) -> bool:
-	var player := player_by_id(player_id)
-	if player == null:
-		return false
-	if slot <= 0:
-		return _cycle_weapon(player)
-	var weapon_id := ""
-	for id in player.owned_weapons:
-		var data: WeaponData = weapons.get(id)
-		if data != null and data.slot == slot:
-			weapon_id = data.id
-			break
-	if weapon_id == "":
-		return false
-	return command_equip(player_id, weapon_id)
-
-
-func _cycle_weapon(player: PlayerState) -> bool:
-	var owned: Array[String] = []
-	for id in player.owned_weapons:
-		var data: WeaponData = weapons.get(id)
-		if data != null:
-			owned.append(data.id)
-	if owned.size() < 2:
-		return false
-	owned.sort_custom(func(a: String, b: String) -> bool:
-		var left: WeaponData = weapons[a]
-		var right: WeaponData = weapons[b]
-		if left.slot == right.slot:
-			return a < b
-		return left.slot < right.slot
-	)
-	var index := owned.find(player.weapon_id)
-	var next: String = owned[(index + 1) % owned.size()] if index >= 0 else owned[0]
-	return command_equip(player.id, next)
-
-
-func command_buy_weapon(player_id: int, weapon_id: String) -> bool:
+func command_buy_weapon(player_id: int, weapon_id: String, replace_slot: int = -1) -> bool:
 	if phase != Phase.SHOP:
 		return false
 	var player := player_by_id(player_id)
@@ -1902,7 +1944,10 @@ func command_buy_weapon(player_id: int, weapon_id: String) -> bool:
 	if player == null or not player.active or data == null:
 		return false
 	if player.owned_weapons.has(weapon_id):
-		return command_equip(player_id, weapon_id)
+		return command_equip(player_id, weapon_id, replace_slot)
+	_ensure_loadout(player)
+	if player.loadout.find("") < 0 and (replace_slot < 0 or replace_slot > 1):
+		return false
 	if data.shop_price <= 0 or player.coins < data.shop_price:
 		return false
 	_spend(player, data.shop_price)
@@ -1910,7 +1955,7 @@ func command_buy_weapon(player_id: int, weapon_id: String) -> bool:
 	player.ammo_by_gun[weapon_id] = data.magazine_size
 	purchase_log.append("buy %s" % weapon_id)
 	events.append({"kind": "purchase", "player_id": player.id, "id": weapon_id, "what": "weapon"})
-	return command_equip(player_id, weapon_id)
+	return command_equip(player_id, weapon_id, replace_slot)
 
 
 func command_buy_upgrade(player_id: int, upgrade_id: String) -> bool:
@@ -2083,10 +2128,10 @@ func _survivor_rows() -> Array:
 	return rows
 
 
-func command_shop(player_id: int, action: String, id: String, full: bool = true) -> bool:
+func command_shop(player_id: int, action: String, id: String, full: bool = true, slot: int = -1) -> bool:
 	match action:
 		"weapon":
-			return command_buy_weapon(player_id, id)
+			return command_buy_weapon(player_id, id, slot)
 		"upgrade":
 			return command_buy_upgrade(player_id, id)
 		"defense":
@@ -2102,6 +2147,6 @@ func command_shop(player_id: int, action: String, id: String, full: bool = true)
 		"ready":
 			return command_shop_ready(player_id, true)
 		"equip":
-			return command_equip(player_id, id)
+			return command_equip(player_id, id, slot)
 		_:
 			return false
