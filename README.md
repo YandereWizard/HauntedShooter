@@ -20,7 +20,7 @@ A kill releases cyan soul wisps. They rise off the corpse and curve into the XP 
 
 ## Test
 
-The headless smoke test plays the real simulation through all 5 waves for several seeds. On each level-up it takes the strongest of the three cards and does not spend the reroll. It also checks click-priority, a mid-wave snapshot, a monster destroying the house, that a level-up pauses the match, accepts one pick, allows one reroll, and drops an upgrade once it is maxed, and that an empty magazine reloads before the defender can fire again:
+The headless smoke test plays the real simulation through all 5 waves for several seeds. On each level-up it takes the strongest of the three cards and does not spend the reroll. It also checks click-priority, a mid-wave snapshot, that monsters who walk onto the house reduce its HP until a loss, that a level-up pauses the match, accepts one pick, allows one reroll, and drops an upgrade once it is maxed, and that an empty magazine reloads before the defender can fire again:
 
 ```bash
 godot --headless --path . --import
@@ -42,13 +42,13 @@ All of these are resources, so you can edit them in the Godot inspector or as te
 | `assets/data/upgrades/*.tres` | Character upgrades: effect, amount per stack, and max stacks |
 | `assets/data/progression.tres` | XP required for each level, and the base crit multiplier |
 | `assets/data/waves/wave_01.tres` … `wave_05.tres` | Who spawns, how many, and the pause between spawns |
-| `assets/data/match_config.tres` | House HP, prep countdown, priority time, rooftop walk lane, and spawn lines |
+| `assets/data/match_config.tres` | House HP, prep countdown, priority time, rooftop walk lane, house front, and spawn lines |
 
 Waves are loaded from `assets/data/waves/` in filename order. A new `wave_06.tres` is picked up without a code change. Enemy, weapon, and upgrade files in their folders work the same way; the `id` field is the key. Enemy files also set `xp_reward`. Character upgrades are separate from weapons: a later shop can add weapon upgrades without mixing them into this pool.
 
 XP is team-wide. One bar, one set of stacks, shared by every defender when more of them exist. A level-up pauses the whole match until a card is picked. Each upgrade stops appearing once it reaches `max_stacks`.
 
-`match_config.tres` layout values are pixels in the 1920×1080 design: the rooftop the defender walks (`walk_x_min`, `walk_x_max`, `player_feet_y`), the line where monsters start biting the house, and where the mansion sits on the hill. Waves 4 and 5 can set `lead_with` so one enemy type starts up the hill ahead of the rest.
+`match_config.tres` layout values are pixels in the 1920×1080 design: the rooftop the defender walks (`walk_x_min`, `walk_x_max`, `player_feet_y`), the porch line and the side-wall line where monsters bite, the x span they spread across, and where the mansion sits on the hill. An enemy's `attack_range` is how far down the hill it may stop and still hit; 0 means it has to reach that front. Waves 4 and 5 can set `lead_with` so one enemy type starts up the hill ahead of the rest.
 
 ## Screenshots
 

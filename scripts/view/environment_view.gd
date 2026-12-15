@@ -34,13 +34,13 @@ func ridge_y(x: float) -> float:
 	return crest + t2 * t2 * 110.0
 
 func hurt() -> void:
-	flash = 0.16
+	flash = 0.22
 
 func _process(delta: float) -> void:
 	if flash > 0.0:
 		flash = maxf(flash - delta, 0.0)
 		if mansion != null:
-			mansion.modulate = Color(1.0, 0.55, 0.48) if flash > 0.0 else Color.WHITE
+			mansion.modulate = Color(1.35, 0.62, 0.5) if flash > 0.0 else Color.WHITE
 	queue_redraw()
 
 func _draw() -> void:

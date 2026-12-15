@@ -186,8 +186,9 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 			"house_hit":
 				_environment.hurt()
 				_shake = 1.0
+				_fx.splinters(event["pos"])
 				if audio:
-					_sfx.play("house", 1.0)
+					_sfx.play("house", randf_range(0.94, 1.06))
 			"wave_started":
 				if audio:
 					_sfx.play("wave", 1.0)
@@ -434,6 +435,7 @@ func _force_loss_scene() -> void:
 			break
 	_sync_views()
 	_hud.refresh(sim)
+
 
 func _shot(name: String) -> void:
 	_sync_views()

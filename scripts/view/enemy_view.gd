@@ -12,6 +12,9 @@ var _walk: Array = []
 var _attack: Array = []
 var _attack_scale: float = 1.0
 var _shown_height: float = 80.0
+var _travel: float = 0.0
+var _last_pos := Vector2.ZERO
+var _has_last := false
 
 func setup(kind: String, art: Dictionary) -> void:
 	type_id = kind
@@ -29,17 +32,29 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	enemy_id = enemy.id
 	show_priority = priority
 	show_target = targeted
-	position = Vector2(enemy.x, enemy.y)
+	var next := Vector2(enemy.x, enemy.y)
+	if _has_last:
+		_travel += _last_pos.distance_to(next)
+	_has_last = true
+	_last_pos = next
+	position = next
+	# Larger y is closer to the camera, so it draws in front of the porch.
 	z_index = int(enemy.y)
 	var height := sim.body_height_of(enemy)
 	_shown_height = height
 	var tex: Texture2D = null
-	var use_attack := enemy.attacking and not _attack.is_empty()
-	if use_attack:
-		tex = _attack[0]
+	var striking := enemy.attacking and enemy.swing > 0.02 and not _attack.is_empty()
+	if striking:
+		var frame := 0
+		if _attack.size() > 1:
+			frame = int(enemy.swing * 8.0) % _attack.size()
+		tex = _attack[frame]
 	elif not _walk.is_empty():
-		var index := int(absf(enemy.y) / 28.0) % _walk.size()
-		tex = _walk[index]
+		if enemy.attacking:
+			tex = _walk[0]
+		else:
+			var index := int(_travel / 22.0) % _walk.size()
+			tex = _walk[index]
 	if tex == null:
 		_sprite.texture = null
 		queue_redraw()
@@ -47,7 +62,7 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_sprite.texture = tex
 	var reference_h := float(_walk[0].get_height()) if not _walk.is_empty() else float(tex.get_height())
 	var fitted := height / reference_h
-	if use_attack:
+	if striking:
 		fitted *= _attack_scale
 	_sprite.scale = Vector2(fitted, fitted)
 	_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
