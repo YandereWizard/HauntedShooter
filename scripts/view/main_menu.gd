@@ -58,11 +58,13 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	if _title != null and _screen == "title":
-		# The turret finial reaches y=126. Keep the subtitle's glyphs above it.
+		# The title's ink starts well below the label origin, and the roof
+		# railing begins near y=100. The bob stays small so the title outline
+		# never crosses y=0 and the subtitle stays in the sky above the rail.
 		var bob := sin(_clock * 1.3) * 2.5
 		_title.position.y = -18.0 + bob
 		if _subtitle != null:
-			_subtitle.position.y = 86.0 + bob
+			_subtitle.position.y = 62.0 + bob
 	if _capture:
 		return
 	var session: CoopSession = Net.session
@@ -91,17 +93,23 @@ func _build_ui() -> void:
 	_title.position = Vector2(160, -18)
 	_title.size = Vector2(1600, 96)
 	_ui.add_child(_title)
-	_subtitle = UiKit.label("Hold the rooftop.", 28, Color("E7D3A1"))
-	_subtitle.position = Vector2(160, 86)
-	_subtitle.size = Vector2(1600, 36)
+	_subtitle = UiKit.label("Hold the rooftop.", 28, Color("FFF6E0"))
+	_subtitle.position = Vector2(160, 62)
+	_subtitle.size = Vector2(1600, 48)
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle.add_theme_constant_override("outline_size", 6)
+	_subtitle.add_theme_color_override("font_outline_color", Color(0.04, 0.012, 0.03, 0.96))
+	_subtitle.add_theme_constant_override("shadow_offset_x", 0)
+	_subtitle.add_theme_constant_override("shadow_offset_y", 2)
 	_ui.add_child(_subtitle)
-	_best_wave = UiKit.label("", 26, Color("E7D3A1"))
-	_best_wave.position = Vector2(160, 988)
-	_best_wave.size = Vector2(1600, 40)
+	_best_wave = UiKit.label("", 38, Color("FFF6E0"))
+	_best_wave.position = Vector2(160, 968)
+	_best_wave.size = Vector2(1600, 64)
 	_best_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_best_wave.add_theme_constant_override("outline_size", 6)
-	_best_wave.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.04, 0.92))
+	_best_wave.add_theme_constant_override("outline_size", 10)
+	_best_wave.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.02, 0.96))
+	_best_wave.add_theme_constant_override("shadow_offset_x", 0)
+	_best_wave.add_theme_constant_override("shadow_offset_y", 2)
 	_best_wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_best_wave.visible = false
 	_ui.add_child(_best_wave)
