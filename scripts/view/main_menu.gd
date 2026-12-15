@@ -44,7 +44,7 @@ func _ready() -> void:
 	if OS.get_environment("HAUNTED_CAPTURE") == "menu":
 		_capture = true
 		_tour()
-	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace":
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui":
 		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
@@ -124,38 +124,10 @@ func _show_settings() -> void:
 	_notice.visible = false
 	var heading := UiKit.label("Settings", 40)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var volume_label := UiKit.label("Master volume", 26)
-	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 100.0
-	slider.step = 1.0
-	slider.value = round(Net.volume * 100.0)
-	slider.custom_minimum_size = Vector2(440, 32)
-	slider.focus_mode = Control.FOCUS_NONE
-	slider.mouse_filter = Control.MOUSE_FILTER_STOP
-	var readout := UiKit.label("%d%%" % int(slider.value), 24, Color("E7D3A1"))
-	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	slider.value_changed.connect(func(value: float) -> void:
-		Net.volume = clampf(value / 100.0, 0.0, 1.0)
-		Net.apply_audio()
-		Net.save_settings()
-		readout.text = "%d%%" % int(round(value))
-	)
-	var fullscreen := CheckButton.new()
-	fullscreen.text = "Fullscreen"
-	fullscreen.button_pressed = Net.fullscreen
-	fullscreen.focus_mode = Control.FOCUS_NONE
-	fullscreen.mouse_filter = Control.MOUSE_FILTER_STOP
-	fullscreen.add_theme_font_size_override("font_size", 28)
-	fullscreen.add_theme_color_override("font_color", Color("F6EBD4"))
-	fullscreen.add_theme_color_override("font_hover_color", Color("FFF8E8"))
-	fullscreen.add_theme_color_override("font_pressed_color", Color("E7D3A1"))
-	fullscreen.toggled.connect(func(on: bool) -> void:
-		Net.fullscreen = on
-		Net.apply_display()
-		Net.save_settings()
-	)
-	_fill([heading, volume_label, slider, readout, fullscreen, UiKit.button("Back", _show_title)])
+	var form := VBoxContainer.new()
+	form.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preload("res://scripts/view/settings_form.gd").populate(form, false, Net.test_speed)
+	_fill([heading, form, UiKit.button("Back", _show_title)])
 
 func _open_host() -> void:
 	_remember_name()

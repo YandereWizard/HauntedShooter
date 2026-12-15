@@ -261,6 +261,90 @@ func _run_net() -> String:
 		var why := "unexpected reject: %s" % stranger.notice
 		_close_all(sessions)
 		return why
+	returning.set_local_pause(true)
+	if not _until(sessions, func() -> bool:
+		return host.pause_slots.has(returning.local_slot) and bo.pause_slots.has(returning.local_slot) and bo.pause_label().contains("Ada")
+	, 1.5):
+		_close_all(sessions)
+		return "pause did not reach the other players (host=%s bo=%s)" % [str(host.pause_slots), bo.pause_label()]
+	var frozen := host.sim.phase_time
+	host.tick_host(STEP)
+	if not is_equal_approx(host.sim.phase_time, frozen):
+		_close_all(sessions)
+		return "the host ticked while a player had the menu open"
+	host.sim.phase = GameSimulation.Phase.LEVEL_UP
+	var bo_player := host.sim.player_by_id(bo.local_slot)
+	if bo_player != null:
+		bo_player.choosing = true
+		bo_player.offer_ids = ["damage"]
+	bo.send_choose(0)
+	for _i in 25:
+		_pump_once(sessions)
+	var still := host.sim.player_by_id(bo.local_slot)
+	if host.sim.phase != GameSimulation.Phase.LEVEL_UP or (still != null and not still.choosing):
+		_close_all(sessions)
+		return "a card pick landed while the match was paused"
+	host.tick_host(STEP)
+	if host.sim.phase != GameSimulation.Phase.LEVEL_UP:
+		_close_all(sessions)
+		return "a menu pause advanced a level-up"
+	returning.set_local_pause(false)
+	if not _until(sessions, func() -> bool:
+		return host.pause_slots.is_empty()
+	, 1.5):
+		_close_all(sessions)
+		return "closing the menu did not resume the match"
+	host.tick_host(STEP)
+	if host.sim.phase != GameSimulation.Phase.LEVEL_UP:
+		_close_all(sessions)
+		return "closing the menu skipped the level-up"
+	bo.send_choose(0)
+	if not _until(sessions, func() -> bool:
+		var picker := host.sim.player_by_id(bo.local_slot)
+		return picker != null and not picker.choosing
+	, 1.5):
+		_close_all(sessions)
+		return "a card pick was ignored after the menu closed"
+	host.sim.phase = GameSimulation.Phase.COMBAT
+	if still != null:
+		still.choosing = false
+		still.offer_ids = []
+	returning.set_local_pause(true)
+	if not _until(sessions, func() -> bool:
+		return host.paused()
+	, 1.5):
+		_close_all(sessions)
+		return "could not pause again before a disconnect"
+	var ada_slot_now := returning.local_slot
+	returning.leave()
+	if not _until(sessions, func() -> bool:
+		return not host.pause_slots.has(ada_slot_now)
+	, 1.5):
+		_close_all(sessions)
+		return "a disconnect left the match paused"
+	var resumed := host.sim.phase_time
+	host.tick_host(STEP)
+	if is_equal_approx(host.sim.phase_time, resumed):
+		_close_all(sessions)
+		return "the match stayed frozen after the pauser left"
+	host.set_sim_speed(2)
+	if not _until(sessions, func() -> bool:
+		return bo.sim_speed == 2 and host.sim_speed == 2
+	, 1.5):
+		_close_all(sessions)
+		return "2x did not replicate to the client"
+	bo.set_sim_speed(1)
+	for _i in 15:
+		_pump_once(sessions)
+	if host.sim_speed != 2 or bo.sim_speed != 2:
+		_close_all(sessions)
+		return "a client changed the match speed"
+	host.set_sim_speed(1)
+	if not _until(sessions, func() -> bool:
+		return bo.sim_speed == 1
+	, 1.5):
+		_close_all(sessions)
+		return "the host could not return the match to 1x"
 	host.leave()
 	if not _until(sessions, func() -> bool:
 		return bo.notice.to_lower().contains("menu")

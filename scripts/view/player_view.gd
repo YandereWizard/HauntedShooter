@@ -11,6 +11,9 @@ var _last_x: float = 0.0
 var _height: float = 110.0
 var _reloading: bool = false
 var _reload_ratio: float = 0.0
+var _aim_raise: float = 0.0
+var _aim_target := Vector2.ZERO
+var _show_aim := false
 var _coat_mat: ShaderMaterial
 var _grey_mat: ShaderMaterial
 var _coat_applied := -1
@@ -69,7 +72,23 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 		_reload_ratio = 0.0
 	# A reload leans the whole pose around the soles, so the pistol stays in the hand
 	# and the boots stay on the deck.
-	_sprite.rotation = -0.18 if _reloading else 0.0
+	_show_aim = false
+	_aim_raise = 0.0
+	if target != null and not _reloading:
+		var aim_scale := sim.aim_rate_scale(player, target)
+		var weapon: WeaponData = sim.weapons.get(player.weapon_id)
+		var full := 0.36
+		if weapon != null:
+			full = 1.0 / maxf(sim.aimed_shots_per_second(player, weapon, target), 0.01)
+		var remain := clampf(player.cooldown / full, 0.0, 1.0)
+		# The muzzle climbs as the next shot gets close, and the climb is longer
+		# when the target is far. Close shots barely lift.
+		_aim_raise = (1.0 - aim_scale) * (1.0 - remain)
+		_aim_target = sim._body_center(target)
+		_show_aim = _aim_raise > 0.03
+	# Far targets sit further down the hill. Tip the pistol toward them as the
+	# next shot comes due. Close shots stay in the braced pose.
+	_sprite.rotation = -0.18 if _reloading else 0.75 * _aim_raise
 	var braced := player.active and target != null and not _reloading and not traveling and not _attack.is_empty()
 	var tex: Texture2D = null
 	if braced:
@@ -101,6 +120,13 @@ func _draw() -> void:
 	# and in front, so the shadow stays on the deck instead of the roof slope.
 	var shadow := 0.34 if _active else 0.14
 	DrawUtil.ellipse(self, Vector2(0.0, -14.0), _height * 0.12, 3.0, Color(0, 0, 0, shadow))
+	if _show_aim:
+		var muzzle := Vector2(38.0, -_height * 0.34)
+		var aim := _aim_target - position
+		var color := Color(0.98, 0.88, 0.55, 0.42 + 0.4 * _aim_raise)
+		var dir := (aim - muzzle).normalized()
+		var length := minf(muzzle.distance_to(aim) * 0.62, 560.0)
+		draw_line(muzzle, muzzle + dir * length, color, 3.0, true)
 	if _reloading and not _show_tags:
 		# Solo has no name tag, so the bar keeps its spot just above the hair.
 		_draw_reload(Rect2(-20.0, -_height - 14.0, 40.0, 6.0))

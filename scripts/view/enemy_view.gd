@@ -85,7 +85,7 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 func _process(delta: float) -> void:
 	if flash <= 0.0:
 		return
-	flash = maxf(flash - delta, 0.0)
+	flash = maxf(flash - delta * Net.presentation_scale, 0.0)
 	if _sprite != null:
 		_sprite.modulate = Color(2.4, 2.4, 2.4) if flash > 0.0 else Color.WHITE
 

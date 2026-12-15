@@ -8,7 +8,18 @@ const MENU_SCENE := "res://scenes/main_menu.tscn"
 const BATTLE_SCENE := "res://scenes/battlefield.tscn"
 
 var volume := 1.0
+var music_volume := 1.0
+var sfx_volume := 1.0
 var fullscreen := false
+var vsync := true
+var screen_shake := true
+var show_damage := false
+var show_fps := false
+## Test playback speed. 1 or 2. Saved with the other settings.
+var test_speed := 1
+## How fast juice (wisps, flashes, the level-up flourish) should play this frame.
+## 0 while the match menu is open, so the pause freezes them too.
+var presentation_scale := 1.0
 var player_name := "Defender"
 var last_port := CoopSession.DEFAULT_PORT
 var last_address := "127.0.0.1:24555"
@@ -19,6 +30,7 @@ var capture_coop := false
 var hold_net := false
 
 func _ready() -> void:
+	_ensure_buses()
 	load_settings()
 	apply_audio()
 	apply_display()
@@ -46,7 +58,14 @@ func load_settings() -> void:
 	if file.load(SETTINGS_PATH) != OK:
 		return
 	volume = clampf(float(file.get_value("audio", "master", 1.0)), 0.0, 1.0)
+	music_volume = clampf(float(file.get_value("audio", "music", 1.0)), 0.0, 1.0)
+	sfx_volume = clampf(float(file.get_value("audio", "sfx", 1.0)), 0.0, 1.0)
 	fullscreen = bool(file.get_value("video", "fullscreen", false))
+	vsync = bool(file.get_value("video", "vsync", true))
+	screen_shake = bool(file.get_value("video", "screen_shake", true))
+	show_damage = bool(file.get_value("video", "damage_numbers", false))
+	show_fps = bool(file.get_value("video", "fps", false))
+	test_speed = 2 if int(file.get_value("test", "speed", 1)) >= 2 else 1
 	player_name = str(file.get_value("player", "name", "Defender"))
 	last_port = int(file.get_value("net", "port", CoopSession.DEFAULT_PORT))
 	last_address = str(file.get_value("net", "address", "127.0.0.1:24555"))
@@ -55,22 +74,32 @@ func load_settings() -> void:
 
 func save_settings() -> void:
 	var file := ConfigFile.new()
+	file.load(SETTINGS_PATH)
 	file.set_value("audio", "master", volume)
+	file.set_value("audio", "music", music_volume)
+	file.set_value("audio", "sfx", sfx_volume)
 	file.set_value("video", "fullscreen", fullscreen)
+	file.set_value("video", "vsync", vsync)
+	file.set_value("video", "screen_shake", screen_shake)
+	file.set_value("video", "damage_numbers", show_damage)
+	file.set_value("video", "fps", show_fps)
+	file.set_value("test", "speed", test_speed)
 	file.set_value("player", "name", player_name)
 	file.set_value("net", "port", last_port)
 	file.set_value("net", "address", last_address)
 	file.save(SETTINGS_PATH)
 
+func set_test_speed(scale: int) -> void:
+	test_speed = 2 if scale >= 2 else 1
+	save_settings()
+	if session != null and session.is_host:
+		session.set_sim_speed(test_speed)
+
 func apply_audio() -> void:
-	var bus := AudioServer.get_bus_index("Master")
-	if bus < 0:
-		return
-	if volume <= 0.001:
-		AudioServer.set_bus_mute(bus, true)
-		return
-	AudioServer.set_bus_mute(bus, false)
-	AudioServer.set_bus_volume_db(bus, linear_to_db(volume))
+	_ensure_buses()
+	_set_bus("Master", volume)
+	_set_bus("Music", music_volume)
+	_set_bus("SFX", sfx_volume)
 
 func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -81,3 +110,27 @@ func apply_display() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif not fullscreen and fullscreen_now:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var vsync_mode := DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED
+	DisplayServer.window_set_vsync_mode(vsync_mode)
+
+func _ensure_buses() -> void:
+	_ensure_bus("Music")
+	_ensure_bus("SFX")
+
+func _ensure_bus(bus_name: String) -> void:
+	if AudioServer.get_bus_index(bus_name) >= 0:
+		return
+	AudioServer.add_bus()
+	var idx := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(idx, bus_name)
+	AudioServer.set_bus_send(idx, "Master")
+
+func _set_bus(bus_name: String, linear: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		return
+	if linear <= 0.001:
+		AudioServer.set_bus_mute(idx, true)
+		return
+	AudioServer.set_bus_mute(idx, false)
+	AudioServer.set_bus_volume_db(idx, linear_to_db(linear))

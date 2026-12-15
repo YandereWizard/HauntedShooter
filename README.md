@@ -14,7 +14,7 @@ godot --path .
 
 ### Solo
 
-Play Solo. Left-click a monster to focus it. Movement and firing are automatic. Esc pauses, with Resume and Main Menu. The win and defeat screens have Retry and Main Menu.
+Play Solo. Left-click a monster to focus it. Movement and firing are automatic. Esc, or the gear in the corner, opens a pause menu with Resume, Settings, and Main Menu. The hill stays frozen until that menu is closed, including a level-up that was already waiting on a card. F2 or Tab toggles 1x and 2x test speed. A small 2x badge sits beside the wave counter, and "F2: speed" sits above the XP bar. The win and defeat screens have Retry and Main Menu.
 
 ### Host a private game
 
@@ -32,9 +32,11 @@ Connection failures and timeouts show on the join screen.
 
 Kills fill one XP bar for the whole team. When anyone levels up, the hill pauses until every connected player has picked. Each player gets their own three cards and their own free reroll. The screen names whoever is still choosing. Upgrades apply only to the defender who picked them. Enemy count and health scale with the number of players; count does most of the scaling (`quantity_scale_per_extra_player` and `health_scale_per_extra_player` in `match_config.tres`). Solo is unchanged by that scaling.
 
-Settings (master volume and fullscreen), plus the last name, port, and join address, are saved in `user://settings.cfg`.
+In a co-op match, Esc or the gear opens the same pause menu, and the host pauses the simulation for everyone. Anyone else sees a banner with that player's name and a Menu button, so they can open their own menu. The fight resumes only when nobody still has the menu open. If the person who paused disconnects, they leave the pause set and the hill starts again. Only the host can change test speed during a match. Clients show the host's 2x badge and run the same snapshot cadence. 2x steps the simulation twice per frame. Animation, wisps, the reload bar, and screen shake follow that speed. It does not use `Engine.time_scale`, so the level-up pause and the network timeouts stay on the wall clock.
 
-The pistol is the only starter weapon. It fires at 2.75 shots per second and hits for 28, so a regular zombie dies in two shots. The magazine is 8 rounds and a reload takes 1.9 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Fire Rate is still +6% a stack (five stacks is 2.75 to 3.58 shots/s). Reload Speed is still 12% a stack (four stacks cuts 1.9s to about 1.0s).
+Settings are shared by the title screen and the in-match menu, and they are saved in `user://settings.cfg`: master, music, and SFX volume, fullscreen, VSync, screen shake, damage numbers (off by default), an FPS counter (off by default), and test speed. The last name, port, and join address are saved there too.
+
+The pistol is the only starter weapon. It hits for 28, so a regular zombie dies in two shots. The close rate, stored as `shots_per_second`, is 2.85 shots per second when a target is at the house. A target at the far spawn is 33% slower (2.85 × 0.67, about 1.91). The rate eases between those with a smoothstep on the distance from the muzzle to the target, and anything closer than the house stays at the fast end. Most shots in a wave happen near the house, so the close rate sits next to the old flat 2.75 and the far rate is the slow one. The pistol tips down the hill toward a far target and draws a short faint line while it lines the shot up. The magazine is 8 rounds and a reload takes 1.9 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Fire Rate is +6% a stack and multiplies both ends (five stacks is about 3.71 close and 2.48 far). Reload Speed is 12% a stack (four stacks cuts 1.9s to about 1.0s).
 
 ## Test
 
@@ -44,9 +46,9 @@ godot --headless --path . -s res://tests/smoke_test.gd
 godot --headless --path . -s res://tests/net_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. It also checks priority, snapshots, house bites, level-up, reload, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, and the wisp cap. Every seed should reach at least wave 10, at least six should reach wave 12, and 3 to 5 should clear wave 20. A passing run prints `SMOKE PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. It also checks priority, snapshots, house bites, level-up, reload, the distance-based fire rate, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, and 3 to 5 should clear wave 20. A passing run prints `SMOKE PASS`.
 
-`net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, a level-up that stays paused until every player picks, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click.
+`net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click.
 
 ## Tune
 
@@ -55,7 +57,7 @@ godot --headless --path . -s res://tests/net_test.gd
 | `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed (82), and bite |
 | `assets/data/enemies/heavy_zombie.tres` | Heavy zombie (speed 53, 84 health) |
 | `assets/data/enemies/fast_skeleton.tres` | Fast skeleton (speed 116) |
-| `assets/data/weapons/starter_pistol.tres` | Pistol damage, fire rate, bullet speed, magazine size, and reload time |
+| `assets/data/weapons/starter_pistol.tres` | Pistol damage, close fire rate (far targets are 33% slower), bullet speed, magazine size, and reload time |
 | `assets/data/upgrades/*.tres` | Per-defender upgrades: effect, amount per stack, and max stacks |
 | `assets/data/progression.tres` | XP required for each level, and the base crit multiplier. The first seven steps are the original curve; later steps keep a defender gaining levels through wave 20 |
 | `assets/data/waves/wave_01.tres` … `wave_20.tres` | Who spawns, how many, the pause between spawns, and that wave's health multiplier |
@@ -65,4 +67,4 @@ Waves, enemies, weapons, and upgrades are loaded from their folders in filename 
 
 ## Screenshots
 
-`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). Older solo captures are in the same folder.
+`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). The pause pass adds a 2x mid-wave (`speed_2x.png`), the pause menu (`pause_menu.png`), the in-match settings (`pause_settings.png`), the "Ada paused the game" banner (`pause_banner.png`), and a far-target aim pose (`aim_far.png`). Older solo captures are in the same folder.

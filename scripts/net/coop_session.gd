@@ -47,6 +47,10 @@ var _held_events: Array = []
 var _heard := {}
 var _last_snapshot_at := 0.0
 var _ping_accum := 0.0
+## Slot ids whose pause menu is open. The fight resumes only when this is empty.
+var pause_slots: Array[int] = []
+## Host-authoritative test speed. 1 or 2.
+var sim_speed := 1
 
 func host_lobby(port_value: int, player_name: String, db: ContentDB) -> String:
 	leave()
@@ -178,11 +182,13 @@ func start_match(seed_value: int = -1) -> String:
 	if slots.is_empty():
 		return "Nobody is in the lobby."
 	match_seed = seed_value if seed_value >= 0 else randi()
+	sim_speed = _saved_test_speed()
+	pause_slots.clear()
 	_build_sim(match_seed)
 	phase = PHASE_PLAYING
 	_snap_accum = 0.0
 	_held_events.clear()
-	_broadcast({"type": "start", "seed": match_seed, "slots": _public_slots()}, true)
+	_broadcast({"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed}, true)
 	_broadcast_snapshot(true, [])
 	restarted.emit()
 	return ""
@@ -195,16 +201,20 @@ func restart_match() -> void:
 	if phase != PHASE_PLAYING:
 		return
 	match_seed = randi()
+	sim_speed = _saved_test_speed()
+	pause_slots.clear()
 	_build_sim(match_seed)
 	_snap_accum = 0.0
 	_held_events.clear()
 	snapshot_buffer.clear()
-	_broadcast({"type": "start", "seed": match_seed, "slots": _public_slots()}, true)
+	_broadcast({"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed}, true)
 	_broadcast_snapshot(true, [])
 	restarted.emit()
 
 func tick_host(step: float) -> Array:
 	if not is_host or sim == null or phase != PHASE_PLAYING:
+		return []
+	if paused():
 		return []
 	var before := sim.phase
 	sim.tick(step)
@@ -218,23 +228,77 @@ func tick_host(step: float) -> Array:
 		_snap_accum = 0.0
 	return ev
 
+func _saved_test_speed() -> int:
+	# Read the autoload by node path. Naming Net here would cycle the parser:
+	# the Net script already depends on this class.
+	var loop := Engine.get_main_loop()
+	if loop == null or not (loop is SceneTree):
+		return 1
+	var root := (loop as SceneTree).root
+	if root == null:
+		return 1
+	var net := root.get_node_or_null("Net")
+	if net == null:
+		return 1
+	return 2 if int(net.get("test_speed")) >= 2 else 1
+
+func paused() -> bool:
+	return not pause_slots.is_empty()
+
+func set_local_pause(open: bool) -> void:
+	if phase != PHASE_PLAYING:
+		return
+	if is_host:
+		_set_pause_slot(local_slot, open)
+		_broadcast_pause()
+	elif link != null:
+		link.send(1, {"type": "pause", "open": open}, true)
+
+func set_sim_speed(scale: int) -> void:
+	if not is_host:
+		return
+	sim_speed = 2 if scale >= 2 else 1
+	if phase == PHASE_PLAYING or phase == PHASE_LOBBY:
+		_broadcast({"type": "speed", "scale": sim_speed}, true)
+
+func pause_names() -> PackedStringArray:
+	var names := PackedStringArray()
+	for id in pause_slots:
+		var found := ""
+		for slot in slots:
+			if int(slot["slot"]) == int(id):
+				found = str(slot["name"])
+				break
+		names.append(found if found != "" else "A player")
+	return names
+
+func pause_label() -> String:
+	var names := pause_names()
+	if names.is_empty():
+		return ""
+	if names.size() == 1:
+		return "%s paused the game" % names[0]
+	if names.size() == 2:
+		return "%s and %s paused the game" % [names[0], names[1]]
+	return "%s paused the game" % ", ".join(names)
+
 func send_focus(enemy_id: int) -> void:
 	if is_host:
-		if sim != null:
+		if sim != null and not paused():
 			sim.command_priority(local_slot, enemy_id)
 	elif link != null:
 		link.send(1, {"type": "input", "kind": "focus", "enemy_id": enemy_id}, true)
 
 func send_choose(index: int) -> void:
 	if is_host:
-		if sim != null and sim.command_choose(local_slot, index):
+		if sim != null and not paused() and sim.command_choose(local_slot, index):
 			_flush_state()
 	elif link != null:
 		link.send(1, {"type": "input", "kind": "choose", "index": index}, true)
 
 func send_reroll() -> void:
 	if is_host:
-		if sim != null and sim.command_reroll(local_slot):
+		if sim != null and not paused() and sim.command_reroll(local_slot):
 			_flush_state()
 	elif link != null:
 		link.send(1, {"type": "input", "kind": "reroll"}, true)
@@ -249,7 +313,7 @@ func presentation_snapshot() -> Dictionary:
 		return latest_snapshot
 	if snapshot_buffer.size() == 1:
 		return latest_snapshot
-	var render_t := clock - INTERP_DELAY
+	var render_t := clock - INTERP_DELAY / float(maxi(sim_speed, 1))
 	var older: Dictionary = snapshot_buffer[0]
 	var newer: Dictionary = snapshot_buffer[snapshot_buffer.size() - 1]
 	var found := false
@@ -340,6 +404,11 @@ func _on_message(from_id: int, msg: Dictionary) -> void:
 				_host_ready(from_id, bool(msg.get("ready", false)))
 			"input":
 				_host_input(from_id, msg)
+			"pause":
+				var slot_id := _slot_of_peer(from_id)
+				if slot_id >= 0 and phase == PHASE_PLAYING:
+					_set_pause_slot(slot_id, bool(msg.get("open", false)))
+					_broadcast_pause()
 			"retry":
 				if phase == PHASE_PLAYING and sim != null and (sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST):
 					restart_match()
@@ -361,6 +430,10 @@ func _on_message(from_id: int, msg: Dictionary) -> void:
 			_client_start(msg)
 		"snapshot":
 			_client_snapshot(msg)
+		"pause_state":
+			_apply_pause_slots(msg.get("slots", []))
+		"speed":
+			sim_speed = 2 if int(msg.get("scale", 1)) >= 2 else 1
 		"host_closing":
 			close_reason = str(msg.get("reason", "The host returned to the menu."))
 			notice = close_reason
@@ -372,7 +445,7 @@ func _host_hello(peer_id: int, raw_name: String) -> void:
 			_send(peer_id, {"type": "welcome", "slot": int(slot["slot"])})
 			_send_roster_to(peer_id)
 			if phase == PHASE_PLAYING:
-				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots()})
+				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed})
 				_send_snapshot_to(peer_id, true, [])
 			return
 	if phase == PHASE_PLAYING:
@@ -387,7 +460,7 @@ func _host_hello(peer_id: int, raw_name: String) -> void:
 						player.coat = int(slot["coat"])
 					sim.set_player_active(int(slot["slot"]), true)
 				_send(peer_id, {"type": "welcome", "slot": int(slot["slot"])})
-				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots()})
+				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed})
 				_send_roster()
 				_broadcast_snapshot(true, [])
 				return
@@ -414,7 +487,7 @@ func _host_ready(peer_id: int, ready: bool) -> void:
 
 func _host_input(peer_id: int, msg: Dictionary) -> void:
 	var slot_id := _slot_of_peer(peer_id)
-	if slot_id < 0 or sim == null or phase != PHASE_PLAYING:
+	if slot_id < 0 or sim == null or phase != PHASE_PLAYING or paused():
 		return
 	var kind := str(msg.get("kind", ""))
 	var changed := false
@@ -448,10 +521,12 @@ func _on_peer_left(peer_id: int) -> void:
 		slot["peer"] = 0
 		slot["active"] = false
 		slot["ready"] = false
+		var dropped := int(slot["slot"])
 		if sim != null:
-			sim.set_player_active(int(slot["slot"]), false)
+			sim.set_player_active(dropped, false)
+		_set_pause_slot(dropped, false)
 		_send_roster()
-		_broadcast_snapshot(true, [])
+		_broadcast_pause()
 		return
 
 func _compact_lobby() -> void:
@@ -474,6 +549,8 @@ func _compact_lobby() -> void:
 
 func _client_start(msg: Dictionary) -> void:
 	match_seed = int(msg.get("seed", 1))
+	sim_speed = 2 if int(msg.get("speed", 1)) >= 2 else 1
+	pause_slots.clear()
 	_apply_roster(msg.get("slots", []))
 	replica = GameSimulation.new()
 	var count := maxi(slots.size(), 1)
@@ -495,6 +572,10 @@ func _client_snapshot(msg: Dictionary) -> void:
 	latest_tick = tick
 	_last_snapshot_at = clock
 	latest_snapshot = msg.get("state", {})
+	if msg.has("pause_slots"):
+		_apply_pause_slots(msg.get("pause_slots", []))
+	if msg.has("speed"):
+		sim_speed = 2 if int(msg.get("speed", sim_speed)) >= 2 else 1
 	snapshot_buffer.append({"t": clock, "data": latest_snapshot})
 	while snapshot_buffer.size() > 8:
 		snapshot_buffer.pop_front()
@@ -534,6 +615,8 @@ func _broadcast_snapshot(reliable: bool, ev: Array) -> void:
 		"tick": _snapshot_tick,
 		"state": state,
 		"events": ev,
+		"pause_slots": pause_slots.duplicate(),
+		"speed": sim_speed,
 	}, reliable)
 
 func _send_snapshot_to(peer_id: int, reliable: bool, ev: Array) -> void:
@@ -548,6 +631,8 @@ func _send_snapshot_to(peer_id: int, reliable: bool, ev: Array) -> void:
 		"tick": _snapshot_tick,
 		"state": state,
 		"events": ev,
+		"pause_slots": pause_slots.duplicate(),
+		"speed": sim_speed,
 	}, reliable)
 
 func _send_roster() -> void:
@@ -597,6 +682,26 @@ func _mark_ready(slot_id: int, ready: bool) -> void:
 		if int(slot["slot"]) == slot_id:
 			slot["ready"] = ready
 			return
+
+func _set_pause_slot(slot_id: int, open: bool) -> void:
+	if open:
+		if not pause_slots.has(slot_id):
+			pause_slots.append(slot_id)
+	else:
+		pause_slots.erase(slot_id)
+
+func _apply_pause_slots(rows: Array) -> void:
+	var next: Array[int] = []
+	for row in rows:
+		var id := int(row)
+		if id > 0 and not next.has(id):
+			next.append(id)
+	pause_slots = next
+
+func _broadcast_pause() -> void:
+	_broadcast({"type": "pause_state", "slots": pause_slots.duplicate()}, true)
+	if phase == PHASE_PLAYING:
+		_broadcast_snapshot(true, [])
 
 func _send(peer_id: int, msg: Dictionary, reliable: bool = true) -> void:
 	if link != null:
@@ -661,6 +766,8 @@ func _reset_quiet() -> void:
 	slots = []
 	pending_events.clear()
 	snapshot_buffer.clear()
+	pause_slots.clear()
+	sim_speed = 1
 
 func _blend(older: Dictionary, newer: Dictionary, u: float) -> Dictionary:
 	if typeof(older) != TYPE_DICTIONARY or typeof(newer) != TYPE_DICTIONARY:

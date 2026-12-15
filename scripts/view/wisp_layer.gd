@@ -88,7 +88,18 @@ func _merge_into_largest(amount: float) -> void:
 	best["xp"] = float(best["xp"]) + amount
 	best["radius"] = clampf(5.6 * sqrt(float(best["xp"]) / 5.5), 5.0, 15.0)
 
+func _pace() -> float:
+	# The smoke test preloads this script before the autoload name exists.
+	var loop := Engine.get_main_loop()
+	if loop == null or not (loop is SceneTree):
+		return 1.0
+	var net := (loop as SceneTree).root.get_node_or_null("Net")
+	if net == null:
+		return 1.0
+	return float(net.get("presentation_scale"))
+
 func _process(delta: float) -> void:
+	delta *= _pace()
 	_since_chime += delta
 	var target := _home()
 	var keep: Array = []
