@@ -98,23 +98,22 @@ func _build() -> void:
 	add_child(_root)
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.02, 0.06, 0.72)
-	dim.offset_left = 0.0
-	dim.offset_top = 176.0
-	dim.offset_right = 1920.0
-	dim.offset_bottom = 1080.0
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.offset_top = 168.0
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(dim)
 	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.offset_left = 70.0
-	panel.offset_top = 194.0
-	panel.offset_right = 1810.0
-	panel.offset_bottom = 1064.0
+	panel.offset_top = 176.0
+	panel.offset_right = -110.0
+	panel.offset_bottom = -20.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	_root.add_child(panel)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 	var title_row := HBoxContainer.new()
 	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -131,16 +130,15 @@ func _build() -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 18)
-	row.custom_minimum_size = Vector2(0, 590)
 	column.add_child(row)
 	_main_row = row
 	_ability_body = HBoxContainer.new()
 	_ability_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ability_body.add_theme_constant_override("separation", 18)
-	_ability_body.custom_minimum_size = Vector2(0, 590)
 	_ability_body.visible = false
 	column.add_child(_ability_body)
 	_guns = _column(470.0)
+	_guns.add_theme_constant_override("separation", 6)
 	_upgrades = _column(700.0)
 	_defenses = _column(470.0)
 	row.add_child(_guns)
@@ -303,9 +301,9 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Control:
 	var in_hand := carried >= 0 and carried == player.active_slot
 	var detail := _gun_detail(data)
 	if in_hand:
-		return _card(data.display_name, detail, "In hand", false, _accent(data.id), 148, 450)
+		return _card(data.display_name, detail, "In hand", false, _accent(data.id), 128, 450)
 	if carried >= 0:
-		var draw := _card(data.display_name, detail, "Draw", true, _accent(data.id), 148, 450)
+		var draw := _card(data.display_name, detail, "Draw", true, _accent(data.id), 128, 450)
 		var picked := data.id
 		var slot_index := carried
 		draw.pressed.connect(func() -> void:
@@ -315,7 +313,7 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Control:
 	var open_slot := player.loadout.find("") >= 0
 	var can_pay := owned or (data.shop_price > 0 and player.coins >= data.shop_price)
 	if data.shop_price <= 0 and not owned:
-		return _card(data.display_name, detail, "Starter", false, _accent(data.id), 148, 450)
+		return _card(data.display_name, detail, "Starter", false, _accent(data.id), 128, 450)
 	if open_slot or not can_pay:
 		var action := "Equip" if owned else "Need %d" % data.shop_price
 		var enabled := owned
@@ -325,7 +323,7 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Control:
 				enabled = true
 			else:
 				enabled = false
-		var button := _card(data.display_name, detail, action, enabled, _accent(data.id), 148, 450)
+		var button := _card(data.display_name, detail, action, enabled, _accent(data.id), 128, 450)
 		if enabled:
 			var picked := data.id
 			var kind := "equip" if owned else "weapon"
@@ -368,13 +366,13 @@ func _replace_row(player: PlayerState, data: WeaponData, owned: bool) -> VBoxCon
 		var button := Button.new()
 		button.text = _weapon_name(_loadout_id(player, i))
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(210, 40)
+		button.custom_minimum_size = Vector2(210, 44)
 		button.add_theme_font_size_override("font_size", 18)
 		button.add_theme_color_override("font_color", Color("2A1C16"))
 		button.add_theme_color_override("font_hover_color", Color("2A1C16"))
-		button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
-		button.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
-		button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
+		button.add_theme_stylebox_override("normal", _slot_style(Color("E7D3A1"), Color("8A4E16")))
+		button.add_theme_stylebox_override("hover", _slot_style(Color("FFF1D0"), Color("C47A32")))
+		button.add_theme_stylebox_override("pressed", _slot_style(Color("D9C08A"), Color("8A4E16")))
 		button.pressed.connect(func() -> void:
 			_emit(kind, picked, true, slot_index)
 		)
@@ -692,6 +690,13 @@ func _panel_style() -> StyleBoxFlat:
 	style.content_margin_bottom = 16
 	style.shadow_color = Color(0, 0, 0, 0.35)
 	style.shadow_size = 12
+	return style
+
+
+func _slot_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := _card_style(fill, border)
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
 	return style
 
 
