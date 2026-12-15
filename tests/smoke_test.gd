@@ -132,6 +132,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS window survivors")
+	var stats_error := _check_match_stats(db)
+	if stats_error != "":
+		push_error(stats_error)
+		failed = true
+	else:
+		print("PASS match stats, accuracy, and kill counters")
 	var speed_error := _check_double_speed(db)
 	if speed_error != "":
 		push_error(speed_error)
@@ -312,6 +318,9 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		return "seed %d kills %d != %d" % [seed_value, sim.kills, expected]
 	if won and sim.house_hp <= 0.0:
 		return "seed %d won with a dead house" % seed_value
+	var stats_error := _check_seed_stats(sim, seed_value)
+	if stats_error != "":
+		return stats_error
 	if won:
 		_wins += 1
 	if wave_no >= 12:
@@ -1928,4 +1937,157 @@ func _check_shop(db: ContentDB) -> String:
 		return "a side spawn did not walk up the hill"
 	if flank.x <= start_x + 2.0:
 		return "a left spawn did not walk inward"
+	return ""
+
+
+func _check_seed_stats(sim: GameSimulation, seed_value: int) -> String:
+	var credited := 0
+	var shots := 0
+	var hits := 0
+	for player in sim.players:
+		if player.stat_hits > player.stat_shots:
+			return "seed %d player %d hits %d exceed shots %d" % [seed_value, player.id, player.stat_hits, player.stat_shots]
+		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton
+		if parts != player.stat_kills:
+			return "seed %d player %d kill breakdown %d != %d" % [seed_value, player.id, parts, player.stat_kills]
+		if player.stat_coins_earned - player.stat_coins_spent != player.coins:
+			return "seed %d player %d coin ledger earned %d spent %d wallet %d" % [seed_value, player.id, player.stat_coins_earned, player.stat_coins_spent, player.coins]
+		if player.stat_best_streak > player.stat_kills:
+			return "seed %d streak %d exceeds kills %d" % [seed_value, player.stat_best_streak, player.stat_kills]
+		credited += player.stat_kills
+		shots += player.stat_shots
+		hits += player.stat_hits
+	if shots < hits:
+		return "seed %d hits %d exceed shots %d" % [seed_value, hits, shots]
+	if shots <= 0:
+		return "seed %d recorded no shots" % seed_value
+	if credited + sim.survivor_kills != sim.kills:
+		return "seed %d kill counters %d + %d survivor != sim %d" % [seed_value, credited, sim.survivor_kills, sim.kills]
+	if sim.match_time <= 1.0:
+		return "seed %d match time did not advance" % seed_value
+	return ""
+
+
+func _check_match_stats(db: ContentDB) -> String:
+	var sim := _fresh(db, 4)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue = ["regular_zombie"]
+	sim.spawn_timer = 100.0
+	sim.pending_level_ups = 0
+	var player := sim.players[0]
+	if not player.owned_weapons.has("rifle"):
+		player.owned_weapons.append("rifle")
+	if not sim.command_equip(player.id, "rifle"):
+		return "could not equip the rifle for the stats fixture"
+	player.ammo = 5
+	player.reload_left = 0.0
+	player.cooldown = 0.0
+	player.bloom = 0.0
+	var regular := _plant(player.x, db.config.attack_line_y, 20.0)
+	regular.id = 41
+	var heavy := _plant(player.x + 12.0, db.config.attack_line_y, 20.0)
+	heavy.id = 42
+	heavy.type_id = "heavy_zombie"
+	sim.enemies = [regular, heavy]
+	var steps := 0
+	while steps < 120 and (regular.hp > 0.0 or heavy.hp > 0.0 or player.stat_shots < 1):
+		sim.tick(STEP)
+		sim.consume_events()
+		if player.stat_shots >= 1:
+			player.cooldown = 30.0
+		steps += 1
+	if player.stat_shots != 1:
+		return "pierce fixture fired %d shots" % player.stat_shots
+	if player.stat_hits != 1:
+		return "a pierce counted %d hits for one shot" % player.stat_hits
+	if regular.hp > 0.0 or heavy.hp > 0.0:
+		return "pierce shot left hp %.1f and %.1f" % [regular.hp, heavy.hp]
+	if player.stat_kills != 2 or sim.kills != 2:
+		return "pierce kills player %d sim %d" % [player.stat_kills, sim.kills]
+	if player.stat_kills_regular != 1 or player.stat_kills_heavy != 1:
+		return "breakdown regular %d heavy %d" % [player.stat_kills_regular, player.stat_kills_heavy]
+	if int(player.stat_weapon_kills.get("rifle", 0)) != 2:
+		return "rifle did not take both kills"
+	if player.stat_best_streak != 2:
+		return "streak %d after two kills" % player.stat_best_streak
+	if player.stat_hits > player.stat_shots:
+		return "hits exceed shots in the pierce fixture"
+	if player.stat_damage < 40.0:
+		return "damage dealt %.1f is below both hits" % player.stat_damage
+	if player.stat_coins_earned != player.coins or player.stat_coins_spent != 0:
+		return "coins earned %d spent %d wallet %d" % [player.stat_coins_earned, player.stat_coins_spent, player.coins]
+	var spent_before := player.stat_coins_spent
+	var earned_before := player.stat_coins_earned
+	sim.phase = GameSimulation.Phase.SHOP
+	player.coins = 200
+	if not sim.command_buy_defense(player.id, "boards"):
+		return "could not buy boards"
+	if sim.defenses_bought != 1:
+		return "defenses bought %d" % sim.defenses_bought
+	if not sim.command_buy_survivor(player.id):
+		return "could not buy a window survivor"
+	if player.stat_coins_spent != spent_before + 36 + SurvivorLayout.PRICES[0]:
+		return "coins spent %d after boards and a window" % player.stat_coins_spent
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue = ["regular_zombie"]
+	sim.spawn_timer = 100.0
+	sim.pending_level_ups = 0
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	var foe := _plant(SurvivorLayout.feet_position(db.config, 0).x, db.config.spawn_y - 40.0, 1.0)
+	foe.id = 61
+	sim.enemies = [foe]
+	player.cooldown = 50.0
+	var kills_before := player.stat_kills
+	var steps_left := 0
+	while foe.hp > 0.0 and steps_left < 240:
+		sim.tick(STEP)
+		sim.consume_events()
+		steps_left += 1
+	if foe.hp > 0.0:
+		return "the survivor shot never landed"
+	if player.stat_kills != kills_before:
+		return "a survivor kill was credited to the defender"
+	if sim.survivor_kills != 1:
+		return "survivor kills %d" % sim.survivor_kills
+	if kills_before + sim.survivor_kills != sim.kills:
+		return "kill counters %d + %d != sim %d" % [kills_before, sim.survivor_kills, sim.kills]
+	if player.stat_coins_earned <= earned_before:
+		return "the survivor kill did not pay the buyer"
+	if player.stat_best_streak != 2:
+		return "a survivor kill changed the best streak"
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.abilities = db.abilities
+	sim.ability_upgrades = db.ability_upgrades
+	player.ability_id = "flask"
+	player.ability_charge = 40
+	if not sim.command_cast(player.id):
+		return "the flask cast did not count"
+	if player.stat_abilities != 1:
+		return "ability uses %d" % player.stat_abilities
+	var snap := sim.snapshot()
+	var saved_time := sim.match_time
+	player.stat_kills = 0
+	player.stat_shots = 0
+	player.stat_hits = 9
+	sim.survivor_kills = 0
+	sim.defenses_bought = 0
+	sim.match_time = 0.0
+	sim.apply_snapshot(snap)
+	var restored := sim.players[0]
+	if restored.stat_kills != 2 or restored.stat_shots != 1 or restored.stat_hits != 1:
+		return "snapshot dropped shot and kill counters"
+	if restored.stat_kills_regular != 1 or int(restored.stat_weapon_kills.get("rifle", 0)) != 2:
+		return "snapshot dropped the kill breakdown"
+	if restored.stat_abilities != 1 or restored.stat_coins_spent != spent_before + 36 + SurvivorLayout.PRICES[0]:
+		return "snapshot dropped ability uses or coins spent"
+	if sim.survivor_kills != 1 or sim.defenses_bought != 1:
+		return "snapshot dropped team stats"
+	if absf(sim.match_time - saved_time) > 0.001:
+		return "snapshot dropped match time"
+	if restored.stat_hits > restored.stat_shots:
+		return "restored hits exceed shots"
+	if restored.stat_kills + sim.survivor_kills != sim.kills:
+		return "restored kills do not match the sim"
 	return ""

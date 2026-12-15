@@ -55,6 +55,23 @@ var ability_left: float = 0.0
 var ability_ranks: Dictionary = {}
 ## True after they confirm the pre-wave ability card.
 var pick_ready: bool = false
+## Match stats. The host counts them; snapshots copy them so every client agrees.
+var stat_kills: int = 0
+var stat_kills_regular: int = 0
+var stat_kills_heavy: int = 0
+var stat_kills_skeleton: int = 0
+var stat_shots: int = 0
+## Shots that connected. A pierce that hits several bodies still counts once.
+var stat_hits: int = 0
+var stat_damage: float = 0.0
+var stat_coins_earned: int = 0
+var stat_coins_spent: int = 0
+var stat_abilities: int = 0
+## Weapon id -> kills with that gun. Ability kills are not in here.
+var stat_weapon_kills: Dictionary = {}
+## Kills in a row. Breaks when someone else scores or the wave ends.
+var stat_streak: int = 0
+var stat_best_streak: int = 0
 
 func to_dict() -> Dictionary:
 	var ids: Array = []
@@ -131,6 +148,20 @@ func to_dict() -> Dictionary:
 		"ability_rank_ids": ability_ids,
 		"ability_rank_stacks": ability_stacks,
 		"pick_ready": pick_ready,
+		"stat_kills": stat_kills,
+		"stat_kills_regular": stat_kills_regular,
+		"stat_kills_heavy": stat_kills_heavy,
+		"stat_kills_skeleton": stat_kills_skeleton,
+		"stat_shots": stat_shots,
+		"stat_hits": stat_hits,
+		"stat_damage": stat_damage,
+		"stat_coins_earned": stat_coins_earned,
+		"stat_coins_spent": stat_coins_spent,
+		"stat_abilities": stat_abilities,
+		"stat_streak": stat_streak,
+		"stat_best_streak": stat_best_streak,
+		"stat_weapon_ids": weapon_kill_ids(),
+		"stat_weapon_counts": weapon_kill_counts(),
 	}
 
 static func from_dict(data: Dictionary) -> PlayerState:
@@ -187,4 +218,48 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	var ability_stacks: Array = data.get("ability_rank_stacks", [])
 	for i in ability_ids.size():
 		state.ability_ranks[str(ability_ids[i])] = int(ability_stacks[i])
+	state.stat_kills = int(data.get("stat_kills", 0))
+	state.stat_kills_regular = int(data.get("stat_kills_regular", 0))
+	state.stat_kills_heavy = int(data.get("stat_kills_heavy", 0))
+	state.stat_kills_skeleton = int(data.get("stat_kills_skeleton", 0))
+	state.stat_shots = int(data.get("stat_shots", 0))
+	state.stat_hits = int(data.get("stat_hits", 0))
+	state.stat_damage = float(data.get("stat_damage", 0.0))
+	state.stat_coins_earned = int(data.get("stat_coins_earned", 0))
+	state.stat_coins_spent = int(data.get("stat_coins_spent", 0))
+	state.stat_abilities = int(data.get("stat_abilities", 0))
+	state.stat_streak = int(data.get("stat_streak", 0))
+	state.stat_best_streak = int(data.get("stat_best_streak", 0))
+	state.stat_weapon_kills = {}
+	var kill_ids: Array = data.get("stat_weapon_ids", [])
+	var kill_counts: Array = data.get("stat_weapon_counts", [])
+	for i in kill_ids.size():
+		state.stat_weapon_kills[str(kill_ids[i])] = int(kill_counts[i])
 	return state
+
+
+func weapon_kill_ids() -> Array:
+	var ids: Array = []
+	for weapon_id in stat_weapon_kills.keys():
+		ids.append(str(weapon_id))
+	ids.sort()
+	return ids
+
+
+func weapon_kill_counts() -> Array:
+	var counts: Array = []
+	for weapon_id in weapon_kill_ids():
+		counts.append(int(stat_weapon_kills.get(weapon_id, 0)))
+	return counts
+
+
+## Gun with the most kills. Ties keep the alphabetically earlier id.
+func favourite_weapon_id() -> String:
+	var best_id := ""
+	var best_n := 0
+	for weapon_id in weapon_kill_ids():
+		var count := int(stat_weapon_kills.get(weapon_id, 0))
+		if count > best_n:
+			best_n = count
+			best_id = str(weapon_id)
+	return best_id
