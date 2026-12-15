@@ -6,8 +6,9 @@ extends SceneTree
 const STEP := 1.0 / 60.0
 
 var _frame := 0
-var _clicked := false
+var _ui := "settings"
 var _click_frame := 0
+var _speed_before := 1
 
 func _init() -> void:
 	var err := _run_net()
@@ -25,21 +26,24 @@ func _on_frame() -> void:
 	var scene := current_scene
 	var path := scene.scene_file_path if scene != null else ""
 	if path == "res://scenes/battlefield.tscn":
-		print("NET PASS")
-		quit(0)
+		_on_match_frame(scene)
 		return
 	if _frame == 1:
+		_set_test_speed(1)
 		change_scene_to_file("res://scenes/main_menu.tscn")
 		return
 	var menu := current_scene
 	if menu == null or not menu.has_method("find_button"):
-		if _frame > 40:
+		if _frame > 80:
 			push_error("main menu did not load")
 			quit(1)
 		return
 	if menu.controls_block_clicks():
 		push_error("a full-screen control is eating button clicks")
 		quit(1)
+		return
+	if _ui == "settings" or _ui == "settings_up" or _ui == "speed" or _ui == "speed_up" or _ui == "speed_again" or _ui == "speed_again_up" or _ui == "back" or _ui == "back_up":
+		_on_menu_settings(menu)
 		return
 	var button: Button = menu.find_button("Play Solo")
 	if button == null:
@@ -48,17 +52,18 @@ func _on_frame() -> void:
 		return
 	var rect := button.get_global_rect()
 	if rect.size.x < 20.0:
-		if _frame > 40:
+		if _frame > 80:
 			push_error("Play Solo has no clickable size")
 			quit(1)
 		return
-	if not _clicked:
-		_clicked = true
+	if _ui == "play":
+		_ui = "play_up"
 		_click_frame = _frame
 		_click_at(rect.get_center(), true)
 		return
-	if _frame == _click_frame + 1:
+	if _ui == "play_up" and _frame >= _click_frame + 1:
 		_click_at(rect.get_center(), false)
+		_ui = "loading"
 		return
 	if _frame > _click_frame + 20:
 		push_error("Play Solo click did not start the match (scene %s)" % path)
@@ -371,6 +376,211 @@ func _run_net() -> String:
 	_close_all(sessions)
 	return ""
 
+func _on_menu_settings(menu: Node) -> void:
+	if _ui == "settings":
+		var settings: Button = menu.find_button("Settings")
+		if settings == null or settings.get_global_rect().size.x < 20.0:
+			if _frame > 80:
+				push_error("Settings button is missing")
+				quit(1)
+			return
+		_click_frame = _frame
+		_click_at(settings.get_global_rect().get_center(), true)
+		_ui = "settings_up"
+		return
+	if _ui == "settings_up":
+		_click_at(_button_center(menu, "Settings"), false)
+		_ui = "speed"
+		return
+	var speed := _find_speed_button(menu)
+	if speed == null or speed.get_global_rect().size.x < 20.0:
+		if _frame > 100:
+			push_error("Test speed button is missing on the main menu")
+			quit(1)
+		return
+	if _ui == "speed":
+		if speed.text != "Test speed: 1x":
+			push_error("main menu speed label was '%s', wanted Test speed: 1x" % speed.text)
+			quit(1)
+			return
+		_speed_before = _test_speed()
+		_click_frame = _frame
+		_click_at(speed.get_global_rect().get_center(), true)
+		_ui = "speed_up"
+		return
+	if _ui == "speed_up":
+		_click_at(speed.get_global_rect().get_center(), false)
+		_ui = "speed_again"
+		return
+	if _ui == "speed_again":
+		if _test_speed() != 2 or speed.text != "Test speed: 2x":
+			push_error("main menu speed click left speed %d label '%s'" % [_test_speed(), speed.text])
+			quit(1)
+			return
+		_click_at(speed.get_global_rect().get_center(), true)
+		_ui = "speed_again_up"
+		return
+	if _ui == "speed_again_up":
+		_click_at(speed.get_global_rect().get_center(), false)
+		_ui = "back"
+		return
+	if _ui == "back":
+		if _test_speed() != _speed_before or speed.text != "Test speed: 1x":
+			push_error("second speed click did not restore 1x (speed %d label '%s')" % [_test_speed(), speed.text])
+			quit(1)
+			return
+		var back: Button = menu.find_button("Back")
+		if back == null:
+			push_error("settings Back button is missing")
+			quit(1)
+			return
+		_click_at(back.get_global_rect().get_center(), true)
+		_ui = "back_up"
+		return
+	if _ui == "back_up":
+		_click_at(_button_center(menu, "Back"), false)
+		_ui = "play"
+
+func _on_match_frame(battle: Node) -> void:
+	if _ui == "loading":
+		_set_test_speed(1)
+		var host := CoopSession.new()
+		host.is_host = true
+		host.phase = CoopSession.PHASE_PLAYING
+		host.sim_speed = 2
+		_set_session(host)
+		_ui = "match_host"
+		return
+	if _ui == "match_host":
+		battle.call("_open_menu")
+		battle.call("_open_settings")
+		_ui = "match_host_click"
+		return
+	if _ui == "match_host_click":
+		var host_button := _find_speed_button(battle)
+		if host_button == null or host_button.get_global_rect().size.x < 20.0:
+			if _frame > 140:
+				push_error("in-match Test speed button is missing")
+				quit(1)
+			return
+		if host_button.text != "Test speed: 2x":
+			push_error("in-match label was '%s' while the host sim was 2x" % host_button.text)
+			quit(1)
+			return
+		_click_control(host_button)
+		_ui = "match_host_check"
+		return
+	if _ui == "match_host_check":
+		var host_button := _find_speed_button(battle)
+		var host: CoopSession = _net().get("session")
+		if host_button == null or host_button.text != "Test speed: 1x" or _test_speed() != 1 or host == null or host.sim_speed != 1:
+			push_error("in-match speed click ignored the host sim (label '%s' saved %d)" % [host_button.text if host_button != null else "missing", _test_speed()])
+			quit(1)
+			return
+		_set_session(null)
+		_set_test_speed(1)
+		battle.call("_close_menu")
+		_ui = "match_speed"
+		return
+	if _ui == "match_speed":
+		battle.call("_open_menu")
+		battle.call("_open_settings")
+		_ui = "match_click"
+		return
+	var speed := _find_speed_button(battle)
+	if speed == null or speed.get_global_rect().size.x < 20.0:
+		if _frame > 140:
+			push_error("in-match Test speed button is missing")
+			quit(1)
+		return
+	if _ui == "match_click":
+		if speed.text != "Test speed: %dx" % int(_test_speed()):
+			push_error("in-match speed label '%s' did not match the running speed" % speed.text)
+			quit(1)
+			return
+		_speed_before = _test_speed()
+		_click_at(speed.get_global_rect().get_center(), true)
+		_ui = "match_up"
+		return
+	if _ui == "match_up":
+		_click_at(speed.get_global_rect().get_center(), false)
+		_ui = "match_f2"
+		return
+	if _ui == "match_f2":
+		var flipped := 1 if _speed_before >= 2 else 2
+		if _test_speed() != flipped or speed.text != "Test speed: %dx" % flipped:
+			push_error("in-match speed click left speed %d label '%s'" % [_test_speed(), speed.text])
+			quit(1)
+			return
+		_press_key(battle, KEY_F2)
+		_ui = "match_tab"
+		return
+	if _ui == "match_tab":
+		if _test_speed() != _speed_before:
+			push_error("F2 did not toggle test speed (now %d)" % _test_speed())
+			quit(1)
+			return
+		battle.call("_open_settings")
+		var refreshed := _find_speed_button(battle)
+		if refreshed == null or refreshed.text != "Test speed: %dx" % _test_speed():
+			push_error("settings label after F2 was '%s'" % (refreshed.text if refreshed != null else "missing"))
+			quit(1)
+			return
+		_press_key(battle, KEY_TAB)
+		_ui = "match_done"
+		return
+	if _ui == "match_done":
+		if _test_speed() == _speed_before:
+			push_error("Tab did not toggle test speed")
+			quit(1)
+			return
+		_set_test_speed(1)
+		print("NET PASS")
+		quit(0)
+
+func _net() -> Node:
+	return root.get_node("Net")
+
+func _test_speed() -> int:
+	return int(_net().get("test_speed"))
+
+func _set_test_speed(scale: int) -> void:
+	_net().call("set_test_speed", scale)
+
+func _set_session(session) -> void:
+	_net().set("session", session)
+
+func _find_speed_button(node: Node) -> Button:
+	if node is Button and (node as Button).text.begins_with("Test speed:"):
+		return node
+	for child in node.get_children():
+		var found := _find_speed_button(child)
+		if found != null:
+			return found
+	return null
+
+func _button_center(node: Node, text: String) -> Vector2:
+	var button := _find_named_button(node, text)
+	if button == null:
+		return Vector2.ZERO
+	return button.get_global_rect().get_center()
+
+func _find_named_button(node: Node, text: String) -> Button:
+	if node is Button and (node as Button).text == text:
+		return node
+	for child in node.get_children():
+		var found := _find_named_button(child, text)
+		if found != null:
+			return found
+	return null
+
+func _press_key(battle: Node, keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = true
+	battle.call("_unhandled_input", event)
+
 func _compare_world(host: CoopSession, client: CoopSession) -> String:
 	var left: Dictionary = host.latest_snapshot
 	var right: Dictionary = client.latest_snapshot
@@ -418,6 +628,15 @@ func _close_all(sessions: Array) -> void:
 	for session in sessions:
 		if session != null:
 			session.leave()
+
+func _click_control(button: Button) -> void:
+	var point := button.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion)
+	_click_at(point, true)
+	_click_at(point, false)
 
 func _click_at(point: Vector2, pressed: bool) -> void:
 	var event := InputEventMouseButton.new()

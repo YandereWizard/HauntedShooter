@@ -42,19 +42,36 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 		Net.show_fps = on
 		Net.save_settings()
 	))
-	var speed := 2 if shown_speed >= 2 else 1
-	var speed_button: Button
-	speed_button = UiKit.button("Test speed: %dx" % speed, func() -> void:
-		if speed_locked:
-			return
-		Net.set_test_speed(1 if Net.test_speed >= 2 else 2)
-		speed_button.text = "Test speed: %dx" % Net.test_speed
+	# Build the button before the handler. A lambda captures locals when it is
+	# created, so a handler passed into UiKit.button() would still see null.
+	var speed_button := UiKit.button(_speed_caption(_displayed_speed(shown_speed), speed_locked), func() -> void:
+		pass
 	)
 	speed_button.custom_minimum_size = Vector2(440, 52)
 	speed_button.disabled = speed_locked
-	if speed_locked:
-		speed_button.text = "Test speed: %dx (host)" % speed
+	speed_button.pressed.connect(func() -> void:
+		if speed_locked:
+			return
+		var current := _displayed_speed()
+		Net.set_test_speed(1 if current >= 2 else 2)
+		speed_button.text = _speed_caption(_displayed_speed(), speed_locked)
+	)
 	box.add_child(speed_button)
+
+static func _speed_caption(speed: int, locked: bool) -> String:
+	if locked:
+		return "Test speed: %dx (host)" % speed
+	return "Test speed: %dx" % speed
+
+## In a match the host's sim speed is what everyone is running. Elsewhere the
+## saved test speed is the one on the button.
+static func _displayed_speed(fallback: int = -1) -> int:
+	var session := Net.session
+	if session != null and session.phase == CoopSession.PHASE_PLAYING:
+		return 2 if session.sim_speed >= 2 else 1
+	if fallback >= 0:
+		return 2 if fallback >= 2 else 1
+	return 2 if Net.test_speed >= 2 else 1
 
 static func _slider_row(title: String, current: float, on_change: Callable) -> VBoxContainer:
 	var column := VBoxContainer.new()
