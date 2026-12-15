@@ -167,8 +167,10 @@ func _check_content(db: ContentDB) -> String:
 	if db.weapons.has("starter_rifle"):
 		return "starter rifle is still in the weapon folder"
 	var pistol: WeaponData = db.weapons["starter_pistol"]
-	if pistol.shots_per_second < 2.7 or pistol.shots_per_second > 3.35:
-		return "pistol close rate is %.2f shots/s, wanted 2.7-3.35" % pistol.shots_per_second
+	if pistol.damage < 23.0 or pistol.damage > 25.0:
+		return "pistol damage is %.0f, wanted about 24" % pistol.damage
+	if pistol.shots_per_second < 2.45 or pistol.shots_per_second > 2.65:
+		return "pistol close rate is %.2f shots/s, wanted about 2.55" % pistol.shots_per_second
 	var aim_error := _check_aim_rate(db, pistol)
 	if aim_error != "":
 		return aim_error
@@ -309,13 +311,13 @@ func _check_early_waves(db: ContentDB) -> String:
 		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
 	]
 	var counts: Array = [
-		PackedInt32Array([6]),
-		PackedInt32Array([7, 1, 1]),
-		PackedInt32Array([8, 1, 2]),
-		PackedInt32Array([8, 1, 3]),
-		PackedInt32Array([8, 2, 3]),
+		PackedInt32Array([5]),
+		PackedInt32Array([5, 1, 1]),
+		PackedInt32Array([6, 1, 1]),
+		PackedInt32Array([6, 1, 2]),
+		PackedInt32Array([6, 2, 2]),
 	]
-	var intervals: Array[float] = [1.15, 1.02, 0.94, 0.88, 0.84]
+	var intervals: Array[float] = [1.40, 1.25, 1.12, 1.04, 0.98]
 	for i in 5:
 		var wave: WaveData = db.waves[i]
 		if wave.enemy_ids != ids[i] or wave.enemy_counts != counts[i]:

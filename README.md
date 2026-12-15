@@ -36,7 +36,7 @@ In a co-op match, Esc or the gear opens the same pause menu, and the host pauses
 
 Settings are shared by the title screen and the in-match menu, and they are saved in `user://settings.cfg`: master, music, and SFX volume, fullscreen, VSync, screen shake, damage numbers (off by default), an FPS counter (off by default), and test speed. The last name, port, and join address are saved there too.
 
-Everyone starts with the pistol. It hits for 28, so a regular zombie dies in two shots. The close rate, stored as `shots_per_second`, is 2.85 shots per second when a target is at the house. A target at the far spawn is 33% slower (2.85 × 0.67, about 1.91). The rate eases between those with a smoothstep on the distance from the muzzle to the target, and anything closer than the house stays at the fast end. Most shots in a wave happen near the house, so the close rate sits next to the old flat 2.75 and the far rate is the slow one. The pistol tips down the hill toward a far target and draws a short faint line while it lines the shot up. The magazine is 8 rounds and a reload takes 1.9 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Fire Rate is +6% a stack and multiplies both ends (five stacks is about 3.71 close and 2.48 far). Reload Speed is 12% a stack (four stacks cuts 1.9s to about 1.0s).
+Everyone starts with the pistol. It hits for 24, so a regular zombie still dies in two shots and a heavy takes four. The close rate, stored as `shots_per_second`, is 2.55 shots per second when a target is at the house. A target at the far spawn is 33% slower (2.55 × 0.67, about 1.71). The rate eases between those with a smoothstep on the distance from the muzzle to the target, and anything closer than the house stays at the fast end. Most shots in a wave happen near the house, so the close rate is the one that matters and the far rate is the slow one. The pistol tips down the hill toward a far target and draws a short faint line while it lines the shot up. The magazine is 8 rounds and a reload takes 1.9 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Fire Rate is +6% a stack and multiplies both ends (five stacks is about 3.32 close and 2.22 far). Reload Speed is 12% a stack (four stacks cuts 1.9s to about 1.0s). Pistol upgrades stay percent bonuses on this base.
 
 ### Coins
 
@@ -56,7 +56,7 @@ Every gun uses the same distance curve. `shots_per_second` is the close rate. `f
 
 | Gun | Close | Far scale | Far rate | Damage | Mag | Reload | Other |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pistol | 2.85 | 0.67 | ~1.91 | 28 | 8 | 1.9s | Range 1500 |
+| Pistol | 2.55 | 0.67 | ~1.71 | 24 | 8 | 1.9s | Range 1500 |
 | Rifle | 1.40 | 0.85 | ~1.19 | 36 | 5 | 2.35s | Pierce 1 (hits two), range 1700 |
 | SMG | 7.50 | 0.62 | ~4.65 | 10 | 28 | 1.8s | 3.2° spread, range 1200 |
 
@@ -80,20 +80,20 @@ godot --headless --path . -s res://tests/net_test.gd
 
 `smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle and the SMG, boards, the gate, and the gun upgrade that helps the gun in hand, and it repairs when the house is hurting. It buys at most two flask tiers, and only while the house is at least half health. It also checks the ability picker, charge, each cast, a switch that keeps ranks, priority, snapshots, house bites, level-up, reload, the distance-based fire rate on every gun, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, side spawns, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, and 3 to 5 should clear wave 20. A passing run prints `SMOKE PASS`.
 
-A solo buyer on the current numbers, seeds 1–8. Every seed buys the SMG and a pistol reload after wave 5, the rifle, boards, and the first SMG spread and damage tracks after wave 10, then the gate and a boards repair after wave 15. Seeds that still have the house above half health also buy two Consecrated Brew tiers in that shop.
+A solo buyer on the current numbers, seeds 1–8. The pistol hits for 24 at 2.55 shots per second up close (about 1.71 far), and waves 1–5 spawn fewer enemies on a longer interval. Every seed that reaches the shops buys the rifle after wave 5, then the SMG, boards, the gate, an SMG spread upgrade, and a pistol reload after wave 10. After wave 15 it repairs, and a house still above half health also gets two Consecrated Brew tiers.
 
 | Seed | Result | Wave | House left | Kills | Flask tiers at wave 15 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Lost | 20 | 0 / 608 | 290 / 297 | 2, after a 5-point boards repair |
-| 2 | Won | 20 | 565 / 636 (89%) | 297 / 297 | 2 |
-| 3 | Lost | 19 | 0 / 580 | 267 / 297 | 0, house too hurt |
-| 4 | Lost | 20 | 0 / 580 | 289 / 297 | 0, house too hurt |
-| 5 | Won | 20 | 463 / 608 (76%) | 297 / 297 | 2 |
-| 6 | Won | 20 | 8 / 636 (1%) | 297 / 297 | 2 |
-| 7 | Lost | 20 | 0 / 608 | 290 / 297 | 0, house too hurt |
-| 8 | Lost | 20 | 0 / 580 | 296 / 297 | 2 |
+| 1 | Won | 20 | 46 / 580 (8%) | 338 / 338 | 0, house too hurt |
+| 2 | Lost | 13 | 0 / 608 | 183 / 338 | none, the house fell first |
+| 3 | Won | 20 | 171 / 636 (27%) | 338 / 338 | 2 |
+| 4 | Lost | 15 | 0 / 664 | 222 / 338 | none, the house fell first |
+| 5 | Lost | 14 | 0 / 608 | 205 / 338 | none, the house fell first |
+| 6 | Won | 20 | 166 / 580 (29%) | 338 / 338 | 2 |
+| 7 | Won | 20 | 137 / 580 (24%) | 338 / 338 | 2 |
+| 8 | Won | 20 | 89 / 580 (15%) | 338 / 338 | 0, house too hurt |
 
-Three of eight clear wave 20. All eight reach wave 12. The losses are on waves 19 and 20. Before abilities, the same eight seeds also cleared 3 of 8 (seeds 3, 5, and 6). The smoke log prints each seed's purchases on the same line.
+Five of eight clear wave 20. All eight reach wave 12. On the taller hill, before this pistol and early-wave change, the same buyer also cleared 5 of 8 (seeds 1, 2, 3, 7, and 8). Before abilities, the older hill cleared 3 of 8 (seeds 3, 5, and 6). The smoke log prints each seed's purchases on the same line.
 
 `net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, the ability picker (one Ready does not start the hill; each player's choice survives the snapshot), a lantern cast the host applies, an ability upgrade that syncs, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, a shop purchase and Ready sync, the shop timeout, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click. A passing run prints `NET PASS`.
 

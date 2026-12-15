@@ -67,7 +67,7 @@ Close rate is `shots_per_second`, the rate against a target at the house. Far ra
 
 | Gun | Close | Far scale | Damage | Magazine | Reload | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| Pistol | 2.85 | 0.67 | 28 | 8 | 1.9s | Starter. Range 1500 |
+| Pistol | 2.55 | 0.67 | 24 | 8 | 1.9s | Starter. Far rate about 1.71. Range 1500 |
 | Rifle | 1.40 | 0.85 | 36 | 5 | 2.35s | Pierce 1, so it hits two bodies. Range 1700. Shallower falloff because it is the long gun |
 | SMG | 7.50 | 0.62 | 10 | 28 | 1.8s | 3.2° spread. Range 1200. A little more falloff than the pistol |
 

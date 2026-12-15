@@ -7,7 +7,7 @@ class_name WeaponData
 @export var display_name: String = ""
 @export var damage: float = 10.0
 ## Close-range fire rate. Far targets use [member far_rate_scale].
-@export var shots_per_second: float = 2.85
+@export var shots_per_second: float = 2.55
 ## 0 uses the shared 33% slowdown at the far spawn. A long gun can stay higher.
 @export var far_rate_scale: float = 0.0
 @export var projectile_speed: float = 720.0

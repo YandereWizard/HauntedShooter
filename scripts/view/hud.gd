@@ -200,9 +200,8 @@ func _refresh_ability(sim: GameSimulation, shooter: PlayerState) -> void:
 	_ability_meter.queue_redraw()
 
 
-## Parents the meter into the ammo slot. The meter does not know about the
-## rest of the HUD, so the same call works if AbilityGap moves under a
-## left-edge ammo label.
+## Parents the meter into AbilityGap, under the left-edge ammo and level lines.
+## The meter does not know about the rest of the HUD.
 func _mount_ability_meter(slot: Control) -> void:
 	_ability_meter = preload("res://scripts/view/ability_meter.gd").new()
 	_ability_meter.name = "AbilityMeter"
@@ -217,7 +216,7 @@ func _build_top_bar() -> void:
 	left.offset_left = 16.0
 	left.offset_top = 8.0
 	left.offset_right = 280.0
-	left.offset_bottom = 220.0
+	left.offset_bottom = 280.0
 	left.add_theme_constant_override("separation", 2)
 	add_child(left)
 	_house_label = _label("House", 24)
