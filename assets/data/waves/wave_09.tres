@@ -7,5 +7,5 @@ script = ExtResource("1_wave")
 enemy_ids = PackedStringArray("regular_zombie", "heavy_zombie", "fast_skeleton")
 enemy_counts = PackedInt32Array(8, 2, 5)
 spawn_interval = 0.94
-health_scale = 1.00
+health_scale = 1.02
 lead_with = "heavy_zombie"

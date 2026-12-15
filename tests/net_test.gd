@@ -206,6 +206,10 @@ func _run_net() -> String:
 	, 1.0):
 		_close_all(sessions)
 		return "Ada's snapshot stayed on the level-up pause"
+	var shop_error := _check_shop_sync(sessions, host, ada, bo)
+	if shop_error != "":
+		_close_all(sessions)
+		return shop_error
 	var ada_slot := ada.local_slot
 	ada.leave()
 	if not _until(sessions, func() -> bool:
@@ -637,6 +641,70 @@ func _click_control(button: Button) -> void:
 	root.push_input(motion)
 	_click_at(point, true)
 	_click_at(point, false)
+
+func _check_shop_sync(sessions: Array, host: CoopSession, ada: CoopSession, bo: CoopSession) -> String:
+	host.sim.wave_index = 4
+	host.sim.enemies.clear()
+	host.sim.spawn_queue.clear()
+	host.sim.projectiles.clear()
+	host.sim.pending_level_ups = 0
+	host.sim.phase = GameSimulation.Phase.COMBAT
+	for player in host.sim.players:
+		player.coins = 80
+		player.cooldown = 100.0
+		player.choosing = false
+	host.tick_host(STEP)
+	_pump_once(sessions)
+	if host.sim.phase != GameSimulation.Phase.SHOP:
+		return "co-op did not open the shop after wave 5"
+	ada.send_shop("weapon", "rifle", true)
+	if not _until(sessions, func() -> bool:
+		var row := _player_row(ada.latest_snapshot, ada.local_slot)
+		return str(row.get("weapon_id", "")) == "rifle" and int(row.get("coins", -1)) < 80
+	, 1.0):
+		return "Ada's rifle purchase did not sync"
+	var host_ada := host.sim.player_by_id(ada.local_slot)
+	if host_ada == null or host_ada.weapon_id != "rifle":
+		return "the host did not equip Ada's rifle"
+	ada.send_shop("ready", "", true)
+	if not _until(sessions, func() -> bool:
+		var row := _player_row(ada.latest_snapshot, ada.local_slot)
+		return bool(row.get("shop_ready", false))
+	, 1.0):
+		return "Ada's ready flag did not sync"
+	if host.sim.phase != GameSimulation.Phase.SHOP:
+		return "one ready player closed the shop"
+	bo.send_shop("ready", "", true)
+	host.send_shop("ready", "", true)
+	if not _until(sessions, func() -> bool:
+		return host.sim.phase != GameSimulation.Phase.SHOP and int(ada.latest_snapshot.get("phase", -1)) != GameSimulation.Phase.SHOP
+	, 1.0):
+		return "the shop stayed open after everyone was ready"
+	host.sim.wave_index = 9
+	host.sim.enemies.clear()
+	host.sim.spawn_queue.clear()
+	host.sim.pending_level_ups = 0
+	host.sim.phase = GameSimulation.Phase.COMBAT
+	for player in host.sim.players:
+		player.shop_ready = false
+		player.cooldown = 100.0
+	host.tick_host(STEP)
+	if host.sim.phase != GameSimulation.Phase.SHOP:
+		return "wave 10 did not reopen the shop"
+	host.sim.shop_time = host.sim.config.shop_timeout_seconds - STEP
+	host.tick_host(STEP)
+	_pump_once(sessions)
+	if host.sim.phase == GameSimulation.Phase.SHOP:
+		return "the shop timeout did not start the next wave"
+	if int(bo.latest_snapshot.get("phase", int(GameSimulation.Phase.SHOP))) == GameSimulation.Phase.SHOP:
+		return "a client stayed in the shop after the timeout"
+	return ""
+
+func _player_row(snap: Dictionary, slot: int) -> Dictionary:
+	for row in snap.get("players", []):
+		if int(row.get("id", -1)) == slot:
+			return row
+	return {}
 
 func _click_at(point: Vector2, pressed: bool) -> void:
 	var event := InputEventMouseButton.new()

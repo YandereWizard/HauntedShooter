@@ -33,6 +33,16 @@ var reroll_available: bool = false
 var choosing: bool = false
 ## True once they have picked (or had no card left) for the current level-up.
 var resolved: bool = false
+## Coins from kills this defender landed. Not shared.
+var coins: int = 0
+## Gun ids this defender has bought. The starter is always here.
+var owned_weapons: Array[String] = []
+## Shop upgrade id -> stacks. Separate from character [member stacks].
+var gun_ranks: Dictionary = {}
+## Saved magazine for guns that are not currently in hand.
+var ammo_by_gun: Dictionary = {}
+## True after they press Ready in the shop.
+var shop_ready: bool = false
 
 func to_dict() -> Dictionary:
 	var ids: Array = []
@@ -45,6 +55,28 @@ func to_dict() -> Dictionary:
 	var offers: Array = []
 	for offer_id in offer_ids:
 		offers.append(offer_id)
+	var owned: Array = []
+	for owned_id in owned_weapons:
+		owned.append(owned_id)
+	if owned.is_empty() and weapon_id != "":
+		owned.append(weapon_id)
+	var gun_ids: Array = []
+	for rank_id in gun_ranks.keys():
+		gun_ids.append(str(rank_id))
+	gun_ids.sort()
+	var gun_stacks: Array = []
+	for rank_id in gun_ids:
+		gun_stacks.append(int(gun_ranks.get(rank_id, 0)))
+	var mag_ids: Array = []
+	var mags: Dictionary = ammo_by_gun.duplicate()
+	if weapon_id != "":
+		mags[weapon_id] = ammo
+	for mag_id in mags.keys():
+		mag_ids.append(str(mag_id))
+	mag_ids.sort()
+	var mag_rounds: Array = []
+	for mag_id in mag_ids:
+		mag_rounds.append(int(mags.get(mag_id, 0)))
 	return {
 		"id": id,
 		"x": x,
@@ -66,6 +98,13 @@ func to_dict() -> Dictionary:
 		"offer_ids": offers,
 		"upgrade_ids": ids,
 		"upgrade_stacks": counts,
+		"coins": coins,
+		"owned_weapons": owned,
+		"shop_ready": shop_ready,
+		"gun_ids": gun_ids,
+		"gun_stacks": gun_stacks,
+		"mag_ids": mag_ids,
+		"mag_rounds": mag_rounds,
 	}
 
 static func from_dict(data: Dictionary) -> PlayerState:
@@ -95,4 +134,21 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	var stack_counts: Array = data.get("upgrade_stacks", [])
 	for i in stack_ids.size():
 		state.stacks[str(stack_ids[i])] = int(stack_counts[i])
+	state.coins = int(data.get("coins", 0))
+	state.shop_ready = bool(data.get("shop_ready", false))
+	state.owned_weapons = []
+	for entry in data.get("owned_weapons", []):
+		state.owned_weapons.append(str(entry))
+	if state.owned_weapons.is_empty() and state.weapon_id != "":
+		state.owned_weapons.append(state.weapon_id)
+	state.gun_ranks = {}
+	var gun_ids: Array = data.get("gun_ids", [])
+	var gun_stacks: Array = data.get("gun_stacks", [])
+	for i in gun_ids.size():
+		state.gun_ranks[str(gun_ids[i])] = int(gun_stacks[i])
+	state.ammo_by_gun = {}
+	var mag_ids: Array = data.get("mag_ids", [])
+	var mag_rounds: Array = data.get("mag_rounds", [])
+	for i in mag_ids.size():
+		state.ammo_by_gun[str(mag_ids[i])] = int(mag_rounds[i])
 	return state

@@ -6,6 +6,8 @@ class_name ArtBank
 
 const ATTACK_SCALE := {
 	"player": 1.0,
+	"rifle": 1.0,
+	"smg": 1.0,
 	"regular_zombie": 1.05,
 	"heavy_zombie": 1.08,
 	"fast_skeleton": 1.22,
@@ -19,6 +21,22 @@ const _FILES := {
 			"res://assets/art/characters/player_walk_b.png",
 		],
 		"attack": ["res://assets/art/characters/player_shoot.png"],
+	},
+	"rifle": {
+		"idle": ["res://assets/art/characters/rifle_idle.png"],
+		"walk": [
+			"res://assets/art/characters/rifle_walk_a.png",
+			"res://assets/art/characters/rifle_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/rifle_shoot.png"],
+	},
+	"smg": {
+		"idle": ["res://assets/art/characters/smg_idle.png"],
+		"walk": [
+			"res://assets/art/characters/smg_walk_a.png",
+			"res://assets/art/characters/smg_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/smg_shoot.png"],
 	},
 	"regular_zombie": {
 		"walk": [

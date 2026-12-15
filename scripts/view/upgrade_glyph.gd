@@ -39,6 +39,12 @@ func _draw() -> void:
 			_text_bar(center, ink)
 		"reload_speed":
 			_reload(center, accent)
+		"rifle_line":
+			_arrow(center, ink)
+			draw_line(center + Vector2(-8, 14), center + Vector2(18, 14), Color("E07A5F"), 4.0, true)
+		"smg_focus":
+			_bullets(center, ink)
+			draw_arc(center, 30.0, -0.5, 0.5, 12, accent, 3.0, true)
 		_:
 			draw_circle(center, 12.0, accent)
 

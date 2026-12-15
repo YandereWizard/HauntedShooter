@@ -54,6 +54,8 @@ class_name MatchConfig
 ## Enemies alive at once. The rest of a wave stays in the spawn queue until
 ## one dies, so a long wave cannot fill the hill in a single tick.
 @export var max_live_enemies: int = 16
+## How long the shop stays open before the host starts the next wave anyway.
+@export var shop_timeout_seconds: float = 45.0
 
 func depth_scale(y: float) -> float:
 	var span := spawn_y - attack_line_y

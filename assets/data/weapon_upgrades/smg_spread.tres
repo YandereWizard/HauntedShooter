@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "smg_spread"
+weapon_id = "smg"
+display_name = "Tighter Bore"
+effect_text = "SMG spread narrows"
+max_stacks = 2
+effect = 5
+amount = -1.5
+price = 16

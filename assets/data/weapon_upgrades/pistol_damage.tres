@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pistol_damage"
+weapon_id = "starter_pistol"
+display_name = "Harder Rounds"
+effect_text = "+8% pistol damage"
+max_stacks = 3
+effect = 0
+amount = 0.08
+price = 14

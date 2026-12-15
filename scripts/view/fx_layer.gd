@@ -24,11 +24,19 @@ func number(at: Vector2, amount: float) -> void:
 		"life": 0.7,
 	})
 
-func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN) -> void:
+func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pistol") -> void:
 	var dir := direction
 	if dir.length_squared() < 0.0001:
 		dir = Vector2.DOWN
-	_flashes.append({"pos": at, "dir": dir.normalized(), "t": 0.0, "life": 0.07})
+	var life := 0.07
+	var scale := 1.0
+	if style == "rifle":
+		life = 0.1
+		scale = 1.7
+	elif style == "smg":
+		life = 0.045
+		scale = 0.72
+	_flashes.append({"pos": at, "dir": dir.normalized(), "t": 0.0, "life": life, "scale": scale, "style": style})
 
 func splinters(at: Vector2) -> void:
 	# Chips leave the boards beside the body, not a cloud over the shoes.
@@ -189,15 +197,22 @@ func _draw_muzzle(flash: Dictionary) -> void:
 	var pos: Vector2 = flash["pos"]
 	var dir: Vector2 = flash["dir"]
 	var side := Vector2(-dir.y, dir.x)
-	var length := lerpf(20.0, 8.0, t)
+	var scale := float(flash.get("scale", 1.0))
+	var length := lerpf(20.0, 8.0, t) * scale
 	var base := pos - dir * 1.5
 	var tip := pos + dir * length
+	var width := 3.4 * scale
 	var quad := PackedVector2Array([
-		base + side * 3.4,
-		tip + side * 1.1,
-		tip - side * 1.1,
-		base - side * 3.4,
+		base + side * width,
+		tip + side * width * 0.32,
+		tip - side * width * 0.32,
+		base - side * width,
 	])
-	draw_colored_polygon(quad, Color(1.0, 0.82, 0.28, alpha))
+	var color := Color(1.0, 0.82, 0.28, alpha)
+	if str(flash.get("style", "")) == "rifle":
+		color = Color(1.0, 0.55, 0.16, alpha)
+	elif str(flash.get("style", "")) == "smg":
+		color = Color(1.0, 0.96, 0.82, alpha)
+	draw_colored_polygon(quad, color)
 	draw_circle(pos, lerpf(5.5, 2.4, t), Color(1.0, 0.96, 0.75, alpha))
 	draw_circle(pos, lerpf(2.6, 1.2, t), Color(1.0, 1.0, 1.0, alpha))

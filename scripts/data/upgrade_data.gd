@@ -1,8 +1,9 @@
 extends Resource
 class_name UpgradeData
 
-## One character upgrade. These apply no matter which weapon is equipped.
-## Weapon upgrades are a separate set and are not part of this pool.
+## One level-up card. An empty [member requires_weapon] applies with any gun.
+## A card that names a gun is offered, and applies, only while that gun is out.
+## Coin upgrades for a gun are a separate set and are not part of this pool.
 
 enum Stat {
 	DAMAGE,
@@ -16,6 +17,8 @@ enum Stat {
 	MAX_HP,
 	XP_GAIN,
 	RELOAD_SPEED,
+	SPREAD,
+	MAGAZINE,
 }
 
 @export var id: String = ""
@@ -27,4 +30,8 @@ enum Stat {
 @export var max_stacks: int = 5
 @export var stat: Stat = Stat.DAMAGE
 ## Added once per stack. Percents are fractions (0.12 = +12%). Pierce is a count.
+## Spread is degrees and is negative when the cone gets tighter.
 @export var amount: float = 0.0
+## Empty means any gun. Otherwise the card is offered only while that gun is out,
+## and the stack applies only while that gun is out.
+@export var requires_weapon: String = ""

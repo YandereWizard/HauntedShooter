@@ -1,6 +1,6 @@
 # HauntedShooter
 
-A 16:9 co-op horde defense on the roof of a haunted mansion. One to four defenders walk the railed deck and fire a pistol on their own. The only manual aim is a click: that monster stays the priority target for about a second. Clearing twenty waves wins. If the mansion's shared health reaches zero, the run is lost.
+A 16:9 co-op horde defense on the roof of a haunted mansion. One to four defenders walk the railed deck and fire the gun they have equipped. The only manual aim is a click: that monster stays the priority target for about a second. After waves 5, 10, and 15 the hill stops at a shop. Clearing twenty waves wins. If the mansion's shared health reaches zero, the run is lost.
 
 The main scene is the title screen. From there you can play solo, host a private game, join one, change the master volume and fullscreen, or quit. Solo never opens a network socket. Co-op is host-authoritative: the host runs the simulation, and clients send inputs and draw snapshots.
 
@@ -14,7 +14,7 @@ godot --path .
 
 ### Solo
 
-Play Solo. Left-click a monster to focus it. Movement and firing are automatic. Esc, or the gear in the corner, opens a pause menu with Resume, Settings, and Main Menu. The hill stays frozen until that menu is closed, including a level-up that was already waiting on a card. F2 or Tab toggles 1x and 2x test speed. A small 2x badge sits beside the wave counter, and "F2: speed" sits above the XP bar. The win and defeat screens have Retry and Main Menu.
+Play Solo. Left-click a monster to focus it. Movement and firing are automatic. Keys 1, 2, and 3 equip the pistol, rifle, and SMG when that gun is owned. Q cycles the owned guns. Esc, or the gear in the corner, opens a pause menu with Resume, Settings, and Main Menu. The hill stays frozen until that menu is closed. A level-up that was already waiting on a card stays waiting, and a shop countdown does not tick while the menu is open. F2 or Tab toggles 1x and 2x test speed, including during a shop. A small 2x badge sits beside the wave counter, and "F2: speed" sits above the XP bar. The win and defeat screens have Retry and Main Menu.
 
 ### Host a private game
 
@@ -32,11 +32,43 @@ Connection failures and timeouts show on the join screen.
 
 Kills fill one XP bar for the whole team. When anyone levels up, the hill pauses until every connected player has picked. Each player gets their own three cards and their own free reroll. The screen names whoever is still choosing. Upgrades apply only to the defender who picked them. Enemy count and health scale with the number of players; count does most of the scaling (`quantity_scale_per_extra_player` and `health_scale_per_extra_player` in `match_config.tres`). Solo is unchanged by that scaling.
 
-In a co-op match, Esc or the gear opens the same pause menu, and the host pauses the simulation for everyone. Anyone else sees a banner with that player's name and a Menu button, so they can open their own menu. The fight resumes only when nobody still has the menu open. If the person who paused disconnects, they leave the pause set and the hill starts again. Only the host can change test speed during a match. Clients show the host's 2x badge and run the same snapshot cadence. 2x steps the simulation twice per frame. Animation, wisps, the reload bar, and screen shake follow that speed. It does not use `Engine.time_scale`, so the level-up pause and the network timeouts stay on the wall clock.
+In a co-op match, Esc or the gear opens the same pause menu, and the host pauses the simulation for everyone. Anyone else sees a banner with that player's name and a Menu button, so they can open their own menu. The fight resumes only when nobody still has the menu open. If the person who paused disconnects, they leave the pause set and the hill starts again. A shop and a level-up are match-wide pauses of their own. The menu can open on top of either one, and it holds both the card pick and the shop's ready countdown. Only the host can change test speed during a match. Clients show the host's 2x badge and run the same snapshot cadence. 2x steps the simulation twice per frame, so the shop countdown and combat both run at double rate. Animation, wisps, coin flights, the reload bar, and screen shake follow that speed. It does not use `Engine.time_scale`, so the level-up pause, the menu pause, and the network timeouts stay on the wall clock. The menu sets the presentation speed to zero, which freezes those flights.
 
 Settings are shared by the title screen and the in-match menu, and they are saved in `user://settings.cfg`: master, music, and SFX volume, fullscreen, VSync, screen shake, damage numbers (off by default), an FPS counter (off by default), and test speed. The last name, port, and join address are saved there too.
 
-The pistol is the only starter weapon. It hits for 28, so a regular zombie dies in two shots. The close rate, stored as `shots_per_second`, is 2.85 shots per second when a target is at the house. A target at the far spawn is 33% slower (2.85 × 0.67, about 1.91). The rate eases between those with a smoothstep on the distance from the muzzle to the target, and anything closer than the house stays at the fast end. Most shots in a wave happen near the house, so the close rate sits next to the old flat 2.75 and the far rate is the slow one. The pistol tips down the hill toward a far target and draws a short faint line while it lines the shot up. The magazine is 8 rounds and a reload takes 1.9 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Fire Rate is +6% a stack and multiplies both ends (five stacks is about 3.71 close and 2.48 far). Reload Speed is 12% a stack (four stacks cuts 1.9s to about 1.0s).
+Everyone starts with the pistol. It hits for 28, so a regular zombie dies in two shots. The close rate, stored as `shots_per_second`, is 2.85 shots per second when a target is at the house. A target at the far spawn is 33% slower (2.85 × 0.67, about 1.91). The rate eases between those with a smoothstep on the distance from the muzzle to the target, and anything closer than the house stays at the fast end. Most shots in a wave happen near the house, so the close rate sits next to the old flat 2.75 and the far rate is the slow one. The pistol tips down the hill toward a far target and draws a short faint line while it lines the shot up. The magazine is 8 rounds and a reload takes 1.9 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Fire Rate is +6% a stack and multiplies both ends (five stacks is about 3.71 close and 2.48 far). Reload Speed is 12% a stack (four stacks cuts 1.9s to about 1.0s).
+
+### Coins
+
+The defender whose bullet killed the enemy takes the whole drop. Pierce that kills two enemies pays that shooter twice. Coins are not split. Each player has their own wallet, and a disconnect keeps that wallet on the defender. A regular zombie and a fast skeleton drop 1, a heavy drops 3, and every eight waves adds 1 more to each drop. The coin pops out of the corpse and flies to that player's coin count. On another machine it pops and fades where the body fell. The credit is already in the simulation when the coin starts flying.
+
+### The shop
+
+The shop opens when wave 5, 10, or 15 is cleared. It does not open after wave 20, because that clear is the win. The hill pauses for everyone, the same way a level-up does. Each player buys from their own coins. The next wave starts when every connected player presses Ready, or when the host's countdown (`shop_timeout_seconds`, 45 seconds) runs out. The panel shows who is still shopping. A player who has disconnected does not block Ready, and a reconnect during the shop starts that player unready. The host is the only one who advances the clock, so the timeout is the same on every client.
+
+Guns for sale are the rifle (46) and the SMG (46). Buying one equips it. Owned guns stay in the locker and can be swapped in the shop or during the fight. Upgrades in the shop are per gun: damage, fire rate, magazine, and reload, plus one extra pierce on the rifle and a tighter spread on the SMG. The price of a track is its base price times one more than the stacks already bought. Boards and the gate are shared. Anyone can buy them once, and anyone can repair them. A repair quote is the missing health times that defense's `repair_per_hp`. Half repair heals half of what is missing.
+
+Level-up cards still drop for the whole team. One offer slot is held for a card that names the gun in hand, when that card is not already maxed. The pistol has no card of its own, so its offers stay on the shared pool. Rifle Line adds a pierce. SMG Focus tightens the spread.
+
+### Guns
+
+Every gun uses the same distance curve. `shots_per_second` is the close rate. `far_rate_scale` is how far that rate falls at the spawn line. Zero means the shared 0.67, a drop of about a third. Character fire-rate stacks and the shop's fire-rate track multiply both ends.
+
+| Gun | Close | Far scale | Far rate | Damage | Mag | Reload | Other |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pistol | 2.85 | 0.67 | ~1.91 | 28 | 8 | 1.9s | Range 1500 |
+| Rifle | 1.40 | 0.85 | ~1.19 | 36 | 5 | 2.35s | Pierce 1 (hits two), range 1700 |
+| SMG | 7.50 | 0.62 | ~4.65 | 10 | 28 | 1.8s | 3.2° spread, range 1200 |
+
+The rifle is the long gun, so its falloff is shallower than a third. The SMG falls off a little harder than the pistol. A regular zombie (44 health) takes two rifle shots. A heavy (84) takes three. Each gun keeps its own magazine, so a swap is not a free reload. The swap also drops any reload in progress and holds the next shot for a short beat. The rifle and the SMG have their own held sprite, muzzle flash, and shot sound.
+
+### Boards and the gate
+
+Boards are planks over the windows. They have 140 health and cost 36. Damage hits the boards before the house, and anything left over still reaches the house. They draw intact, cracked, and broken, and a hit throws splinters. The gate stands across the front steps. It has 160 health and costs 48. While it is standing, the horde walks up to it and bites it instead of the house. The bite that breaks it does not also hurt the house. The next bite is aimed at the wall again. The gate has its own health bar and the same three damage states.
+
+### Spawns
+
+Enemies appear a little below the screen, at the bottom-left, the bottom-right, or the center band. They still only walk up the hill. A flanker eases inward toward a slot in front of the house while climbing, and arrives at that slot as their feet reach the attack line. They do not walk sideways along the roof. The walk cycle is still driven by distance, so the feet stay planted, and the shadow stays under the soles. A defender does not pick a target whose head is still below the screen.
 
 ## Test
 
@@ -46,9 +78,24 @@ godot --headless --path . -s res://tests/smoke_test.gd
 godot --headless --path . -s res://tests/net_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. It also checks priority, snapshots, house bites, level-up, reload, the distance-based fire rate, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, and 3 to 5 should clear wave 20. A passing run prints `SMOKE PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. The buyer takes the rifle and the SMG, boards, the gate, and the gun upgrade that helps the gun in hand, and it repairs when the house is hurting. It also checks priority, snapshots, house bites, level-up, reload, the distance-based fire rate on every gun, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, side spawns, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, and 3 to 5 should clear wave 20. A passing run prints `SMOKE PASS`.
 
-`net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click.
+A solo buyer on the current numbers, seeds 1–8. Every seed buys the SMG and a pistol reload after wave 5, the rifle, boards, and the first SMG spread and damage tracks after wave 10, then the gate, a boards repair, and the rest of the SMG tracks after wave 15.
+
+| Seed | Result | Wave | House left | Kills | Boards repair at wave 15 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Lost | 19 | 0 / 608 | 267 / 297 | 9, after the gate |
+| 2 | Lost | 19 | 0 / 608 | 275 / 297 | 9, before the gate |
+| 3 | Won | 20 | 306 / 580 (53%) | 297 / 297 | 5, after the gate |
+| 4 | Lost | 20 | 0 / 580 | 293 / 297 | 9, after the gate |
+| 5 | Won | 20 | 308 / 580 (53%) | 297 / 297 | 9, after the gate |
+| 6 | Won | 20 | 209 / 608 (34%) | 297 / 297 | 9, after the gate |
+| 7 | Lost | 19 | 0 / 580 | 268 / 297 | 9, after the gate |
+| 8 | Lost | 20 | 0 / 608 | 284 / 297 | 9, after the gate |
+
+Three of eight clear wave 20. All eight reach wave 12. The losses are on waves 19 and 20. The smoke log prints each seed's purchases on the same line.
+
+`net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, a shop purchase and Ready sync, the shop timeout, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click. A passing run prints `NET PASS`.
 
 ## Tune
 
@@ -57,14 +104,18 @@ godot --headless --path . -s res://tests/net_test.gd
 | `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed (82), and bite |
 | `assets/data/enemies/heavy_zombie.tres` | Heavy zombie (speed 53, 84 health) |
 | `assets/data/enemies/fast_skeleton.tres` | Fast skeleton (speed 116) |
-| `assets/data/weapons/starter_pistol.tres` | Pistol damage, close fire rate (far targets are 33% slower), bullet speed, magazine size, and reload time |
-| `assets/data/upgrades/*.tres` | Per-defender upgrades: effect, amount per stack, and max stacks |
+| `assets/data/weapons/starter_pistol.tres` | Pistol damage, close fire rate (far targets use `far_rate_scale`, or 0.67 when that is 0), bullet speed, magazine size, and reload time |
+| `assets/data/weapons/rifle.tres` | Rifle damage, close rate, far falloff, pierce, magazine, reload, and shop price |
+| `assets/data/weapons/smg.tres` | SMG damage, close rate, far falloff, spread, magazine, reload, and shop price |
+| `assets/data/weapon_upgrades/*.tres` | Shop tracks for one gun: effect, amount, max stacks, and base price |
+| `assets/data/defenses/*.tres` | Boards and the gate: health, price, and repair cost per missing point |
+| `assets/data/upgrades/*.tres` | Per-defender level-up cards: effect, amount per stack, and max stacks |
 | `assets/data/progression.tres` | XP required for each level, and the base crit multiplier. The first seven steps are the original curve; later steps keep a defender gaining levels through wave 20 |
 | `assets/data/waves/wave_01.tres` … `wave_20.tres` | Who spawns, how many, the pause between spawns, and that wave's health multiplier |
-| `assets/data/match_config.tres` | House HP, prep countdown, walk lane, how enemy count and health grow with extra players, and the cap on enemies alive at once |
+| `assets/data/match_config.tres` | House HP, prep countdown, walk lane, how enemy count and health grow with extra players, the cap on enemies alive at once, and the shop timeout |
 
 Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Each wave's `health_scale` multiplies enemy health before the co-op player-count scale. `max_live_enemies` (16) is how many can be on the hill at once; the rest of the wave waits in the spawn queue. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them.
 
 ## Screenshots
 
-`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). The pause pass adds a 2x mid-wave (`speed_2x.png`), the pause menu (`pause_menu.png`), the in-match settings (`pause_settings.png`), the "Ada paused the game" banner (`pause_banner.png`), and a far-target aim pose (`aim_far.png`). Older solo captures are in the same folder.
+`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). The pause pass adds a 2x mid-wave (`speed_2x.png`), the pause menu (`pause_menu.png`), the in-match settings (`pause_settings.png`), the "Ada paused the game" banner (`pause_banner.png`), and a far-target aim pose (`aim_far.png`). The shop pass adds the armory (`shop.png`, `shop_owned.png`), each gun in hand (`gun_starter_pistol.png`, `gun_rifle.png`, `gun_smg.png`), boards and the gate intact, cracked, and broken, and a flank coming up the hill (`side_spawns.png`). Older solo captures are in the same folder.

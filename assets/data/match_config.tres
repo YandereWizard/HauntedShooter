@@ -37,3 +37,4 @@ moon_display_height = 280.0
 quantity_scale_per_extra_player = 0.7
 health_scale_per_extra_player = 0.12
 max_live_enemies = 16
+shop_timeout_seconds = 45.0

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="DefenseData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/defense_data.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "gate"
+display_name = "Gate"
+blurb = "Blocks the front steps. The horde stops and bites it first."
+max_hp = 160.0
+price = 48
+repair_per_hp = 0.055
