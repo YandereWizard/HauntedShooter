@@ -12,7 +12,13 @@ var _height: float = 110.0
 var _reloading: bool = false
 var _reload_ratio: float = 0.0
 var _coat_mat: ShaderMaterial
+var _grey_mat: ShaderMaterial
 var _coat_applied := -1
+var _active := true
+var _show_tags := false
+var _tag_name := ""
+var _tag_color := Color.WHITE
+var _tag_status := ""
 
 const COAT_COLORS: Array[Color] = [
 	Color("F08A24"),
@@ -20,6 +26,8 @@ const COAT_COLORS: Array[Color] = [
 	Color("1B7A3A"),
 	Color("6E2E9A"),
 ]
+const NAME_SIZE := 12
+const STATUS_SIZE := 11
 
 func setup(id: int, art: Dictionary) -> void:
 	player_id = id
@@ -36,14 +44,16 @@ func setup(id: int, art: Dictionary) -> void:
 	z_index = 2000 + id
 
 func sync(player: PlayerState, sim: GameSimulation) -> void:
+	_active = player.active
+	_show_tags = sim.players.size() > 1 and player.display_name != ""
+	_tag_name = player.display_name
+	_tag_color = _readable_coat(COAT_COLORS[posmod(player.coat, COAT_COLORS.size())])
+	_tag_status = "" if player.active else "Reconnecting..."
+	modulate = Color.WHITE
 	if player.active:
-		modulate = Color.WHITE
 		_apply_coat(player.coat)
 	else:
-		modulate = Color(0.38, 0.38, 0.4)
-		if _coat_applied != -2:
-			_sprite.material = null
-			_coat_applied = -2
+		_apply_inactive()
 	var step := absf(player.x - _last_x)
 	var moving := player.active and step > 0.35 and step < 40.0
 	_last_x = player.x
@@ -89,17 +99,77 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 func _draw() -> void:
 	# Contact shadow on the planks behind the boots. The front railing draws later
 	# and in front, so the shadow stays on the deck instead of the roof slope.
-	DrawUtil.ellipse(self, Vector2(0.0, -14.0), _height * 0.12, 3.0, Color(0, 0, 0, 0.34))
-	if _reloading:
-		# Just above the hair: below the HUD and well clear of the railing.
-		var bar := Rect2(-20.0, -_height - 14.0, 40.0, 6.0)
-		draw_rect(bar, Color(0.12, 0.08, 0.06, 0.9), true)
-		var fill := bar
-		fill.size.x = bar.size.x * _reload_ratio
-		draw_rect(fill, Color("F0D48A"), true)
-		draw_rect(bar, Color("E7D3A1"), false, 1.0)
+	var shadow := 0.34 if _active else 0.14
+	DrawUtil.ellipse(self, Vector2(0.0, -14.0), _height * 0.12, 3.0, Color(0, 0, 0, shadow))
+	if _reloading and not _show_tags:
+		# Solo has no name tag, so the bar keeps its spot just above the hair.
+		_draw_reload(Rect2(-20.0, -_height - 14.0, 40.0, 6.0))
+	_draw_tags()
 	if _sprite.texture == null:
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
+
+func _draw_reload(bar: Rect2) -> void:
+	draw_rect(bar, Color(0.12, 0.08, 0.06, 0.9), true)
+	var fill := bar
+	fill.size.x = bar.size.x * _reload_ratio
+	draw_rect(fill, Color("F0D48A"), true)
+	draw_rect(bar, Color("E7D3A1"), false, 1.0)
+
+func _draw_tags() -> void:
+	if not _show_tags or _tag_name == "":
+		return
+	var font := ThemeDB.fallback_font
+	var name_w := font.get_string_size(_tag_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
+	var status := _tag_status
+	var status_w := 0.0
+	if status != "":
+		status_w = font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, STATUS_SIZE).x
+		if name_w + 8.0 + status_w > 124.0:
+			status = "DC"
+			status_w = font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, STATUS_SIZE).x
+	var bar_w := 40.0 if _reloading else 0.0
+	var gaps := (8.0 if status != "" else 0.0) + (8.0 if bar_w > 0.0 else 0.0)
+	var left := -(name_w + gaps + status_w + bar_w) * 0.5
+	# Glyphs sit in the sky between the HUD and the first opaque hair pixels.
+	var text_h := font.get_height(NAME_SIZE)
+	var top := -_height - text_h + 1.0
+	var baseline := top + font.get_ascent(NAME_SIZE)
+	_draw_outlined(font, Vector2(left, baseline), _tag_name, NAME_SIZE, _tag_color)
+	var cursor := left + name_w
+	if status != "":
+		cursor += 8.0
+		var s_ascent := font.get_ascent(STATUS_SIZE)
+		var s_h := s_ascent + font.get_descent(STATUS_SIZE)
+		var s_baseline := top + (text_h - s_h) * 0.5 + s_ascent
+		var pill := Rect2(cursor - 4.0, top + (text_h - s_h) * 0.5, status_w + 8.0, s_h)
+		draw_rect(pill, Color(0.06, 0.05, 0.09, 0.82), true)
+		draw_string(font, Vector2(cursor, s_baseline), status, HORIZONTAL_ALIGNMENT_LEFT, -1, STATUS_SIZE, Color(0.93, 0.94, 0.96))
+		cursor += status_w
+	if bar_w > 0.0:
+		cursor += 8.0
+		_draw_reload(Rect2(cursor, top + (text_h - 6.0) * 0.5, bar_w, 6.0))
+
+func _readable_coat(color: Color) -> Color:
+	# Deep blue and purple sit too close to the night sky. Keep the hue and lift it.
+	if color.get_luminance() >= 0.34:
+		return color
+	return color.lerp(Color(0.93, 0.95, 0.99), 0.45)
+
+func _draw_outlined(font: Font, pos: Vector2, text: String, size: int, color: Color) -> void:
+	var ink := Color(0.05, 0.03, 0.07, 0.92)
+	for offset in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
+		draw_string(font, pos + offset, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, ink)
+	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+
+func _apply_inactive() -> void:
+	if _coat_applied == -2:
+		return
+	_coat_applied = -2
+	if _grey_mat == null:
+		_grey_mat = ShaderMaterial.new()
+		_grey_mat.shader = preload("res://shaders/inactive.gdshader")
+		_grey_mat.set_shader_parameter("fade", 0.55)
+	_sprite.material = _grey_mat
 
 func _apply_coat(index: int) -> void:
 	var coat := posmod(index, 4)

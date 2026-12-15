@@ -48,7 +48,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	if _title != null and _screen == "title":
-		_title.position.y = 28.0 + sin(_clock * 1.3) * 5.0
+		# The turret finial reaches y=126. Keep the subtitle's glyphs above it.
+		var bob := sin(_clock * 1.3) * 2.5
+		_title.position.y = -18.0 + bob
+		if _subtitle != null:
+			_subtitle.position.y = 86.0 + bob
 	if _capture:
 		return
 	var session: CoopSession = Net.session
@@ -74,12 +78,12 @@ func _build_ui() -> void:
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_ui)
 	_title = _title_label("Haunted Shooter")
-	_title.position = Vector2(160, 28)
+	_title.position = Vector2(160, -18)
 	_title.size = Vector2(1600, 96)
 	_ui.add_child(_title)
-	_subtitle = UiKit.label("Hold the rooftop.", 30, Color("E7D3A1"))
-	_subtitle.position = Vector2(160, 124)
-	_subtitle.size = Vector2(1600, 40)
+	_subtitle = UiKit.label("Hold the rooftop.", 28, Color("E7D3A1"))
+	_subtitle.position = Vector2(160, 86)
+	_subtitle.size = Vector2(1600, 36)
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ui.add_child(_subtitle)
 	_notice = UiKit.label("", 24, Color("F0D48A"))
@@ -414,7 +418,7 @@ func _place_panel() -> void:
 func _title_label(text: String) -> Label:
 	var node := UiKit.label(text, 84)
 	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	node.add_theme_constant_override("outline_size", 14)
+	node.add_theme_constant_override("outline_size", 8)
 	node.add_theme_color_override("font_outline_color", Color("4A1428"))
 	return node
 
