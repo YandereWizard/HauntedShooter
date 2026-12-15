@@ -120,6 +120,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS shop, coins, defenses, guns, and side spawns")
+	var accuracy_error := _check_accuracy(db)
+	if accuracy_error != "":
+		push_error(accuracy_error)
+		failed = true
+	else:
+		print("PASS cone, bloom, recovery, and per-gun accuracy")
 	var speed_error := _check_double_speed(db)
 	if speed_error != "":
 		push_error(speed_error)
@@ -1382,15 +1388,210 @@ func _check_abilities(db: ContentDB) -> String:
 	return ""
 
 
+func _check_accuracy(db: ContentDB) -> String:
+	var pistol: WeaponData = db.weapons["starter_pistol"]
+	var rifle: WeaponData = db.weapons["rifle"]
+	var smg: WeaponData = db.weapons["smg"]
+	if not pistol.range_slowdown:
+		return "the pistol should keep range fire-rate slowdown"
+	if pistol.spread_degrees < 1.0 or pistol.spread_degrees > 2.2:
+		return "pistol close cone %.2f should start a bit loose" % pistol.spread_degrees
+	if rifle.spread_degrees >= pistol.spread_degrees * 0.6:
+		return "rifle close cone %.2f should be tight next to the pistol" % rifle.spread_degrees
+	if smg.spread_degrees <= pistol.spread_degrees:
+		return "SMG close cone should be wider than the pistol"
+	for weapon in [pistol, rifle, smg]:
+		if weapon.spread_far_degrees <= weapon.spread_degrees + 0.2:
+			return "%s far cone should open past the close cone" % weapon.id
+		if weapon.bloom_per_shot <= 0.0 or weapon.bloom_max <= 0.0 or weapon.bloom_recover <= 0.0:
+			return "%s is missing bloom" % weapon.id
+		var track: WeaponUpgradeData = null
+		for id in db.weapon_upgrades.keys():
+			var data: WeaponUpgradeData = db.weapon_upgrades[id]
+			if data.weapon_id == weapon.id and data.effect == WeaponUpgradeData.Effect.ACCURACY:
+				track = data
+				break
+		if track == null:
+			return "%s has no accuracy upgrade" % weapon.id
+		if track.max_stacks < 3 or track.max_stacks > 4:
+			return "%s accuracy has %d ranks, wanted 3 or 4" % [weapon.id, track.max_stacks]
+		if track.amount <= 0.0 or track.bloom_amount <= 0.0 or track.recovery_amount <= 0.0:
+			return "%s accuracy does not tighten the cone, cut bloom, and recover faster" % weapon.id
+		var lines := []
+		for index in track.max_stacks:
+			lines.append(Gunfire.upgrade_rank_text(track, index))
+		if lines.size() != track.max_stacks:
+			return "accuracy rank text did not cover every rank"
+		if not str(lines[0]).contains(str(track.price)):
+			return "first accuracy rank hid its cost (%s)" % str(lines[0])
+		if absf(Gunfire.far_rate_scale(pistol) - GameSimulation.AIM_FAR_SCALE) > 0.001:
+			return "pistol far scale drifted from the shared slowdown"
+	var sim := _fresh(db, 11)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	var player := sim.players[0]
+	player.cooldown = 0.0
+	player.ammo = 8
+	player.reload_left = 0.0
+	var near := _aim_foe(player.x, db.config.attack_line_y)
+	var far := _aim_foe(player.x, db.config.spawn_y)
+	sim.enemies = [near]
+	var close_cone := sim.cone_degrees(player, near)
+	var far_cone := sim.cone_degrees(player, far)
+	if far_cone <= close_cone + 0.4:
+		return "distance did not open the pistol cone (close %.2f far %.2f)" % [close_cone, far_cone]
+	if close_cone > 2.4:
+		return "close pistol cone %.2f is too wide to be reliable" % close_cone
+	var stand := _plant(player.x, db.config.attack_line_y, 8000.0)
+	sim.enemies = [stand]
+	var before := stand.hp
+	var steps := 0
+	while steps < 500 and player.ammo > 0 and player.reload_left <= 0.0:
+		sim.tick(STEP)
+		sim.consume_events()
+		steps += 1
+	var peaked := player.bloom
+	if peaked < pistol.bloom_max * 0.85:
+		return "a pistol magazine did not bloom (%.2f / %.2f)" % [peaked, pistol.bloom_max]
+	for _i in 90:
+		sim.tick(STEP)
+		sim.consume_events()
+	var dealt := before - stand.hp
+	if dealt < pistol.damage * 8.0 - 1.0:
+		return "close pistol missed (dealt %.1f of %.1f)" % [dealt, pistol.damage * 8.0]
+	player.cooldown = 10.0
+	if player.bloom > 0.05:
+		sim.enemies.clear()
+		for _i in int(3.0 / STEP):
+			sim.tick(STEP)
+			sim.consume_events()
+	if player.bloom > 0.05:
+		return "bloom did not recover after a pause (%.2f from %.2f)" % [player.bloom, peaked]
+	if not player.owned_weapons.has("smg"):
+		player.owned_weapons.append("smg")
+	player.ammo_by_gun["smg"] = 28
+	if not sim.command_equip(player.id, "smg") or player.weapon_id != "smg":
+		return "could not equip the SMG for the far cone"
+	player.ammo = 28
+	player.reload_left = 0.0
+	player.cooldown = 0.0
+	player.bloom = 0.0
+	var distant := _plant(player.x, db.config.spawn_y, 8000.0)
+	sim.enemies = [distant]
+	var far_before := distant.hp
+	steps = 0
+	while steps < 700 and player.ammo > 0 and player.reload_left <= 0.0:
+		sim.tick(STEP)
+		sim.consume_events()
+		steps += 1
+	for _i in 120:
+		sim.tick(STEP)
+		sim.consume_events()
+	var far_dealt := far_before - distant.hp
+	var far_hits := int(round(far_dealt / smg.damage))
+	if far_hits <= 0 or far_hits >= 28:
+		return "far SMG should spray, hits %d of 28 (dealt %.1f)" % [far_hits, far_dealt]
+	player.bloom = 0.0
+	var bare := sim.cone_degrees(player, distant)
+	sim.phase = GameSimulation.Phase.SHOP
+	player.coins = 400
+	for _rank in 4:
+		if not sim.command_buy_upgrade(player.id, "smg_accuracy"):
+			return "could not buy SMG accuracy"
+	sim.phase = GameSimulation.Phase.COMBAT
+	player.bloom = 0.0
+	var tightened := sim.cone_degrees(player, distant)
+	if tightened >= bare - 0.5:
+		return "accuracy ranks did not tighten the cone (%.2f to %.2f)" % [bare, tightened]
+	var totals: Dictionary = Gunfire.accuracy_totals(player, "smg", sim.weapon_upgrades)
+	if float(totals["bloom_cut"]) <= 0.0 or float(totals["recover"]) <= 0.0:
+		return "accuracy ranks did not cut bloom and speed recovery"
+	var left := _one_shot(db, 4)
+	var right := _one_shot(db, 4)
+	if left == null or right == null:
+		return "determinism fixture did not fire"
+	if not is_equal_approx(left.vx, right.vx) or not is_equal_approx(left.vy, right.vy):
+		return "the same seed produced different cones"
+	return host_sim_snapshot(db)
+
+
+func host_sim_snapshot(db: ContentDB) -> String:
+	var sim := _fresh(db, 6)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	var player := sim.players[0]
+	player.ammo = 8
+	player.reload_left = 0.0
+	player.cooldown = 0.0
+	var foe := _plant(player.x, db.config.attack_line_y + 80.0, 8000.0)
+	sim.enemies = [foe]
+	for _i in 20:
+		player.cooldown = 0.0
+		if player.ammo < 2:
+			player.ammo = 8
+		sim.tick(STEP)
+		sim.consume_events()
+	var snap := sim.snapshot()
+	var bloom := player.bloom
+	player.cooldown = 0.0
+	sim.tick(STEP)
+	sim.consume_events()
+	if sim.projectiles.is_empty():
+		return "snapshot fixture fired into an empty list"
+	var vx := sim.projectiles[sim.projectiles.size() - 1].vx
+	var vy := sim.projectiles[sim.projectiles.size() - 1].vy
+	sim.apply_snapshot(snap)
+	if absf(sim.players[0].bloom - bloom) > 0.001:
+		return "snapshot dropped bloom"
+	sim.players[0].cooldown = 0.0
+	sim.tick(STEP)
+	sim.consume_events()
+	if sim.projectiles.is_empty():
+		return "restored sim did not fire"
+	var again := sim.projectiles[sim.projectiles.size() - 1]
+	if not is_equal_approx(again.vx, vx) or not is_equal_approx(again.vy, vy):
+		return "restored aim rng diverged"
+	return ""
+
+
+func _one_shot(db: ContentDB, seed_value: int) -> ProjectileState:
+	var sim := _fresh(db, seed_value)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	var player := sim.players[0]
+	player.ammo = 8
+	player.reload_left = 0.0
+	player.cooldown = 0.0
+	sim.enemies = [_plant(player.x, db.config.attack_line_y + 40.0, 500.0)]
+	sim.tick(STEP)
+	sim.consume_events()
+	if sim.projectiles.is_empty():
+		return null
+	return sim.projectiles[0]
+
+
+func _plant(x: float, y: float, hp: float) -> EnemyState:
+	var foe := EnemyState.new()
+	foe.id = 77
+	foe.type_id = "regular_zombie"
+	foe.x = x
+	foe.y = y
+	foe.hp = hp
+	foe.attacking = true
+	foe.attack_timer = 30.0
+	foe.slot_x = x
+	return foe
+
+
 func _check_shop(db: ContentDB) -> String:
 	if not db.weapons.has("rifle") or not db.weapons.has("smg"):
 		return "rifle or SMG is missing"
 	var rifle: WeaponData = db.weapons["rifle"]
 	var smg: WeaponData = db.weapons["smg"]
-	if rifle.far_rate_scale <= 0.67:
-		return "the rifle should fall off less than the pistol at long range"
-	if smg.far_rate_scale <= 0.0 or smg.far_rate_scale >= GameSimulation.AIM_FAR_SCALE:
-		return "the SMG should fall off harder than the pistol at long range"
+	if not rifle.range_slowdown or rifle.far_rate_scale <= GameSimulation.AIM_FAR_SCALE:
+		return "the rifle should keep a shallower long-range fire-rate falloff than the pistol"
+	if smg.range_slowdown or Gunfire.far_rate_scale(smg) < 0.999:
+		return "the SMG should not slow its fire rate at range"
 	var sim := GameSimulation.new()
 	sim.setup(db.config, db.enemies, db.weapons, db.waves, 9, 2, db.upgrades, db.progression, db.weapon_upgrades, db.defenses)
 	sim.phase = GameSimulation.Phase.COMBAT

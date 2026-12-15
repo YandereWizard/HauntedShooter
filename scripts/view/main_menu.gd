@@ -29,6 +29,7 @@ var _join_status: Label
 var _port_edit: LineEdit
 var _address_edit: LineEdit
 var _name_edit: LineEdit
+var _codex: Control
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
@@ -44,7 +45,10 @@ func _ready() -> void:
 	if OS.get_environment("HAUNTED_CAPTURE") == "menu":
 		_capture = true
 		_tour()
-	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities":
+	elif OS.get_environment("HAUNTED_CAPTURE") == "weapons":
+		_capture = true
+		_tour_weapons()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy":
 		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
@@ -103,10 +107,34 @@ func _build_ui() -> void:
 	_body.add_theme_constant_override("separation", 14)
 	_panel.add_child(_body)
 
+func _unhandled_input(event: InputEvent) -> void:
+	if _capture:
+		return
+	if _screen == "weapons":
+		if event.is_action_pressed("ui_cancel"):
+			_show_title()
+			get_viewport().set_input_as_handled()
+			return
+		var pad := event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")
+		if pad and get_viewport().gui_get_focus_owner() == null and _codex != null:
+			_codex.call("focus_current")
+			get_viewport().set_input_as_handled()
+		return
+	var navigating := event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")
+	if navigating and get_viewport().gui_get_focus_owner() == null:
+		var button := _first_button(_body)
+		if button != null:
+			button.grab_focus()
+			get_viewport().set_input_as_handled()
+
+
 func _show_title() -> void:
 	_screen = "title"
 	_title.visible = true
 	_subtitle.visible = true
+	_panel.visible = true
+	if _codex != null:
+		_codex.visible = false
 	_notice.visible = _notice_text != ""
 	_notice.text = _notice_text
 	_fill([
@@ -114,13 +142,34 @@ func _show_title() -> void:
 		UiKit.button("Host Co-op", _open_host),
 		UiKit.button("Join Co-op", _show_join),
 		UiKit.button("Settings", _show_settings),
+		UiKit.button("Weapons", _show_weapons),
 		UiKit.button("Quit", _quit_game),
 	])
+
+
+func _show_weapons() -> void:
+	_screen = "weapons"
+	_title.visible = false
+	_subtitle.visible = false
+	_notice.visible = false
+	_panel.visible = false
+	if _codex == null:
+		_codex = preload("res://scripts/view/weapons_codex.gd").new()
+		_codex.back_pressed.connect(_show_title)
+		_ui.add_child(_codex)
+	_codex.visible = true
+	_codex.call("open", _db)
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null:
+		focus.release_focus()
 
 func _show_settings() -> void:
 	_screen = "settings"
 	_title.visible = false
 	_subtitle.visible = false
+	_panel.visible = true
+	if _codex != null:
+		_codex.visible = false
 	_notice.visible = false
 	var heading := UiKit.label("Settings", 40)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -375,7 +424,32 @@ func _fill(nodes: Array) -> void:
 		child.queue_free()
 	for node in nodes:
 		_body.add_child(node)
+	_wire_button_focus()
 	_place_panel()
+
+
+func _wire_button_focus() -> void:
+	var buttons: Array[Button] = []
+	for child in _body.get_children():
+		if child is Button:
+			buttons.append(child)
+	for i in buttons.size():
+		var prev := buttons[(i - 1 + buttons.size()) % buttons.size()]
+		var nxt := buttons[(i + 1) % buttons.size()]
+		buttons[i].focus_neighbor_top = buttons[i].get_path_to(prev)
+		buttons[i].focus_neighbor_bottom = buttons[i].get_path_to(nxt)
+		buttons[i].focus_neighbor_left = buttons[i].get_path()
+		buttons[i].focus_neighbor_right = buttons[i].get_path()
+
+
+func _first_button(node: Node) -> Button:
+	if node is Button:
+		return node
+	for child in node.get_children():
+		var found := _first_button(child)
+		if found != null:
+			return found
+	return null
 
 func _place_panel() -> void:
 	var min_size := _panel.get_combined_minimum_size()
@@ -420,6 +494,22 @@ func _buttons_eat_input(node: Node) -> bool:
 		if _buttons_eat_input(child):
 			return true
 	return false
+
+func _tour_weapons() -> void:
+	_frame_window()
+	await _frames(8)
+	_show_weapons()
+	await _frames(3)
+	await _shot("weapons_stats")
+	_codex.call("select_weapon", "smg")
+	await _frames(2)
+	await _shot("weapons_upgrades")
+	_codex.call("select_weapon", "rifle")
+	await _frames(2)
+	await _shot("weapons_rifle")
+	print("WEAPONS_CAPTURE_DONE")
+	get_tree().quit(0)
+
 
 func _tour() -> void:
 	_frame_window()

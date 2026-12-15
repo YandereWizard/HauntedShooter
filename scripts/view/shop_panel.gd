@@ -291,11 +291,13 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Button:
 	var owned := player.owned_weapons.has(data.id)
 	var equipped := player.weapon_id == data.id
 	var text := data.display_name
-	var detail := "%d dmg   %.1f/s   mag %d" % [int(round(data.damage)), data.shots_per_second, data.magazine_size]
+	var far_scale := Gunfire.far_rate_scale(data)
+	var rate := "%.2f/s" % data.shots_per_second
+	if far_scale < 0.999:
+		rate = "%.2f–%.2f/s" % [data.shots_per_second * far_scale, data.shots_per_second]
+	var detail := "%d dmg   %s   mag %d   ±%.1f°" % [int(round(data.damage)), rate, data.magazine_size, data.spread_degrees]
 	if data.base_pierce > 0:
 		detail += "   pierce %d" % data.base_pierce
-	if data.spread_degrees > 0.0:
-		detail += "   spread"
 	var action := "In hand"
 	var enabled := true
 	if equipped:
@@ -370,7 +372,8 @@ func _fill_upgrades(player: PlayerState) -> void:
 				enabled = true
 			else:
 				action = "Need %d" % cost
-		var button := _card(data.display_name, detail, action, enabled, Color("C47A32"), 196, 320)
+		var card_h := 162.0 if ids.size() > 4 else 196.0
+		var button := _card(data.display_name, detail, action, enabled, Color("C47A32"), card_h, 320)
 		if enabled:
 			var picked := data.id
 			button.pressed.connect(func() -> void:

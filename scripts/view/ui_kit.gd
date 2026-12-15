@@ -19,22 +19,25 @@ static func button(text: String, on_pressed: Callable, width: float = 440.0) -> 
 	var node := Button.new()
 	node.text = text
 	node.custom_minimum_size = Vector2(width, 64)
-	node.focus_mode = Control.FOCUS_NONE
+	node.focus_mode = Control.FOCUS_ALL
 	node.mouse_filter = Control.MOUSE_FILTER_STOP
 	node.add_theme_font_size_override("font_size", 30)
 	node.add_theme_color_override("font_color", Color("F6EBD4"))
 	node.add_theme_color_override("font_hover_color", Color("FFF8E8"))
 	node.add_theme_color_override("font_pressed_color", Color("E7D3A1"))
+	node.add_theme_color_override("font_focus_color", Color("FFF8E8"))
 	node.add_theme_color_override("font_disabled_color", Color("8A7A68"))
 	var normal := _button_style(Color("3A2418"), Color("E7D3A1"))
 	var hover := _button_style(Color("5A3824"), Color("F0D48A"))
 	var pressed := _button_style(Color("2A1A12"), Color("C4A574"))
 	var disabled := _button_style(Color("2A221C"), Color("6B5A48"))
+	var focus := _button_style(Color("5A3824"), Color("F0A030"))
+	focus.set_border_width_all(4)
 	node.add_theme_stylebox_override("normal", normal)
 	node.add_theme_stylebox_override("hover", hover)
 	node.add_theme_stylebox_override("pressed", pressed)
 	node.add_theme_stylebox_override("disabled", disabled)
-	node.add_theme_stylebox_override("focus", normal)
+	node.add_theme_stylebox_override("focus", focus)
 	node.pressed.connect(on_pressed)
 	return node
 

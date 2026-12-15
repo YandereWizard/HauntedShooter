@@ -4,7 +4,7 @@ class_name WeaponUpgradeData
 ## A coin upgrade for one gun. These are bought in the shop. They are not
 ## character cards, and a stack only changes the gun named by [member weapon_id].
 
-enum Effect { DAMAGE, FIRE_RATE, MAGAZINE, RELOAD, PIERCE, SPREAD }
+enum Effect { DAMAGE, FIRE_RATE, MAGAZINE, RELOAD, PIERCE, SPREAD, ACCURACY }
 
 @export var id: String = ""
 @export var weapon_id: String = ""
@@ -14,6 +14,13 @@ enum Effect { DAMAGE, FIRE_RATE, MAGAZINE, RELOAD, PIERCE, SPREAD }
 @export var effect: Effect = Effect.DAMAGE
 ## Added once per stack. Percents are fractions. Pierce is a count.
 ## Spread is degrees and is negative when the pattern gets tighter.
+## Accuracy is degrees removed from the close and far cones (positive is tighter).
 @export var amount: float = 0.0
+## Accuracy only. Degrees removed from bloom per shot, per stack.
+@export var bloom_amount: float = 0.0
+## Accuracy only. Degrees removed from the bloom cap, per stack.
+@export var bloom_cap_amount: float = 0.0
+## Accuracy only. Extra bloom recovery, in degrees per second, per stack.
+@export var recovery_amount: float = 0.0
 ## Coin price of the first stack. The next stack costs twice this, then three times.
 @export var price: int = 12

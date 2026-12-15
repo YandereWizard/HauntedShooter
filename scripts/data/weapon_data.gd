@@ -21,8 +21,19 @@ class_name WeaponData
 @export var idle_reload_seconds: float = 2.0
 ## Extra enemies this bullet passes through before upgrades. 0 hits one body.
 @export var base_pierce: int = 0
-## Random aim error in degrees. 0 is a straight shot.
+## First-shot cone half-angle, in degrees, against a target at the house.
+## The shot is uniform inside this cone. Close bodies are wider than it, so they hit.
 @export var spread_degrees: float = 0.0
+## Cone half-angle at the far spawn. 0 keeps [member spread_degrees] at every distance.
+@export var spread_far_degrees: float = 0.0
+## Degrees added to the cone after each shot. Sustained fire opens the pattern.
+@export var bloom_per_shot: float = 0.0
+## Highest bloom, in degrees, added on top of the distance cone.
+@export var bloom_max: float = 0.0
+## Bloom degrees shed per second while this gun is not firing.
+@export var bloom_recover: float = 0.0
+## When false, a far target uses the close fire rate. The cone is the range tax.
+@export var range_slowdown: bool = true
 ## Coin price in the shop. 0 means it is not sold.
 @export var shop_price: int = 0
 ## Keyboard slot. 1, 2, and 3 equip that gun when it is owned.
