@@ -28,6 +28,8 @@ var hold_full := false
 var flourish := 0
 var swirl_left := 0.0
 
+const _OfferCard := preload("res://scripts/view/shop_card.gd")
+const _OfferCopy := preload("res://scripts/view/armory_offers.gd")
 const FLOURISH_IDLE := 0
 const FLOURISH_WAIT := 1
 const FLOURISH_FLASH := 2
@@ -832,59 +834,11 @@ func _on_reroll() -> void:
 	elif _sim != null:
 		_sim.command_reroll(local_player_id)
 
-func _make_card(sim: GameSimulation, player: PlayerState, id: String, index: int) -> Button:
-	var data: UpgradeData = sim.upgrades.get(id)
-	var button := Button.new()
-	button.custom_minimum_size = Vector2(320, 360)
-	button.focus_mode = Control.FOCUS_NONE
-	button.mouse_filter = Control.MOUSE_FILTER_STOP
-	var normal := _card_style(Color("F6E7C8"), Color("C47A32"))
-	var hover := _card_style(Color("FFF6E4"), Color("F0A030"))
-	var pressed := _card_style(Color("E7D3A8"), Color("8A4E16"))
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", hover)
-	button.add_theme_stylebox_override("pressed", pressed)
-	button.add_theme_stylebox_override("disabled", normal)
-	button.add_theme_stylebox_override("focus", normal)
-	button.pressed.connect(_on_pick.bind(index))
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 16.0
-	box.offset_top = 18.0
-	box.offset_right = -16.0
-	box.offset_bottom = -16.0
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 12)
-	button.add_child(box)
-	var glyph := UpgradeGlyph.new()
-	glyph.kind = data.icon if data != null else id
-	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(glyph)
-	var name_label := _label(data.display_name if data != null else id, 32)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.add_theme_color_override("font_color", Color("2A1C16"))
-	name_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(name_label)
-	var have := int(player.stacks.get(id, 0))
-	var cap := data.max_stacks if data != null else 1
-	var stacks := _label("%d / %d" % [have, cap], 24)
-	stacks.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stacks.add_theme_color_override("font_color", Color("8A4E16"))
-	stacks.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	stacks.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(stacks)
-	var effect := _label(data.effect_text if data != null else "", 22)
-	effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	effect.custom_minimum_size = Vector2(270, 72)
-	effect.add_theme_color_override("font_color", Color("2A1C16"))
-	effect.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
-	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(effect)
-	return button
+func _make_card(sim: GameSimulation, player: PlayerState, id: String, index: int) -> Control:
+	var card = _OfferCard.new()
+	card.configure(_OfferCopy.level_card(sim, player, id))
+	card.chosen.connect(_on_pick.bind(index))
+	return card
 
 func _card_style(fill: Color, border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

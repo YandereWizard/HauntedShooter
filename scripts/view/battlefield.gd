@@ -111,6 +111,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_loadout_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "cards" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_card_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -1058,6 +1062,55 @@ func _run_accuracy_capture() -> void:
 	await _shot("shop_accuracy")
 	print("ACCURACY_CAPTURE_DONE")
 	get_tree().quit(0)
+
+
+func _run_card_capture() -> void:
+	await get_tree().process_frame
+	var player := sim.players[0]
+	player.weapon_id = "rifle"
+	player.owned_weapons = ["starter_pistol", "rifle"]
+	player.loadout = ["rifle", "starter_pistol"]
+	player.active_slot = 0
+	player.gun_ranks = {"rifle_reload": 2, "rifle_accuracy": 3}
+	player.coins = 46
+	player.shop_ready = false
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 4.0
+	sim.wave_index = 4
+	var shop = _hud.shop_panel
+	shop.page = "guns"
+	shop.pinned_title = ""
+	shop.preview_lock("rifle_magazine", "Unlocks after rank 2")
+	await _shot("cards_shop")
+	_print_card_layout("shop")
+	shop.pin_stats("Heavy Grain")
+	await _shot("cards_tooltip")
+	_print_card_layout("tooltip")
+	shop.pinned_title = ""
+	shop._key = ""
+	_hud.refresh(sim)
+	await get_tree().process_frame
+	var capstone = shop.find_card("Deeper Pierce")
+	if capstone != null:
+		capstone.set_preview_hover(true)
+		capstone.reveal_stats()
+	await _shot("cards_capstone")
+	_print_card_layout("capstone")
+	var grain = shop.find_card("Heavy Grain")
+	print("CARD_TOOLTIP ", grain.stats_text() if grain != null else "missing")
+	print("CARD_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _print_card_layout(tag: String) -> void:
+	var shop = _hud.shop_panel
+	var ready: Control = shop._ready_button
+	var ready_rect := ready.get_global_rect()
+	print("CARD_LAYOUT ", tag, " ready=", ready_rect, " viewport=", get_viewport().get_visible_rect().size)
+	var cards: Array = []
+	shop._collect_cards(shop, cards)
+	for card in cards:
+		print("  card ", card.title_text, " ", card.state, " ", card.get_global_rect(), " capstone=", card._capstone)
 
 
 func _run_armory_capture() -> void:
