@@ -37,6 +37,18 @@ var _card_row: HBoxContainer
 var _reroll: Button
 var _offer_key := ""
 var _sim: GameSimulation
+var local_player_id: int = 1
+var on_choose: Callable = Callable()
+var on_reroll: Callable = Callable()
+var on_retry: Callable = Callable()
+var on_menu: Callable = Callable()
+var on_resume: Callable = Callable()
+var overlay_mode := ""
+var _pause_root: Control
+var _pause_title: Label
+var _pause_body: Label
+var _pause_resume: Button
+var _waiting: Label
 
 func build() -> void:
 	_build_top_bar()
@@ -44,6 +56,7 @@ func build() -> void:
 	_build_banner()
 	_build_end_panel()
 	_build_level_up()
+	_build_pause()
 
 func bind_wisps(wisps) -> void:
 	_wisps = wisps
@@ -64,7 +77,7 @@ func refresh(sim: GameSimulation) -> void:
 
 	var wave_count := maxi(sim.waves.size(), 1)
 	var shown_wave := mini(sim.wave_index + 1, wave_count)
-	_wave_label.text = "Wave  %d / %d" % [shown_wave, wave_count]
+	_wave_label.text = "Wave %d / %d" % [shown_wave, wave_count]
 	var total := maxi(sim.wave_size, 1)
 	_progress.max_value = total
 	_progress.value = sim.wave_killed if sim.phase == GameSimulation.Phase.COMBAT else 0
@@ -81,10 +94,10 @@ func refresh(sim: GameSimulation) -> void:
 		_left_label.text = "Fallen"
 	_kills_label.text = "Kills  %d" % sim.kills
 	_note_phase(sim)
-	if sim.players.is_empty():
-		_ammo_label.text = "0 / ∞"
-	else:
-		_ammo_label.text = "%d / ∞" % sim.players[0].ammo
+	var shooter := _local_defender()
+	if shooter == null and not sim.players.is_empty():
+		shooter = sim.players[0]
+	_ammo_label.text = "0 / ∞" if shooter == null else "%d / ∞" % shooter.ammo
 	_refresh_level_up(sim)
 
 	var show_banner := sim.phase == GameSimulation.Phase.PREP
@@ -101,7 +114,7 @@ func refresh(sim: GameSimulation) -> void:
 	_end_panel.visible = ended
 	if sim.phase == GameSimulation.Phase.WON:
 		_end_title.text = "The hill is quiet"
-		_end_body.text = "The mansion stands through all 5 waves."
+		_end_body.text = "The mansion stands through all %d waves." % wave_count
 		_end_kills.text = "Kills  %d    Level %d" % [sim.kills, sim.level]
 	elif sim.phase == GameSimulation.Phase.LOST:
 		_end_title.text = "The mansion has fallen"
@@ -151,7 +164,7 @@ func _build_top_bar() -> void:
 	wave_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wave_box.add_theme_constant_override("separation", 4)
 	row.add_child(wave_box)
-	_wave_label = _label("Wave 1 / 5", 32)
+	_wave_label = _label("Wave 1 / 20", 32)
 	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wave_box.add_child(_wave_label)
 	_progress = _bar(Color("F0D48A"))
@@ -246,19 +259,43 @@ func _build_end_panel() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	end_box.add_child(buttons)
 	buttons.add_child(_end_button("Retry", func() -> void:
-		get_tree().reload_current_scene()
+		if on_retry.is_valid():
+			on_retry.call()
+		else:
+			get_tree().reload_current_scene()
 	))
-	buttons.add_child(_end_button("Quit", func() -> void:
-		get_tree().quit()
+	buttons.add_child(_end_button("Main Menu", func() -> void:
+		if on_menu.is_valid():
+			on_menu.call()
+		else:
+			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	))
 
 func _end_button(text: String, on_pressed: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(180, 48)
+	button.custom_minimum_size = Vector2(210, 52)
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	button.add_theme_font_size_override("font_size", 26)
+	button.add_theme_color_override("font_color", Color("F6EBD4"))
+	button.add_theme_color_override("font_hover_color", Color("FFF8E8"))
+	button.add_theme_stylebox_override("normal", _end_style(Color("3A2418")))
+	button.add_theme_stylebox_override("hover", _end_style(Color("5A3824")))
+	button.add_theme_stylebox_override("pressed", _end_style(Color("2A1A12")))
+	button.add_theme_stylebox_override("focus", _end_style(Color("3A2418")))
 	button.pressed.connect(on_pressed)
 	return button
+
+func _end_style(fill: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = Color("E7D3A1")
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	return style
 
 func _build_xp_strip() -> void:
 	_strip = preload("res://scripts/view/xp_strip.gd").new()
@@ -377,31 +414,55 @@ func _refresh_level_up(sim: GameSimulation) -> void:
 		if sim.phase != GameSimulation.Phase.LEVEL_UP:
 			_offer_key = ""
 		return
-	var key := "%d|%s|%s" % [sim.level, "1" if sim.reroll_available else "0", "|".join(sim.offer_ids)]
+	var player := _local_defender()
+	if player == null:
+		_level_root.visible = false
+		return
+	var waiting := _waiting_text(sim, player)
+	var key := "%d|%s|%s|%s|%s" % [sim.level, "1" if player.reroll_available else "0", "|".join(player.offer_ids), "1" if player.choosing else "0", waiting]
 	_level_title.text = "Level %d" % sim.level
-	_level_sub.text = "Pick one upgrade. The hill waits."
-	_reroll.disabled = not sim.reroll_available
-	_reroll.text = "Reroll" if sim.reroll_available else "Reroll used"
+	if player.choosing:
+		_level_sub.text = "Pick one upgrade. The hill waits."
+	else:
+		_level_sub.text = "Your upgrade is locked in."
+	_waiting.text = waiting
+	_waiting.visible = waiting != ""
+	_card_row.visible = player.choosing
+	_reroll.visible = player.choosing
+	_reroll.disabled = not player.reroll_available
+	_reroll.text = "Reroll" if player.reroll_available else "Reroll used"
 	if key == _offer_key:
 		return
 	_offer_key = key
 	for child in _card_row.get_children():
 		child.queue_free()
-	for i in sim.offer_ids.size():
-		_card_row.add_child(_make_card(sim, sim.offer_ids[i], i))
+	for i in player.offer_ids.size():
+		_card_row.add_child(_make_card(sim, player, player.offer_ids[i], i))
+
+func _local_defender() -> PlayerState:
+	if _sim == null:
+		return null
+	var player := _sim.player_by_id(local_player_id)
+	if player == null and not _sim.players.is_empty():
+		return _sim.players[0]
+	return player
 
 func _on_pick(index: int) -> void:
-	if _sim != null:
-		_sim.command_choose(index)
+	if on_choose.is_valid():
+		on_choose.call(index)
+	elif _sim != null:
+		_sim.command_choose(local_player_id, index)
 
 func _on_reroll() -> void:
-	if _sim != null:
-		_sim.command_reroll()
+	if on_reroll.is_valid():
+		on_reroll.call()
+	elif _sim != null:
+		_sim.command_reroll(local_player_id)
 
-func _make_card(sim: GameSimulation, id: String, index: int) -> Button:
+func _make_card(sim: GameSimulation, player: PlayerState, id: String, index: int) -> Button:
 	var data: UpgradeData = sim.upgrades.get(id)
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(320, 430)
+	button.custom_minimum_size = Vector2(320, 360)
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	var normal := _card_style(Color("F6E7C8"), Color("C47A32"))
@@ -434,7 +495,7 @@ func _make_card(sim: GameSimulation, id: String, index: int) -> Button:
 	name_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(name_label)
-	var have := int(sim.stacks.get(id, 0))
+	var have := int(player.stacks.get(id, 0))
 	var cap := data.max_stacks if data != null else 1
 	var stacks := _label("%d / %d" % [have, cap], 24)
 	stacks.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -477,19 +538,29 @@ func _build_level_up() -> void:
 	_level_root.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Sit the cards below the rooftop so the title does not cover the defenders.
+	center.offset_top = 250.0
+	center.offset_bottom = -36.0
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_level_root.add_child(center)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 16)
+	column.add_theme_constant_override("separation", 12)
 	center.add_child(column)
-	_level_title = _label("Level 2", 54)
+	_level_title = _label("Level 2", 48)
 	_level_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_level_title)
 	_level_sub = _label("Pick one upgrade. The hill waits.", 26)
 	_level_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_level_sub)
+	_waiting = _label("", 26)
+	_waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_waiting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_waiting.custom_minimum_size = Vector2(820, 0)
+	_waiting.add_theme_color_override("font_color", Color("F0D48A"))
+	_waiting.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_waiting)
 	_card_row = HBoxContainer.new()
 	_card_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -514,6 +585,101 @@ func _build_level_up() -> void:
 	_reroll.pressed.connect(_on_reroll)
 	column.add_child(_reroll)
 
+func _waiting_text(sim: GameSimulation, player: PlayerState) -> String:
+	var names: Array[String] = []
+	for entry in sim.choosing_names():
+		if entry == player.display_name:
+			continue
+		names.append(entry)
+	if names.is_empty():
+		return ""
+	if names.size() == 1:
+		return "Waiting on %s" % names[0]
+	if names.size() == 2:
+		return "Waiting on %s and %s" % [names[0], names[1]]
+	var last := names[names.size() - 1]
+	var head := ""
+	for i in names.size() - 1:
+		if i > 0:
+			head += ", "
+		head += names[i]
+	return "Waiting on %s, and %s" % [head, last]
+
+func set_overlay(mode: String) -> void:
+	overlay_mode = mode
+	if _pause_root == null:
+		return
+	_pause_root.visible = mode != ""
+	if mode == "leave":
+		_pause_title.text = "Leave this match?"
+		_pause_body.text = "The fight keeps going until you leave."
+		_pause_resume.text = "Keep fighting"
+	else:
+		_pause_title.text = "Paused"
+		_pause_body.text = "The hill holds still."
+		_pause_resume.text = "Resume"
+
+func _build_pause() -> void:
+	_pause_root = Control.new()
+	_pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_root.visible = false
+	_pause_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_pause_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.015, 0.04, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_root.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -280.0
+	panel.offset_right = 280.0
+	panel.offset_top = -150.0
+	panel.offset_bottom = 150.0
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("2A1C16")
+	style.border_color = Color("E7D3A1")
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(16)
+	style.content_margin_left = 36.0
+	style.content_margin_right = 36.0
+	style.content_margin_top = 28.0
+	style.content_margin_bottom = 28.0
+	panel.add_theme_stylebox_override("panel", style)
+	_pause_root.add_child(panel)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 14)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(box)
+	_pause_title = _label("Paused", 48)
+	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_pause_title)
+	_pause_body = _label("The hill holds still.", 24)
+	_pause_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_body.custom_minimum_size = Vector2(440, 0)
+	box.add_child(_pause_body)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(row)
+	_pause_resume = _end_button("Resume", func() -> void:
+		if on_resume.is_valid():
+			on_resume.call()
+		else:
+			set_overlay("")
+	)
+	row.add_child(_pause_resume)
+	row.add_child(_end_button("Main Menu", func() -> void:
+		if on_menu.is_valid():
+			on_menu.call()
+		else:
+			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	))
+
 func _fit_banner() -> void:
 	var min_size := _banner.get_combined_minimum_size()
 	var width := maxf(min_size.x, 560.0)
@@ -527,8 +693,10 @@ func _fit_center(panel: Control) -> void:
 	var min_size := panel.get_combined_minimum_size()
 	# Before the first layout pass a label can report a tiny width and a huge
 	# wrapped height. Fall back to the card's real size in that case.
-	if min_size.x < 400.0 or min_size.y > 340.0 or min_size.y < 80.0:
-		min_size = Vector2(540, 228)
+	if min_size.x < 480.0 or min_size.y < 220.0:
+		min_size = Vector2(640, 320)
+	elif min_size.y > 520.0:
+		min_size.y = 360.0
 	panel.offset_left = -min_size.x * 0.5
 	panel.offset_right = min_size.x * 0.5
 	panel.offset_top = -min_size.y * 0.5

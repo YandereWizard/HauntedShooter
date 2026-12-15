@@ -1,0 +1,517 @@
+extends Node
+
+## Title, settings, and the private lobby. The full-screen UI root ignores the
+## mouse so a backdrop cannot swallow clicks meant for the buttons.
+
+const COAT_SWATCH: Array[Color] = [
+	Color("F08A24"),
+	Color("1A4FA8"),
+	Color("1B7A3A"),
+	Color("6E2E9A"),
+]
+
+var _db: ContentDB
+var _ui: Control
+var _title: Label
+var _subtitle: Label
+var _notice: Label
+var _panel: PanelContainer
+var _body: VBoxContainer
+var _screen := "title"
+var _notice_text := ""
+var _launching := false
+var _capture := false
+var _clock := 0.0
+var _roster_key := ""
+var _roster_box: VBoxContainer
+var _host_status: Label
+var _join_status: Label
+var _port_edit: LineEdit
+var _address_edit: LineEdit
+var _name_edit: LineEdit
+
+func _ready() -> void:
+	_db = ContentDB.load_default()
+	var backdrop := preload("res://scripts/view/menu_backdrop.gd").new()
+	backdrop.name = "Backdrop"
+	backdrop.build(_db.config)
+	add_child(backdrop)
+	_build_ui()
+	if Net.notice != "":
+		_notice_text = Net.notice
+		Net.notice = ""
+	_show_title()
+	if OS.get_environment("HAUNTED_CAPTURE") == "menu":
+		_capture = true
+		_tour()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late":
+		call_deferred("_play_solo")
+
+func _process(delta: float) -> void:
+	_clock += delta
+	if _title != null and _screen == "title":
+		# The turret finial reaches y=126. Keep the subtitle's glyphs above it.
+		var bob := sin(_clock * 1.3) * 2.5
+		_title.position.y = -18.0 + bob
+		if _subtitle != null:
+			_subtitle.position.y = 86.0 + bob
+	if _capture:
+		return
+	var session: CoopSession = Net.session
+	if session != null and session.phase == CoopSession.PHASE_PLAYING and not _launching:
+		_launching = true
+		get_tree().call_deferred("change_scene_to_file", Net.BATTLE_SCENE)
+		return
+	if _screen == "join" and session != null:
+		if session.phase == CoopSession.PHASE_LOBBY:
+			_show_client_lobby()
+		elif session.phase == CoopSession.PHASE_IDLE and session.notice != "":
+			_set_join_status(session.notice)
+	if _screen == "host" or _screen == "client":
+		_sync_roster()
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "UILayer"
+	add_child(layer)
+	_ui = Control.new()
+	_ui.name = "UI"
+	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_ui)
+	_title = _title_label("Haunted Shooter")
+	_title.position = Vector2(160, -18)
+	_title.size = Vector2(1600, 96)
+	_ui.add_child(_title)
+	_subtitle = UiKit.label("Hold the rooftop.", 28, Color("E7D3A1"))
+	_subtitle.position = Vector2(160, 86)
+	_subtitle.size = Vector2(1600, 36)
+	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ui.add_child(_subtitle)
+	_notice = UiKit.label("", 24, Color("F0D48A"))
+	_notice.position = Vector2(200, 168)
+	_notice.size = Vector2(1520, 64)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.visible = false
+	_ui.add_child(_notice)
+	_panel = UiKit.panel()
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ui.add_child(_panel)
+	_body = VBoxContainer.new()
+	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_theme_constant_override("separation", 14)
+	_panel.add_child(_body)
+
+func _show_title() -> void:
+	_screen = "title"
+	_title.visible = true
+	_subtitle.visible = true
+	_notice.visible = _notice_text != ""
+	_notice.text = _notice_text
+	_fill([
+		UiKit.button("Play Solo", _play_solo),
+		UiKit.button("Host Co-op", _open_host),
+		UiKit.button("Join Co-op", _show_join),
+		UiKit.button("Settings", _show_settings),
+		UiKit.button("Quit", _quit_game),
+	])
+
+func _show_settings() -> void:
+	_screen = "settings"
+	_title.visible = false
+	_subtitle.visible = false
+	_notice.visible = false
+	var heading := UiKit.label("Settings", 40)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var volume_label := UiKit.label("Master volume", 26)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 100.0
+	slider.step = 1.0
+	slider.value = round(Net.volume * 100.0)
+	slider.custom_minimum_size = Vector2(440, 32)
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.mouse_filter = Control.MOUSE_FILTER_STOP
+	var readout := UiKit.label("%d%%" % int(slider.value), 24, Color("E7D3A1"))
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	slider.value_changed.connect(func(value: float) -> void:
+		Net.volume = clampf(value / 100.0, 0.0, 1.0)
+		Net.apply_audio()
+		Net.save_settings()
+		readout.text = "%d%%" % int(round(value))
+	)
+	var fullscreen := CheckButton.new()
+	fullscreen.text = "Fullscreen"
+	fullscreen.button_pressed = Net.fullscreen
+	fullscreen.focus_mode = Control.FOCUS_NONE
+	fullscreen.mouse_filter = Control.MOUSE_FILTER_STOP
+	fullscreen.add_theme_font_size_override("font_size", 28)
+	fullscreen.add_theme_color_override("font_color", Color("F6EBD4"))
+	fullscreen.add_theme_color_override("font_hover_color", Color("FFF8E8"))
+	fullscreen.add_theme_color_override("font_pressed_color", Color("E7D3A1"))
+	fullscreen.toggled.connect(func(on: bool) -> void:
+		Net.fullscreen = on
+		Net.apply_display()
+		Net.save_settings()
+	)
+	_fill([heading, volume_label, slider, readout, fullscreen, UiKit.button("Back", _show_title)])
+
+func _open_host() -> void:
+	_remember_name()
+	var port := Net.last_port
+	if Net.session == null or not Net.session.is_host or Net.session.phase != CoopSession.PHASE_LOBBY:
+		var session := CoopSession.new()
+		var err := session.host_lobby(port, Net.player_name, _db)
+		if err != "":
+			_notice_text = err
+			_show_title()
+			return
+		Net.session = session
+	_show_host()
+
+func _show_host() -> void:
+	_screen = "host"
+	_title.visible = false
+	_subtitle.visible = false
+	_notice.visible = false
+	_roster_key = ""
+	var heading := UiKit.label("Host a private lobby", 36)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name_edit = UiKit.line_edit("Your name")
+	_name_edit.text = Net.player_name
+	_name_edit.text_submitted.connect(func(_text: String) -> void:
+		_apply_host_name()
+	)
+	_port_edit = UiKit.line_edit("24555")
+	_port_edit.text = str(Net.session.port)
+	_port_edit.text_submitted.connect(func(_text: String) -> void:
+		_apply_port()
+	)
+	var ips := UiKit.label(_address_block(), 22, Color("E7D3A1"))
+	ips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ips.custom_minimum_size = Vector2(440, 0)
+	var hint := UiKit.label(_forward_hint(), 20, Color("CDB892"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(440, 0)
+	_roster_box = VBoxContainer.new()
+	_roster_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_roster_box.add_theme_constant_override("separation", 8)
+	_host_status = UiKit.label("", 22, Color("F0D48A"))
+	_host_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_host_status.custom_minimum_size = Vector2(440, 0)
+	var ready := UiKit.button("Ready", _toggle_ready)
+	var start := UiKit.button("Start", _start_match)
+	var back := UiKit.button("Back", _leave_lobby)
+	_fill([heading, _name_edit, _port_edit, ips, hint, _roster_box, _host_status, ready, start, back])
+	_sync_roster()
+
+func _show_join() -> void:
+	_screen = "join"
+	_title.visible = false
+	_subtitle.visible = false
+	_notice.visible = false
+	if Net.session != null and Net.session.phase == CoopSession.PHASE_CONNECTING:
+		Net.session.leave()
+		Net.session = null
+	var heading := UiKit.label("Join a private lobby", 36)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name_edit = UiKit.line_edit("Your name")
+	_name_edit.text = Net.player_name
+	_address_edit = UiKit.line_edit("192.168.1.20:24555")
+	_address_edit.text = Net.last_address
+	_join_status = UiKit.label("", 22, Color("F0D48A"))
+	_join_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_join_status.custom_minimum_size = Vector2(440, 0)
+	var connect := UiKit.button("Connect", _connect)
+	var back := UiKit.button("Back", _show_title)
+	_fill([heading, _name_edit, _address_edit, _join_status, connect, back])
+
+func _show_client_lobby() -> void:
+	_screen = "client"
+	_title.visible = false
+	_subtitle.visible = false
+	_notice.visible = false
+	_roster_key = ""
+	var heading := UiKit.label("Waiting for the host to start", 34)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.custom_minimum_size = Vector2(440, 0)
+	_roster_box = VBoxContainer.new()
+	_roster_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_roster_box.add_theme_constant_override("separation", 8)
+	_host_status = UiKit.label("The host starts the match. Mark ready when you are.", 22, Color("E7D3A1"))
+	_host_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_host_status.custom_minimum_size = Vector2(440, 0)
+	_fill([
+		heading,
+		_roster_box,
+		_host_status,
+		UiKit.button("Ready", _toggle_ready),
+		UiKit.button("Back", _leave_lobby),
+	])
+	_sync_roster()
+
+func _quit_game() -> void:
+	get_tree().quit()
+
+func _play_solo() -> void:
+	_remember_name()
+	_notice_text = ""
+	if Net.session != null:
+		Net.session.leave()
+		Net.session = null
+	Net.extras.clear()
+	_launching = true
+	get_tree().change_scene_to_file(Net.BATTLE_SCENE)
+
+func _connect() -> void:
+	_remember_name()
+	var parsed := CoopSession.parse_address(_address_edit.text if _address_edit != null else "")
+	if not bool(parsed.get("ok", false)):
+		_set_join_status("Enter an address like 192.168.1.20:24555.")
+		return
+	var host := str(parsed["host"])
+	var port := int(parsed["port"])
+	Net.last_address = "%s:%d" % [host, port]
+	Net.last_port = port
+	Net.save_settings()
+	var session := CoopSession.new()
+	var err := session.join_lobby(host, port, Net.player_name, _db)
+	if err != "":
+		_set_join_status(err)
+		return
+	Net.session = session
+	_set_join_status("Connecting to %s…" % Net.last_address)
+
+func _start_match() -> void:
+	if Net.session == null:
+		return
+	_apply_host_name()
+	_apply_port()
+	if Net.session == null or Net.session.phase != CoopSession.PHASE_LOBBY:
+		return
+	var err := Net.session.start_match()
+	if err != "" and _host_status != null:
+		_host_status.text = err
+
+func _toggle_ready() -> void:
+	if Net.session == null:
+		return
+	Net.session.set_ready(not Net.session.local_ready())
+	_roster_key = ""
+	_sync_roster()
+
+func _leave_lobby() -> void:
+	if Net.session != null:
+		Net.session.leave()
+		Net.session = null
+	_show_title()
+
+func _apply_host_name() -> void:
+	if _name_edit == null or Net.session == null:
+		return
+	Net.player_name = CoopSession.clean_name(_name_edit.text)
+	Net.save_settings()
+	Net.session.rename_local(Net.player_name)
+	_roster_key = ""
+
+func _apply_port() -> void:
+	if _port_edit == null or Net.session == null or not Net.session.is_host:
+		return
+	if not _port_edit.text.is_valid_int():
+		if _host_status != null:
+			_host_status.text = "Use a port from 1 to 65535."
+		return
+	var port := int(_port_edit.text)
+	if port < 1 or port > 65535:
+		if _host_status != null:
+			_host_status.text = "Use a port from 1 to 65535."
+		return
+	if port == Net.session.port:
+		return
+	var err := Net.session.rebind(port)
+	if err != "":
+		if _host_status != null:
+			_host_status.text = err
+		_port_edit.text = str(Net.last_port)
+		return
+	Net.last_port = port
+	Net.save_settings()
+	_roster_key = ""
+	_show_host()
+
+func _remember_name() -> void:
+	if _name_edit != null:
+		Net.player_name = CoopSession.clean_name(_name_edit.text)
+		Net.save_settings()
+
+func _sync_roster() -> void:
+	if _roster_box == null or Net.session == null:
+		return
+	var key := ""
+	for slot in Net.session.slots:
+		key += "%s|%s|%s|%s;" % [str(slot["slot"]), str(slot["name"]), "1" if slot["ready"] else "0", "1" if slot["active"] else "0"]
+	if Net.session.notice != "":
+		key += Net.session.notice
+	if key == _roster_key:
+		return
+	_roster_key = key
+	for child in _roster_box.get_children():
+		child.queue_free()
+	for slot in Net.session.slots:
+		_roster_box.add_child(_player_row(slot))
+	if _host_status != null and _screen == "host" and Net.session.notice != "":
+		_host_status.text = Net.session.notice
+	_place_panel()
+
+func _player_row(slot: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	var swatch := ColorRect.new()
+	swatch.custom_minimum_size = Vector2(22, 22)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	swatch.color = COAT_SWATCH[int(slot["coat"]) % 4]
+	swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(swatch)
+	var ready := "  ·  ready" if bool(slot["ready"]) else ""
+	var away := "" if bool(slot["active"]) else "  (away)"
+	var text := "%s  ·  %s%s%s" % [str(slot["name"]), CoopSession.coat_name(int(slot["coat"])), ready, away]
+	row.add_child(UiKit.label(text, 24))
+	return row
+
+func _address_block() -> String:
+	var port := Net.session.port if Net.session != null else Net.last_port
+	var lines: PackedStringArray = PackedStringArray()
+	for address in CoopSession.local_ipv4():
+		lines.append("%s:%d" % [address, port])
+	lines.append("127.0.0.1:%d" % port)
+	return "Your address\n" + "\n".join(lines)
+
+func _forward_hint() -> String:
+	var port := Net.session.port if Net.session != null else Net.last_port
+	return "Friends on your network use one of these addresses. Over the internet, forward UDP %d on your router, or use a VPN such as Tailscale or ZeroTier. There is no public matchmaking." % port
+
+func _set_join_status(text: String) -> void:
+	if _join_status != null:
+		_join_status.text = text
+
+func _fill(nodes: Array) -> void:
+	for child in _body.get_children():
+		_body.remove_child(child)
+		child.queue_free()
+	for node in nodes:
+		_body.add_child(node)
+	_place_panel()
+
+func _place_panel() -> void:
+	var min_size := _panel.get_combined_minimum_size()
+	var width := clampf(maxf(min_size.x, 512.0), 512.0, 680.0)
+	var height := maxf(min_size.y, 80.0)
+	var x := 1920.0 - 72.0 - width
+	var top := 188.0 if _title.visible else 28.0
+	var y := (1080.0 - height) * 0.5
+	var limit := 1080.0 - 36.0 - height
+	y = clampf(y, top, maxf(top, limit))
+	_panel.position = Vector2(x, y)
+	_panel.size = Vector2(width, height)
+
+func _title_label(text: String) -> Label:
+	var node := UiKit.label(text, 84)
+	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	node.add_theme_constant_override("outline_size", 8)
+	node.add_theme_color_override("font_outline_color", Color("4A1428"))
+	return node
+
+func find_button(text: String) -> Button:
+	return _find_button(self, text)
+
+func _find_button(node: Node, text: String) -> Button:
+	if node is Button and (node as Button).text == text:
+		return node
+	for child in node.get_children():
+		var found := _find_button(child, text)
+		if found != null:
+			return found
+	return null
+
+func controls_block_clicks() -> bool:
+	if _ui == null or _ui.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return true
+	return _buttons_eat_input(self)
+
+func _buttons_eat_input(node: Node) -> bool:
+	if node is Button and (node as Button).mouse_filter != Control.MOUSE_FILTER_STOP:
+		return true
+	for child in node.get_children():
+		if _buttons_eat_input(child):
+			return true
+	return false
+
+func _tour() -> void:
+	_frame_window()
+	await _frames(10)
+	_place_panel()
+	await _shot("menu_main")
+	_show_settings()
+	await _frames(2)
+	_place_panel()
+	await _shot("menu_settings")
+	Net.player_name = "Ada"
+	_show_join()
+	await _frames(2)
+	_place_panel()
+	await _shot("menu_join")
+	_name_edit = null
+	_screen = "title"
+	Net.player_name = "Host"
+	_open_host()
+	if Net.session == null:
+		print("capture host failed")
+		get_tree().quit(1)
+		return
+	var ada := CoopSession.new()
+	var bo := CoopSession.new()
+	var port := Net.session.port
+	ada.join_lobby("127.0.0.1", port, "Ada", _db)
+	bo.join_lobby("127.0.0.1", port, "Bo", _db)
+	Net.extras = [ada, bo]
+	var spins := 0
+	while spins < 180 and Net.session.slots.size() < 3:
+		await get_tree().process_frame
+		spins += 1
+	ada.set_ready(true)
+	await _frames(8)
+	_roster_key = ""
+	_sync_roster()
+	_place_panel()
+	await _shot("menu_lobby")
+	print("lobby slots ", Net.session.slots.size(), " after ", spins)
+	if Net.session.slots.size() < 3:
+		get_tree().quit(1)
+		return
+	Net.capture_coop = true
+	var err := Net.session.start_match(11)
+	print("capture start ", err)
+	get_tree().change_scene_to_file(Net.BATTLE_SCENE)
+
+func _frames(count: int) -> void:
+	for _i in count:
+		await get_tree().process_frame
+
+func _frame_window() -> void:
+	get_window().mode = Window.MODE_WINDOWED
+	get_window().borderless = true
+	get_window().size = Vector2i(1920, 1080)
+	get_window().position = Vector2i(0, 0)
+
+func _shot(name: String) -> void:
+	_place_panel()
+	await get_tree().process_frame
+	_place_panel()
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var path := "res://docs/screenshots/%s.png" % name
+	var err := image.save_png(ProjectSettings.globalize_path(path))
+	print("shot ", name, " ", image.get_width(), "x", image.get_height(), " err=", err)

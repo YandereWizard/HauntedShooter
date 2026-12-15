@@ -6,11 +6,11 @@
 script = ExtResource("1_enemy")
 id = "fast_skeleton"
 display_name = "Fast Skeleton"
-max_health = 26.0
-move_speed = 128.0
-attack_damage = 11.0
-attack_interval = 0.55
-attack_windup = 0.22
+max_health = 30.0
+move_speed = 210.0
+attack_damage = 7.0
+attack_interval = 0.85
+attack_windup = 0.10
 attack_range = 0.0
 body_height = 118.0
 body_radius = 20.0

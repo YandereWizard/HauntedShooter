@@ -26,36 +26,72 @@ var _accum := 0.0
 var _shake := 0.0
 var _capturing := false
 var _hold_level_up := false
+var _online := false
+var _solo_paused := false
+var _session: CoopSession
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
 	_art = ArtBank.new()
 	_art.load_all()
 	_build_tree()
-	sim = GameSimulation.new()
-	var seed_value := int(Time.get_unix_time_from_system() * 1000.0) % 100000
-	var env_seed := OS.get_environment("HAUNTED_SEED")
-	if env_seed.is_valid_int():
-		seed_value = env_seed.to_int()
-	sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression)
+	var session: CoopSession = Net.session if Net.session != null and Net.session.phase == CoopSession.PHASE_PLAYING else null
+	if session != null:
+		_online = true
+		_session = session
+		local_player_id = session.local_slot
+		_hud.local_player_id = local_player_id
+		if session.is_host:
+			sim = session.sim
+		else:
+			sim = session.replica
+		session.restarted.connect(_on_match_restarted)
+	else:
+		sim = GameSimulation.new()
+		var seed_value := int(Time.get_unix_time_from_system() * 1000.0) % 100000
+		var env_seed := OS.get_environment("HAUNTED_SEED")
+		if env_seed.is_valid_int():
+			seed_value = env_seed.to_int()
+		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression)
 	_shots.sim = sim
-	if OS.get_environment("HAUNTED_CAPTURE") == "1":
+	_wire_hud()
+	if OS.get_environment("HAUNTED_CAPTURE") == "1" and not _online:
 		_capturing = true
-		get_window().borderless = true
-		get_window().size = Vector2i(1920, 1080)
-		get_window().position = Vector2i(0, 0)
+		_frame_window()
 		_run_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "late" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_late_capture()
+	elif Net.capture_coop and _online:
+		_capturing = true
+		_frame_window()
+		_run_coop_capture()
 
 func _process(delta: float) -> void:
 	if _capturing or sim == null:
 		return
-	_accum += delta
-	var guard := 0
-	while _accum >= STEP and guard < 5:
-		sim.tick(STEP)
-		_apply_events(sim.consume_events(), true)
-		_accum -= STEP
-		guard += 1
+	if _online and (_session == null or _session.phase != CoopSession.PHASE_PLAYING):
+		return
+	if not _solo_paused:
+		_accum += delta
+		var guard := 0
+		while _accum >= STEP and guard < 5:
+			if _online and _session.is_host:
+				_apply_events(_session.tick_host(STEP), true)
+			elif _online:
+				_accum = 0.0
+				break
+			else:
+				sim.tick(STEP)
+				_apply_events(sim.consume_events(), true)
+			_accum -= STEP
+			guard += 1
+		if _online and not _session.is_host:
+			var snap := _session.presentation_snapshot()
+			if not snap.is_empty():
+				sim.apply_snapshot(snap)
+			_apply_events(_session.take_events(), true)
 	_shake = maxf(_shake - delta, 0.0)
 	if _shake > 0.0:
 		_world.position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake * 10.0
@@ -65,11 +101,23 @@ func _process(delta: float) -> void:
 	_hud.refresh(sim)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if sim == null:
+	if sim == null or _capturing:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST:
+			return
+		if _online:
+			_hud.set_overlay("" if _hud.overlay_mode == "leave" else "leave")
+		else:
+			_solo_paused = not _solo_paused
+			_hud.set_overlay("pause" if _solo_paused else "")
+		get_viewport().set_input_as_handled()
 		return
 	if sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST:
 		if event.is_action_pressed("ui_accept"):
-			get_tree().reload_current_scene()
+			_retry_match()
+		return
+	if _solo_paused or _hud.overlay_mode != "":
 		return
 	if sim.phase == GameSimulation.Phase.LEVEL_UP:
 		return
@@ -78,7 +126,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
 			var enemy_id := _enemy_at(get_global_mouse_position())
 			if enemy_id >= 0:
-				sim.command_priority(local_player_id, enemy_id)
+				_focus_enemy(enemy_id)
 
 func _build_tree() -> void:
 	_world = Node2D.new()
@@ -117,6 +165,80 @@ func _build_tree() -> void:
 	_sfx.setup()
 	_wisps.bind(_hud, _sfx)
 	_hud.bind_wisps(_wisps)
+
+func _wire_hud() -> void:
+	_hud.on_choose = _choose_card
+	_hud.on_reroll = _reroll_card
+	_hud.on_retry = _retry_match
+	_hud.on_menu = _leave_to_menu
+	_hud.on_resume = _resume_solo
+
+func _choose_card(index: int) -> void:
+	if _online and _session != null:
+		_session.send_choose(index)
+	elif sim != null:
+		sim.command_choose(local_player_id, index)
+
+func _reroll_card() -> void:
+	if _online and _session != null:
+		_session.send_reroll()
+	elif sim != null:
+		sim.command_reroll(local_player_id)
+
+func _focus_enemy(enemy_id: int) -> void:
+	if _online and _session != null:
+		_session.send_focus(enemy_id)
+	elif sim != null:
+		sim.command_priority(local_player_id, enemy_id)
+
+func _retry_match() -> void:
+	if _online and _session != null:
+		_session.restart_match()
+		return
+	get_tree().reload_current_scene()
+
+func _resume_solo() -> void:
+	_solo_paused = false
+	_hud.set_overlay("")
+
+func _leave_to_menu() -> void:
+	_solo_paused = false
+	if _session != null:
+		_session.leave()
+	if Net.session == _session:
+		Net.session = null
+	Net.extras.clear()
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+func _on_match_restarted() -> void:
+	if _session == null:
+		return
+	if _session.is_host:
+		sim = _session.sim
+	else:
+		sim = _session.replica
+	_shots.sim = sim
+	_clear_actors()
+	if sim != null:
+		_hud.settle_xp(sim.xp)
+		_sync_views()
+		_hud.refresh(sim)
+
+func _clear_actors() -> void:
+	for id in _enemy_views.keys():
+		(_enemy_views[id] as Node).queue_free()
+	_enemy_views.clear()
+	for id in _player_views.keys():
+		(_player_views[id] as Node).queue_free()
+	_player_views.clear()
+	_fx.clear()
+	_wisps.clear_flight()
+
+func _frame_window() -> void:
+	get_window().mode = Window.MODE_WINDOWED
+	get_window().borderless = true
+	get_window().size = Vector2i(1920, 1080)
+	get_window().position = Vector2i(0, 0)
 
 func _sync_views() -> void:
 	var local := sim.player_by_id(local_player_id)
@@ -288,6 +410,36 @@ func _run_capture() -> void:
 	print("CAPTURE_DONE phase=", sim.phase)
 	get_tree().quit(0)
 
+func _run_late_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_fast_forward(func() -> bool:
+		if sim.wave_index < 14 or sim.phase != GameSimulation.Phase.COMBAT:
+			return false
+		var climbing := 0
+		var attacking := 0
+		var alive := 0
+		for enemy in sim.enemies:
+			if enemy.hp <= 0.0:
+				continue
+			alive += 1
+			if enemy.attacking:
+				attacking += 1
+			elif enemy.y < sim.config.spawn_y - 120.0:
+				climbing += 1
+		# Late waves rarely hold more than about ten at once. Six, with a few
+		# still on the slope, is the crowd the player actually sees.
+		return alive >= 6 and climbing >= 3 and attacking < alive
+	, 50000)
+	if sim.wave_index < 14 or sim.phase != GameSimulation.Phase.COMBAT:
+		print("LATE_CAPTURE_MISS wave=", sim.wave_index + 1, " phase=", sim.phase, " enemies=", sim.enemies.size())
+		get_tree().quit(1)
+		return
+	print("late wave=", sim.wave_index + 1, " enemies=", sim.enemies.size(), " phase=", sim.phase)
+	await _shot("wave_15")
+	print("LATE_CAPTURE_DONE")
+	get_tree().quit(0)
+
 func _settle_wisps() -> void:
 	_wisps.clear_flight()
 	_hud.settle_xp(sim.xp)
@@ -364,16 +516,23 @@ func _auto_pick() -> bool:
 		"damage", "fire_rate", "reload_speed", "pierce", "repair", "max_hp",
 		"crit_chance", "projectile_speed", "crit_damage", "xp_gain", "move_speed",
 	]
+	var player: PlayerState = null
+	for candidate in sim.players:
+		if candidate.choosing:
+			player = candidate
+			break
+	if player == null:
+		return false
 	var best := 0
 	var best_rank := 99
-	for i in sim.offer_ids.size():
-		var rank := order.find(sim.offer_ids[i])
+	for i in player.offer_ids.size():
+		var rank := order.find(player.offer_ids[i])
 		if rank < 0:
 			rank = 50
 		if rank < best_rank:
 			best_rank = rank
 			best = i
-	return sim.command_choose(best)
+	return sim.command_choose(player.id, best)
 
 func _reload_ratio_between(low: float, high: float) -> bool:
 	for player in sim.players:
@@ -436,6 +595,77 @@ func _force_loss_scene() -> void:
 	_sync_views()
 	_hud.refresh(sim)
 
+
+func _run_coop_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	Net.hold_net = true
+	sim.phase_time = sim.config.prep_seconds
+	var steps := 0
+	while steps < 900 and not _deck_ready():
+		sim.tick(STEP)
+		sim.consume_events()
+		steps += 1
+	Net.hold_net = false
+	_fx.clear()
+	_wisps.clear_flight()
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("coop_defenders")
+	for player in sim.players:
+		player.cooldown = 30.0
+	sim.level = 2
+	sim.pending_level_ups = 1
+	sim.tick(STEP)
+	sim.consume_events()
+	_hud.flourish = _hud.FLOURISH_CARDS
+	_hud.refresh(sim)
+	await _shot("coop_level_up")
+	if not Net.extras.is_empty():
+		(Net.extras[0] as CoopSession).leave()
+	var waits := 0
+	while waits < 40:
+		await get_tree().process_frame
+		waits += 1
+		var dropped := sim.player_by_id(2)
+		if dropped != null and not dropped.active:
+			break
+	for player in sim.players:
+		if player.active and player.choosing:
+			sim.command_choose(player.id, 0)
+	var settle := 0
+	while settle < 180 and not _deck_ready():
+		sim.tick(STEP)
+		sim.consume_events()
+		settle += 1
+	_hud.flourish = _hud.FLOURISH_IDLE
+	_fx.clear()
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("coop_inactive")
+	print("CAPTURE_COOP_DONE active=", _active_count(), " phase=", sim.phase)
+	get_tree().quit(0)
+
+func _deck_ready() -> bool:
+	if sim == null or sim.phase != GameSimulation.Phase.COMBAT or sim.enemies.is_empty():
+		return false
+	var braced := 0
+	for player in sim.players:
+		if not player.active:
+			continue
+		if sim.current_target(player) == null:
+			return false
+		if absf(player.x - player.goal_x) > 8.0:
+			return false
+		braced += 1
+	return braced >= 2
+
+func _active_count() -> int:
+	var count := 0
+	for player in sim.players:
+		if player.active:
+			count += 1
+	return count
 
 func _shot(name: String) -> void:
 	_sync_views()
