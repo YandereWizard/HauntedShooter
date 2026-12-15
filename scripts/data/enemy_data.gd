@@ -20,3 +20,5 @@ class_name EnemyData
 @export var body_radius: float = 22.0
 ## Team XP granted when this enemy is killed.
 @export var xp_reward: float = 8.0
+## Coins paid to the defender whose bullet landed the kill.
+@export var coin_reward: int = 1

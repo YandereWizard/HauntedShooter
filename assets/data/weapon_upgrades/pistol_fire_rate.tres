@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pistol_fire_rate"
+weapon_id = "starter_pistol"
+display_name = "Quick Trigger"
+effect_text = "+6% pistol fire rate"
+max_stacks = 3
+effect = 1
+amount = 0.06
+price = 14

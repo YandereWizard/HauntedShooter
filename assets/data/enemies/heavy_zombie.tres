@@ -15,3 +15,4 @@ attack_range = 0.0
 body_height = 132.0
 body_radius = 40.0
 xp_reward = 20.0
+coin_reward = 3

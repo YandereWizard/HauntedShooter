@@ -63,6 +63,8 @@ var _pause_panel: PanelContainer
 var _remote_root: Control
 var _remote_title: Label
 var _shown_speed := 1
+var _coins_label: Label
+var shop_panel
 
 func build() -> void:
 	_build_top_bar()
@@ -70,6 +72,9 @@ func build() -> void:
 	_build_banner()
 	_build_end_panel()
 	_build_level_up()
+	shop_panel = preload("res://scripts/view/shop_panel.gd").new()
+	shop_panel.name = "Shop"
+	add_child(shop_panel)
 	_build_pause()
 	_build_chrome()
 
@@ -103,6 +108,8 @@ func refresh(sim: GameSimulation) -> void:
 		_progress.value = 0
 	elif sim.phase == GameSimulation.Phase.LEVEL_UP:
 		_left_label.text = "Level up"
+	elif sim.phase == GameSimulation.Phase.SHOP:
+		_left_label.text = "Shop"
 	elif sim.phase == GameSimulation.Phase.WON:
 		_left_label.text = "Clear"
 	else:
@@ -112,8 +119,17 @@ func refresh(sim: GameSimulation) -> void:
 	var shooter := _local_defender()
 	if shooter == null and not sim.players.is_empty():
 		shooter = sim.players[0]
-	_ammo_label.text = "0 / ∞" if shooter == null else "%d / ∞" % shooter.ammo
+	if shooter == null:
+		_ammo_label.text = "0 / ∞"
+		_coins_label.text = "Coins  0"
+	else:
+		var gun: WeaponData = sim.weapons.get(shooter.weapon_id)
+		var gun_name := gun.display_name if gun != null else "Gun"
+		_ammo_label.text = "%s   %d / ∞" % [gun_name, shooter.ammo]
+		_coins_label.text = "Coins  %d" % shooter.coins
 	_refresh_level_up(sim)
+	if shop_panel != null:
+		shop_panel.refresh(sim, local_player_id)
 
 	var show_banner := sim.phase == GameSimulation.Phase.PREP
 	_banner.visible = show_banner
@@ -217,6 +233,16 @@ func _build_top_bar() -> void:
 	_kills_label = _label("Kills  0", 30)
 	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	kill_box.add_child(_kills_label)
+	_coins_label = _label("Coins  0", 26)
+	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_coins_label.add_theme_color_override("font_color", Color("F0C14A"))
+	kill_box.add_child(_coins_label)
+
+
+func coin_home() -> Vector2:
+	if _coins_label == null:
+		return Vector2(1680, 90)
+	return _coins_label.get_global_rect().get_center()
 
 func _build_banner() -> void:
 	_banner = PanelContainer.new()

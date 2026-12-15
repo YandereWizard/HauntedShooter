@@ -7,6 +7,8 @@ var _idle: Array = []
 var _walk: Array = []
 var _attack: Array = []
 var _attack_scale: float = 1.0
+var _sets: Dictionary = {}
+var _weapon_id := ""
 var _last_x: float = 0.0
 var _height: float = 110.0
 var _reloading: bool = false
@@ -14,6 +16,8 @@ var _reload_ratio: float = 0.0
 var _aim_raise: float = 0.0
 var _aim_target := Vector2.ZERO
 var _show_aim := false
+var _muzzle_forward := 0.0
+var _muzzle_frac := 0.34
 var _coat_mat: ShaderMaterial
 var _grey_mat: ShaderMaterial
 var _coat_applied := -1
@@ -34,10 +38,8 @@ const STATUS_SIZE := 11
 
 func setup(id: int, art: Dictionary) -> void:
 	player_id = id
-	_idle = art.get("idle", [])
-	_walk = art.get("walk", [])
-	_attack = art.get("attack", [])
-	_attack_scale = float(art.get("attack_scale", 1.0))
+	_sets["starter_pistol"] = art
+	_apply_art(art)
 	_sprite = Sprite2D.new()
 	_sprite.centered = true
 	_sprite.z_as_relative = true
@@ -45,6 +47,32 @@ func setup(id: int, art: Dictionary) -> void:
 	add_child(_sprite)
 	z_as_relative = false
 	z_index = 2000 + id
+
+
+func bind_weapons(sets: Dictionary) -> void:
+	for id in sets.keys():
+		_sets[str(id)] = sets[id]
+	var current := _weapon_id
+	_weapon_id = ""
+	if current != "":
+		_use_weapon(current)
+
+
+func _use_weapon(weapon_id: String) -> void:
+	if weapon_id == _weapon_id and not _idle.is_empty():
+		return
+	_weapon_id = weapon_id
+	var art: Dictionary = _sets.get(weapon_id, {})
+	if (art.get("attack", []) as Array).is_empty() and (art.get("idle", []) as Array).is_empty():
+		art = _sets.get("starter_pistol", art)
+	_apply_art(art)
+
+
+func _apply_art(art: Dictionary) -> void:
+	_idle = art.get("idle", [])
+	_walk = art.get("walk", [])
+	_attack = art.get("attack", [])
+	_attack_scale = float(art.get("attack_scale", 1.0))
 
 func sync(player: PlayerState, sim: GameSimulation) -> void:
 	_active = player.active
@@ -57,6 +85,7 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 		_apply_coat(player.coat)
 	else:
 		_apply_inactive()
+	_use_weapon(player.weapon_id)
 	var step := absf(player.x - _last_x)
 	var moving := player.active and step > 0.35 and step < 40.0
 	_last_x = player.x
@@ -75,8 +104,10 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	_show_aim = false
 	_aim_raise = 0.0
 	if target != null and not _reloading:
-		var aim_scale := sim.aim_rate_scale(player, target)
 		var weapon: WeaponData = sim.weapons.get(player.weapon_id)
+		_muzzle_forward = weapon.muzzle_forward if weapon != null else 0.0
+		_muzzle_frac = weapon.muzzle_height_frac if weapon != null and weapon.muzzle_height_frac > 0.0 else sim.config.muzzle_height_frac
+		var aim_scale := sim.aim_scale_for(player, target, weapon)
 		var full := 0.36
 		if weapon != null:
 			full = 1.0 / maxf(sim.aimed_shots_per_second(player, weapon, target), 0.01)
@@ -121,7 +152,7 @@ func _draw() -> void:
 	var shadow := 0.34 if _active else 0.14
 	DrawUtil.ellipse(self, Vector2(0.0, -14.0), _height * 0.12, 3.0, Color(0, 0, 0, shadow))
 	if _show_aim:
-		var muzzle := Vector2(38.0, -_height * 0.34)
+		var muzzle := _muzzle_local()
 		var aim := _aim_target - position
 		var color := Color(0.98, 0.88, 0.55, 0.42 + 0.4 * _aim_raise)
 		var dir := (aim - muzzle).normalized()
@@ -133,6 +164,10 @@ func _draw() -> void:
 	_draw_tags()
 	if _sprite.texture == null:
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
+
+func _muzzle_local() -> Vector2:
+	return Vector2(38.0 + _muzzle_forward, -_height * _muzzle_frac)
+
 
 func _draw_reload(bar: Rect2) -> void:
 	draw_rect(bar, Color(0.12, 0.08, 0.06, 0.9), true)

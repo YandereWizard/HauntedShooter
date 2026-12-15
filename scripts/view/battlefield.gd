@@ -19,6 +19,8 @@ var _players_root: Node2D
 var _shots
 var _fx
 var _wisps
+var _coins
+var _defenses
 var _hud
 var _sfx
 var _enemy_views: Dictionary = {}
@@ -53,7 +55,7 @@ func _ready() -> void:
 		var env_seed := OS.get_environment("HAUNTED_SEED")
 		if env_seed.is_valid_int():
 			seed_value = env_seed.to_int()
-		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression)
+		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses)
 	_shots.sim = sim
 	_wire_hud()
 	if OS.get_environment("HAUNTED_CAPTURE") == "1" and not _online:
@@ -72,6 +74,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_ui_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "armory" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_armory_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -84,6 +90,9 @@ func _process(delta: float) -> void:
 		return
 	var speed := _match_speed()
 	var menu_paused := _menu_open or _menu_paused()
+	# The shop countdown is a sim timer. Holding it here keeps a menu pause
+	# from burning the ready timeout while level-up and the shop stay paused.
+	sim.set_menu_hold(menu_paused)
 	Net.presentation_scale = 0.0 if menu_paused else speed
 	if not menu_paused:
 		_accum += delta * speed
@@ -140,6 +149,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if sim.phase == GameSimulation.Phase.LEVEL_UP:
 		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key := event as InputEventKey
+		if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.COMBAT or sim.phase == GameSimulation.Phase.PREP:
+			var slot := -1
+			if key.keycode == KEY_1:
+				slot = 1
+			elif key.keycode == KEY_2:
+				slot = 2
+			elif key.keycode == KEY_3:
+				slot = 3
+			elif key.keycode == KEY_Q:
+				slot = 0
+			if slot >= 0:
+				_weapon_slot(slot)
+				get_viewport().set_input_as_handled()
+				return
+	if sim.phase == GameSimulation.Phase.SHOP:
+		return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
@@ -155,6 +182,10 @@ func _build_tree() -> void:
 	_environment.name = "Environment"
 	_environment.build(_db.config)
 	_world.add_child(_environment)
+	_defenses = preload("res://scripts/view/defense_view.gd").new()
+	_defenses.name = "Defenses"
+	_defenses.build(_db.config)
+	_world.add_child(_defenses)
 	_enemies_root = Node2D.new()
 	_enemies_root.name = "Enemies"
 	_world.add_child(_enemies_root)
@@ -184,6 +215,12 @@ func _build_tree() -> void:
 	_sfx.setup()
 	_wisps.bind(_hud, _sfx)
 	_hud.bind_wisps(_wisps)
+	_coins = preload("res://scripts/view/coin_layer.gd").new()
+	_coins.name = "Coins"
+	_coins.z_as_relative = false
+	_coins.z_index = 4090
+	add_child(_coins)
+	_coins.bind(_hud, _sfx)
 
 func _wire_hud() -> void:
 	_hud.on_choose = _choose_card
@@ -193,6 +230,8 @@ func _wire_hud() -> void:
 	_hud.on_resume = _close_menu
 	_hud.on_gear = _open_menu
 	_hud.on_settings = _open_settings
+	if _hud.shop_panel != null:
+		_hud.shop_panel.on_action = _shop_action
 
 func _choose_card(index: int) -> void:
 	if _menu_open or _menu_paused():
@@ -209,6 +248,24 @@ func _reroll_card() -> void:
 		_session.send_reroll()
 	elif sim != null:
 		sim.command_reroll(local_player_id)
+
+func _shop_action(action: String, id: String, full: bool) -> void:
+	if sim == null:
+		return
+	if _online and _session != null:
+		_session.send_shop(action, id, full)
+	else:
+		sim.command_shop(local_player_id, action, id, full)
+
+
+func _weapon_slot(slot: int) -> void:
+	if sim == null:
+		return
+	if _online and _session != null:
+		_session.send_weapon_slot(slot)
+	else:
+		sim.command_weapon_slot(local_player_id, slot)
+
 
 func _focus_enemy(enemy_id: int) -> void:
 	if _menu_open or _menu_paused():
@@ -342,9 +399,16 @@ func _sync_views() -> void:
 		if avatar == null:
 			avatar = PlayerView.new()
 			avatar.setup(player.id, _art.get_frames("player"))
+			avatar.bind_weapons({
+				"starter_pistol": _art.get_frames("player"),
+				"rifle": _art.get_frames("rifle"),
+				"smg": _art.get_frames("smg"),
+			})
 			_players_root.add_child(avatar)
 			_player_views[player.id] = avatar
 		avatar.sync(player, sim)
+		if _defenses != null:
+			_defenses.sync(sim)
 		if player.id == local_player_id:
 			_wisps.defender_pos = Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.68)
 func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
@@ -352,9 +416,10 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 		var kind := str(event.get("kind", ""))
 		match kind:
 			"shot":
-				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN))
+				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")))
 				if audio:
-					_sfx.play("shot", randf_range(0.94, 1.06))
+					var sound := str(event.get("sound", "shot"))
+					_sfx.play(sound if sound != "" else "shot", randf_range(0.94, 1.06))
 			"reload_started":
 				if audio:
 					_sfx.play("reload_click", 1.0)
@@ -381,6 +446,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					var feet: Vector2 = event["pos"]
 					var height := float(event.get("height", 90.0))
 					_wisps.spawn_xp(feet + Vector2(0.0, -height * 0.45), float(event.get("xp", 0.0)), audio)
+					var coins := int(event.get("coins", 0))
+					if coins > 0 and _coins != null:
+						var killer := int(event.get("owner_id", -1))
+						var mine := killer == local_player_id or sim.players.size() <= 1
+						_coins.spawn(feet + Vector2(0.0, -height * 0.35), coins, mine, audio and mine)
 				if audio:
 					_sfx.play("death", randf_range(0.9, 1.05))
 			"house_hit":
@@ -389,6 +459,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.splinters(event["pos"])
 				if audio:
 					_sfx.play("house", randf_range(0.94, 1.06))
+			"defense_hit":
+				_fx.splinters(event["pos"])
+				_shake = 0.45
+				if audio:
+					_sfx.play("house", randf_range(1.12, 1.28))
 			"wave_started":
 				if audio:
 					_sfx.play("wave", 1.0)
@@ -646,6 +721,10 @@ func _forward_until_death() -> void:
 				break
 			sim.consume_events()
 			continue
+		if sim.phase == GameSimulation.Phase.SHOP:
+			ShopAI.settle(sim, local_player_id)
+			sim.consume_events()
+			continue
 		sim.tick(STEP)
 		var ev := sim.consume_events()
 		steps += 1
@@ -682,6 +761,10 @@ func _fast_forward(pred: Callable, max_steps: int = 8000, spawn_last: bool = fal
 				break
 			if not _auto_pick():
 				break
+			sim.consume_events()
+			continue
+		if sim.phase == GameSimulation.Phase.SHOP:
+			ShopAI.settle(sim, local_player_id)
 			sim.consume_events()
 			continue
 		sim.tick(STEP)
@@ -750,6 +833,10 @@ func _fast_forward_shot() -> void:
 				break
 			sim.consume_events()
 			steps += 1
+			continue
+		if sim.phase == GameSimulation.Phase.SHOP:
+			ShopAI.settle(sim, local_player_id)
+			sim.consume_events()
 			continue
 		sim.tick(STEP)
 		var ev := sim.consume_events()
@@ -859,6 +946,81 @@ func _active_count() -> int:
 		if player.active:
 			count += 1
 	return count
+
+func _run_armory_capture() -> void:
+	await get_tree().process_frame
+	var player := sim.players[0]
+	player.coins = 400
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 4.0
+	sim.wave_index = 4
+	await _shot("shop")
+	sim.command_buy_weapon(player.id, "rifle")
+	sim.command_buy_weapon(player.id, "smg")
+	sim.command_buy_defense(player.id, "boards")
+	sim.command_buy_defense(player.id, "gate")
+	player.shop_ready = false
+	await _shot("shop_owned")
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	var foe := EnemyState.new()
+	foe.id = 1
+	foe.type_id = "regular_zombie"
+	foe.x = player.x + 20.0
+	foe.y = sim.config.attack_line_y + 30.0
+	foe.hp = 9000.0
+	foe.attacking = true
+	foe.attack_timer = 30.0
+	foe.slot_x = foe.x
+	sim.enemies = [foe]
+	player.cooldown = 10.0
+	player.reload_left = 0.0
+	for gun in ["starter_pistol", "rifle", "smg"]:
+		sim.command_equip(player.id, gun)
+		player.x = sim.config.walk_center()
+		player.goal_x = player.x
+		await _shot("gun_" + gun)
+	sim.enemies.clear()
+	for id in ["boards", "gate"]:
+		var max_hp := sim.defense_max(id)
+		sim.defense_state[id]["hp"] = max_hp
+		await _shot(id + "_intact")
+		sim.defense_state[id]["hp"] = max_hp * 0.4
+		await _shot(id + "_cracked")
+		sim.defense_state[id]["hp"] = 0.0
+		await _shot(id + "_broken")
+		sim.defense_state[id]["hp"] = max_hp
+	var left := EnemyState.new()
+	left.id = 2
+	left.type_id = "regular_zombie"
+	left.x = 40.0
+	left.y = 1040.0
+	left.hp = 500.0
+	left.slot_x = 900.0
+	var right := EnemyState.new()
+	right.id = 3
+	right.type_id = "fast_skeleton"
+	right.x = 1880.0
+	right.y = 1040.0
+	right.hp = 500.0
+	right.slot_x = 1100.0
+	var mid := EnemyState.new()
+	mid.id = 4
+	mid.type_id = "heavy_zombie"
+	mid.x = 960.0
+	mid.y = 1120.0
+	mid.hp = 500.0
+	mid.slot_x = 980.0
+	sim.enemies = [left, right, mid]
+	sim.command_equip(player.id, "starter_pistol")
+	player.cooldown = 999.0
+	for _i in 160:
+		sim.tick(STEP)
+	sim.consume_events()
+	await _shot("side_spawns")
+	print("ARMORY_CAPTURE_DONE")
+	get_tree().quit(0)
 
 func _shot(name: String) -> void:
 	_sync_views()

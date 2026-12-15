@@ -12,7 +12,7 @@ const MAX_SECONDS := 720.0
 const WispLayerScript := preload("res://scripts/view/wisp_layer.gd")
 ## Unattended runs take the strongest of the three cards and skip the reroll.
 const PICK_ORDER: Array[String] = [
-	"damage", "fire_rate", "reload_speed", "pierce", "repair", "max_hp",
+	"damage", "fire_rate", "reload_speed", "pierce", "rifle_line", "smg_focus", "repair", "max_hp",
 	"crit_chance", "projectile_speed", "crit_damage", "xp_gain", "move_speed",
 ]
 
@@ -108,6 +108,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS squad spread, scaling, per-defender cards, and inactive defenders")
+	var shop_error := _check_shop(db)
+	if shop_error != "":
+		push_error(shop_error)
+		failed = true
+	else:
+		print("PASS shop, coins, defenses, guns, and side spawns")
 	var speed_error := _check_double_speed(db)
 	if speed_error != "":
 		push_error(speed_error)
@@ -183,8 +189,9 @@ func _check_content(db: ContentDB) -> String:
 
 func _play_seed(db: ContentDB, seed_value: int) -> String:
 	var sim := GameSimulation.new()
-	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1, db.upgrades, db.progression)
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses)
 	var elapsed := 0.0
+	var steps := 0
 	var hp_marks: PackedStringArray = PackedStringArray()
 	var seen_wave := 0
 	var peak_live := 0
@@ -196,9 +203,16 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 				return "seed %d stuck on a level-up card" % seed_value
 			sim.consume_events()
 			continue
+		if sim.phase == GameSimulation.Phase.SHOP:
+			ShopAI.settle(sim, sim.players[0].id)
+			sim.consume_events()
+			continue
 		sim.tick(STEP)
 		sim.consume_events()
 		elapsed += STEP
+		steps += 1
+		if steps % 90 == 0:
+			ShopAI.pick_gun(sim, sim.players[0])
 		var alive := 0
 		for enemy in sim.enemies:
 			if enemy.hp > 0.0:
@@ -239,6 +253,7 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		", ".join(hp_marks),
 		", ".join(picks),
 	]
+	_last_summary += " shop[%s]" % ", ".join(sim.purchase_log)
 	print(_last_summary)
 	if sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
 		return "seed %d did not finish (%s)" % [seed_value, _last_summary]
@@ -922,7 +937,7 @@ func _choose_upgrade(sim: GameSimulation) -> bool:
 
 func _fresh(db: ContentDB, seed_value: int) -> GameSimulation:
 	var sim := GameSimulation.new()
-	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1, db.upgrades, db.progression)
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses)
 	return sim
 
 func _check_squad(db: ContentDB) -> String:
@@ -1129,4 +1144,196 @@ func _check_double_speed(db: ContentDB) -> String:
 	for i in slow.enemies.size():
 		if not is_equal_approx(slow.enemies[i].x, fast.enemies[i].x) or not is_equal_approx(slow.enemies[i].y, fast.enemies[i].y):
 			return "2x enemy position drifted"
+	return ""
+
+func _check_shop(db: ContentDB) -> String:
+	if not db.weapons.has("rifle") or not db.weapons.has("smg"):
+		return "rifle or SMG is missing"
+	var rifle: WeaponData = db.weapons["rifle"]
+	var smg: WeaponData = db.weapons["smg"]
+	if rifle.far_rate_scale <= 0.67:
+		return "the rifle should fall off less than the pistol at long range"
+	if smg.far_rate_scale <= 0.0 or smg.far_rate_scale >= GameSimulation.AIM_FAR_SCALE:
+		return "the SMG should fall off harder than the pistol at long range"
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, 9, 2, db.upgrades, db.progression, db.weapon_upgrades, db.defenses)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	var killer := sim.players[0]
+	var other := sim.players[1]
+	killer.cooldown = 0.0
+	other.cooldown = 100.0
+	var victim := EnemyState.new()
+	victim.id = 3
+	victim.type_id = "heavy_zombie"
+	victim.x = killer.x
+	victim.y = db.config.attack_line_y + 20.0
+	victim.hp = 1.0
+	sim.enemies = [victim]
+	for _i in 180:
+		sim.tick(STEP)
+		sim.consume_events()
+		if killer.coins > 0:
+			break
+	if killer.coins <= 0 or other.coins != 0:
+		return "coins went to the wrong wallet (killer %d, other %d)" % [killer.coins, other.coins]
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.wave_index = 19
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.tick(STEP)
+	if sim.phase != GameSimulation.Phase.WON:
+		return "wave 20 opened a shop or failed to win (phase %s)" % str(sim.phase)
+	sim = _fresh(db, 3)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	sim.pending_level_ups = 0
+	sim.wave_index = 4
+	sim.players[0].cooldown = 100.0
+	sim.tick(STEP)
+	if sim.phase != GameSimulation.Phase.SHOP:
+		return "clearing wave 5 did not open the shop"
+	sim.set_menu_hold(true)
+	var held := sim.shop_time
+	for _i in 30:
+		sim.tick(STEP)
+	if sim.phase != GameSimulation.Phase.SHOP or not is_equal_approx(sim.shop_time, held):
+		return "a menu pause advanced the shop"
+	sim.set_menu_hold(false)
+	var buyer := sim.players[0]
+	buyer.coins = 400
+	if not sim.command_buy_weapon(buyer.id, "rifle") or buyer.weapon_id != "rifle":
+		return "buying the rifle did not equip it"
+	if not sim.command_buy_weapon(buyer.id, "smg"):
+		return "could not buy the SMG"
+	if not sim.command_weapon_slot(buyer.id, 1) or buyer.weapon_id != "starter_pistol":
+		return "slot 1 did not return the pistol"
+	if not sim.command_weapon_slot(buyer.id, 2) or buyer.weapon_id != "rifle":
+		return "slot 2 did not equip the rifle"
+	if not sim.command_buy_upgrade(buyer.id, "rifle_pierce"):
+		return "could not buy rifle pierce"
+	var pierce := Gunfire.pierce_count(rifle, 0.0, Gunfire.rank_sum(buyer, "rifle", WeaponUpgradeData.Effect.PIERCE, sim.weapon_upgrades))
+	if pierce < 2:
+		return "rifle pierce upgrade did not add a hit"
+	if not sim.command_buy_defense(buyer.id, "boards") or not sim.defense_owned("boards"):
+		return "boards did not unlock"
+	sim.defense_state["boards"]["hp"] = 5.0
+	var house_before := sim.house_hp
+	var biter := EnemyState.new()
+	biter.id = 8
+	biter.type_id = "regular_zombie"
+	biter.x = 980.0
+	biter.y = db.config.attack_line_y
+	biter.hp = 500.0
+	biter.attacking = true
+	biter.attack_timer = 0.0
+	biter.slot_x = 980.0
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.enemies = [biter]
+	sim.tick(STEP)
+	sim.consume_events()
+	if sim.defense_hp("boards") > 0.0:
+		return "a bite did not chew the boards"
+	if sim.house_hp >= house_before - 0.1:
+		return "overflow board damage did not reach the house"
+	sim.phase = GameSimulation.Phase.SHOP
+	buyer = sim.players[0]
+	if not sim.command_buy_defense(buyer.id, "gate"):
+		return "could not buy the gate"
+	sim.enemies.clear()
+	var walker := EnemyState.new()
+	walker.id = 9
+	walker.type_id = "regular_zombie"
+	walker.x = DefenseLayout.gate_left(db.config) + 40.0
+	walker.y = DefenseLayout.gate_feet_y(db.config) + 180.0
+	walker.hp = 500.0
+	walker.slot_x = 980.0
+	walker.attacking = false
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.house_hp = db.config.house_max_hp
+	sim.enemies = [walker]
+	sim.players[0].weapon_id = ""
+	var blocked := false
+	for _i in 400:
+		sim.tick(STEP)
+		sim.consume_events()
+		if walker.attacking and walker.y > db.config.attack_line_y + 20.0:
+			blocked = true
+			break
+	if not blocked:
+		return "the gate did not stop the walker (y=%.1f attacking=%s)" % [walker.y, walker.attacking]
+	var house_held := sim.house_hp
+	sim.defense_state["gate"]["hp"] = 8.0
+	walker.attack_timer = 0.0
+	sim.tick(STEP)
+	sim.consume_events()
+	if sim.defense_hp("gate") > 0.0:
+		return "the gate did not break"
+	if sim.house_hp < house_held - 0.1:
+		return "the breaking bite also hit the house"
+	sim.players[0].weapon_id = "rifle"
+	sim.players[0].owned_weapons = ["starter_pistol", "rifle", "smg"]
+	sim.pending_level_ups = 1
+	sim.enemies = [walker]
+	walker.hp = 500.0
+	walker.attack_timer = 30.0
+	sim.players[0].cooldown = 50.0
+	sim.tick(STEP)
+	if sim.phase != GameSimulation.Phase.LEVEL_UP or not sim.players[0].offer_ids.has("rifle_line"):
+		return "the rifle card was missing from the offer (%s)" % "|".join(sim.players[0].offer_ids)
+	var pistol_sim := _fresh(db, 2)
+	pistol_sim.phase = GameSimulation.Phase.COMBAT
+	pistol_sim.spawn_queue.clear()
+	pistol_sim.pending_level_ups = 1
+	pistol_sim.players[0].cooldown = 50.0
+	var standin := EnemyState.new()
+	standin.id = 13
+	standin.type_id = "regular_zombie"
+	standin.x = pistol_sim.players[0].x
+	standin.y = db.config.attack_line_y
+	standin.hp = 500.0
+	standin.attack_timer = 30.0
+	pistol_sim.enemies.append(standin)
+	pistol_sim.tick(STEP)
+	if pistol_sim.players[0].offer_ids.has("rifle_line") or pistol_sim.players[0].offer_ids.has("smg_focus"):
+		return "a pistol offer included another gun's card"
+	var lanes := {"left": 0, "right": 0, "center": 0}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for _i in 48:
+		var spot := SpawnLanes.pick(db.config, rng, [])
+		if spot.y < 1200.0:
+			return "a spawn is inside the frame (y=%.1f)" % spot.y
+		if spot.x < 0.0:
+			lanes["left"] = int(lanes["left"]) + 1
+		elif spot.x > 1920.0:
+			lanes["right"] = int(lanes["right"]) + 1
+		else:
+			lanes["center"] = int(lanes["center"]) + 1
+	if int(lanes["left"]) < 1 or int(lanes["right"]) < 1 or int(lanes["center"]) < 1:
+		return "side lanes did not both appear (%s)" % str(lanes)
+	var climb := _fresh(db, 6)
+	climb.phase = GameSimulation.Phase.COMBAT
+	climb.spawn_queue.clear()
+	climb.players[0].weapon_id = ""
+	var flank := EnemyState.new()
+	flank.id = 12
+	flank.type_id = "regular_zombie"
+	flank.x = SpawnLanes.LEFT_X
+	flank.y = SpawnLanes.FEET_Y
+	flank.hp = 40.0
+	flank.slot_x = 1000.0
+	climb.enemies = [flank]
+	var start_y := flank.y
+	var start_x := flank.x
+	for _i in 20:
+		climb.tick(STEP)
+	if flank.y >= start_y - 5.0:
+		return "a side spawn did not walk up the hill"
+	if flank.x <= start_x + 2.0:
+		return "a left spawn did not walk inward"
 	return ""

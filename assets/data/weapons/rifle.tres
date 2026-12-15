@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "rifle"
+display_name = "Rifle"
+damage = 36.0
+shots_per_second = 1.40
+far_rate_scale = 0.85
+projectile_speed = 980.0
+max_range = 1700.0
+magazine_size = 5
+reload_seconds = 2.35
+idle_reload_seconds = 2.2
+base_pierce = 1
+spread_degrees = 0.0
+shop_price = 46
+slot = 2
+muzzle_forward = 26.0
+muzzle_height_frac = 0.33
+shot_sound = "shot_rifle"
+flash_style = "rifle"

@@ -14,6 +14,8 @@ var max_range: float = 0.0
 var origin_x: float = 0.0
 var origin_y: float = 0.0
 var hit_ids: Array[int] = []
+## "pistol", "rifle", or "smg". The view picks the tracer from this.
+var kind: String = "pistol"
 
 func to_dict() -> Dictionary:
 	return {
@@ -30,6 +32,7 @@ func to_dict() -> Dictionary:
 		"origin_x": origin_x,
 		"origin_y": origin_y,
 		"hit_ids": hit_ids.duplicate(),
+		"kind": kind,
 	}
 
 static func from_dict(data: Dictionary) -> ProjectileState:
@@ -49,4 +52,5 @@ static func from_dict(data: Dictionary) -> ProjectileState:
 	state.hit_ids = []
 	for entry in data.get("hit_ids", []):
 		state.hit_ids.append(int(entry))
+	state.kind = str(data.get("kind", "pistol"))
 	return state

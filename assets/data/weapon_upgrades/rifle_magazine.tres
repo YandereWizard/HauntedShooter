@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "rifle_magazine"
+weapon_id = "rifle"
+display_name = "Extra Round"
+effect_text = "+1 rifle round"
+max_stacks = 2
+effect = 2
+amount = 1.0
+price = 18

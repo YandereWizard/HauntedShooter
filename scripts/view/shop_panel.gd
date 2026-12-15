@@ -1,0 +1,439 @@
+extends Control
+
+## The armory. Same cream cards as a level-up, laid out under the HUD so the
+## coin line, the three columns, and Ready do not sit on top of each other.
+
+var on_action: Callable = Callable()
+var _sim: GameSimulation
+var _local_id := 1
+var _key := ""
+var _root: Control
+var _title: Label
+var _sub: Label
+var _guns: VBoxContainer
+var _upgrades: VBoxContainer
+var _defenses: VBoxContainer
+var _ready_row: HBoxContainer
+var _ready_button: Button
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_build()
+	visible = false
+
+
+func refresh(sim: GameSimulation, local_id: int) -> void:
+	_sim = sim
+	_local_id = local_id
+	var showing := sim != null and sim.phase == GameSimulation.Phase.SHOP
+	visible = showing
+	if not showing:
+		_key = ""
+		return
+	var player := _player()
+	if player == null:
+		visible = false
+		return
+	var limit := sim.config.shop_timeout_seconds
+	var left := maxf(limit - sim.shop_time, 0.0)
+	_title.text = "The Armory"
+	_sub.text = "Wave %d is clear.  %d coins.  Next wave in %d." % [sim.wave_index + 1, player.coins, maxi(ceili(left), 1)]
+	var key := _fingerprint(player, left)
+	_ready_button.text = "Ready" if not player.shop_ready else "Waiting"
+	_ready_button.disabled = player.shop_ready
+	if key == _key:
+		_paint_ready(sim)
+		return
+	_key = key
+	_fill_guns(player)
+	_fill_upgrades(player)
+	_fill_defenses(player)
+	_paint_ready(sim)
+
+
+func _fingerprint(player: PlayerState, left: float) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	parts.append(str(player.coins))
+	parts.append(player.weapon_id)
+	parts.append("|".join(player.owned_weapons))
+	var ranks: Array = player.gun_ranks.keys()
+	ranks.sort()
+	for id in ranks:
+		parts.append("%s:%d" % [id, int(player.gun_ranks[id])])
+	for id in ["boards", "gate"]:
+		parts.append("%s:%s:%.0f" % [id, "1" if _sim.defense_owned(id) else "0", _sim.defense_hp(id)])
+	parts.append(str(int(left)))
+	for entry in _sim.choosing_shop_names():
+		parts.append(entry)
+	return "|".join(parts)
+
+
+func _build() -> void:
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.06, 0.72)
+	dim.offset_left = 0.0
+	dim.offset_top = 172.0
+	dim.offset_right = 1920.0
+	dim.offset_bottom = 1080.0
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.offset_left = 70.0
+	panel.offset_top = 204.0
+	panel.offset_right = 1810.0
+	panel.offset_bottom = 1044.0
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", _panel_style())
+	_root.add_child(panel)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 10)
+	panel.add_child(column)
+	_title = _label("The Armory", 40, Color("2A1C16"))
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_title)
+	_sub = _label("", 22, Color("6B4A28"))
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_sub)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 18)
+	row.custom_minimum_size = Vector2(0, 590)
+	column.add_child(row)
+	_guns = _column(470.0)
+	_upgrades = _column(700.0)
+	_defenses = _column(470.0)
+	row.add_child(_guns)
+	row.add_child(_upgrades)
+	row.add_child(_defenses)
+	_ready_row = HBoxContainer.new()
+	_ready_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ready_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ready_row.add_theme_constant_override("separation", 18)
+	_ready_row.custom_minimum_size = Vector2(0, 36)
+	column.add_child(_ready_row)
+	var button_row := CenterContainer.new()
+	button_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(button_row)
+	_ready_button = Button.new()
+	_ready_button.text = "Ready"
+	_ready_button.custom_minimum_size = Vector2(280, 58)
+	_ready_button.focus_mode = Control.FOCUS_NONE
+	_ready_button.add_theme_font_size_override("font_size", 28)
+	_ready_button.add_theme_color_override("font_color", Color("2A1C16"))
+	_ready_button.add_theme_color_override("font_hover_color", Color("2A1C16"))
+	_ready_button.add_theme_color_override("font_disabled_color", Color("6B5A48"))
+	_ready_button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
+	_ready_button.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
+	_ready_button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
+	_ready_button.add_theme_stylebox_override("disabled", _card_style(Color("C9B89A"), Color("8A7A68")))
+	_ready_button.pressed.connect(func() -> void:
+		_emit("ready", "", true)
+	)
+	button_row.add_child(_ready_button)
+
+
+func _column(width: float) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(width, 0)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 10)
+	return box
+
+
+func _fill_guns(player: PlayerState) -> void:
+	_clear(_guns)
+	_guns.add_child(_label("Guns", 26, Color("2A1C16")))
+	var ids: Array = _sim.weapons.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var left: WeaponData = _sim.weapons[a]
+		var right: WeaponData = _sim.weapons[b]
+		if left.slot == right.slot:
+			return a < b
+		return left.slot < right.slot
+	)
+	for id in ids:
+		var data: WeaponData = _sim.weapons[id]
+		if data.slot <= 0 and data.shop_price <= 0 and id != _sim.config.starting_weapon_id:
+			continue
+		_guns.add_child(_gun_card(player, data))
+	var hint := _label("1 pistol    2 rifle    3 SMG    Q swaps", 18, Color("6B4A28"))
+	_guns.add_child(hint)
+
+
+func _gun_card(player: PlayerState, data: WeaponData) -> Button:
+	var owned := player.owned_weapons.has(data.id)
+	var equipped := player.weapon_id == data.id
+	var text := data.display_name
+	var detail := "%d dmg   %.1f/s   mag %d" % [int(round(data.damage)), data.shots_per_second, data.magazine_size]
+	if data.base_pierce > 0:
+		detail += "   pierce %d" % data.base_pierce
+	if data.spread_degrees > 0.0:
+		detail += "   spread"
+	var action := "In hand"
+	var enabled := true
+	if equipped:
+		action = "In hand"
+		enabled = false
+	elif owned:
+		action = "Equip"
+	elif data.shop_price <= 0:
+		action = "Starter"
+		enabled = false
+	elif player.coins >= data.shop_price:
+		action = "Buy  %d" % data.shop_price
+	else:
+		action = "Need %d" % data.shop_price
+		enabled = false
+	var button := _card(text, detail, action, enabled, _accent(data.id))
+	if enabled:
+		var picked := data.id
+		var kind := "equip" if owned else "weapon"
+		button.pressed.connect(func() -> void:
+			_emit(kind, picked, true)
+		)
+	return button
+
+
+func _fill_upgrades(player: PlayerState) -> void:
+	_clear(_upgrades)
+	var weapon: WeaponData = _sim.weapons.get(player.weapon_id)
+	var title := "Upgrades"
+	if weapon != null:
+		title = "%s upgrades" % weapon.display_name
+	_upgrades.add_child(_label(title, 26, Color("2A1C16")))
+	var ids: Array = []
+	for id in _sim.weapon_upgrades.keys():
+		var data: WeaponUpgradeData = _sim.weapon_upgrades[id]
+		if data != null and data.weapon_id == player.weapon_id:
+			ids.append(data.id)
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var left: WeaponUpgradeData = _sim.weapon_upgrades[a]
+		var right: WeaponUpgradeData = _sim.weapon_upgrades[b]
+		if int(left.effect) == int(right.effect):
+			return a < b
+		return int(left.effect) < int(right.effect)
+	)
+	if ids.is_empty():
+		_upgrades.add_child(_label("This gun has no shop upgrades.", 20, Color("6B4A28")))
+		return
+	var grid := HBoxContainer.new()
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_theme_constant_override("separation", 12)
+	var left_col := VBoxContainer.new()
+	var right_col := VBoxContainer.new()
+	left_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_col.add_theme_constant_override("separation", 10)
+	right_col.add_theme_constant_override("separation", 10)
+	grid.add_child(left_col)
+	grid.add_child(right_col)
+	_upgrades.add_child(grid)
+	for i in ids.size():
+		var data: WeaponUpgradeData = _sim.weapon_upgrades[ids[i]]
+		var have := int(player.gun_ranks.get(data.id, 0))
+		var cost := Economy.upgrade_price(data, have)
+		var detail := "%s\n%d / %d" % [data.effect_text, have, data.max_stacks]
+		var action := "Maxed"
+		var enabled := false
+		if have < data.max_stacks:
+			if player.coins >= cost:
+				action = "Buy  %d" % cost
+				enabled = true
+			else:
+				action = "Need %d" % cost
+		var button := _card(data.display_name, detail, action, enabled, Color("C47A32"))
+		button.custom_minimum_size = Vector2(350, 118)
+		if enabled:
+			var picked := data.id
+			button.pressed.connect(func() -> void:
+				_emit("upgrade", picked, true)
+			)
+		if i % 2 == 0:
+			left_col.add_child(button)
+		else:
+			right_col.add_child(button)
+
+
+func _fill_defenses(player: PlayerState) -> void:
+	_clear(_defenses)
+	_defenses.add_child(_label("Defenses", 26, Color("2A1C16")))
+	for id in ["boards", "gate"]:
+		var data: DefenseData = _sim.defense_defs.get(id)
+		if data == null:
+			continue
+		_defenses.add_child(_defense_card(player, data))
+
+
+func _defense_card(player: PlayerState, data: DefenseData) -> Control:
+	var owned := _sim.defense_owned(data.id)
+	var hp := _sim.defense_hp(data.id)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 8)
+	var detail := data.blurb
+	if owned:
+		detail = "%d / %d HP" % [int(round(hp)), int(round(data.max_hp))]
+	var action := "Buy  %d" % data.price
+	var enabled := player.coins >= data.price
+	if owned:
+		action = "Holding"
+		enabled = false
+	elif not enabled:
+		action = "Need %d" % data.price
+	var button := _card(data.display_name, detail, action, enabled, Color("8A5A32") if data.id == "boards" else Color("5C6A78"))
+	button.custom_minimum_size = Vector2(480, 132)
+	if enabled:
+		var picked := data.id
+		button.pressed.connect(func() -> void:
+			_emit("defense", picked, true)
+		)
+	box.add_child(button)
+	if not owned:
+		return box
+	var repairs := HBoxContainer.new()
+	repairs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	repairs.add_theme_constant_override("separation", 10)
+	var half := _sim.repair_price(data.id, false)
+	var full := _sim.repair_price(data.id, true)
+	repairs.add_child(_repair_button(data.id, "Repair half  %d" % half, false, half > 0 and player.coins >= half))
+	repairs.add_child(_repair_button(data.id, "Repair all  %d" % full, true, full > 0 and player.coins >= full))
+	box.add_child(repairs)
+	return box
+
+
+func _repair_button(id: String, text: String, full: bool, enabled: bool) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.disabled = not enabled
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(230, 48)
+	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_color_override("font_color", Color("2A1C16"))
+	button.add_theme_color_override("font_disabled_color", Color("6B5A48"))
+	button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
+	button.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
+	button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
+	button.add_theme_stylebox_override("disabled", _card_style(Color("C9B89A"), Color("8A7A68")))
+	button.pressed.connect(func() -> void:
+		_emit("repair", id, full)
+	)
+	return button
+
+
+func _paint_ready(sim: GameSimulation) -> void:
+	for child in _ready_row.get_children():
+		child.queue_free()
+	for entry in sim.choosing_shop_names():
+		var bits := entry.split("|")
+		var name := bits[0] if bits.size() > 0 else entry
+		var state := bits[1] if bits.size() > 1 else "shopping"
+		var ready := state == "ready"
+		var text := "%s  %s" % [name, "Ready" if ready else "Shopping"]
+		var label := _label(text, 20, Color("1E6B3A") if ready else Color("8A4E16"))
+		_ready_row.add_child(label)
+
+
+func _card(title: String, detail: String, action: String, enabled: bool, accent: Color) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(480, 146)
+	button.focus_mode = Control.FOCUS_NONE
+	button.disabled = not enabled
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var fill := Color("F6E7C8")
+	var border := accent
+	button.add_theme_stylebox_override("normal", _card_style(fill, border))
+	button.add_theme_stylebox_override("hover", _card_style(Color("FFF6E4"), Color("F0A030")))
+	button.add_theme_stylebox_override("pressed", _card_style(Color("E7D3A8"), accent))
+	button.add_theme_stylebox_override("disabled", _card_style(Color("E4D3B4"), Color("8A7A68")))
+	button.add_theme_stylebox_override("focus", _card_style(fill, border))
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 16.0
+	box.offset_top = 10.0
+	box.offset_right = -14.0
+	box.offset_bottom = -8.0
+	box.add_theme_constant_override("separation", 2)
+	button.add_child(box)
+	var name := _label(title, 24, Color("2A1C16"))
+	box.add_child(name)
+	var body := _label(detail, 18, Color("5C4030"))
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(body)
+	var price := _label(action, 20, Color("8A4E16") if enabled else Color("6B5A48"))
+	box.add_child(price)
+	return button
+
+
+func _emit(action: String, id: String, full: bool) -> void:
+	if on_action.is_valid():
+		on_action.call(action, id, full)
+
+
+func _player() -> PlayerState:
+	if _sim == null:
+		return null
+	var player := _sim.player_by_id(_local_id)
+	if player == null and not _sim.players.is_empty():
+		return _sim.players[0]
+	return player
+
+
+func _clear(node: Node) -> void:
+	for child in node.get_children():
+		child.queue_free()
+
+
+func _accent(weapon_id: String) -> Color:
+	match weapon_id:
+		"rifle":
+			return Color("8C3A2A")
+		"smg":
+			return Color("2E5A86")
+		_:
+			return Color("C47A32")
+
+
+func _label(text: String, size: int, color: Color) -> Label:
+	var node := Label.new()
+	node.text = text
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_theme_font_size_override("font_size", size)
+	node.add_theme_color_override("font_color", color)
+	node.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	return node
+
+
+func _panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("F3E2C4")
+	style.border_color = Color("C47A32")
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(18)
+	style.content_margin_left = 22
+	style.content_margin_right = 22
+	style.content_margin_top = 16
+	style.content_margin_bottom = 16
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 12
+	return style
+
+
+func _card_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(14)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	return style
