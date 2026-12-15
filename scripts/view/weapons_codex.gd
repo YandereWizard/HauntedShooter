@@ -44,22 +44,22 @@ func focus_current() -> void:
 
 func _build() -> void:
 	var panel := PanelContainer.new()
-	panel.offset_left = 48.0
-	panel.offset_top = 28.0
-	panel.offset_right = 1872.0
-	panel.offset_bottom = 1052.0
+	panel.offset_left = 36.0
+	panel.offset_top = 16.0
+	panel.offset_right = 1884.0
+	panel.offset_bottom = 1064.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	add_child(panel)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 8)
 	panel.add_child(column)
 	var header := HBoxContainer.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_theme_constant_override("separation", 16)
 	column.add_child(header)
-	var title := _label("Weapons", 40, Color("2A1C16"))
+	var title := _label("Weapons", 44, Color("2A1C16"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	_back = Button.new()
@@ -78,14 +78,14 @@ func _build() -> void:
 	body.add_theme_constant_override("separation", 18)
 	column.add_child(body)
 	_list = VBoxContainer.new()
-	_list.custom_minimum_size = Vector2(320, 0)
+	_list.custom_minimum_size = Vector2(360, 0)
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_list.add_theme_constant_override("separation", 10)
 	body.add_child(_list)
 	_detail = VBoxContainer.new()
 	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_detail.add_theme_constant_override("separation", 3)
+	_detail.add_theme_constant_override("separation", 6)
 	body.add_child(_detail)
 
 
@@ -99,9 +99,9 @@ func _fill_list() -> void:
 		var button := Button.new()
 		button.focus_mode = Control.FOCUS_ALL
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(300, 96)
+		button.custom_minimum_size = Vector2(340, 118)
 		button.set_meta("weapon_id", data.id)
-		button.add_theme_font_size_override("font_size", 22)
+		button.add_theme_font_size_override("font_size", 26)
 		var picked := data.id
 		button.pressed.connect(func() -> void:
 			_select(picked)
@@ -119,8 +119,8 @@ func _fill_list() -> void:
 		box.offset_bottom = -10.0
 		box.add_theme_constant_override("separation", 2)
 		button.add_child(box)
-		box.add_child(_label(data.display_name, 24, Color("2A1C16")))
-		var sub := _label(Gunfire.rate_blurb(data), 16, Color("5C4030"))
+		box.add_child(_label(data.display_name, 30, Color("2A1C16")))
+		var sub := _label(Gunfire.rate_blurb(data), 20, Color("5C4030"))
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(sub)
 		_list.add_child(button)
@@ -158,13 +158,13 @@ func _fill_detail() -> void:
 	var data: WeaponData = _db.weapons.get(_weapon_id)
 	if data == null:
 		return
-	var name := _label(data.display_name, 32, Color("2A1C16"))
+	var name := _label(data.display_name, 36, Color("2A1C16"))
 	_detail.add_child(name)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 2)
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 3)
 	_detail.add_child(grid)
 	_pair(grid, "Damage", "%.0f" % data.damage)
 	_pair(grid, "Fire rate", Gunfire.rate_blurb(data))
@@ -181,45 +181,83 @@ func _fill_detail() -> void:
 	_pair(grid, "Recovery", "%.2f°/s" % data.bloom_recover)
 	var slow := "No range slowdown" if not data.range_slowdown else "Range slowdown to %.0f%%" % (Gunfire.far_rate_scale(data) * 100.0)
 	_pair(grid, "At range", slow)
-	var heading := _label("Upgrades", 26, Color("2A1C16"))
+	var heading := _label("Upgrades", 28, Color("2A1C16"))
 	_detail.add_child(heading)
 	var tracks := _tracks(data.id)
 	if tracks.is_empty():
-		_detail.add_child(_label("This gun has no shop upgrades.", 18, Color("6B4A28")))
+		_detail.add_child(_label("This gun has no shop upgrades.", 22, Color("6B4A28")))
 		return
+	var pending: WeaponUpgradeData = null
 	for track in tracks:
-		_detail.add_child(_track_row(track))
+		if track.max_stacks >= 4:
+			if pending != null:
+				_detail.add_child(_track_pair(pending, null))
+				pending = null
+			_detail.add_child(_track_row(track))
+		elif pending == null:
+			pending = track
+		else:
+			_detail.add_child(_track_pair(pending, track))
+			pending = null
+	if pending != null:
+		_detail.add_child(_track_row(pending))
+
+
+func _track_pair(left: WeaponUpgradeData, right: WeaponUpgradeData) -> Control:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 16)
+	var first := _track_row(left)
+	first.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(first)
+	if right != null:
+		var second := _track_row(right)
+		second.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(second)
+	else:
+		var spacer := Control.new()
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(spacer)
+	return row
 
 
 func _track_row(data: WeaponUpgradeData) -> Control:
 	var row := VBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 1)
-	var title := _label("%s  ·  %s" % [data.display_name, data.effect_text], 18, Color("2A1C16"))
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 4)
+	var title := _label("%s  ·  %s" % [data.display_name, data.effect_text], 23, Color("2A1C16"))
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(title)
 	var ranks := HBoxContainer.new()
 	ranks.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ranks.add_theme_constant_override("separation", 8)
+	ranks.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ranks.add_theme_constant_override("separation", 10)
 	row.add_child(ranks)
 	for index in data.max_stacks:
 		var chip := PanelContainer.new()
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		chip.custom_minimum_size = Vector2(0, 72)
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.add_theme_stylebox_override("panel", _chip_style())
-		var text := _label(Gunfire.upgrade_rank_text(data, index), 15, Color("3A291C"))
+		var text := _label(Gunfire.upgrade_rank_text(data, index), 20, Color("3A291C"))
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		chip.add_child(text)
 		ranks.add_child(chip)
 	return row
 
 
 func _pair(grid: GridContainer, key: String, value: String) -> void:
-	var name := _label(key, 18, Color("6B4A28"))
-	name.custom_minimum_size = Vector2(150, 0)
+	var name := _label(key, 23, Color("6B4A28"))
+	name.custom_minimum_size = Vector2(176, 0)
 	grid.add_child(name)
-	var number := _label(value, 18, Color("2A1C16"))
-	number.custom_minimum_size = Vector2(280, 0)
+	var number := _label(value, 23, Color("2A1C16"))
+	number.custom_minimum_size = Vector2(430, 0)
 	number.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	grid.add_child(number)
 
@@ -312,8 +350,8 @@ func _panel_style() -> StyleBoxFlat:
 	style.set_corner_radius_all(18)
 	style.content_margin_left = 22
 	style.content_margin_right = 22
-	style.content_margin_top = 14
-	style.content_margin_bottom = 14
+	style.content_margin_top = 16
+	style.content_margin_bottom = 16
 	style.shadow_color = Color(0, 0, 0, 0.35)
 	style.shadow_size = 12
 	return style
@@ -338,8 +376,8 @@ func _chip_style() -> StyleBoxFlat:
 	style.border_color = Color("C4A574")
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(8)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 3
-	style.content_margin_bottom = 3
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 	return style

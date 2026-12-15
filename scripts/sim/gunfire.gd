@@ -147,7 +147,7 @@ static func upgrade_effect_line(data: WeaponUpgradeData, stacks: int) -> String:
 		WeaponUpgradeData.Effect.SPREAD:
 			return "%+.1f° spread" % (data.amount * n)
 		WeaponUpgradeData.Effect.ACCURACY:
-			return "-%.2f° cone, -%.2f bloom, -%.2f cap, +%.2f°/s" % [
+			return "-%.2f° cone, -%.2f bloom\n-%.2f cap, +%.2f°/s" % [
 				data.amount * n,
 				data.bloom_amount * n,
 				data.bloom_cap_amount * n,
@@ -160,7 +160,7 @@ static func upgrade_effect_line(data: WeaponUpgradeData, stacks: int) -> String:
 static func upgrade_rank_text(data: WeaponUpgradeData, index: int) -> String:
 	var cost := Economy.stack_price(data.price, index)
 	var stacks := index + 1
-	return "Rank %d\n%d coins\n%s" % [stacks, cost, upgrade_effect_line(data, stacks)]
+	return "Rank %d · %d coins\n%s" % [stacks, cost, upgrade_effect_line(data, stacks)]
 
 
 static func magazine_size(weapon: WeaponData, character_bonus: float, upgrade_bonus: float) -> int:
