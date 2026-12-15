@@ -38,8 +38,9 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 		return
 	var smg_slot := _carried_slot(player, "smg")
 	var rifle_slot := _carried_slot(player, "rifle")
+	var tesla_slot := _carried_slot(player, "tesla")
 	var want := ""
-	if not prefer_smg and rifle_slot >= 0:
+	if not prefer_smg and (rifle_slot >= 0 or tesla_slot >= 0 or smg_slot >= 0):
 		var alive := 0
 		var heavies := 0
 		for enemy in sim.enemies:
@@ -48,13 +49,16 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 			alive += 1
 			if enemy.type_id == "heavy_zombie":
 				heavies += 1
-		if heavies >= 2 or alive >= 4:
+		# The coil is the crowd gun once it is in a slot. A thinner hill stays on the SMG.
+		if tesla_slot >= 0 and (heavies >= 2 or alive >= 5):
+			want = "tesla"
+		elif rifle_slot >= 0 and (heavies >= 2 or alive >= 4):
 			want = "rifle"
 		elif smg_slot >= 0 and heavies == 0 and alive <= 2:
 			want = "smg"
 		elif smg_slot >= 0:
 			return
-		else:
+		elif rifle_slot >= 0:
 			want = "rifle"
 	if want == "" and smg_slot >= 0:
 		want = "smg"
@@ -92,6 +96,8 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 	if _buy_survivor(sim, player):
 		return true
 	if sim.wave_index >= 9 and _buy_ability(sim, player):
+		return true
+	if _buy_tesla(sim, player):
 		return true
 	var upgrade := _best_upgrade(sim, player)
 	if upgrade != "":
@@ -188,6 +194,8 @@ static func _best_upgrade(sim: GameSimulation, player: PlayerState) -> String:
 		var data: WeaponUpgradeData = sim.weapon_upgrades[id]
 		if data == null or not player.owned_weapons.has(data.weapon_id):
 			continue
+		if data.path_id != "":
+			continue
 		var have := int(player.gun_ranks.get(data.id, 0))
 		if have >= data.max_stacks:
 			continue
@@ -226,6 +234,36 @@ static func _pay(sim: GameSimulation, player: PlayerState, id: String) -> bool:
 static func _pay_keep(sim: GameSimulation, player: PlayerState, id: String, keep: int) -> bool:
 	var data: DefenseData = sim.defense_defs.get(id)
 	return data != null and player.coins >= data.price + keep
+
+
+## Wave 15 is the first shop after the coil unlocks. Guns and the gate come first.
+## Rank 1 locks a path. Later ranks stay a manual buy so the seed sweep does not
+## spend the whole wallet on one tree.
+static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
+	if sim.wave_index < 14:
+		return false
+	if not player.owned_weapons.has("smg") or not player.owned_weapons.has("rifle"):
+		return false
+	var data: WeaponData = sim.weapons.get("tesla")
+	if data == null or not sim.weapon_unlocked(data):
+		return false
+	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
+	if not player.owned_weapons.has("tesla"):
+		if ratio < 0.30:
+			return false
+		if player.coins < data.shop_price + 28:
+			return false
+		return sim.command_buy_weapon(player.id, "tesla", _drop_slot(player))
+	if WeaponPaths.locked_path(player, "tesla", sim.weapon_upgrades) != "":
+		return false
+	var rank_id := "tesla_a1_welder" if int(sim.rng.seed) % 2 == 0 else "tesla_b1_hair"
+	var rank: WeaponUpgradeData = sim.weapon_upgrades.get(rank_id)
+	if rank == null:
+		return false
+	var cost := Economy.upgrade_price(rank, 0)
+	if cost <= 0 or player.coins < cost + 8:
+		return false
+	return sim.command_buy_upgrade(player.id, rank_id)
 
 
 static func _pay_weapon(sim: GameSimulation, player: PlayerState, id: String, keep: int) -> bool:

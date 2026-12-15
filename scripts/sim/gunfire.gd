@@ -190,6 +190,8 @@ static func upgrade_effect_line(data: WeaponUpgradeData, stacks: int) -> String:
 				data.bloom_cap_amount * n,
 				data.recovery_amount * n,
 			]
+		WeaponUpgradeData.Effect.SPECIAL:
+			return data.effect_text
 		_:
 			return data.effect_text
 

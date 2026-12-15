@@ -8,6 +8,7 @@ const ATTACK_SCALE := {
 	"player": 1.0,
 	"rifle": 1.0,
 	"smg": 1.0,
+	"tesla": 1.0,
 	"regular_zombie": 1.05,
 	"heavy_zombie": 1.08,
 	"fast_skeleton": 1.22,
@@ -37,6 +38,14 @@ const _FILES := {
 			"res://assets/art/characters/smg_walk_b.png",
 		],
 		"attack": ["res://assets/art/characters/smg_shoot.png"],
+	},
+	"tesla": {
+		"idle": ["res://assets/art/characters/tesla_idle.png"],
+		"walk": [
+			"res://assets/art/characters/tesla_walk_a.png",
+			"res://assets/art/characters/tesla_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/tesla_shoot.png"],
 	},
 	"regular_zombie": {
 		"walk": [

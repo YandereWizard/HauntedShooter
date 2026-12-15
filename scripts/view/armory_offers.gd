@@ -16,6 +16,7 @@ const _GUN_SUMMARY := {
 	"starter_pistol": "A steady sidearm",
 	"rifle": "Slow shots that punch through",
 	"smg": "A fast spray at any range",
+	"tesla": "Lightning that chains across the hill",
 }
 const _UPGRADE_SUMMARY := {
 	"pistol_damage": "Pistol hits harder",
@@ -756,6 +757,8 @@ static func _gun_accent(weapon_id: String) -> Color:
 			return Color("8C3A2A")
 		"smg":
 			return Color("2E5A86")
+		"tesla":
+			return Color("1F8A4C")
 		_:
 			return Color("C47A32")
 

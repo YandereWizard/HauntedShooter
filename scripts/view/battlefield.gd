@@ -17,6 +17,7 @@ var _environment
 var _enemies_root: Node2D
 var _players_root: Node2D
 var _shots
+var _tesla
 var _fx
 var _wisps
 var _coins
@@ -60,6 +61,8 @@ func _ready() -> void:
 			seed_value = env_seed.to_int()
 		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
 	_shots.sim = sim
+	if _tesla != null:
+		_tesla.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -115,6 +118,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_card_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "tesla" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_tesla_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -241,6 +248,10 @@ func _build_tree() -> void:
 	_shots.name = "Projectiles"
 	_shots.z_index = 3000
 	_world.add_child(_shots)
+	_tesla = preload("res://scripts/view/tesla_fx.gd").new()
+	_tesla.name = "Tesla"
+	_tesla.setup(_art.get_frames("regular_zombie").get("walk", []))
+	_world.add_child(_tesla)
 	ground.sim = null
 	air.sim = null
 	_ability_ground = ground
@@ -409,6 +420,8 @@ func _on_match_restarted() -> void:
 	else:
 		sim = _session.replica
 	_shots.sim = sim
+	if _tesla != null:
+		_tesla.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -429,6 +442,8 @@ func _clear_actors() -> void:
 		(_player_views[id] as Node).queue_free()
 	_player_views.clear()
 	_fx.clear()
+	if _tesla != null:
+		_tesla.clear()
 	_wisps.clear_flight()
 
 func _frame_window() -> void:
@@ -469,6 +484,7 @@ func _sync_views() -> void:
 				"starter_pistol": _art.get_frames("player"),
 				"rifle": _art.get_frames("rifle"),
 				"smg": _art.get_frames("smg"),
+				"tesla": _art.get_frames("tesla"),
 			})
 			_players_root.add_child(avatar)
 			_player_views[player.id] = avatar
@@ -486,6 +502,15 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if audio:
 					var sound := str(event.get("sound", "shot"))
 					_sfx.play(sound if sound != "" else "shot", randf_range(0.94, 1.06))
+			"tesla_arc", "tesla_sky":
+				if _tesla != null:
+					if kind == "tesla_sky":
+						_tesla.sky(event)
+					else:
+						_tesla.arc(event)
+				if audio:
+					var zap := str(event.get("sound", "zap"))
+					_sfx.play(zap if zap != "" else "zap", randf_range(0.96, 1.04))
 			"reload_started":
 				if audio:
 					_sfx.play("reload_click", 1.0)
@@ -1598,6 +1623,151 @@ func _run_loadout_capture() -> void:
 	await _shot("loadout_swap")
 	print("LOADOUT_CAPTURE_DONE gun=", player.weapon_id, " loadout=", ",".join(player.loadout))
 	get_tree().quit(0)
+
+
+func _run_tesla_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var player := sim.players[0]
+	player.coins = 500
+	player.owned_weapons = ["starter_pistol", "tesla"]
+	player.ammo_by_gun["tesla"] = 40
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.command_equip(player.id, "tesla")
+	player.ammo = 40
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.cooldown = 0.0
+	player.bloom = 0.0
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.wave_index = 12
+	var weapon: WeaponData = sim.weapons["tesla"]
+	var saved_spread := weapon.spread_degrees
+	var saved_far := weapon.spread_far_degrees
+	weapon.spread_degrees = 0.05
+	weapon.spread_far_degrees = 0.05
+	var muzzle := sim.muzzle_position(player)
+	sim.enemies = _tesla_line(muzzle, 3, 80.0)
+	for foe in sim.enemies:
+		foe.hp = 80.0
+	sim.tick(STEP)
+	_apply_events(sim.consume_events(), false)
+	_pin_bolts()
+	player.cooldown = 30.0
+	player.goal_x = player.x
+	await _shot("tesla_chain")
+	player.gun_ranks["tesla_a2_capacitor"] = 1
+	TeslaGun.set_charge(sim, player.id, 0.99)
+	TeslaGun.set_arcs(sim, player.id, 3)
+	player.cooldown = 0.0
+	player.ammo = 40
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	for foe in sim.enemies:
+		foe.hp = 200.0
+	sim.tick(STEP)
+	_apply_events(sim.consume_events(), false)
+	_pin_bolts()
+	TeslaGun.set_charge(sim, player.id, 0.82)
+	player.cooldown = 30.0
+	await _shot("tesla_charge")
+	player.gun_ranks.erase("tesla_a2_capacitor")
+	TeslaGun.clear_charge(sim, player.id)
+	_tesla.clear()
+	sim.enemies = _tesla_line(muzzle, 1, 80.0)
+	sim.enemies[0].x = muzzle.x + 210.0
+	sim.enemies[0].y = 760.0
+	var state := TeslaGun.snapshot(sim)
+	state["balls"] = [{"x": muzzle.x + 40.0, "y": 900.0, "life": 2.6, "owner": player.id}]
+	state["pals"] = [{"id": 1, "x": muzzle.x + 340.0, "y": 860.0, "life": 2.6, "punch": 0.4, "owner": player.id, "type": "regular_zombie"}]
+	state["next_pal"] = 2
+	TeslaGun.apply(sim, state)
+	var sky_at := Vector2(sim.enemies[0].x, sim.enemies[0].y - 40.0)
+	_tesla.sky({"pos": sky_at, "top": Vector2(sky_at.x - 30.0, 24.0), "fade": 0.7})
+	_tesla._skies[_tesla._skies.size() - 1]["t"] = 0.02
+	player.cooldown = 30.0
+	await _shot("tesla_mad")
+	weapon.spread_degrees = saved_spread
+	weapon.spread_far_degrees = saved_far
+	sim.enemies.clear()
+	TeslaGun.apply(sim, {})
+	_tesla.clear()
+	var brace := EnemyState.new()
+	brace.id = 9
+	brace.type_id = "regular_zombie"
+	brace.x = player.x + 380.0
+	brace.y = sim.config.attack_line_y + 220.0
+	brace.hp = 80.0
+	brace.slot_x = brace.x
+	sim.enemies = [brace]
+	player.cooldown = 30.0
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.reload_left = 0.0
+	await _shot_crop("tesla_hold", _player_crop(player))
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.command_equip(player.id, "tesla")
+	sim.shop_time = 8.0
+	sim.wave_index = 14
+	player.shop_ready = false
+	player.coins = 400
+	player.gun_ranks.clear()
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "guns"
+		_hud.shop_panel.pin_stats("Arc Welder")
+	await _shot("shop_tesla")
+	print("TESLA_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _tesla_line(muzzle: Vector2, count: int, gap: float) -> Array[EnemyState]:
+	var foes: Array[EnemyState] = []
+	# Stagger across the right lawn so the hops read as a chain, not a line through the door.
+	var side := [110.0, 190.0, 90.0, 200.0]
+	for i in count:
+		var foe := EnemyState.new()
+		foe.id = 20 + i
+		foe.type_id = "heavy_zombie" if i == 1 else "regular_zombie"
+		foe.x = muzzle.x + side[mini(i, side.size() - 1)]
+		foe.y = 700.0 + float(i) * gap
+		foe.hp = 200.0
+		foe.slot_x = foe.x
+		foes.append(foe)
+	return foes
+
+
+func _player_crop(player: PlayerState) -> Rect2i:
+	# Tight on the roof defender, the same kind of frame as the rifle hands shot.
+	return Rect2i(int(player.x) - 200, 4, 560, 315)
+
+
+func _pin_bolts() -> void:
+	if _tesla == null:
+		return
+	for bolt in _tesla._arcs:
+		bolt["t"] = 0.02
+		bolt["life"] = 4.0
+
+
+func _shot_crop(name: String, rect: Rect2i) -> void:
+	_sync_views()
+	_hud.refresh(sim)
+	await get_tree().process_frame
+	_hud.refresh(sim)
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var bounds := Rect2i(0, 0, image.get_width(), image.get_height())
+	var used := rect.intersection(bounds)
+	if used.size.x < 8 or used.size.y < 8:
+		used = bounds
+	var crop := image.get_region(used)
+	crop.resize(1920, 1080, Image.INTERPOLATE_NEAREST)
+	var path := "res://docs/screenshots/%s.png" % name
+	var err := crop.save_png(ProjectSettings.globalize_path(path))
+	print("shot ", name, " ", crop.get_width(), "x", crop.get_height(), " err=", err)
 
 
 func _shot(name: String) -> void:

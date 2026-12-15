@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "tesla_b1_hair"
+weapon_id = "tesla"
+display_name = "Static Hair"
+effect_text = "Zapped foes freeze 0.2s, hair on end"
+max_stacks = 1
+effect = 7
+price = 22
+path_id = "mad"
+path_name = "Mad Science"
+path_rank = 1
+behavior = "static_hair"

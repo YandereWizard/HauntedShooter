@@ -52,7 +52,10 @@ func _ready() -> void:
 	elif OS.get_environment("HAUNTED_CAPTURE") == "best":
 		_capture = true
 		_tour_best()
-	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards":
+	elif OS.get_environment("HAUNTED_CAPTURE") == "tesla_menu":
+		_capture = true
+		_tour_tesla()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla":
 		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
@@ -540,6 +543,18 @@ func _tour_best() -> void:
 	await _shot("title_best")
 	var best := MatchRecords.load_best()
 	print("BEST_CAPTURE_DONE wave=", int(best["wave"]))
+	get_tree().quit(0)
+
+
+func _tour_tesla() -> void:
+	_frame_window()
+	await _frames(8)
+	_show_weapons()
+	await _frames(3)
+	_codex.call("select_weapon", "tesla")
+	await _frames(3)
+	await _shot("weapons_tesla")
+	print("TESLA_MENU_CAPTURE_DONE")
 	get_tree().quit(0)
 
 

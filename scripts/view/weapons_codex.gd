@@ -123,7 +123,10 @@ func _fill_list() -> void:
 		box.add_theme_constant_override("separation", 2)
 		button.add_child(box)
 		box.add_child(_label(data.display_name, 30, Color("2A1C16")))
-		var sub := _label(Gunfire.rate_blurb(data), 20, Color("5C4030"))
+		var blurb := Gunfire.rate_blurb(data)
+		if data.unlock_wave > 0:
+			blurb = "Unlocks wave %d · %d coins" % [data.unlock_wave, data.shop_price]
+		var sub := _label(blurb, 20, Color("5C4030"))
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(sub)
 		_list.add_child(button)
@@ -175,8 +178,11 @@ func _fill_detail() -> void:
 	_pair(grid, "Reload", "%.2fs" % data.reload_seconds)
 	_pair(grid, "Pierce", "%d" % data.base_pierce)
 	_pair(grid, "Range", "%.0f" % data.max_range)
-	_pair(grid, "Bullet speed", "%.0f" % data.projectile_speed)
-	_pair(grid, "Cost", "Starter" if data.shop_price <= 0 else "%d coins" % data.shop_price)
+	_pair(grid, "Bullet speed", "Hitscan" if data.projectile_speed <= 0.0 else "%.0f" % data.projectile_speed)
+	var cost := "Starter" if data.shop_price <= 0 else "%d coins" % data.shop_price
+	if data.unlock_wave > 0:
+		cost += " · wave %d" % data.unlock_wave
+	_pair(grid, "Cost", cost)
 	_pair(grid, "Close cone", "±%.2f°" % data.spread_degrees)
 	_pair(grid, "Far cone", "±%.2f°" % _far_cone(data))
 	_pair(grid, "Bloom", "+%.2f° per shot" % data.bloom_per_shot)
@@ -185,10 +191,26 @@ func _fill_detail() -> void:
 	_pair(grid, "At range", Gunfire.range_blurb(data))
 	var heading := _label("Upgrades", 28, Color("2A1C16"))
 	_detail.add_child(heading)
+	if data.tagline != "":
+		var line := _label(data.tagline, 22, Color("5C4030"))
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_detail.add_child(line)
 	var tracks := _tracks(data.id)
-	if tracks.is_empty():
+	var flat: Array[WeaponUpgradeData] = []
+	var pathed := false
+	for track in tracks:
+		if track.path_id != "":
+			pathed = true
+		else:
+			flat.append(track)
+	if flat.is_empty() and not pathed:
 		_detail.add_child(_label("This gun has no shop upgrades.", 22, Color("6B4A28")))
 		return
+	if pathed:
+		_detail.add_child(WeaponPathPanel.codex_block(data, _db.weapon_upgrades))
+	if flat.is_empty():
+		return
+	tracks = flat
 	var pending: WeaponUpgradeData = null
 	for track in tracks:
 		if track.max_stacks >= 4:

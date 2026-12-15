@@ -48,3 +48,10 @@ class_name WeaponData
 @export var muzzle_height_frac: float = 0.0
 @export var shot_sound: String = "shot"
 @export var flash_style: String = "pistol"
+## 0 is always for sale. A later wave lists the gun as locked until that wave number.
+@export var unlock_wave: int = 0
+## Coins to clear a chosen upgrade path and refund half of what that path cost.
+## 0 means the gun has no respec.
+@export var respec_price: int = 0
+## Extra line in the shop and the Weapons page. Empty keeps the generated stats.
+@export var tagline: String = ""

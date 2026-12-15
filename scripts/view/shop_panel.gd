@@ -272,6 +272,13 @@ func _fill_guns(player: PlayerState) -> void:
 func _gun_card(player: PlayerState, data: WeaponData) -> Control:
 	var spec: Dictionary = _Offers.gun(_sim, player, data)
 	var owned := player.owned_weapons.has(data.id)
+	if data.tagline != "":
+		spec["summary"] = data.tagline
+	if not owned and data.unlock_wave > 0 and not _sim.weapon_unlocked(data):
+		spec["state"] = "locked"
+		spec["action"] = "Unlocks wave %d" % data.unlock_wave
+		spec["price"] = ""
+		return _offer(spec, "weapon", data.id, false)
 	var carried := player.loadout.find(data.id)
 	var in_hand := carried >= 0 and carried == player.active_slot
 	if in_hand:
@@ -354,9 +361,14 @@ func _fill_upgrades(player: PlayerState) -> void:
 		title = "%s upgrades" % weapon.display_name
 	_upgrades.add_child(_label(title, 26, Color("2A1C16")))
 	var ids: Array = []
+	var path_ids: Array = []
 	for id in _sim.weapon_upgrades.keys():
 		var data: WeaponUpgradeData = _sim.weapon_upgrades[id]
-		if data != null and data.weapon_id == player.weapon_id:
+		if data == null or data.weapon_id != player.weapon_id:
+			continue
+		if data.path_id != "":
+			path_ids.append(data.id)
+		else:
 			ids.append(data.id)
 	ids.sort_custom(func(a: String, b: String) -> bool:
 		var left: WeaponUpgradeData = _sim.weapon_upgrades[a]
@@ -365,8 +377,12 @@ func _fill_upgrades(player: PlayerState) -> void:
 			return a < b
 		return int(left.effect) < int(right.effect)
 	)
-	if ids.is_empty():
+	if ids.is_empty() and path_ids.is_empty():
 		_upgrades.add_child(_label("This gun has no shop upgrades.", 20, Color("6B4A28")))
+		return
+	if not path_ids.is_empty() and weapon != null:
+		_upgrades.add_child(WeaponPathPanel.shop_block(player, weapon, _sim.weapon_upgrades, on_action))
+	if ids.is_empty():
 		return
 	var grid := VBoxContainer.new()
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -69,6 +69,9 @@ var projectiles: Array[ProjectileState] = []
 ## Shared window neighbours. Empty slots stay in the array so the shop and
 ## the snapshot always have one row per upper window.
 var survivors: Array[SurvivorState] = []
+## Coil gun runtime: charge, arc counts, balls, raised pals, and zap marks.
+## Owned by TeslaGun so a gun swap stays a normal weapon id.
+var tesla_state: Dictionary = {}
 
 var rng := RandomNumberGenerator.new()
 ## Shot deviation only. Kept off [member rng] so a cone roll does not move spawns.
@@ -135,6 +138,7 @@ func setup(
 	flares = []
 	splashes = []
 	next_effect_id = 1
+	TeslaGun.reset(self)
 	defense_state = {}
 	for defense_id in defense_defs.keys():
 		defense_state[str(defense_id)] = {"owned": false, "hp": 0.0}
@@ -197,6 +201,17 @@ func defense_missing(id: String) -> float:
 	return maxf(defense_max(id) - defense_hp(id), 0.0)
 
 
+## Wave number the hill is on, or the wave that just cleared while the shop is open.
+func reached_wave() -> int:
+	return wave_index + 1
+
+
+func weapon_unlocked(data: WeaponData) -> bool:
+	if data == null or data.unlock_wave <= 0:
+		return true
+	return reached_wave() >= data.unlock_wave
+
+
 func repair_price(id: String, full: bool) -> int:
 	var data: DefenseData = defense_defs.get(id)
 	if data == null or not defense_owned(id):
@@ -244,6 +259,7 @@ func tick(delta: float) -> void:
 	_tick_survivors(delta, true)
 	_tick_projectiles(delta)
 	AbilityRules.tick_effects(self, delta)
+	TeslaGun.tick_world(self, delta)
 	_remove_dead()
 	_enemy_attacks(delta)
 	if house_hp <= 0.0:
@@ -448,6 +464,7 @@ func snapshot() -> Dictionary:
 		"splashes": AbilityRules._copy_rows(splashes),
 		"defenses": _defense_rows(),
 		"survivors": _survivor_rows(),
+		"tesla": TeslaGun.snapshot(self),
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -505,6 +522,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	projectiles = []
 	for row in data["projectiles"]:
 		projectiles.append(ProjectileState.from_dict(row))
+	TeslaGun.apply(self, data.get("tesla", {}))
 	events.clear()
 
 func waves_cleared() -> int:
@@ -760,6 +778,9 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		else:
 			player.no_target_time = 0.0
 		var ghost := AbilityRules.spectral_on(player)
+		if TeslaGun.handles(weapon):
+			TeslaGun.tick_holder(self, player, weapon, target, delta, allow_fire)
+			continue
 		if ghost and player.reload_left > 0.0:
 			_finish_reload(player, weapon)
 		if not ghost and player.reload_left > 0.0:
@@ -1079,6 +1100,9 @@ func _remove_dead() -> void:
 func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "") -> void:
 	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0:
 		return
+	amount *= TeslaGun.taken_multiplier(self, enemy)
+	if amount <= 0.0:
+		return
 	var applied := minf(amount, enemy.hp)
 	enemy.hp -= applied
 	var shooter := player_by_id(owner_id)
@@ -1125,6 +1149,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "") -> voi
 		"coins": coins,
 		"owner_id": shown,
 	})
+	TeslaGun.on_kill(self, enemy, owner_id)
 
 
 func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
@@ -1431,6 +1456,7 @@ func _finish_reload(player: PlayerState, weapon: WeaponData) -> void:
 	player.ammo = _magazine_size(player, weapon)
 	player.no_target_time = 0.0
 	events.append({"kind": "reload_finished", "player_id": player.id})
+	TeslaGun.on_recharged(self, player, weapon)
 
 func _stat_sum(player: PlayerState, stat: UpgradeData.Stat) -> float:
 	var total := 0.0
@@ -1932,6 +1958,7 @@ func _activate_loadout_slot(player: PlayerState, index: int) -> bool:
 		player.cooldown = maxf(player.cooldown, SWAP_LOCK)
 	else:
 		player.swap_left = 0.0
+	TeslaGun.clear_charge(self, player.id)
 	events.append({"kind": "weapon_swap", "player_id": player.id, "weapon_id": weapon_id})
 	return true
 
@@ -1950,6 +1977,8 @@ func command_buy_weapon(player_id: int, weapon_id: String, replace_slot: int = -
 		return false
 	if data.shop_price <= 0 or player.coins < data.shop_price:
 		return false
+	if not weapon_unlocked(data):
+		return false
 	_spend(player, data.shop_price)
 	player.owned_weapons.append(weapon_id)
 	player.ammo_by_gun[weapon_id] = data.magazine_size
@@ -1966,6 +1995,8 @@ func command_buy_upgrade(player_id: int, upgrade_id: String) -> bool:
 	if player == null or not player.active or data == null:
 		return false
 	if not player.owned_weapons.has(data.weapon_id):
+		return false
+	if WeaponPaths.block_reason(player, data, weapon_upgrades) != "":
 		return false
 	var have := int(player.gun_ranks.get(upgrade_id, 0))
 	if have >= data.max_stacks:
@@ -2128,6 +2159,16 @@ func _survivor_rows() -> Array:
 	return rows
 
 
+func command_respec(player_id: int, weapon_id: String) -> bool:
+	if phase != Phase.SHOP:
+		return false
+	var player := player_by_id(player_id)
+	var data: WeaponData = weapons.get(weapon_id)
+	if player == null or not player.active or data == null:
+		return false
+	return WeaponPaths.respec(self, player, data)
+
+
 func command_shop(player_id: int, action: String, id: String, full: bool = true, slot: int = -1) -> bool:
 	match action:
 		"weapon":
@@ -2144,6 +2185,8 @@ func command_shop(player_id: int, action: String, id: String, full: bool = true,
 			return command_switch_ability(player_id, id)
 		"ability_upgrade":
 			return command_buy_ability(player_id, id)
+		"respec":
+			return command_respec(player_id, id)
 		"ready":
 			return command_shop_ready(player_id, true)
 		"equip":

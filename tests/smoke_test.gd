@@ -17,6 +17,16 @@ const PICK_ORDER: Array[String] = [
 ]
 
 func _init() -> void:
+	if OS.get_environment("HAUNTED_TESLA_ONLY") == "1":
+		var db := ContentDB.load_default()
+		var message := _check_tesla(db)
+		if message != "":
+			push_error(message)
+			quit(1)
+			return
+		print("TESLA CHECK PASS")
+		quit(0)
+		return
 	var code := _run()
 	quit(code)
 
@@ -144,6 +154,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS match stats, accuracy, and kill counters")
+	var tesla_error := _check_tesla(db)
+	if tesla_error != "":
+		push_error(tesla_error)
+		failed = true
+	else:
+		print("PASS tesla chain, path lock, respec, fork, and capstones")
 	var speed_error := _check_double_speed(db)
 	if speed_error != "":
 		push_error(speed_error)
@@ -2244,3 +2260,345 @@ func _check_match_stats(db: ContentDB) -> String:
 	if player.favourite_weapon_id() != "rifle":
 		return "favourite gun became %s after one pistol kill" % player.favourite_weapon_id()
 	return ""
+func _check_tesla(db: ContentDB) -> String:
+	if not db.weapons.has("tesla"):
+		return "tesla weapon missing"
+	var weapon: WeaponData = db.weapons["tesla"]
+	var saved_spread := weapon.spread_degrees
+	var saved_far := weapon.spread_far_degrees
+	var message := _check_tesla_rules(db, weapon)
+	weapon.spread_degrees = saved_spread
+	weapon.spread_far_degrees = saved_far
+	return message
+
+
+func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
+	if weapon.shop_price != 100 or weapon.unlock_wave != 12 or weapon.respec_price != 25:
+		return "tesla price, unlock, or respec drifted"
+	if weapon.range_slowdown:
+		return "tesla should keep its close fire rate at range"
+	if not is_equal_approx(weapon.damage, 22.0) or not is_equal_approx(weapon.shots_per_second, 2.0):
+		return "tesla damage or fire rate drifted"
+	if weapon.magazine_size != 40 or not is_equal_approx(weapon.reload_seconds, 2.2):
+		return "tesla magazine or recharge drifted"
+	if weapon.slot != 4:
+		return "tesla should sort after the SMG"
+	for id in ["tesla_a1_welder", "tesla_a2_capacitor", "tesla_a3_fork_grounded", "tesla_a3_fork_conductive", "tesla_a4_super", "tesla_b1_hair", "tesla_b2_ball", "tesla_b3_frank", "tesla_b4_alive"]:
+		if not db.weapon_upgrades.has(id):
+			return "missing upgrade %s" % id
+	if not WeaponPaths.has_paths(db.weapon_upgrades, "tesla"):
+		return "tesla paths did not load"
+	if WeaponPaths.has_paths(db.weapon_upgrades, "rifle"):
+		return "a flat gun picked up a path"
+	var shop := _fresh(db, 4)
+	shop.phase = GameSimulation.Phase.SHOP
+	var buyer := shop.players[0]
+	buyer.coins = 500
+	shop.wave_index = 9
+	if shop.command_buy_weapon(buyer.id, "tesla"):
+		return "tesla sold at the wave 10 shop"
+	shop.wave_index = 10
+	if shop.weapon_unlocked(weapon):
+		return "tesla unlocked before wave 12"
+	shop.wave_index = 11
+	if not shop.weapon_unlocked(weapon):
+		return "tesla stayed locked on wave 12"
+	shop.wave_index = 14
+	if not shop.command_buy_weapon(buyer.id, "tesla") or buyer.weapon_id != "tesla":
+		return "tesla did not unlock at the wave 15 shop"
+	if buyer.loadout.find("tesla") < 0:
+		return "tesla did not land in an empty slot"
+	var full := _fresh(db, 5)
+	full.phase = GameSimulation.Phase.SHOP
+	full.wave_index = 14
+	var holder := full.players[0]
+	holder.coins = 500
+	if not full.command_buy_weapon(holder.id, "rifle") or not full.command_buy_weapon(holder.id, "smg"):
+		return "could not fill both gun slots"
+	if full.command_buy_weapon(holder.id, "tesla"):
+		return "tesla bought while both slots were full"
+	if not full.command_buy_weapon(holder.id, "tesla", 1) or holder.loadout[1] != "tesla":
+		return "replace slot did not take the tesla"
+	if shop.command_buy_upgrade(buyer.id, "tesla_a2_capacitor"):
+		return "capacitor skipped rank 1"
+	if not shop.command_buy_upgrade(buyer.id, "tesla_a1_welder"):
+		return "could not buy Arc Welder"
+	if WeaponPaths.locked_path(buyer, "tesla", shop.weapon_upgrades) != "overcharge":
+		return "rank 1 did not lock Overcharge"
+	if shop.command_buy_upgrade(buyer.id, "tesla_b1_hair"):
+		return "Mad Science stayed open after Overcharge"
+	var before := buyer.coins
+	buyer.coins = 20
+	if shop.command_respec(buyer.id, "tesla"):
+		return "respec succeeded without the 25 coin price"
+	buyer.coins = before
+	if not shop.command_respec(buyer.id, "tesla"):
+		return "respec failed"
+	if buyer.coins != before - 25 + 11:
+		return "respec refund was %d, wanted %d" % [buyer.coins, before - 25 + 11]
+	if WeaponPaths.locked_path(buyer, "tesla", shop.weapon_upgrades) != "":
+		return "respec left a path lock"
+	if not shop.command_buy_upgrade(buyer.id, "tesla_b1_hair"):
+		return "could not buy the other path after respec"
+	if shop.command_buy_upgrade(buyer.id, "tesla_a1_welder"):
+		return "Overcharge stayed open after Mad Science"
+	if not shop.command_respec(buyer.id, "tesla"):
+		return "could not respec back to Overcharge"
+	if not shop.command_buy_upgrade(buyer.id, "tesla_a1_welder"):
+		return "could not rebuy Arc Welder"
+	if not shop.command_buy_upgrade(buyer.id, "tesla_a2_capacitor"):
+		return "could not buy Capacitor Dump"
+	if shop.command_buy_upgrade(buyer.id, "tesla_a4_super"):
+		return "Superconductor skipped the fork"
+	if not shop.command_buy_upgrade(buyer.id, "tesla_a3_fork_grounded"):
+		return "could not buy Grounded"
+	if shop.command_buy_upgrade(buyer.id, "tesla_a3_fork_conductive"):
+		return "the fork allowed both rank 3 choices"
+	if WeaponPaths.block_reason(buyer, shop.weapon_upgrades["tesla_a3_fork_conductive"], shop.weapon_upgrades) != "Fork locked":
+		return "fork lock reason drifted"
+	if not shop.command_buy_upgrade(buyer.id, "tesla_a4_super"):
+		return "capstone stayed locked after the fork"
+	var spent := WeaponPaths.coins_spent(buyer, "tesla", shop.weapon_upgrades)
+	if spent != 22 + 30 + 40 + 58:
+		return "path spend was %d" % spent
+	before = buyer.coins
+	if not shop.command_respec(buyer.id, "tesla"):
+		return "could not respec a finished path"
+	var refund := int(spent / 2)
+	if buyer.coins != before - 25 + refund:
+		return "full respec refund was %d, wanted %d" % [buyer.coins, before - 25 + refund]
+	var ai := _fresh(db, 2)
+	ai.phase = GameSimulation.Phase.SHOP
+	ai.wave_index = 13
+	ai.house_hp = ai.house_max()
+	var pilot := ai.players[0]
+	pilot.coins = 400
+	pilot.owned_weapons = ["starter_pistol", "rifle", "smg"]
+	if ShopAI._buy_tesla(ai, pilot):
+		return "shop AI bought the tesla before the wave 15 shop"
+	ai.wave_index = 14
+	if not ShopAI._buy_tesla(ai, pilot) or not pilot.owned_weapons.has("tesla"):
+		return "shop AI refused the tesla at the wave 15 shop"
+	if not ShopAI._buy_tesla(ai, pilot):
+		return "shop AI did not pick a path"
+	if WeaponPaths.locked_path(pilot, "tesla", ai.weapon_upgrades) == "":
+		return "shop AI path buy did not lock"
+	var chain := _check_tesla_arcs(db, weapon)
+	if chain != "":
+		return chain
+	return ""
+
+
+func _check_tesla_arcs(db: ContentDB, weapon: WeaponData) -> String:
+	weapon.spread_degrees = 0.0
+	weapon.spread_far_degrees = 0.0
+	var sim := _fresh(db, 1)
+	var player := _arm_tesla(sim)
+	var muzzle := sim.muzzle_position(player)
+	var foes: Array[EnemyState] = []
+	for i in 3:
+		foes.append(_tesla_foe(i + 1, muzzle.x, 740.0 + 100.0 * float(i), "regular_zombie", 100.0))
+	foes.append(_tesla_foe(4, muzzle.x + 460.0, 740.0, "regular_zombie", 100.0))
+	var spare := _tesla_foe(5, muzzle.x + 8.0, 790.0, "regular_zombie", 100.0)
+	foes.append(spare)
+	sim.enemies = foes
+	var hop_a := sim._body_center(foes[0]).distance_to(sim._body_center(foes[1]))
+	var hop_b := sim._body_center(foes[1]).distance_to(sim._body_center(foes[2]))
+	var span := sim._body_center(foes[0]).distance_to(sim._body_center(foes[2]))
+	if hop_a > TeslaGun.CHAIN_RANGE or hop_b > TeslaGun.CHAIN_RANGE or span <= TeslaGun.CHAIN_RANGE:
+		return "chain fixture distances are %.1f %.1f %.1f" % [hop_a, hop_b, span]
+	TeslaGun.spare(sim, spare.id)
+	var ammo := player.ammo
+	TeslaGun._fire_arc(sim, player, weapon, foes[0], 0.0, false)
+	if player.ammo != ammo - 1:
+		return "an arc did not spend 1 charge"
+	var hits := _tesla_hits(sim)
+	if not _tesla_near(float(hits.get(1, -1.0)), 22.0):
+		return "first target took %.2f, wanted 22" % float(hits.get(1, -1.0))
+	if not _tesla_near(float(hits.get(2, -1.0)), 15.4):
+		return "second chain took %.2f, wanted 15.4" % float(hits.get(2, -1.0))
+	if not _tesla_near(float(hits.get(3, -1.0)), 11.0):
+		return "third chain took %.2f, wanted 11" % float(hits.get(3, -1.0))
+	if hits.has(4) or hits.has(5) or spare.hp < 99.0:
+		return "a far body or a friendly took a chain hit"
+	var arc_event := _tesla_event(sim, "tesla_arc")
+	if arc_event.is_empty() or int(arc_event.get("hits", 0)) != 3:
+		return "arc event did not report 3 hits"
+	if str(arc_event.get("sound", "")) != "zap":
+		return "a normal arc did not zap"
+	var frames: Array = arc_event.get("frames", [])
+	if frames.size() != TeslaGun.BOLT_VARIANTS:
+		return "bolt frames were not baked into the event"
+	_tesla_clean(sim, player)
+	TeslaGun.spare(sim, spare.id)
+	player.gun_ranks["tesla_a1_welder"] = 1
+	for foe in foes:
+		foe.hp = 100.0
+	var fourth := _tesla_foe(6, muzzle.x, 740.0 + 300.0, "regular_zombie", 100.0)
+	sim.enemies.append(fourth)
+	TeslaGun._fire_arc(sim, player, weapon, foes[0], 0.0, false)
+	hits = _tesla_hits(sim)
+	if not hits.has(6) or not _tesla_near(float(hits.get(6, -1.0)), 8.8):
+		return "Arc Welder did not add the fourth hop (%.2f)" % float(hits.get(6, -1.0))
+	_tesla_clean(sim, player)
+	sim.enemies = [_tesla_foe(1, muzzle.x, 760.0, "regular_zombie", 100.0)]
+	player.gun_ranks["tesla_a3_fork_conductive"] = 1
+	TeslaGun._fire_arc(sim, player, weapon, sim.enemies[0], 0.0, false)
+	hits = _tesla_hits(sim)
+	if not _tesla_near(float(hits.get(1, -1.0)), 26.4):
+		return "conductive zap took %.2f, wanted 26.4" % float(hits.get(1, -1.0))
+	var marked: EnemyState = sim.enemies[0]
+	var before_hp := marked.hp
+	sim.hurt_enemy(marked, 10.0, player.id, sim._body_center(marked))
+	if not _tesla_near(before_hp - marked.hp, 12.0):
+		return "conductive follow-up was %.2f, wanted 12" % (before_hp - marked.hp)
+	_tesla_clean(sim, player)
+	var heavy := _tesla_foe(1, muzzle.x, 760.0, "heavy_zombie", 200.0)
+	sim.enemies = [heavy]
+	player.gun_ranks["tesla_a3_fork_grounded"] = 1
+	TeslaGun._fire_arc(sim, player, weapon, heavy, 0.0, false)
+	if heavy.stun_left < 0.4 - 0.001:
+		return "Grounded stun was %.2f" % heavy.stun_left
+	_tesla_clean(sim, player)
+	var hairy := _tesla_foe(1, muzzle.x, 760.0, "regular_zombie", 100.0)
+	sim.enemies = [hairy]
+	player.gun_ranks["tesla_b1_hair"] = 1
+	TeslaGun._fire_arc(sim, player, weapon, hairy, 0.0, false)
+	if TeslaGun.frazzle_left(sim, hairy) < 0.19 or hairy.stun_left < 0.19:
+		return "Static Hair did not pause the target"
+	_tesla_clean(sim, player)
+	var dumped := _tesla_foe(1, muzzle.x, 760.0, "regular_zombie", 200.0)
+	var close := _tesla_foe(2, muzzle.x, 850.0, "regular_zombie", 200.0)
+	var outside := _tesla_foe(3, muzzle.x, 1100.0, "regular_zombie", 200.0)
+	sim.enemies = [dumped, close, outside]
+	player.gun_ranks["tesla_a2_capacitor"] = 1
+	player.ammo = 40
+	TeslaGun._fire_arc(sim, player, weapon, dumped, 1.0, true)
+	hits = _tesla_hits(sim)
+	if not _tesla_near(float(hits.get(1, -1.0)), 55.0):
+		return "dump hit was %.2f, wanted 55" % float(hits.get(1, -1.0))
+	if not _tesla_near(float(hits.get(2, -1.0)), 38.5):
+		return "dump chain was %.2f, wanted 38.5" % float(hits.get(2, -1.0))
+	if hits.has(3) or player.ammo != 35:
+		return "dump hit the outer body or spent the wrong charge"
+	if not bool(_tesla_event(sim, "tesla_arc").get("thick", false)):
+		return "dump bolt was not marked thick"
+	_tesla_clean(sim, player)
+	var crowd: Array[EnemyState] = []
+	for i in 6:
+		crowd.append(_tesla_foe(20 + i, muzzle.x, 700.0 + float(i) * 80.0, "regular_zombie", 80.0))
+	sim.enemies = crowd
+	player.gun_ranks["tesla_a4_super"] = 1
+	TeslaGun.set_arcs(sim, player.id, 9)
+	TeslaGun._fire_arc(sim, player, weapon, crowd[0], 0.0, false)
+	if int(TeslaGun.snapshot(sim)["arcs"].get(str(player.id), 0)) != 10:
+		return "overload counter did not land on the 10th arc"
+	var overloaded: Dictionary = _tesla_event(sim, "tesla_arc")
+	if not bool(overloaded.get("overload", false)) or str(overloaded.get("sound", "")) != "thunder":
+		return "the 10th arc did not overload"
+	hits = _tesla_hits(sim)
+	if hits.size() != 6:
+		return "overload reached %d of 6 clustered enemies" % hits.size()
+	for id in hits.keys():
+		if not _tesla_near(float(hits[id]), 22.0):
+			return "overload falloff still dropped (enemy %s took %.2f)" % [str(id), float(hits[id])]
+	_tesla_clean(sim, player)
+	sim.enemies = [_tesla_foe(1, muzzle.x, 780.0, "regular_zombie", 100.0)]
+	player.gun_ranks["tesla_b2_ball"] = 1
+	TeslaGun.set_arcs(sim, player.id, 7)
+	TeslaGun._fire_arc(sim, player, weapon, sim.enemies[0], 0.0, false)
+	if TeslaGun.balls(sim).size() != 1:
+		return "the 8th arc did not leave ball lightning"
+	var snap := TeslaGun.snapshot(sim)
+	var copy := _fresh(db, 1)
+	TeslaGun.apply(copy, snap)
+	if TeslaGun.balls(copy).size() != 1:
+		return "snapshot dropped the ball"
+	_tesla_clean(sim, player)
+	var home := _tesla_foe(1, muzzle.x, 560.0, "regular_zombie", 200.0)
+	var neighbor := _tesla_foe(2, muzzle.x + 28.0, 590.0, "regular_zombie", 200.0)
+	var distant := _tesla_foe(3, muzzle.x, 980.0, "regular_zombie", 200.0)
+	sim.enemies = [distant, home, neighbor]
+	player.gun_ranks["tesla_b4_alive"] = 1
+	TeslaGun.on_recharged(sim, player, weapon)
+	hits = _tesla_hits(sim)
+	if not _tesla_near(float(hits.get(1, -1.0)), 60.0) or not _tesla_near(float(hits.get(2, -1.0)), 60.0):
+		return "It's Alive missed the house or the neighbor"
+	if hits.has(3) or str(_tesla_event(sim, "tesla_sky").get("sound", "")) != "thunder":
+		return "It's Alive hit a far body or skipped the thunder"
+	player.gun_ranks.clear()
+	player.gun_ranks["tesla_b3_frank"] = 1
+	var raised := 0
+	for i in 50:
+		var corpse := _tesla_foe(100 + i, muzzle.x, 800.0, "regular_zombie", 0.0)
+		TeslaGun._state(sim)["arc_owner"] = player.id
+		TeslaGun.on_kill(sim, corpse, player.id)
+		raised = TeslaGun.pals(sim).size()
+	if raised < 4 or raised > 20:
+		return "Frankenstein raised %d of 50, wanted about 20 percent" % raised
+	var pal: Dictionary = TeslaGun.pals(sim)[0]
+	if float(pal.get("life", 0.0)) < 2.9:
+		return "Frankenstein life drifted"
+	_tesla_clean(sim, player)
+	var victim := _tesla_foe(1, muzzle.x, 780.0, "regular_zombie", 10.0)
+	sim.enemies = [victim]
+	TeslaGun._fire_arc(sim, player, weapon, victim, 0.0, false)
+	if victim.hp > 0.0 or int(player.stat_weapon_kills.get("tesla", 0)) != 1:
+		return "tesla kill was not credited to the coil"
+	return ""
+
+
+func _tesla_clean(sim: GameSimulation, player: PlayerState) -> void:
+	TeslaGun.reset(sim)
+	player.gun_ranks.clear()
+	player.ammo = 40
+	player.cooldown = 0.0
+	sim.events.clear()
+
+
+func _arm_tesla(sim: GameSimulation) -> PlayerState:
+	var player := sim.players[0]
+	player.owned_weapons = ["starter_pistol", "tesla"]
+	player.ammo_by_gun["tesla"] = 40
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.command_equip(player.id, "tesla")
+	player.ammo = 40
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.bloom = 0.0
+	return player
+
+
+func _tesla_foe(id: int, x: float, y: float, type_id: String, hp: float) -> EnemyState:
+	var foe := EnemyState.new()
+	foe.id = id
+	foe.type_id = type_id
+	foe.x = x
+	foe.y = y
+	foe.hp = hp
+	foe.slot_x = x
+	return foe
+
+
+func _tesla_hits(sim: GameSimulation) -> Dictionary:
+	var out := {}
+	for event in sim.events:
+		if str(event.get("kind", "")) != "hit":
+			continue
+		var id := int(event.get("enemy_id", -1))
+		out[id] = float(out.get(id, 0.0)) + float(event.get("amount", 0.0))
+	return out
+
+
+func _tesla_event(sim: GameSimulation, kind: String) -> Dictionary:
+	for event in sim.events:
+		if str(event.get("kind", "")) == kind:
+			return event
+	return {}
+
+
+func _tesla_near(got: float, want: float) -> bool:
+	return absf(got - want) < 0.2
