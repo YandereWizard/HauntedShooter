@@ -11,24 +11,24 @@ class_name MatchConfig
 @export var player_move_speed: float = 380.0
 @export var player_height: float = 112.0
 ## Boot soles on the deck, behind the front rail. Kept above the railing's bottom edge.
-@export var player_feet_y: float = 298.0
+@export var player_feet_y: float = 136.0
 ## Walk lane along the deck, inset so a defender's body stays on the planks.
 ## About 500px, enough for four defenders.
 @export var walk_x_min: float = 846.0
 @export var walk_x_max: float = 1354.0
 ## Feet y at the front of the porch steps (the part of the house closest to the camera).
-@export var attack_line_y: float = 676.0
+@export var attack_line_y: float = 514.0
 ## Feet y on the grass just beside the steps, before the hill crest rises.
-@export var house_shoulder_y: float = 664.0
+@export var house_shoulder_y: float = 502.0
 ## Feet y on the grass at the outer corners of the front wall.
-@export var house_wall_y: float = 658.0
+@export var house_wall_y: float = 496.0
 ## Attackers spread between these x positions instead of stacking on the door.
 @export var house_front_x_min: float = 734.0
 @export var house_front_x_max: float = 1226.0
 ## The porch steps occupy this span and sit downhill of the side walls.
 @export var house_steps_x_min: float = 856.0
 @export var house_steps_x_max: float = 1076.0
-@export var spawn_y: float = 1050.0
+@export var spawn_y: float = 1080.0
 @export var spawn_x_min: float = 320.0
 @export var spawn_x_max: float = 1600.0
 ## Scale of an enemy standing on the attack line (farther from the camera).
@@ -41,10 +41,10 @@ class_name MatchConfig
 ## Fraction of player height from the feet up to the pistol muzzle.
 @export var muzzle_height_frac: float = 0.34
 @export var mansion_center_x: float = 980.0
-@export var mansion_bottom_y: float = 676.0
+@export var mansion_bottom_y: float = 514.0
 @export var mansion_display_height: float = 560.0
-@export var moon_x: float = 250.0
-@export var moon_y: float = 300.0
+@export var moon_x: float = 470.0
+@export var moon_y: float = 188.0
 @export var moon_display_height: float = 280.0
 ## Extra enemies for each defender after the first. Quantity does most of the
 ## scaling: 0.70 means two players spawn 1.70× and four players spawn 3.10×.

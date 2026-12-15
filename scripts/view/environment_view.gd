@@ -86,7 +86,7 @@ func _build_stars() -> void:
 	var star_rng := RandomNumberGenerator.new()
 	star_rng.seed = 41
 	for _i in 70:
-		var point := Vector2(star_rng.randf_range(10.0, 1910.0), star_rng.randf_range(16.0, 460.0))
+		var point := Vector2(star_rng.randf_range(10.0, 1910.0), star_rng.randf_range(12.0, 380.0))
 		_stars.append(point)
 		_star_size.append(star_rng.randf_range(1.1, 2.4))
 
@@ -142,7 +142,8 @@ func _deck_bounds() -> Rect2:
 	# Fixed on the screen so raising the defender does not drag the fascia up.
 	var left := config.walk_x_min - 28.0
 	var right := config.walk_x_max + 28.0
-	return Rect2(left, 268.0, right - left, 60.0)
+	# Soles sit 30px below the plank top. The deck moves with the defender.
+	return Rect2(left, config.player_feet_y - 30.0, right - left, 60.0)
 
 func _add_roof_deck() -> void:
 	# Planks sit in front of the mansion art and behind the defenders, so the
@@ -162,7 +163,7 @@ func _add_roof_deck() -> void:
 			_add_rect(bounds.position.x, y, bounds.size.x, gap, Color(0.28, 0.14, 0.07), 5)
 			y += gap
 	# Near edge of the floor, then the lip that turns down toward the slope.
-	var lip_top := 312.0
+	var lip_top := config.player_feet_y + 14.0
 	_add_rect(bounds.position.x, lip_top, bounds.size.x, 3.0, Color(0.86, 0.62, 0.38), 5)
 	_add_rect(bounds.position.x, lip_top + 3.0, bounds.size.x, bounds.end.y - lip_top - 3.0, Color(0.42, 0.22, 0.12), 5)
 	_add_rect(bounds.position.x, bounds.position.y, bounds.size.x, 2.0, Color(0.22, 0.11, 0.06), 6)
@@ -219,7 +220,7 @@ func _add_roof_rail() -> void:
 	sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
 	# Texture bottom is this y. It sits below the soles, so the boots stay
 	# behind the base and never hang onto the fascia.
-	sprite.position = Vector2(bounds.position.x + bounds.size.x * 0.5, 304.0)
+	sprite.position = Vector2(bounds.position.x + bounds.size.x * 0.5, config.player_feet_y + 6.0)
 	# Absolute, so the balusters stay in front of the defenders even though
 	# those nodes live under a different parent.
 	sprite.z_as_relative = false
