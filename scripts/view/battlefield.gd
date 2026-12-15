@@ -103,6 +103,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_survivor_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "stats" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_stats_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -1389,6 +1393,85 @@ func _run_survivor_capture() -> void:
 	await _shot("survivors_3")
 	print("SURVIVOR_CAPTURE_DONE windows=", sim.survivor_count(), " shots=", sim.projectiles.size())
 	get_tree().quit(0)
+
+
+func _run_stats_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	MatchRecords.force(8, 40)
+	_stage_solo_end(true)
+	await _shot("stats_win")
+	_stage_solo_end(false)
+	await _shot("stats_loss")
+	_stage_coop_end()
+	await _shot("stats_coop")
+	print("STATS_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _stage_solo_end(won: bool) -> void:
+	var player := sim.players[0]
+	player.display_name = "Defender"
+	player.coat = 0
+	player.stacks = {"max_hp": 2} if won else {}
+	if won:
+		_paint_stats(player, 220, 58, 60, 980, 740, 18420.0, 420, 310, 9, 27, {"starter_pistol": 80, "rifle": 200, "smg": 58})
+		sim.phase = GameSimulation.Phase.WON
+		sim.wave_index = sim.waves.size() - 1
+		sim.house_hp = 223.0
+		sim.damage_to_house = 413.0
+		sim.survivor_kills = 18
+		sim.match_time = 18.0 * 60.0 + 42.0
+	else:
+		_paint_stats(player, 130, 34, 35, 640, 410, 9800.0, 240, 180, 4, 16, {"starter_pistol": 110, "rifle": 54, "smg": 35})
+		sim.phase = GameSimulation.Phase.LOST
+		sim.wave_index = 13
+		sim.house_hp = 0.0
+		sim.damage_to_house = 580.0
+		sim.survivor_kills = 0
+		sim.match_time = 12.0 * 60.0 + 5.0
+	sim.defenses_bought = 2
+	sim.kills = player.stat_kills + sim.survivor_kills
+	sim.enemies.clear()
+	sim.projectiles.clear()
+
+
+func _stage_coop_end() -> void:
+	sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, 11, 2, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
+	var ada := sim.players[0]
+	var bo := sim.players[1]
+	ada.display_name = "Ada"
+	ada.coat = 0
+	bo.display_name = "Bo"
+	bo.coat = 1
+	_paint_stats(ada, 120, 40, 30, 520, 400, 11200.0, 250, 190, 6, 22, {"starter_pistol": 40, "rifle": 120, "smg": 30})
+	_paint_stats(bo, 90, 28, 30, 610, 390, 8600.0, 190, 160, 5, 15, {"starter_pistol": 40, "rifle": 28, "smg": 80})
+	sim.phase = GameSimulation.Phase.WON
+	sim.wave_index = sim.waves.size() - 1
+	sim.house_hp = 180.0
+	sim.damage_to_house = 400.0
+	sim.survivor_kills = 12
+	sim.defenses_bought = 2
+	sim.match_time = 21.0 * 60.0 + 10.0
+	sim.kills = ada.stat_kills + bo.stat_kills + sim.survivor_kills
+	sim.enemies.clear()
+	sim.projectiles.clear()
+
+
+func _paint_stats(player: PlayerState, regular: int, heavy: int, skeleton: int, shots: int, hits: int, damage: float, earned: int, spent: int, abilities: int, streak: int, weapons: Dictionary) -> void:
+	player.stat_kills_regular = regular
+	player.stat_kills_heavy = heavy
+	player.stat_kills_skeleton = skeleton
+	player.stat_kills = regular + heavy + skeleton
+	player.stat_shots = shots
+	player.stat_hits = hits
+	player.stat_damage = damage
+	player.stat_coins_earned = earned
+	player.stat_coins_spent = spent
+	player.coins = maxi(earned - spent, 0)
+	player.stat_abilities = abilities
+	player.stat_best_streak = streak
+	player.stat_weapon_kills = weapons.duplicate()
 
 
 func _shot(name: String) -> void:

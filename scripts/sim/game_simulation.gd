@@ -50,6 +50,12 @@ var kills: int = 0
 var wave_size: int = 0
 var wave_killed: int = 0
 var damage_to_house: float = 0.0
+## Window-neighbour kills. Not included in any defender's personal kill count.
+var survivor_kills: int = 0
+## Boards and the gate. Repairs and window survivors are not counted here.
+var defenses_bought: int = 0
+## Seconds the match has been running. Menu and level-up pauses do not count.
+var match_time: float = 0.0
 var spawn_timer: float = 0.0
 var spawn_queue: Array[String] = []
 var next_enemy_id: int = 1
@@ -103,6 +109,9 @@ func setup(
 	wave_size = 0
 	wave_killed = 0
 	damage_to_house = 0.0
+	survivor_kills = 0
+	defenses_bought = 0
+	match_time = 0.0
 	spawn_timer = 0.0
 	spawn_queue = []
 	next_enemy_id = 1
@@ -202,14 +211,17 @@ func tick(delta: float) -> void:
 	if phase == Phase.LEVEL_UP:
 		return
 	if phase == Phase.SHOP:
+		match_time += delta
 		_tick_shop(delta)
 		return
 	if phase == Phase.PICK:
+		match_time += delta
 		_tick_pick(delta)
 		return
 	delta = clampf(delta, 0.0, 0.05)
 	if delta <= 0.0:
 		return
+	match_time += delta
 	if events.size() > 48:
 		events = events.slice(events.size() - 24)
 	if phase == Phase.PREP:
@@ -408,6 +420,9 @@ func snapshot() -> Dictionary:
 		"wave_size": wave_size,
 		"wave_killed": wave_killed,
 		"damage_to_house": damage_to_house,
+		"survivor_kills": survivor_kills,
+		"defenses_bought": defenses_bought,
+		"match_time": match_time,
 		"spawn_timer": spawn_timer,
 		"spawn_queue": spawn_queue.duplicate(),
 		"next_enemy_id": next_enemy_id,
@@ -442,6 +457,9 @@ func apply_snapshot(data: Dictionary) -> void:
 	wave_size = int(data["wave_size"])
 	wave_killed = int(data["wave_killed"])
 	damage_to_house = float(data["damage_to_house"])
+	survivor_kills = int(data.get("survivor_kills", 0))
+	defenses_bought = int(data.get("defenses_bought", 0))
+	match_time = float(data.get("match_time", 0.0))
 	spawn_timer = float(data["spawn_timer"])
 	spawn_queue = []
 	for entry in data["spawn_queue"]:
@@ -484,11 +502,22 @@ func apply_snapshot(data: Dictionary) -> void:
 		projectiles.append(ProjectileState.from_dict(row))
 	events.clear()
 
+func waves_cleared() -> int:
+	if phase == Phase.WON:
+		return waves.size()
+	return wave_index
+
+
+func wave_reached() -> int:
+	return mini(wave_index + 1, maxi(waves.size(), 1))
+
+
 func _enter_prep() -> void:
 	phase = Phase.PREP
 	phase_time = 0.0
 	spawn_queue = []
 	spawn_timer = 0.0
+	_reset_streaks()
 	AbilityRules.clear_effects(self)
 	events.append({"kind": "prep", "wave": wave_index + 1})
 
@@ -809,6 +838,7 @@ func _fire_survivor(survivor: SurvivorState, target: EnemyState, weapon: WeaponD
 	shot.pierce = weapon.base_pierce
 	shot.max_range = weapon.max_range
 	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
+	shot.weapon_id = weapon.id
 	projectiles.append(shot)
 	var cap := Gunfire.bloom_cap(weapon, 0.0)
 	survivor.bloom = minf(survivor.bloom + Gunfire.bloom_kick(weapon, 0.0), cap)
@@ -878,6 +908,7 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 	)
 	shot.max_range = weapon.max_range
 	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
+	shot.weapon_id = weapon.id
 	if AbilityRules.spectral_on(player):
 		var ghost_stats := AbilityRules.stats_for(self, player)
 		shot.damage *= float(ghost_stats.get("mult", 1.0))
@@ -893,6 +924,7 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		shot.damage *= multiplier
 		crit = true
 	projectiles.append(shot)
+	player.stat_shots += 1
 	var totals := Gunfire.accuracy_totals(player, weapon.id, weapon_upgrades)
 	var cap := Gunfire.bloom_cap(weapon, float(totals["cap_cut"]))
 	player.bloom = minf(player.bloom + Gunfire.bloom_kick(weapon, float(totals["bloom_cut"])), cap)
@@ -989,8 +1021,11 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 	var guard := 0
 	while best != null and guard < 8:
 		guard += 1
+		var first_contact := shot.hit_ids.is_empty()
 		shot.hit_ids.append(best.id)
-		hurt_enemy(best, shot.damage, shot.owner_id, current)
+		if first_contact:
+			_note_shot_hit(shot)
+		hurt_enemy(best, shot.damage, shot.owner_id, current, shot.weapon_id)
 		if shot.pierce <= 0:
 			return true
 		shot.pierce -= 1
@@ -1035,10 +1070,14 @@ func _remove_dead() -> void:
 
 ## Credits the kill immediately. The HUD may draw the bar behind the real total
 ## while soul wisps are still in flight; that delay is presentation only.
-func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2) -> void:
+func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "") -> void:
 	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0:
 		return
-	enemy.hp -= amount
+	var applied := minf(amount, enemy.hp)
+	enemy.hp -= applied
+	var shooter := player_by_id(owner_id)
+	if shooter != null:
+		shooter.stat_damage += applied
 	var killed := enemy.hp <= 0.0
 	events.append({
 		"kind": "hit",
@@ -1048,13 +1087,20 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2) ->
 		"killed": killed,
 	})
 	if killed:
-		_note_kill(enemy, owner_id)
+		_note_kill(enemy, owner_id, weapon_id)
 
 
-func _note_kill(enemy: EnemyState, owner_id: int) -> void:
+func _note_shot_hit(shot: ProjectileState) -> void:
+	var shooter := player_by_id(shot.owner_id)
+	if shooter != null:
+		shooter.stat_hits += 1
+
+
+func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "") -> void:
 	enemy.hp = 0.0
 	kills += 1
 	wave_killed += 1
+	_credit_kill(enemy, owner_id, weapon_id)
 	_clear_priority(enemy.id)
 	var gained := _grant_xp(enemy, owner_id)
 	var coins := _grant_coins(enemy, owner_id)
@@ -1073,6 +1119,41 @@ func _note_kill(enemy: EnemyState, owner_id: int) -> void:
 		"coins": coins,
 		"owner_id": shown,
 	})
+
+
+func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
+	var player := player_by_id(owner_id)
+	if player == null:
+		if survivor_by_owner(owner_id) != null:
+			survivor_kills += 1
+			_reset_streaks()
+		return
+	player.stat_kills += 1
+	match enemy.type_id:
+		"regular_zombie":
+			player.stat_kills_regular += 1
+		"heavy_zombie":
+			player.stat_kills_heavy += 1
+		"fast_skeleton":
+			player.stat_kills_skeleton += 1
+	if weapon_id != "":
+		player.stat_weapon_kills[weapon_id] = int(player.stat_weapon_kills.get(weapon_id, 0)) + 1
+	player.stat_streak += 1
+	if player.stat_streak > player.stat_best_streak:
+		player.stat_best_streak = player.stat_streak
+	for other in players:
+		if other.id != player.id:
+			other.stat_streak = 0
+
+
+func _reset_streaks() -> void:
+	for player in players:
+		player.stat_streak = 0
+
+
+func _spend(player: PlayerState, cost: int) -> void:
+	player.coins -= cost
+	player.stat_coins_spent += cost
 
 
 func magazine_size(player: PlayerState, weapon: WeaponData) -> int:
@@ -1460,6 +1541,7 @@ func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 	var owner := _coin_player(owner_id)
 	if owner != null:
 		owner.coins += amount
+		owner.stat_coins_earned += amount
 	return amount
 
 
@@ -1627,7 +1709,7 @@ func command_switch_ability(player_id: int, ability_id: String) -> bool:
 		return true
 	if player.coins < AbilityRules.SWITCH_COST:
 		return false
-	player.coins -= AbilityRules.SWITCH_COST
+	_spend(player, AbilityRules.SWITCH_COST)
 	player.ability_id = ability_id
 	player.ability_charge = 0
 	player.ability_left = 0.0
@@ -1651,7 +1733,7 @@ func command_buy_ability(player_id: int, upgrade_id: String) -> bool:
 	var cost := AbilityRules.price(data, have)
 	if cost <= 0 or player.coins < cost:
 		return false
-	player.coins -= cost
+	_spend(player, cost)
 	player.ability_ranks[upgrade_id] = have + 1
 	var cap := AbilityRules.charge_cost(self, player)
 	if cap > 0:
@@ -1680,6 +1762,7 @@ func _open_shop(cleared: int) -> void:
 	AbilityRules.clear_effects(self)
 	for player in players:
 		player.shop_ready = false
+	_reset_streaks()
 	purchase_log.append("shop after wave %d" % cleared)
 	events.append({
 		"kind": "shop_opened",
@@ -1822,7 +1905,7 @@ func command_buy_weapon(player_id: int, weapon_id: String) -> bool:
 		return command_equip(player_id, weapon_id)
 	if data.shop_price <= 0 or player.coins < data.shop_price:
 		return false
-	player.coins -= data.shop_price
+	_spend(player, data.shop_price)
 	player.owned_weapons.append(weapon_id)
 	player.ammo_by_gun[weapon_id] = data.magazine_size
 	purchase_log.append("buy %s" % weapon_id)
@@ -1845,7 +1928,7 @@ func command_buy_upgrade(player_id: int, upgrade_id: String) -> bool:
 	var cost := Economy.upgrade_price(data, have)
 	if player.coins < cost:
 		return false
-	player.coins -= cost
+	_spend(player, cost)
 	player.gun_ranks[upgrade_id] = have + 1
 	var weapon: WeaponData = weapons.get(player.weapon_id)
 	if weapon != null and weapon.id == data.weapon_id:
@@ -1868,7 +1951,8 @@ func command_buy_defense(player_id: int, defense_id: String) -> bool:
 		return false
 	if player.coins < data.price:
 		return false
-	player.coins -= data.price
+	_spend(player, data.price)
+	defenses_bought += 1
 	defense_state[defense_id] = {"owned": true, "hp": data.max_hp}
 	purchase_log.append("buy %s" % defense_id)
 	events.append({"kind": "purchase", "player_id": player.id, "id": defense_id, "what": "defense"})
@@ -1889,7 +1973,7 @@ func command_repair(player_id: int, defense_id: String, full: bool) -> bool:
 	var cost := Economy.repair_cost(heal, data.repair_per_hp)
 	if cost <= 0 or player.coins < cost:
 		return false
-	player.coins -= cost
+	_spend(player, cost)
 	var row: Dictionary = defense_state[defense_id]
 	row["hp"] = minf(float(row["hp"]) + heal, data.max_hp)
 	purchase_log.append("repair %s %d" % [defense_id, cost])
@@ -1961,7 +2045,7 @@ func command_buy_survivor(player_id: int) -> bool:
 	var cost := survivor_price()
 	if cost <= 0 or player.coins < cost:
 		return false
-	player.coins -= cost
+	_spend(player, cost)
 	var bought := survivors[slot]
 	var weapon := _survivor_weapon()
 	bought.owned = true

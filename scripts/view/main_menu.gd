@@ -14,6 +14,7 @@ var _db: ContentDB
 var _ui: Control
 var _title: Label
 var _subtitle: Label
+var _best_wave: Label
 var _notice: Label
 var _panel: PanelContainer
 var _body: VBoxContainer
@@ -48,7 +49,10 @@ func _ready() -> void:
 	elif OS.get_environment("HAUNTED_CAPTURE") == "weapons":
 		_capture = true
 		_tour_weapons()
-	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors":
+	elif OS.get_environment("HAUNTED_CAPTURE") == "best":
+		_capture = true
+		_tour_best()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats":
 		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
@@ -92,6 +96,15 @@ func _build_ui() -> void:
 	_subtitle.size = Vector2(1600, 36)
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ui.add_child(_subtitle)
+	_best_wave = UiKit.label("", 26, Color("E7D3A1"))
+	_best_wave.position = Vector2(160, 988)
+	_best_wave.size = Vector2(1600, 40)
+	_best_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_best_wave.add_theme_constant_override("outline_size", 6)
+	_best_wave.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.04, 0.92))
+	_best_wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_best_wave.visible = false
+	_ui.add_child(_best_wave)
 	_notice = UiKit.label("", 24, Color("F0D48A"))
 	_notice.position = Vector2(200, 168)
 	_notice.size = Vector2(1520, 64)
@@ -128,10 +141,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _sync_best_wave() -> void:
+	if _best_wave == null:
+		return
+	var best := MatchRecords.load_best()
+	var wave := int(best["wave"])
+	_best_wave.visible = _screen == "title" and wave > 0
+	if wave > 0:
+		_best_wave.text = "Best wave %d" % wave
+
+
 func _show_title() -> void:
 	_screen = "title"
 	_title.visible = true
 	_subtitle.visible = true
+	_sync_best_wave()
 	_panel.visible = true
 	if _codex != null:
 		_codex.visible = false
@@ -151,6 +175,7 @@ func _show_weapons() -> void:
 	_screen = "weapons"
 	_title.visible = false
 	_subtitle.visible = false
+	_sync_best_wave()
 	_notice.visible = false
 	_panel.visible = false
 	if _codex == null:
@@ -167,6 +192,7 @@ func _show_settings() -> void:
 	_screen = "settings"
 	_title.visible = false
 	_subtitle.visible = false
+	_sync_best_wave()
 	_panel.visible = true
 	if _codex != null:
 		_codex.visible = false
@@ -195,6 +221,7 @@ func _show_host() -> void:
 	_screen = "host"
 	_title.visible = false
 	_subtitle.visible = false
+	_sync_best_wave()
 	_notice.visible = false
 	_roster_key = ""
 	var heading := UiKit.label("Host a private lobby", 36)
@@ -231,6 +258,7 @@ func _show_join() -> void:
 	_screen = "join"
 	_title.visible = false
 	_subtitle.visible = false
+	_sync_best_wave()
 	_notice.visible = false
 	if Net.session != null and Net.session.phase == CoopSession.PHASE_CONNECTING:
 		Net.session.leave()
@@ -252,6 +280,7 @@ func _show_client_lobby() -> void:
 	_screen = "client"
 	_title.visible = false
 	_subtitle.visible = false
+	_sync_best_wave()
 	_notice.visible = false
 	_roster_key = ""
 	var heading := UiKit.label("Waiting for the host to start", 34)
@@ -494,6 +523,17 @@ func _buttons_eat_input(node: Node) -> bool:
 		if _buttons_eat_input(child):
 			return true
 	return false
+
+func _tour_best() -> void:
+	_frame_window()
+	await _frames(8)
+	_show_title()
+	_place_panel()
+	await _shot("title_best")
+	var best := MatchRecords.load_best()
+	print("BEST_CAPTURE_DONE wave=", int(best["wave"]))
+	get_tree().quit(0)
+
 
 func _tour_weapons() -> void:
 	_frame_window()

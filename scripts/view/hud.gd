@@ -13,9 +13,9 @@ var _banner_sub: Label
 var _hint: Label
 var _dim: ColorRect
 var _end_panel: PanelContainer
-var _end_title: Label
-var _end_body: Label
-var _end_kills: Label
+var _end_box: VBoxContainer
+var _play_again: Button
+var _end_key := ""
 var _level_root: Control
 var _wisps = null
 var banked_xp := 0.0
@@ -55,6 +55,8 @@ var _speed_label: Label
 var _hint_speed: Label
 var _fps_label: Label
 var _gear: Button
+var _hud_left: VBoxContainer
+var _hud_right: VBoxContainer
 var _menu_open := false
 var _pause_page: VBoxContainer
 var _settings_page: VBoxContainer
@@ -162,19 +164,7 @@ func refresh(sim: GameSimulation) -> void:
 		_banner_sub.text = "Starts in %d" % maxi(ceili(remaining), 1) if remaining > 0.05 else "Starting"
 		_fit_banner()
 
-	var ended := sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST
-	_dim.visible = ended
-	_end_panel.visible = ended
-	if sim.phase == GameSimulation.Phase.WON:
-		_end_title.text = "The hill is quiet"
-		_end_body.text = "The mansion stands through all %d waves." % wave_count
-		_end_kills.text = "Kills  %d    Level %d" % [sim.kills, sim.level]
-	elif sim.phase == GameSimulation.Phase.LOST:
-		_end_title.text = "The mansion has fallen"
-		_end_body.text = "You reached wave %d." % shown_wave
-		_end_kills.text = "Kills  %d    Level %d" % [sim.kills, sim.level]
-	if ended:
-		_fit_center(_end_panel)
+	_refresh_end(sim)
 
 func _refresh_ability(sim: GameSimulation, shooter: PlayerState) -> void:
 	if _ability_meter == null:
@@ -210,7 +200,8 @@ func _mount_ability_meter(slot: Control) -> void:
 
 func _build_top_bar() -> void:
 	# Text only. Outlines keep it readable, and there is no panel to cover the moon.
-	var left := VBoxContainer.new()
+	_hud_left = VBoxContainer.new()
+	var left := _hud_left
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	left.offset_left = 16.0
@@ -244,7 +235,8 @@ func _build_top_bar() -> void:
 	left.add_child(ability_gap)
 	_mount_ability_meter(ability_gap)
 
-	var right := VBoxContainer.new()
+	_hud_right = VBoxContainer.new()
+	var right := _hud_right
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	right.offset_left = -300.0
@@ -336,75 +328,306 @@ func _build_banner() -> void:
 
 func _build_end_panel() -> void:
 	_dim = ColorRect.new()
-	_dim.color = Color(0, 0, 0, 0.62)
+	_dim.color = Color(0.02, 0.012, 0.03, 0.78)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dim.visible = false
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_dim)
 
 	_end_panel = PanelContainer.new()
-	_end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_end_panel.custom_minimum_size = Vector2(540, 0)
+	_end_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_end_panel.offset_left = 28.0
+	_end_panel.offset_top = 16.0
+	_end_panel.offset_right = -28.0
+	_end_panel.offset_bottom = -16.0
 	_end_panel.visible = false
+	_end_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var end_style := StyleBoxFlat.new()
 	end_style.bg_color = Color("2A1C16")
 	end_style.border_color = Color("E7D3A1")
 	end_style.set_border_width_all(4)
-	end_style.set_corner_radius_all(14)
-	end_style.content_margin_left = 32.0
-	end_style.content_margin_right = 32.0
-	end_style.content_margin_top = 22.0
-	end_style.content_margin_bottom = 22.0
+	end_style.set_corner_radius_all(16)
+	end_style.content_margin_left = 28.0
+	end_style.content_margin_right = 28.0
+	end_style.content_margin_top = 16.0
+	end_style.content_margin_bottom = 16.0
 	_end_panel.add_theme_stylebox_override("panel", end_style)
 	add_child(_end_panel)
+	_end_box = VBoxContainer.new()
+	_end_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_box.add_theme_constant_override("separation", 6)
+	_end_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_end_panel.add_child(_end_box)
 
-	var end_box := VBoxContainer.new()
-	end_box.add_theme_constant_override("separation", 10)
-	_end_panel.add_child(end_box)
-	_end_title = _label("", 44)
-	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title.custom_minimum_size = Vector2(480, 0)
-	end_box.add_child(_end_title)
-	_end_body = _label("", 24)
-	_end_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_body.custom_minimum_size = Vector2(480, 0)
-	_end_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	end_box.add_child(_end_body)
-	_end_kills = _label("", 24)
-	_end_kills.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_kills.custom_minimum_size = Vector2(480, 0)
-	end_box.add_child(_end_kills)
 
+func _refresh_end(sim: GameSimulation) -> void:
+	var ended := sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST
+	_dim.visible = ended
+	_end_panel.visible = ended
+	if _hud_left != null:
+		_hud_left.visible = not ended
+	if _hud_right != null:
+		_hud_right.visible = not ended
+	if not ended:
+		_end_key = ""
+		return
+	var key := "%d:%d:%d" % [int(sim.phase), sim.players.size(), sim.wave_index]
+	if key == _end_key:
+		_dim.move_to_front()
+		_end_panel.move_to_front()
+		return
+	_end_key = key
+	_fill_end(sim)
+	_dim.move_to_front()
+	_end_panel.move_to_front()
+
+
+func _fill_end(sim: GameSimulation) -> void:
+	for child in _end_box.get_children():
+		_end_box.remove_child(child)
+		child.free()
+	var won := sim.phase == GameSimulation.Phase.WON
+	var total := maxi(sim.waves.size(), 1)
+	var reached := total if won else sim.wave_reached()
+	var title := _label("Victory" if won else "The house fell", 56, Color("FFE08A") if won else Color("FF9A8A"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_end_box.add_child(title)
+	var sub_text := "Cleared wave %d of %d" % [total, total] if won else "Fell on wave %d of %d" % [reached, total]
+	var sub := _label(sub_text, 32, Color("F6EBD4"))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_end_box.add_child(sub)
+	var me := _local_defender()
+	var my_kills := me.stat_kills if me != null else 0
+	var record := MatchRecords.consider(reached, my_kills)
+	if bool(record["improved"]):
+		var banner := _label("New best!", 30, Color("FFE08A"))
+		banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_end_box.add_child(banner)
+	var count := sim.players.size()
+	var fonts := _end_fonts(count)
+	if count <= 1 and not sim.players.is_empty():
+		var center := CenterContainer.new()
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var column := _player_column(sim, sim.players[0], fonts)
+		column.custom_minimum_size = Vector2(720, 0)
+		center.add_child(column)
+		_end_box.add_child(center)
+	else:
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 20)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		# Two or three columns stay a readable width and sit in the middle.
+		# Four fill the row so the names still fit on one line.
+		var column_width := 640.0 if count == 2 else (500.0 if count == 3 else 0.0)
+		if column_width > 0.0:
+			var center := CenterContainer.new()
+			center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			center.add_child(row)
+			_end_box.add_child(center)
+		else:
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_end_box.add_child(row)
+		for player in sim.players:
+			var column := _player_column(sim, player, fonts)
+			if column_width > 0.0:
+				column.custom_minimum_size = Vector2(column_width, 0)
+			else:
+				column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(column)
+	var max_hp := int(round(sim.house_max()))
+	var left := int(round(sim.house_hp))
+	var lost := int(round(sim.damage_to_house))
+	_end_box.add_child(_team_line([
+		"Waves cleared  %d" % sim.waves_cleared(),
+		"House  %d / %d" % [left, max_hp],
+		"HP lost  %d" % lost,
+	], 26))
+	_end_box.add_child(_team_line([
+		"Survivor kills  %d" % sim.survivor_kills,
+		"Defenses bought  %d" % sim.defenses_bought,
+		"Time  %s" % _clock(sim.match_time),
+	], 26))
+	var best := _label("Best wave %d     Most kills %d" % [int(record["wave"]), int(record["kills"])], 26, Color("E7D3A1"))
+	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_end_box.add_child(best)
 	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 16)
+	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_theme_constant_override("separation", 24)
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	end_box.add_child(buttons)
-	buttons.add_child(_end_button("Retry", func() -> void:
+	_play_again = _end_button("Play again", func() -> void:
 		if on_retry.is_valid():
 			on_retry.call()
 		else:
 			get_tree().reload_current_scene()
-	))
-	buttons.add_child(_end_button("Main Menu", func() -> void:
+	, true, 280.0)
+	var menu := _end_button("Main menu", func() -> void:
 		if on_menu.is_valid():
 			on_menu.call()
 		else:
 			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
-	))
+	, true, 280.0)
+	buttons.add_child(_play_again)
+	buttons.add_child(menu)
+	_end_box.add_child(buttons)
+	_play_again.focus_neighbor_left = _play_again.get_path()
+	_play_again.focus_neighbor_right = menu.get_path()
+	_play_again.focus_neighbor_top = _play_again.get_path()
+	_play_again.focus_neighbor_bottom = _play_again.get_path()
+	menu.focus_neighbor_left = _play_again.get_path()
+	menu.focus_neighbor_right = menu.get_path()
+	menu.focus_neighbor_top = menu.get_path()
+	menu.focus_neighbor_bottom = menu.get_path()
+	_play_again.grab_focus()
 
-func _end_button(text: String, on_pressed: Callable) -> Button:
+
+func _end_fonts(count: int) -> Dictionary:
+	if count <= 1:
+		return {"name": 36, "body": 28, "break": 24, "damage": 42}
+	if count == 2:
+		return {"name": 32, "body": 26, "break": 22, "damage": 38}
+	return {"name": 28, "body": 22, "break": 20, "damage": 32}
+
+
+func _player_column(sim: GameSimulation, player: PlayerState, fonts: Dictionary) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("1C120E")
+	style.border_color = _coat_color(player.coat)
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 18.0
+	style.content_margin_right = 18.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 10.0
+	card.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 0)
+	card.add_child(box)
+	var name := player.display_name if player.display_name != "" else "Defender"
+	var heading := _label(name, int(fonts["name"]), _coat_color(player.coat))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.clip_text = true
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	box.add_child(heading)
+	var body := int(fonts["body"])
+	var dim := int(fonts["break"])
+	var ink := Color("F6EBD4")
+	var muted := Color("D7C4A4")
+	box.add_child(_stat_row("Kills", str(player.stat_kills), body, ink, ink))
+	box.add_child(_stat_row("Regular", str(player.stat_kills_regular), dim, muted, muted))
+	box.add_child(_stat_row("Heavy", str(player.stat_kills_heavy), dim, muted, muted))
+	box.add_child(_stat_row("Skeleton", str(player.stat_kills_skeleton), dim, muted, muted))
+	box.add_child(_stat_row("Shots", str(player.stat_shots), body, ink, ink))
+	box.add_child(_stat_row("Hits", str(player.stat_hits), body, ink, ink))
+	box.add_child(_stat_row("Accuracy", _accuracy_text(player), body, ink, ink))
+	box.add_child(_stat_row("Damage", _grouped(int(round(player.stat_damage))), int(fonts["damage"]), Color("E7D3A1"), Color("FFE08A")))
+	box.add_child(_stat_row("Coins earned", str(player.stat_coins_earned), body, ink, ink))
+	box.add_child(_stat_row("Coins spent", str(player.stat_coins_spent), body, ink, ink))
+	box.add_child(_stat_row("Abilities", str(player.stat_abilities), body, ink, ink))
+	box.add_child(_stat_row("Favourite", _weapon_name(sim, player.favourite_weapon_id()), body, ink, ink))
+	box.add_child(_stat_row("Best streak", str(player.stat_best_streak), body, ink, ink))
+	return card
+
+
+func _coat_color(index: int) -> Color:
+	var coats: Array[Color] = [
+		Color("F0A050"),
+		Color("9EC0FF"),
+		Color("8EE0A0"),
+		Color("E0B0FF"),
+	]
+	return coats[posmod(index, coats.size())]
+
+
+func _accuracy_text(player: PlayerState) -> String:
+	if player.stat_shots <= 0:
+		return "—"
+	var pct := int(round(100.0 * float(player.stat_hits) / float(player.stat_shots)))
+	return "%d%%" % pct
+
+
+func _weapon_name(sim: GameSimulation, weapon_id: String) -> String:
+	if weapon_id == "":
+		return "—"
+	var data: WeaponData = sim.weapons.get(weapon_id)
+	if data == null or data.display_name == "":
+		return weapon_id
+	return data.display_name
+
+
+func _stat_row(caption: String, value: String, size: int, color: Color, value_color: Color) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 16)
+	var left := _label(caption, size, color)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var right := _label(value, size, value_color)
+	right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(left)
+	row.add_child(right)
+	return row
+
+
+func _team_line(parts: PackedStringArray, size: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 36)
+	for part in parts:
+		row.add_child(_label(part, size, Color("F6EBD4")))
+	return row
+
+
+func _clock(seconds: float) -> String:
+	var total := maxi(int(floor(maxf(seconds, 0.0))), 0)
+	var minutes := int(total / 60.0)
+	var secs := total % 60
+	if minutes >= 60:
+		var hours := int(minutes / 60.0)
+		minutes = minutes % 60
+		return "%d:%02d:%02d" % [hours, minutes, secs]
+	return "%d:%02d" % [minutes, secs]
+
+
+func _grouped(n: int) -> String:
+	var sign := "-" if n < 0 else ""
+	var text := str(absi(n))
+	var out := ""
+	while text.length() > 3:
+		out = "," + text.substr(text.length() - 3, 3) + out
+		text = text.substr(0, text.length() - 3)
+	return sign + text + out
+
+
+func _end_button(text: String, on_pressed: Callable, focusable: bool = false, width: float = 210.0) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(210, 52)
-	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(width, 64.0 if focusable else 52.0)
+	button.focus_mode = Control.FOCUS_ALL if focusable else Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
-	button.add_theme_font_size_override("font_size", 26)
+	button.add_theme_font_size_override("font_size", 30 if focusable else 26)
 	button.add_theme_color_override("font_color", Color("F6EBD4"))
 	button.add_theme_color_override("font_hover_color", Color("FFF8E8"))
+	button.add_theme_color_override("font_focus_color", Color("FFF8E8"))
 	button.add_theme_stylebox_override("normal", _end_style(Color("3A2418")))
 	button.add_theme_stylebox_override("hover", _end_style(Color("5A3824")))
 	button.add_theme_stylebox_override("pressed", _end_style(Color("2A1A12")))
-	button.add_theme_stylebox_override("focus", _end_style(Color("3A2418")))
+	var focus := _end_style(Color("5A3824"))
+	if focusable:
+		focus.border_color = Color("F0A030")
+		focus.set_border_width_all(4)
+	button.add_theme_stylebox_override("focus", focus)
 	button.pressed.connect(on_pressed)
 	return button
 
@@ -506,7 +729,8 @@ func _process(delta: float) -> void:
 	delta *= Net.presentation_scale
 	pulse = maxf(pulse - delta, 0.0)
 	if _fps_label != null:
-		_fps_label.visible = Net.show_fps
+		var match_over := _sim != null and (_sim.phase == GameSimulation.Phase.WON or _sim.phase == GameSimulation.Phase.LOST)
+		_fps_label.visible = Net.show_fps and not match_over
 		if Net.show_fps:
 			_fps_label.text = "FPS %d" % int(Engine.get_frames_per_second())
 	if _sim == null:

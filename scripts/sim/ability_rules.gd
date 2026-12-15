@@ -141,6 +141,7 @@ static func cast(sim: GameSimulation, player: PlayerState) -> bool:
 		"sound": str(stats["sound"]),
 		"pos": Vector2(player.x, sim.config.player_feet_y),
 	})
+	player.stat_abilities += 1
 	return true
 
 
