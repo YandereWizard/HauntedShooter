@@ -24,11 +24,11 @@ class_name MatchConfig
 @export var depth_scale_far: float = 0.9
 ## Scale of an enemy at the bottom of the screen (closer to the camera).
 @export var depth_scale_near: float = 1.28
-@export var starting_weapon_id: String = "starter_rifle"
+@export var starting_weapon_id: String = "starter_pistol"
 @export var projectile_hit_radius: float = 12.0
-@export var muzzle_x: float = 24.0
-## Fraction of player height from the feet up to the gun muzzle.
-@export var muzzle_height_frac: float = 0.46
+@export var muzzle_x: float = 38.0
+## Fraction of player height from the feet up to the pistol muzzle.
+@export var muzzle_height_frac: float = 0.34
 @export var mansion_center_x: float = 980.0
 @export var mansion_bottom_y: float = 676.0
 @export var mansion_display_height: float = 560.0

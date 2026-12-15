@@ -34,14 +34,16 @@ def env(i: int, n: int, attack: float = 0.01) -> float:
 
 
 def shot() -> None:
-    n = int(RATE * 0.09)
-    rng = random.Random(3)
+    # Short pistol crack: a high click and a fast falling noise, not a rifle boom.
+    n = int(RATE * 0.05)
+    rng = random.Random(4)
     samples = []
     for i in range(n):
         t = i / RATE
         noise = rng.uniform(-1.0, 1.0)
-        tone = math.sin(2 * math.pi * (420 - t * 1800) * t)
-        samples.append((noise * 0.65 + tone * 0.35) * env(i, n, 0.004) * 0.7)
+        tone = math.sin(2 * math.pi * (1400 - t * 14000) * t)
+        click = math.sin(2 * math.pi * 2200 * t) * math.exp(-t * 90.0)
+        samples.append((noise * 0.5 + tone * 0.22 + click * 0.4) * env(i, n, 0.001) * 0.72)
     save("shot", samples)
 
 

@@ -3,6 +3,7 @@ class_name PlayerView
 
 var player_id: int = 0
 var _sprite: Sprite2D
+var _idle: Array = []
 var _walk: Array = []
 var _attack: Array = []
 var _attack_scale: float = 1.0
@@ -11,6 +12,7 @@ var _height: float = 110.0
 
 func setup(id: int, art: Dictionary) -> void:
 	player_id = id
+	_idle = art.get("idle", [])
 	_walk = art.get("walk", [])
 	_attack = art.get("attack", [])
 	_attack_scale = float(art.get("attack_scale", 1.0))
@@ -23,18 +25,27 @@ func setup(id: int, art: Dictionary) -> void:
 	z_index = 2000
 
 func sync(player: PlayerState, sim: GameSimulation) -> void:
-	var moving := absf(player.x - _last_x) > 0.35
+	var step := absf(player.x - _last_x)
+	var moving := step > 0.35 and step < 40.0
 	_last_x = player.x
 	position = Vector2(player.x, sim.config.player_feet_y)
 	_height = sim.config.player_height
 	var target := sim.current_target(player) if sim.phase == GameSimulation.Phase.COMBAT else null
+	var destination := sim.config.walk_center()
+	if target != null:
+		destination = clampf(target.x, sim.config.walk_x_min, sim.config.walk_x_max)
+	var traveling := absf(player.x - destination) > 6.0
 	var braced := target != null and absf(player.x - target.x) <= 36.0 and not _attack.is_empty()
 	var tex: Texture2D = null
 	if braced:
 		tex = _attack[0]
-	elif not _walk.is_empty():
+	elif traveling and not _walk.is_empty():
 		var index := int(absf(player.x) / 34.0) % _walk.size()
 		tex = _walk[index]
+	elif not _idle.is_empty():
+		tex = _idle[0]
+	elif not _walk.is_empty():
+		tex = _walk[0]
 	if tex == null:
 		queue_redraw()
 		return

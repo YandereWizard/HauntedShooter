@@ -13,6 +13,7 @@ const ATTACK_SCALE := {
 
 const _FILES := {
 	"player": {
+		"idle": ["res://assets/art/characters/player_idle.png"],
 		"walk": [
 			"res://assets/art/characters/player_walk_a.png",
 			"res://assets/art/characters/player_walk_b.png",
@@ -49,13 +50,14 @@ func load_all() -> void:
 	for id in _FILES.keys():
 		var entry: Dictionary = _FILES[id]
 		frames[id] = {
+			"idle": _load_list(entry.get("idle", [])),
 			"walk": _load_list(entry["walk"]),
 			"attack": _load_list(entry["attack"]),
 			"attack_scale": float(ATTACK_SCALE.get(id, 1.0)),
 		}
 
 func get_frames(id: String) -> Dictionary:
-	return frames.get(id, {"walk": [], "attack": [], "attack_scale": 1.0})
+	return frames.get(id, {"idle": [], "walk": [], "attack": [], "attack_scale": 1.0})
 
 func _load_list(paths: Array) -> Array:
 	var out: Array = []

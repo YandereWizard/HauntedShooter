@@ -1,6 +1,6 @@
 # HauntedShooter
 
-Milestone 1 is a single-player prototype. One defender walks the railed rooftop of a haunted mansion and automatically fires a rifle down the hill. Five fixed waves come up the slope. If the mansion's shared health reaches zero, the run is lost. Clearing wave 5 wins. Both screens have Retry and Quit.
+Milestone 2 is a single-player run. One defender walks the railed rooftop of a haunted mansion and automatically fires a pistol down the hill. Kills fill a shared XP bar. Each level-up pauses the hill and offers three character upgrades; pick one, with one free reroll. Five fixed waves come up the slope. If the mansion's shared health reaches zero, the run is lost. Clearing wave 5 wins. Both screens have Retry and Quit.
 
 The simulation does not know which participant is local. It keeps a list of defenders, and the scene sends mouse clicks in as commands for player 1. That split is there so a later milestone can run the same simulation on a host and replicate snapshots. There is no networking in this build.
 
@@ -18,7 +18,7 @@ Left-click a monster to make it the priority target for about a second. After th
 
 ## Test
 
-The headless smoke test plays the real simulation through all 5 waves for several seeds, checks click-priority, restores a mid-wave snapshot, and checks that a monster attacking the door can destroy the house:
+The headless smoke test plays the real simulation through all 5 waves for several seeds. On each level-up it takes the strongest of the three cards and does not spend the reroll. It also checks click-priority, a mid-wave snapshot, a monster destroying the house, and that a level-up pauses the match, accepts one pick, allows one reroll, and drops an upgrade once it is maxed:
 
 ```bash
 godot --headless --path . --import
@@ -36,11 +36,15 @@ All of these are resources, so you can edit them in the Godot inspector or as te
 | `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed, and bite |
 | `assets/data/enemies/heavy_zombie.tres` | Heavy zombie |
 | `assets/data/enemies/fast_skeleton.tres` | Fast skeleton |
-| `assets/data/weapons/starter_rifle.tres` | Rifle damage, fire rate, bullet speed |
+| `assets/data/weapons/starter_pistol.tres` | Pistol damage, fire rate, bullet speed, and range |
+| `assets/data/upgrades/*.tres` | Character upgrades: effect, amount per stack, and max stacks |
+| `assets/data/progression.tres` | XP required for each level, and the base crit multiplier |
 | `assets/data/waves/wave_01.tres` … `wave_05.tres` | Who spawns, how many, and the pause between spawns |
 | `assets/data/match_config.tres` | House HP, prep countdown, priority time, rooftop walk lane, and spawn lines |
 
-Waves are loaded from `assets/data/waves/` in filename order. A new `wave_06.tres` is picked up without a code change. Enemy and weapon files in their folders work the same way; the `id` field is the key the waves and the rifle refer to.
+Waves are loaded from `assets/data/waves/` in filename order. A new `wave_06.tres` is picked up without a code change. Enemy, weapon, and upgrade files in their folders work the same way; the `id` field is the key. Enemy files also set `xp_reward`. Character upgrades are separate from weapons: a later shop can add weapon upgrades without mixing them into this pool.
+
+XP is team-wide. One bar, one set of stacks, shared by every defender when more of them exist. A level-up pauses the whole match until a card is picked. Each upgrade stops appearing once it reaches `max_stacks`.
 
 `match_config.tres` layout values are pixels in the 1920×1080 design: the rooftop the defender walks (`walk_x_min`, `walk_x_max`, `player_feet_y`), the line where monsters start biting the house, and where the mansion sits on the hill. Waves 4 and 5 can set `lead_with` so one enemy type starts up the hill ahead of the rest.
 

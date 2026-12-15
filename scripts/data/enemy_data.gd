@@ -14,3 +14,5 @@ class_name EnemyData
 @export var body_height: float = 100.0
 ## Horizontal hit radius in pixels at depth scale 1.
 @export var body_radius: float = 22.0
+## Team XP granted when this enemy is killed.
+@export var xp_reward: float = 8.0

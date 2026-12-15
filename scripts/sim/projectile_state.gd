@@ -9,6 +9,11 @@ var vx: float = 0.0
 var vy: float = 0.0
 var damage: float = 0.0
 var age: float = 0.0
+var pierce: int = 0
+var max_range: float = 0.0
+var origin_x: float = 0.0
+var origin_y: float = 0.0
+var hit_ids: Array[int] = []
 
 func to_dict() -> Dictionary:
 	return {
@@ -20,6 +25,11 @@ func to_dict() -> Dictionary:
 		"vy": vy,
 		"damage": damage,
 		"age": age,
+		"pierce": pierce,
+		"max_range": max_range,
+		"origin_x": origin_x,
+		"origin_y": origin_y,
+		"hit_ids": hit_ids.duplicate(),
 	}
 
 static func from_dict(data: Dictionary) -> ProjectileState:
@@ -32,4 +42,11 @@ static func from_dict(data: Dictionary) -> ProjectileState:
 	state.vy = float(data["vy"])
 	state.damage = float(data["damage"])
 	state.age = float(data["age"])
+	state.pierce = int(data.get("pierce", 0))
+	state.max_range = float(data.get("max_range", 0.0))
+	state.origin_x = float(data.get("origin_x", state.x))
+	state.origin_y = float(data.get("origin_y", state.y))
+	state.hit_ids = []
+	for entry in data.get("hit_ids", []):
+		state.hit_ids.append(int(entry))
 	return state

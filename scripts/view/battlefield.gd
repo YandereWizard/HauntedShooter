@@ -24,6 +24,7 @@ var _player_views: Dictionary = {}
 var _accum := 0.0
 var _shake := 0.0
 var _capturing := false
+var _hold_level_up := false
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
@@ -35,7 +36,7 @@ func _ready() -> void:
 	var env_seed := OS.get_environment("HAUNTED_SEED")
 	if env_seed.is_valid_int():
 		seed_value = env_seed.to_int()
-	sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1)
+	sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression)
 	_shots.sim = sim
 	if OS.get_environment("HAUNTED_CAPTURE") == "1":
 		_capturing = true
@@ -68,6 +69,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST:
 		if event.is_action_pressed("ui_accept"):
 			get_tree().reload_current_scene()
+		return
+	if sim.phase == GameSimulation.Phase.LEVEL_UP:
 		return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
@@ -204,6 +207,14 @@ func _run_capture() -> void:
 	await _shot("02_wave1")
 	_fast_forward_shot()
 	await _shot("03_firing")
+	_hold_level_up = true
+	_fast_forward(func() -> bool:
+		return sim.phase == GameSimulation.Phase.LEVEL_UP
+	, 14000)
+	await _shot("08_level_up")
+	_hold_level_up = false
+	if sim.phase == GameSimulation.Phase.LEVEL_UP:
+		_auto_pick()
 	_fast_forward(func() -> bool:
 		return sim.wave_index >= 2 and sim.enemies.size() >= 2
 	)
@@ -227,6 +238,13 @@ func _fast_forward(pred: Callable, max_steps: int = 8000) -> void:
 	var steps := 0
 	var last_events: Array = []
 	while not pred.call() and steps < max_steps:
+		if sim.phase == GameSimulation.Phase.LEVEL_UP:
+			if _hold_level_up:
+				break
+			if not _auto_pick():
+				break
+			sim.consume_events()
+			continue
 		sim.tick(STEP)
 		last_events = sim.consume_events()
 		steps += 1
@@ -235,6 +253,22 @@ func _fast_forward(pred: Callable, max_steps: int = 8000) -> void:
 	_apply_events(last_events, false)
 	_sync_views()
 	_hud.refresh(sim)
+
+func _auto_pick() -> bool:
+	var order: Array[String] = [
+		"damage", "fire_rate", "pierce", "repair", "max_hp",
+		"crit_chance", "projectile_speed", "crit_damage", "xp_gain", "move_speed",
+	]
+	var best := 0
+	var best_rank := 99
+	for i in sim.offer_ids.size():
+		var rank := order.find(sim.offer_ids[i])
+		if rank < 0:
+			rank = 50
+		if rank < best_rank:
+			best_rank = rank
+			best = i
+	return sim.command_choose(best)
 
 func _someone_attacking() -> bool:
 	for enemy in sim.enemies:
@@ -245,6 +279,12 @@ func _someone_attacking() -> bool:
 func _fast_forward_shot() -> void:
 	var steps := 0
 	while steps < 8000:
+		if sim.phase == GameSimulation.Phase.LEVEL_UP:
+			if not _auto_pick():
+				break
+			sim.consume_events()
+			steps += 1
+			continue
 		sim.tick(STEP)
 		var ev := sim.consume_events()
 		steps += 1

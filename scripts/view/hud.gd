@@ -15,14 +15,26 @@ var _end_panel: PanelContainer
 var _end_title: Label
 var _end_body: Label
 var _end_kills: Label
+var _level_label: Label
+var _xp_bar: ProgressBar
+var _xp_text: Label
+var _level_root: Control
+var _level_title: Label
+var _level_sub: Label
+var _card_row: HBoxContainer
+var _reroll: Button
+var _offer_key := ""
+var _sim: GameSimulation
 
 func build() -> void:
 	_build_top_bar()
 	_build_banner()
 	_build_end_panel()
+	_build_level_up()
 
 func refresh(sim: GameSimulation) -> void:
-	var max_hp := maxf(sim.config.house_max_hp, 1.0)
+	_sim = sim
+	var max_hp := maxf(sim.house_max(), 1.0)
 	var ratio := clampf(sim.house_hp / max_hp, 0.0, 1.0)
 	_house_bar.max_value = max_hp
 	_house_bar.value = sim.house_hp
@@ -45,11 +57,15 @@ func refresh(sim: GameSimulation) -> void:
 	elif sim.phase == GameSimulation.Phase.PREP:
 		_left_label.text = "Get ready"
 		_progress.value = 0
+	elif sim.phase == GameSimulation.Phase.LEVEL_UP:
+		_left_label.text = "Level up"
 	elif sim.phase == GameSimulation.Phase.WON:
 		_left_label.text = "Clear"
 	else:
 		_left_label.text = "Fallen"
 	_kills_label.text = "Kills  %d" % sim.kills
+	_refresh_xp(sim)
+	_refresh_level_up(sim)
 
 	var show_banner := sim.phase == GameSimulation.Phase.PREP
 	_banner.visible = show_banner
@@ -66,11 +82,11 @@ func refresh(sim: GameSimulation) -> void:
 	if sim.phase == GameSimulation.Phase.WON:
 		_end_title.text = "The hill is quiet"
 		_end_body.text = "The mansion stands through all 5 waves."
-		_end_kills.text = "Kills  %d" % sim.kills
+		_end_kills.text = "Kills  %d    Level %d" % [sim.kills, sim.level]
 	elif sim.phase == GameSimulation.Phase.LOST:
 		_end_title.text = "The mansion has fallen"
 		_end_body.text = "You reached wave %d." % shown_wave
-		_end_kills.text = "Kills  %d" % sim.kills
+		_end_kills.text = "Kills  %d    Level %d" % [sim.kills, sim.level]
 	if ended:
 		_fit_center(_end_panel)
 
@@ -80,7 +96,7 @@ func _build_top_bar() -> void:
 	bar.offset_left = 20.0
 	bar.offset_top = 16.0
 	bar.offset_right = -20.0
-	bar.offset_bottom = 138.0
+	bar.offset_bottom = 168.0
 	bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.05, 0.04, 0.08, 0.82)
@@ -126,9 +142,23 @@ func _build_top_bar() -> void:
 	var kill_box := VBoxContainer.new()
 	kill_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(kill_box)
-	_kills_label = _label("Kills  0", 34)
+	_kills_label = _label("Kills  0", 30)
 	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	kill_box.add_child(_kills_label)
+	_level_label = _label("Level 1", 22)
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kill_box.add_child(_level_label)
+	_xp_bar = _bar(Color("C9A6FF"))
+	_xp_bar.custom_minimum_size = Vector2(220, 14)
+	var xp_back := StyleBoxFlat.new()
+	xp_back.bg_color = Color(0.33, 0.24, 0.48, 0.95)
+	xp_back.set_corner_radius_all(7)
+	_xp_bar.add_theme_stylebox_override("background", xp_back)
+	_xp_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+	kill_box.add_child(_xp_bar)
+	_xp_text = _label("0 / 80", 18)
+	_xp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kill_box.add_child(_xp_text)
 
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
@@ -220,6 +250,167 @@ func _end_button(text: String, on_pressed: Callable) -> Button:
 	button.add_theme_font_size_override("font_size", 26)
 	button.pressed.connect(on_pressed)
 	return button
+
+func _refresh_xp(sim: GameSimulation) -> void:
+	_level_label.text = "Level %d" % sim.level
+	var prev := 0.0
+	var nxt := INF
+	if sim.progression != null:
+		prev = sim.progression.xp_to_reach(sim.level)
+		nxt = sim.progression.xp_to_reach(sim.level + 1)
+	if is_inf(nxt):
+		_xp_bar.max_value = 1.0
+		_xp_bar.value = 1.0
+		_xp_text.text = "Max level"
+		return
+	var span := maxf(nxt - prev, 1.0)
+	var into := clampf(sim.xp - prev, 0.0, span)
+	_xp_bar.max_value = span
+	_xp_bar.value = into
+	_xp_text.text = "%d / %d XP" % [int(round(into)), int(round(span))]
+
+func _refresh_level_up(sim: GameSimulation) -> void:
+	var showing := sim.phase == GameSimulation.Phase.LEVEL_UP
+	_level_root.visible = showing
+	if not showing:
+		_offer_key = ""
+		return
+	var key := "%d|%s|%s" % [sim.level, "1" if sim.reroll_available else "0", "|".join(sim.offer_ids)]
+	_level_title.text = "Level %d" % sim.level
+	_level_sub.text = "Pick one upgrade. The hill waits."
+	_reroll.disabled = not sim.reroll_available
+	_reroll.text = "Reroll" if sim.reroll_available else "Reroll used"
+	if key == _offer_key:
+		return
+	_offer_key = key
+	for child in _card_row.get_children():
+		child.queue_free()
+	for i in sim.offer_ids.size():
+		_card_row.add_child(_make_card(sim, sim.offer_ids[i], i))
+
+func _on_pick(index: int) -> void:
+	if _sim != null:
+		_sim.command_choose(index)
+
+func _on_reroll() -> void:
+	if _sim != null:
+		_sim.command_reroll()
+
+func _make_card(sim: GameSimulation, id: String, index: int) -> Button:
+	var data: UpgradeData = sim.upgrades.get(id)
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(320, 430)
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	var normal := _card_style(Color("F6E7C8"), Color("C47A32"))
+	var hover := _card_style(Color("FFF6E4"), Color("F0A030"))
+	var pressed := _card_style(Color("E7D3A8"), Color("8A4E16"))
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("disabled", normal)
+	button.add_theme_stylebox_override("focus", normal)
+	button.pressed.connect(_on_pick.bind(index))
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 16.0
+	box.offset_top = 18.0
+	box.offset_right = -16.0
+	box.offset_bottom = -16.0
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 12)
+	button.add_child(box)
+	var glyph := UpgradeGlyph.new()
+	glyph.kind = data.icon if data != null else id
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(glyph)
+	var name_label := _label(data.display_name if data != null else id, 32)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.add_theme_color_override("font_color", Color("2A1C16"))
+	name_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(name_label)
+	var have := int(sim.stacks.get(id, 0))
+	var cap := data.max_stacks if data != null else 1
+	var stacks := _label("%d / %d" % [have, cap], 24)
+	stacks.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stacks.add_theme_color_override("font_color", Color("8A4E16"))
+	stacks.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	stacks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(stacks)
+	var effect := _label(data.effect_text if data != null else "", 22)
+	effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	effect.custom_minimum_size = Vector2(270, 72)
+	effect.add_theme_color_override("font_color", Color("2A1C16"))
+	effect.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	effect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(effect)
+	return button
+
+func _card_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(18)
+	style.content_margin_left = 18.0
+	style.content_margin_right = 18.0
+	style.content_margin_top = 22.0
+	style.content_margin_bottom = 18.0
+	return style
+
+func _build_level_up() -> void:
+	_level_root = Control.new()
+	_level_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_level_root.visible = false
+	_level_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_level_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.02, 0.06, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_level_root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_level_root.add_child(center)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 16)
+	center.add_child(column)
+	_level_title = _label("Level 2", 54)
+	_level_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_level_title)
+	_level_sub = _label("Pick one upgrade. The hill waits.", 26)
+	_level_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_level_sub)
+	_card_row = HBoxContainer.new()
+	_card_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_card_row.add_theme_constant_override("separation", 28)
+	column.add_child(_card_row)
+	_reroll = Button.new()
+	_reroll.text = "Reroll"
+	_reroll.custom_minimum_size = Vector2(240, 56)
+	_reroll.focus_mode = Control.FOCUS_NONE
+	_reroll.add_theme_font_size_override("font_size", 26)
+	_reroll.add_theme_color_override("font_color", Color("2A1C16"))
+	_reroll.add_theme_color_override("font_hover_color", Color("2A1C16"))
+	_reroll.add_theme_color_override("font_disabled_color", Color("6B5A48"))
+	var reroll_style := _card_style(Color("E7D3A1"), Color("8A4E16"))
+	reroll_style.content_margin_top = 8.0
+	reroll_style.content_margin_bottom = 8.0
+	_reroll.add_theme_stylebox_override("normal", reroll_style)
+	_reroll.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
+	_reroll.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
+	_reroll.add_theme_stylebox_override("disabled", _card_style(Color("B7A98E"), Color("6B5A48")))
+	_reroll.add_theme_stylebox_override("focus", reroll_style)
+	_reroll.pressed.connect(_on_reroll)
+	column.add_child(_reroll)
 
 func _fit_banner() -> void:
 	var min_size := _banner.get_combined_minimum_size()
