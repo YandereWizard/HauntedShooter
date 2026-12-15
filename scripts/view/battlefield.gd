@@ -21,6 +21,8 @@ var _fx
 var _wisps
 var _coins
 var _defenses
+var _ability_ground
+var _ability_air
 var _hud
 var _sfx
 var _enemy_views: Dictionary = {}
@@ -55,8 +57,12 @@ func _ready() -> void:
 		var env_seed := OS.get_environment("HAUNTED_SEED")
 		if env_seed.is_valid_int():
 			seed_value = env_seed.to_int()
-		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses)
+		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
 	_shots.sim = sim
+	if _ability_ground != null:
+		_ability_ground.sim = sim
+	if _ability_air != null:
+		_ability_air.sim = sim
 	_wire_hud()
 	if OS.get_environment("HAUNTED_CAPTURE") == "1" and not _online:
 		_capturing = true
@@ -74,6 +80,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_ui_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "abilities" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_ability_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "armory" and not _online:
 		_capturing = true
 		_frame_window()
@@ -169,7 +179,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_weapon_slot(slot)
 				get_viewport().set_input_as_handled()
 				return
-	if sim.phase == GameSimulation.Phase.SHOP:
+	if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK:
+		return
+	var echoed := event is InputEventKey and (event as InputEventKey).echo
+	if not echoed and event.is_action_pressed("ability") and sim.phase == GameSimulation.Phase.COMBAT:
+		_ability_action("cast", "")
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
@@ -190,16 +205,29 @@ func _build_tree() -> void:
 	_defenses.name = "Defenses"
 	_defenses.build(_db.config)
 	_world.add_child(_defenses)
+	var ground := preload("res://scripts/view/ability_layer.gd").new()
+	ground.name = "AbilityGround"
+	ground.ground = true
+	_world.add_child(ground)
 	_enemies_root = Node2D.new()
 	_enemies_root.name = "Enemies"
 	_world.add_child(_enemies_root)
 	_players_root = Node2D.new()
 	_players_root.name = "Players"
 	_world.add_child(_players_root)
+	var air := preload("res://scripts/view/ability_layer.gd").new()
+	air.name = "AbilityAir"
+	air.ground = false
+	air.z_index = 2500
+	_world.add_child(air)
 	_shots = preload("res://scripts/view/projectile_layer.gd").new()
 	_shots.name = "Projectiles"
 	_shots.z_index = 3000
 	_world.add_child(_shots)
+	ground.sim = null
+	air.sim = null
+	_ability_ground = ground
+	_ability_air = air
 	_fx = preload("res://scripts/view/fx_layer.gd").new()
 	_fx.name = "FX"
 	_fx.z_index = 4000
@@ -236,6 +264,8 @@ func _wire_hud() -> void:
 	_hud.on_settings = _open_settings
 	if _hud.shop_panel != null:
 		_hud.shop_panel.on_action = _shop_action
+	if _hud.ability_picker != null:
+		_hud.ability_picker.on_action = _ability_action
 
 func _choose_card(index: int) -> void:
 	if _menu_open or _menu_paused():
@@ -252,6 +282,15 @@ func _reroll_card() -> void:
 		_session.send_reroll()
 	elif sim != null:
 		sim.command_reroll(local_player_id)
+
+func _ability_action(action: String, id: String) -> void:
+	if _menu_open or _menu_paused():
+		return
+	if _online and _session != null:
+		_session.send_ability(action, id)
+	elif sim != null:
+		sim.command_ability(local_player_id, action, id)
+
 
 func _shop_action(action: String, id: String, full: bool) -> void:
 	if sim == null:
@@ -353,6 +392,10 @@ func _on_match_restarted() -> void:
 	else:
 		sim = _session.replica
 	_shots.sim = sim
+	if _ability_ground != null:
+		_ability_ground.sim = sim
+	if _ability_air != null:
+		_ability_air.sim = sim
 	_clear_actors()
 	if sim != null:
 		_hud.settle_xp(sim.xp)
@@ -468,6 +511,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_shake = 0.45
 				if audio:
 					_sfx.play("house", randf_range(1.12, 1.28))
+			"ability":
+				if audio:
+					var sound := str(event.get("sound", ""))
+					if sound != "":
+						_sfx.play(sound, randf_range(0.96, 1.04))
 			"wave_started":
 				if audio:
 					_sfx.play("wave", 1.0)
@@ -1090,6 +1138,142 @@ func _spawn_entered() -> bool:
 		if head < SpawnLanes.VIEW_H - 8.0 and enemy.x > 8.0 and enemy.x < SpawnLanes.VIEW_W - 8.0:
 			return true
 	return false
+
+func _run_ability_capture() -> void:
+	await get_tree().process_frame
+	await _shot("ability_picker")
+	var player := sim.players[0]
+	sim.command_pick(player.id, "flask")
+	await _shot("ability_picker_flask")
+	sim.command_pick_ready(player.id)
+	_fast_forward(func() -> bool:
+		return sim.phase == GameSimulation.Phase.COMBAT and sim.enemies.size() >= 3
+	)
+	player = sim.players[0]
+	player.ability_charge = 0
+	player.ability_left = 0.0
+	sim.flasks.clear()
+	sim.salts.clear()
+	sim.flares.clear()
+	sim.splashes.clear()
+	player.ammo = 8
+	player.reload_left = 0.0
+	await _shot("meter_empty")
+	var cost := AbilityRules.charge_cost(sim, player)
+	player.ability_charge = maxi(cost / 2, 1)
+	await _shot("meter_partial")
+	player.ability_charge = cost
+	await _shot("meter_ready")
+	var mark := EnemyState.new()
+	mark.id = 9
+	mark.type_id = "regular_zombie"
+	mark.x = player.x + 340.0
+	mark.y = sim.config.attack_line_y + 180.0
+	mark.hp = 200.0
+	mark.attacking = true
+	mark.attack_timer = 9.0
+	mark.slot_x = mark.x
+	sim.enemies = [mark]
+	sim.spawn_queue.clear()
+	sim.command_cast(player.id)
+	var flew := 0
+	while not sim.flasks.is_empty() and flew < 90:
+		sim.tick(STEP)
+		flew += 1
+	for _i in 8:
+		sim.tick(STEP)
+	sim.consume_events()
+	await _shot("ability_flask")
+	player = sim.players[0]
+	sim.flasks.clear()
+	sim.splashes.clear()
+	player.ability_id = "salt"
+	player.ability_charge = AbilityRules.charge_cost(sim, player)
+	player.ability_left = 0.0
+	sim.command_cast(player.id)
+	var line_y := sim.config.attack_line_y + AbilityRules.SALT_AHEAD
+	var held: Array[EnemyState] = []
+	for i in 4:
+		var foe := EnemyState.new()
+		foe.id = 40 + i
+		foe.type_id = "regular_zombie"
+		foe.x = player.x - 105.0 + float(i) * 70.0
+		foe.y = line_y + 28.0
+		foe.hp = 80.0
+		foe.slot_x = foe.x
+		held.append(foe)
+	sim.enemies = held
+	sim.spawn_queue.clear()
+	player.ammo = 8
+	player.reload_left = 0.0
+	for _i in 20:
+		sim.tick(STEP)
+	sim.consume_events()
+	await _shot("ability_salt")
+	player = sim.players[0]
+	sim.salts.clear()
+	player.ability_id = "spectral"
+	player.ability_charge = AbilityRules.charge_cost(sim, player)
+	player.ability_left = 0.0
+	player.ammo = 2
+	player.reload_left = 0.0
+	player.cooldown = 0.0
+	sim.command_cast(player.id)
+	var bait := EnemyState.new()
+	bait.id = 70
+	bait.type_id = "heavy_zombie"
+	bait.x = player.x + 10.0
+	bait.y = sim.config.attack_line_y + 220.0
+	bait.hp = 9000.0
+	bait.slot_x = bait.x
+	sim.enemies = [bait]
+	player.cooldown = 0.0
+	sim.tick(STEP)
+	player.cooldown = 4.0
+	for _i in 18:
+		sim.tick(STEP)
+	sim.consume_events()
+	await _shot("ability_spectral")
+	player = sim.players[0]
+	sim.projectiles.clear()
+	player.ability_id = "lantern"
+	player.ability_left = 0.0
+	player.ability_charge = AbilityRules.charge_cost(sim, player)
+	var origin_y := sim.config.player_feet_y - sim.config.player_height * 0.35
+	var crowd: Array[EnemyState] = []
+	for i in 3:
+		var foe := EnemyState.new()
+		foe.id = 80 + i
+		foe.type_id = "regular_zombie"
+		# Keep them over the porch roof, which is the ground at this height.
+		foe.x = player.x - 390.0 + float(i) * 55.0
+		foe.y = origin_y + 210.0
+		foe.hp = 80.0
+		foe.attacking = true
+		foe.attack_timer = 2.0
+		foe.slot_x = foe.x
+		crowd.append(foe)
+	sim.enemies = crowd
+	sim.spawn_queue.clear()
+	player.ammo = 8
+	player.reload_left = 0.0
+	sim.command_cast(player.id)
+	for _i in 10:
+		sim.tick(STEP)
+	sim.consume_events()
+	await _shot("ability_lantern")
+	player.coins = 400
+	player.ability_id = "flask"
+	player.ability_ranks["flask_brew"] = 1
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 6.0
+	sim.wave_index = 9
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "ability"
+	await _shot("armory_ability")
+	print("ABILITY_CAPTURE_DONE")
+	get_tree().quit(0)
+
 
 func _shot(name: String) -> void:
 	_sync_views()

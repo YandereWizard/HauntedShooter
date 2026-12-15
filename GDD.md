@@ -40,7 +40,24 @@ Each player spends their own coins. Boards and the gate are shared: anyone can b
 
 The next wave starts when every connected player presses Ready. A disconnected defender does not block the group. Rejoining during the shop clears that player's ready flag. If the host countdown hits zero, the host closes the shop for everyone.
 
-Shop upgrades are separate from level-up cards. They are bought per gun: damage, fire rate, magazine, and reload. The rifle can buy one extra pierce. The SMG can buy a tighter spread. A track's price is its base times one more than the stacks already owned.
+Shop upgrades are separate from level-up cards. They are bought per gun: damage, fire rate, magazine, and reload. The rifle can buy one extra pierce. The SMG can buy a tighter spread. A track's price is its base times one more than the stacks already owned. The Armory also sells the three tiers of the ability that defender has equipped.
+
+## Abilities
+
+Before wave 1 each defender picks one active ability. The hill waits until every connected player presses Ready, or until 20 seconds pass, in which case anyone who has not chosen gets the Holy Water Flask. The Esc menu holds that countdown the same way it holds the shop.
+
+The meter fills from kills. A regular zombie or a fast skeleton is worth 1. A heavy is worth 2. Only the killer is credited. The meter caps at one cast. E, or the west gamepad button, spends it. The host applies the cast. A menu pause, a level-up, and the shop all freeze the effect timers, including a flask still in the air.
+
+Switching in the Armory costs 42 coins. The meter clears. Tiers already bought stay on that ability, so coming back does not start the track over. You can only buy tiers for the ability that is equipped.
+
+| Ability | Charge | Base effect | Each of 3 tiers | Tier prices |
+| --- | --- | --- | --- | --- |
+| Holy Water Flask | 18 | 16 damage, radius 64, 40% slow for 2.2s | +8 radius, +5 damage, +0.3s slow, -1 charge | 28, 56, 84 |
+| Salt Line | 20 | 5.0s barrier, 220 wide, 7 damage per second | +0.45s, +18 width, +2 damage per second, -1 charge | 30, 60, 90 |
+| Spectral Rounds | 22 | 4.0s, damage ×1.18, +1 pierce, no reload | +0.35s, +5% damage, -1 charge. Tier 3 also +1 pierce | 32, 64, 96 |
+| Lantern Flare | 16 | radius 300, stun 1.0s, knockback 70 | +24 radius, +0.1s stun, +8 knockback, -1 charge | 26, 52, 78 |
+
+Maxing one track costs 156 to 192 coins, which is most of a run once the guns and the defenses are paid for. The slow stays a slow: flask tiers do not raise the 40%.
 
 Level-up offers reserve one card for the gun in hand when that card is not maxed. Rifle Line adds pierce. SMG Focus tightens spread. The pistol draws from the shared pool.
 
@@ -50,7 +67,7 @@ Close rate is `shots_per_second`, the rate against a target at the house. Far ra
 
 | Gun | Close | Far scale | Damage | Magazine | Reload | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| Pistol | 2.85 | 0.67 | 28 | 8 | 1.9s | Starter. Range 1500 |
+| Pistol | 2.55 | 0.67 | 24 | 8 | 1.9s | Starter. Far rate about 1.71. Range 1500 |
 | Rifle | 1.40 | 0.85 | 36 | 5 | 2.35s | Pierce 1, so it hits two bodies. Range 1700. Shallower falloff because it is the long gun |
 | SMG | 7.50 | 0.62 | 10 | 28 | 1.8s | 3.2° spread. Range 1200. A little more falloff than the pistol |
 
@@ -73,4 +90,4 @@ Enemy count and health still grow with extra players, from `quantity_scale_per_e
 
 ## Solo balance
 
-The smoke campaign plays seeds 1–8 with a buyer that takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and the best upgrade it can afford. Three of those eight clear wave 20. All eight reach wave 12. Losses land on waves 19 and 20. That is the band the smoke test locks: 3 to 5 clears, every seed to wave 11 or later, and at least six seeds to wave 12.
+The smoke campaign plays seeds 1–8 with a buyer that takes the Holy Water Flask, throws it when six or more enemies are up, takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and buys flask tiers only while the house is at least half health with 18 coins left over. The first tier is available from the wave-10 shop. A second tier waits for the wave-15 shop. It never buys the third. It still takes the best gun upgrade it can afford. The band the smoke test locks is 3 to 5 clears, every seed to wave 11 or later, and at least six seeds to wave 12.

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_data.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "flask"
+display_name = "Holy Water Flask"
+short_name = "Holy Water"
+blurb = "Lob a flask downhill. The splash deals damage and slows the crowd by about 40%."
+charge_cost = 18
+duration = 2.2
+damage = 16.0
+radius = 64.0
+slow = 0.4
+flight = 0.5
+arc = 92.0
+sound = "ability_flask"

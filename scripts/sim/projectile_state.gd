@@ -16,6 +16,8 @@ var origin_y: float = 0.0
 var hit_ids: Array[int] = []
 ## "pistol", "rifle", or "smg". The view picks the tracer from this.
 var kind: String = "pistol"
+## Ghost round from Spectral Rounds. Extra pierce and damage are already applied.
+var spectral: bool = false
 
 func to_dict() -> Dictionary:
 	return {
@@ -33,6 +35,7 @@ func to_dict() -> Dictionary:
 		"origin_y": origin_y,
 		"hit_ids": hit_ids.duplicate(),
 		"kind": kind,
+		"spectral": spectral,
 	}
 
 static func from_dict(data: Dictionary) -> ProjectileState:
@@ -53,4 +56,5 @@ static func from_dict(data: Dictionary) -> ProjectileState:
 	for entry in data.get("hit_ids", []):
 		state.hit_ids.append(int(entry))
 	state.kind = str(data.get("kind", "pistol"))
+	state.spectral = bool(data.get("spectral", false))
 	return state

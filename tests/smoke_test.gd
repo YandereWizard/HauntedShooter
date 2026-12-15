@@ -108,6 +108,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS squad spread, scaling, per-defender cards, and inactive defenders")
+	var ability_error := _check_abilities(db)
+	if ability_error != "":
+		push_error(ability_error)
+		failed = true
+	else:
+		print("PASS ability charge, cast, picker, and upgrades")
 	var shop_error := _check_shop(db)
 	if shop_error != "":
 		push_error(shop_error)
@@ -161,8 +167,10 @@ func _check_content(db: ContentDB) -> String:
 	if db.weapons.has("starter_rifle"):
 		return "starter rifle is still in the weapon folder"
 	var pistol: WeaponData = db.weapons["starter_pistol"]
-	if pistol.shots_per_second < 2.7 or pistol.shots_per_second > 3.35:
-		return "pistol close rate is %.2f shots/s, wanted 2.7-3.35" % pistol.shots_per_second
+	if pistol.damage < 23.0 or pistol.damage > 25.0:
+		return "pistol damage is %.0f, wanted about 24" % pistol.damage
+	if pistol.shots_per_second < 2.45 or pistol.shots_per_second > 2.65:
+		return "pistol close rate is %.2f shots/s, wanted about 2.55" % pistol.shots_per_second
 	var aim_error := _check_aim_rate(db, pistol)
 	if aim_error != "":
 		return aim_error
@@ -176,6 +184,11 @@ func _check_content(db: ContentDB) -> String:
 		return "a regular zombie takes %d shots at level 1, wanted 2-3" % shots
 	if db.upgrades.size() < 8:
 		return "expected at least 8 character upgrades, found %d" % db.upgrades.size()
+	for id in ["flask", "salt", "spectral", "lantern"]:
+		if not db.abilities.has(id):
+			return "missing ability %s" % id
+	if db.ability_upgrades.size() < 4:
+		return "expected an upgrade track for each ability"
 	if db.progression == null or db.progression.level_xp.size() < 4:
 		return "XP curve did not load"
 	var total := 0
@@ -189,7 +202,7 @@ func _check_content(db: ContentDB) -> String:
 
 func _play_seed(db: ContentDB, seed_value: int) -> String:
 	var sim := GameSimulation.new()
-	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses)
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
 	var elapsed := 0.0
 	var steps := 0
 	var hp_marks: PackedStringArray = PackedStringArray()
@@ -207,6 +220,13 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 			ShopAI.settle(sim, sim.players[0].id)
 			sim.consume_events()
 			continue
+		if sim.phase == GameSimulation.Phase.PICK:
+			sim.command_pick(sim.players[0].id, "flask")
+			sim.command_pick_ready(sim.players[0].id)
+			sim.consume_events()
+			continue
+		if sim.phase == GameSimulation.Phase.COMBAT and steps % 20 == 0:
+			AbilityRules.auto_cast(sim, sim.players[0])
 		sim.tick(STEP)
 		sim.consume_events()
 		elapsed += STEP
@@ -291,13 +311,13 @@ func _check_early_waves(db: ContentDB) -> String:
 		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
 	]
 	var counts: Array = [
-		PackedInt32Array([6]),
-		PackedInt32Array([7, 1, 1]),
-		PackedInt32Array([8, 1, 2]),
-		PackedInt32Array([8, 1, 3]),
-		PackedInt32Array([8, 2, 3]),
+		PackedInt32Array([5]),
+		PackedInt32Array([5, 1, 1]),
+		PackedInt32Array([6, 1, 1]),
+		PackedInt32Array([6, 1, 2]),
+		PackedInt32Array([6, 2, 2]),
 	]
-	var intervals: Array[float] = [1.15, 1.02, 0.94, 0.88, 0.84]
+	var intervals: Array[float] = [1.40, 1.25, 1.12, 1.04, 0.98]
 	for i in 5:
 		var wave: WaveData = db.waves[i]
 		if wave.enemy_ids != ids[i] or wave.enemy_counts != counts[i]:
@@ -1145,6 +1165,222 @@ func _check_double_speed(db: ContentDB) -> String:
 		if not is_equal_approx(slow.enemies[i].x, fast.enemies[i].x) or not is_equal_approx(slow.enemies[i].y, fast.enemies[i].y):
 			return "2x enemy position drifted"
 	return ""
+
+func _check_abilities(db: ContentDB) -> String:
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, 4, 2, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	if sim.phase != GameSimulation.Phase.PICK:
+		return "a match with abilities did not open the picker"
+	if sim.command_pick_ready(sim.players[0].id):
+		return "ready was accepted before a card was chosen"
+	if not sim.command_pick(sim.players[0].id, "salt"):
+		return "the first defender could not pick salt"
+	sim.command_pick_ready(sim.players[0].id)
+	sim.tick(STEP)
+	if sim.phase != GameSimulation.Phase.PICK:
+		return "one ready player closed the picker"
+	sim.players[0].pick_ready = false
+	var held := sim.pick_time
+	sim.set_menu_hold(true)
+	sim.tick(0.5)
+	if not is_equal_approx(sim.pick_time, held):
+		return "a menu pause advanced the ability picker"
+	sim.set_menu_hold(false)
+	sim.command_pick(sim.players[1].id, "flask")
+	sim.command_pick_ready(sim.players[0].id)
+	sim.command_pick_ready(sim.players[1].id)
+	if sim.phase != GameSimulation.Phase.PREP:
+		return "the picker stayed open after both players were ready"
+	var solo := GameSimulation.new()
+	solo.setup(db.config, db.enemies, db.weapons, db.waves, 4, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	for _i in int(AbilityRules.PICK_TIMEOUT / STEP) + 2:
+		solo.tick(STEP)
+	if solo.phase == GameSimulation.Phase.PICK or solo.players[0].ability_id != "flask":
+		return "the picker timeout did not equip the flask"
+	var fighter := solo.players[0]
+	fighter.ability_charge = 17
+	if solo.command_cast(fighter.id):
+		return "a short meter cast the flask"
+	var regular := EnemyState.new()
+	regular.id = 1
+	regular.type_id = "regular_zombie"
+	regular.hp = 0.0
+	var heavy := EnemyState.new()
+	heavy.id = 2
+	heavy.type_id = "heavy_zombie"
+	heavy.hp = 0.0
+	var other := solo.players[0]
+	AbilityRules.grant_charge(solo, regular, other.id)
+	if other.ability_charge != 18:
+		return "a regular kill did not add 1 charge (got %d)" % other.ability_charge
+	AbilityRules.grant_charge(solo, heavy, other.id)
+	if other.ability_charge != 18:
+		return "charge grew past a full meter"
+	other.ability_charge = 16
+	AbilityRules.grant_charge(solo, heavy, other.id)
+	if other.ability_charge != 18:
+		return "a heavy kill did not add 2 charge (got %d)" % other.ability_charge
+	var bystander := PlayerState.new()
+	bystander.id = 9
+	bystander.ability_id = "flask"
+	bystander.ability_charge = 0
+	solo.players.append(bystander)
+	AbilityRules.grant_charge(solo, heavy, other.id)
+	if bystander.ability_charge != 0:
+		return "a bystander was credited for someone else's kill"
+	solo.players.pop_back()
+	solo.phase = GameSimulation.Phase.COMBAT
+	other.ability_charge = AbilityRules.charge_cost(solo, other)
+	var crowd: Array[EnemyState] = []
+	for i in 3:
+		var foe := EnemyState.new()
+		foe.id = 10 + i
+		foe.type_id = "regular_zombie"
+		foe.x = other.x + float(i) * 12.0
+		foe.y = solo.config.attack_line_y + 180.0
+		foe.hp = 40.0
+		foe.slot_x = foe.x
+		crowd.append(foe)
+	solo.enemies = crowd
+	var before := crowd[0].hp
+	if not solo.command_cast(other.id):
+		return "a full flask did not throw"
+	if other.ability_charge != 0:
+		return "casting did not spend the meter"
+	for _i in 40:
+		solo.tick(STEP)
+	var slowed := false
+	var hurt := false
+	for foe in crowd:
+		if foe.hp < before:
+			hurt = true
+		if foe.slow_left > 0.0 and foe.slow_amount >= 0.39:
+			slowed = true
+	if not hurt or not slowed:
+		return "the flask splash did not damage and slow"
+	var frozen := other.ability_left
+	solo.flasks.clear()
+	other.ability_id = "spectral"
+	other.ability_left = 3.0
+	other.ammo = 3
+	solo.set_menu_hold(true)
+	solo.tick(0.4)
+	if not is_equal_approx(other.ability_left, 3.0):
+		return "a menu pause drained spectral time"
+	solo.set_menu_hold(false)
+	other.ability_left = frozen
+	var salt := GameSimulation.new()
+	salt.setup(db.config, db.enemies, db.weapons, db.waves, 2, 1, {}, db.progression, {}, {}, db.abilities, db.ability_upgrades)
+	salt.phase = GameSimulation.Phase.COMBAT
+	var blocker := salt.players[0]
+	blocker.ability_id = "salt"
+	blocker.ability_charge = AbilityRules.charge_cost(salt, blocker)
+	var walker := EnemyState.new()
+	walker.id = 3
+	walker.type_id = "regular_zombie"
+	walker.hp = 80.0
+	walker.x = blocker.x
+	walker.y = salt.config.attack_line_y + AbilityRules.SALT_AHEAD + 40.0
+	walker.slot_x = walker.x
+	salt.enemies = [walker]
+	if not salt.command_cast(blocker.id):
+		return "salt did not cast"
+	var line_y := float(salt.salts[0]["y"]) + 12.0
+	for _i in 80:
+		salt.tick(STEP)
+	if walker.y < line_y - 1.0:
+		return "an enemy crossed the salt line (y %.1f, line %.1f)" % [walker.y, line_y]
+	if walker.hp >= 80.0:
+		return "salt did not hurt an enemy held on the line"
+	var ghost := GameSimulation.new()
+	ghost.setup(db.config, db.enemies, db.weapons, db.waves, 2, 1, {}, db.progression, {}, {}, db.abilities, db.ability_upgrades)
+	ghost.phase = GameSimulation.Phase.COMBAT
+	var shooter := ghost.players[0]
+	shooter.ability_id = "spectral"
+	shooter.ability_charge = AbilityRules.charge_cost(ghost, shooter)
+	shooter.ammo = 1
+	shooter.reload_left = 1.2
+	shooter.reload_duration = 1.2
+	var target := EnemyState.new()
+	target.id = 4
+	target.type_id = "regular_zombie"
+	target.hp = 500.0
+	target.x = shooter.x
+	target.y = ghost.config.attack_line_y + 40.0
+	target.attacking = true
+	target.attack_timer = 9.0
+	target.slot_x = target.x
+	ghost.enemies = [target]
+	if not ghost.command_cast(shooter.id):
+		return "spectral rounds did not start"
+	if shooter.reload_left > 0.0 or shooter.ammo < 2:
+		return "spectral rounds left the gun reloading"
+	var ammo_before := shooter.ammo
+	shooter.cooldown = 0.0
+	ghost.tick(STEP)
+	if shooter.ammo != ammo_before:
+		return "spectral rounds spent ammo"
+	if ghost.projectiles.is_empty() or not ghost.projectiles[0].spectral or ghost.projectiles[0].pierce < 1:
+		return "the ghost round did not pierce"
+	var pistol_data: WeaponData = db.weapons["starter_pistol"]
+	var plain := pistol_data.damage
+	if ghost.projectiles[0].damage < plain * 1.17:
+		return "ghost damage was not raised"
+	var lamp := GameSimulation.new()
+	lamp.setup(db.config, db.enemies, db.weapons, db.waves, 2, 1, {}, db.progression, {}, {}, db.abilities, db.ability_upgrades)
+	lamp.phase = GameSimulation.Phase.COMBAT
+	var caster := lamp.players[0]
+	caster.ability_id = "lantern"
+	caster.ability_charge = AbilityRules.charge_cost(lamp, caster)
+	var near := EnemyState.new()
+	near.id = 5
+	near.type_id = "regular_zombie"
+	near.hp = 40.0
+	near.x = caster.x
+	# Base radius is 300, short of the step line (~370px from the lantern).
+	near.y = lamp.config.player_feet_y - lamp.config.player_height * 0.35 + 160.0
+	near.attacking = true
+	near.attack_timer = 0.2
+	near.slot_x = near.x
+	var far := EnemyState.new()
+	far.id = 6
+	far.type_id = "regular_zombie"
+	far.hp = 40.0
+	far.x = caster.x
+	far.y = lamp.config.spawn_y
+	far.slot_x = far.x
+	lamp.enemies = [near, far]
+	var near_y := near.y
+	if not lamp.command_cast(caster.id):
+		return "the lantern did not flare"
+	if near.stun_left < 0.9 or near.y <= near_y + 40.0 or near.attacking:
+		return "the lantern did not stun and knock the porch enemy back"
+	if far.stun_left > 0.0:
+		return "the lantern stunned an enemy at the bottom of the hill"
+	caster.coins = 200
+	lamp.phase = GameSimulation.Phase.SHOP
+	if not lamp.command_buy_ability(caster.id, "lantern_oil"):
+		return "the lantern upgrade did not buy"
+	var upgraded: Dictionary = AbilityRules.stats_for(lamp, caster)
+	if int(upgraded["cost"]) != 15 or float(upgraded["radius"]) < 320.0:
+		return "tier 1 did not cut the charge cost and grow the radius"
+	var spent := caster.coins
+	if not lamp.command_switch_ability(caster.id, "flask"):
+		return "switching abilities failed"
+	if caster.ability_id != "flask" or caster.ability_charge != 0:
+		return "a switch did not equip the flask and clear the meter"
+	if int(caster.ability_ranks.get("lantern_oil", 0)) != 1:
+		return "switching wiped the lantern tiers"
+	if caster.coins != spent - AbilityRules.SWITCH_COST:
+		return "switching did not cost %d coins" % AbilityRules.SWITCH_COST
+	lamp.phase = GameSimulation.Phase.SHOP
+	caster.ability_id = "lantern"
+	if not lamp.command_buy_ability(caster.id, "lantern_oil"):
+		return "could not buy the kept lantern tier"
+	if int(caster.ability_ranks.get("lantern_oil", 0)) != 2:
+		return "kept tiers did not continue from where they were"
+	return ""
+
 
 func _check_shop(db: ContentDB) -> String:
 	if not db.weapons.has("rifle") or not db.weapons.has("smg"):

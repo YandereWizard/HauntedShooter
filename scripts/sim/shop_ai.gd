@@ -72,10 +72,34 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 		return sim.command_buy_defense(player.id, "gate")
 	if _repair(sim, player, true):
 		return true
+	if sim.wave_index >= 9 and _buy_ability(sim, player):
+		return true
 	var upgrade := _best_upgrade(sim, player)
 	if upgrade != "":
 		return sim.command_buy_upgrade(player.id, upgrade)
 	return false
+
+
+static func _buy_ability(sim: GameSimulation, player: PlayerState) -> bool:
+	if player.ability_id == "":
+		return false
+	if sim.house_hp / maxf(sim.house_max(), 1.0) < 0.5:
+		return false
+	var data := AbilityRules.upgrade_for(sim, player.ability_id)
+	if data == null:
+		return false
+	var have := int(player.ability_ranks.get(data.id, 0))
+	if have >= data.max_stacks:
+		return false
+	# One tier per shop, and not the last tier, so the track stays a slow spend.
+	if sim.wave_index < 14 and have >= 1:
+		return false
+	if have >= 2:
+		return false
+	var cost := AbilityRules.price(data, have)
+	if cost <= 0 or player.coins < cost + 18:
+		return false
+	return sim.command_buy_ability(player.id, data.id)
 
 
 static func _repair(sim: GameSimulation, player: PlayerState, allow: bool) -> bool:

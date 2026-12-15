@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AbilityUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "salt_ward"
+ability_id = "salt"
+display_name = "Wider Circle"
+effect_text = "+0.45s, +18 width, +2 damage per second, and 1 fewer kill to charge."
+max_stacks = 3
+price = 30
+duration = 0.45
+width = 18.0
+dps = 2.0
+charge = 1

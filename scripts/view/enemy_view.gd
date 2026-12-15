@@ -17,6 +17,7 @@ var _last_pos := Vector2.ZERO
 var _has_last := false
 ## Planted sole of the frame on screen, in this node's space. The shadow sits on it.
 var _foot := Vector2.ZERO
+var _stunned := false
 
 static var _sole_cache: Dictionary = {}
 
@@ -79,7 +80,15 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_sprite.offset = Vector2(0.0, tex_h * 0.5 - sole.y)
 	_sprite.position = Vector2.ZERO
 	_foot = Vector2((sole.x - tex_w * 0.5) * fitted, 0.0)
-	_sprite.modulate = Color(2.4, 2.4, 2.4) if flash > 0.0 else Color.WHITE
+	var tint := Color.WHITE
+	_stunned = enemy.stun_left > 0.0
+	if enemy.stun_left > 0.0:
+		tint = Color(1.45, 1.2, 0.5)
+	elif enemy.slow_left > 0.0:
+		tint = Color(0.7, 0.86, 1.2)
+	if flash > 0.0:
+		tint = Color(2.4, 2.4, 2.4)
+	_sprite.modulate = tint
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -152,3 +161,7 @@ func _draw() -> void:
 		ring_color = Color(1, 0.95, 0.8, 0.7)
 	if ring_color.a > 0.0:
 		draw_arc(Vector2(0.0, -_shown_height * 0.48), radius * 1.35, 0.0, TAU, 24, ring_color, 3.0, true)
+	if _stunned:
+		var head := Vector2(_foot.x, -_shown_height * 0.92)
+		draw_circle(head, 6.0, Color("FFE08A"))
+		draw_arc(head, 6.0, 0.0, TAU, 12, Color("8A4E16"), 2.0, true)

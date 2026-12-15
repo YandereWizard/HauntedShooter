@@ -15,6 +15,9 @@ var _upgrades: VBoxContainer
 var _defenses: VBoxContainer
 var _ready_row: HBoxContainer
 var _ready_button: Button
+var _main_row: HBoxContainer
+var _ability_body: HBoxContainer
+var page := "guns"
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -39,16 +42,24 @@ func refresh(sim: GameSimulation, local_id: int) -> void:
 	var left := maxf(limit - sim.shop_time, 0.0)
 	_title.text = "The Armory"
 	_sub.text = "Wave %d is clear.  %d coins.  Next wave in %d." % [sim.wave_index + 1, player.coins, maxi(ceili(left), 1)]
-	var key := _fingerprint(player, left)
+	var key := page + "|" + _fingerprint(player, left)
 	_ready_button.text = "Ready" if not player.shop_ready else "Waiting"
 	_ready_button.disabled = player.shop_ready
 	if key == _key:
 		_paint_ready(sim)
 		return
 	_key = key
-	_fill_guns(player)
-	_fill_upgrades(player)
-	_fill_defenses(player)
+	var abilities := page == "ability"
+	if _main_row != null:
+		_main_row.visible = not abilities
+	if _ability_body != null:
+		_ability_body.visible = abilities
+	if abilities:
+		_fill_abilities(player)
+	else:
+		_fill_guns(player)
+		_fill_upgrades(player)
+		_fill_defenses(player)
 	_paint_ready(sim)
 
 
@@ -63,6 +74,11 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 		parts.append("%s:%d" % [id, int(player.gun_ranks[id])])
 	for id in ["boards", "gate"]:
 		parts.append("%s:%s:%.0f" % [id, "1" if _sim.defense_owned(id) else "0", _sim.defense_hp(id)])
+	parts.append(player.ability_id)
+	var ability_ids: Array = player.ability_ranks.keys()
+	ability_ids.sort()
+	for id in ability_ids:
+		parts.append("%s:%d" % [id, int(player.ability_ranks[id])])
 	parts.append(str(int(left)))
 	for entry in _sim.choosing_shop_names():
 		parts.append(entry)
@@ -94,9 +110,15 @@ func _build() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 10)
 	panel.add_child(column)
+	var title_row := HBoxContainer.new()
+	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_theme_constant_override("separation", 12)
+	column.add_child(title_row)
 	_title = _label("The Armory", 40, Color("2A1C16"))
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(_title)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(_title)
+	title_row.add_child(_tab("Guns", "guns"))
+	title_row.add_child(_tab("Ability", "ability"))
 	_sub = _label("", 22, Color("6B4A28"))
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_sub)
@@ -105,6 +127,13 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", 18)
 	row.custom_minimum_size = Vector2(0, 590)
 	column.add_child(row)
+	_main_row = row
+	_ability_body = HBoxContainer.new()
+	_ability_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ability_body.add_theme_constant_override("separation", 18)
+	_ability_body.custom_minimum_size = Vector2(0, 590)
+	_ability_body.visible = false
+	column.add_child(_ability_body)
 	_guns = _column(470.0)
 	_upgrades = _column(700.0)
 	_defenses = _column(470.0)
@@ -145,6 +174,97 @@ func _column(width: float) -> VBoxContainer:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 10)
 	return box
+
+
+func _tab(text: String, id: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(180, 48)
+	button.add_theme_font_size_override("font_size", 22)
+	button.add_theme_color_override("font_color", Color("2A1C16"))
+	button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
+	button.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
+	button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
+	button.pressed.connect(func() -> void:
+		if page == id:
+			return
+		page = id
+		_key = ""
+		refresh(_sim, _local_id)
+	)
+	return button
+
+
+func _fill_abilities(player: PlayerState) -> void:
+	_clear(_ability_body)
+	var equipped := VBoxContainer.new()
+	equipped.custom_minimum_size = Vector2(820, 0)
+	equipped.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	equipped.add_theme_constant_override("separation", 10)
+	var others := VBoxContainer.new()
+	others.custom_minimum_size = Vector2(760, 0)
+	others.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	others.add_theme_constant_override("separation", 10)
+	_ability_body.add_child(equipped)
+	_ability_body.add_child(others)
+	equipped.add_child(_label("Equipped", 26, Color("2A1C16")))
+	var current: AbilityData = _sim.abilities.get(player.ability_id)
+	if current != null:
+		var stats := AbilityRules.stats_for(_sim, player)
+		var detail := "%s\nCharge %d kills. Tiers stay on this ability if you switch away." % [current.blurb, int(stats.get("cost", current.charge_cost))]
+		equipped.add_child(_plain_card(current.display_name, detail, "In hand", Color("C47A32"), 210, 800))
+		var up := AbilityRules.upgrade_for(_sim, current.id)
+		if up != null:
+			equipped.add_child(_ability_upgrade_card(player, up))
+	others.add_child(_label("Switch  ·  %d coins" % AbilityRules.SWITCH_COST, 26, Color("2A1C16")))
+	var note := _label("Switching clears the meter. Ranks you already bought stay on each ability.", 18, Color("6B4A28"))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	others.add_child(note)
+	for id in ["flask", "salt", "spectral", "lantern"]:
+		if id == player.ability_id:
+			continue
+		var data: AbilityData = _sim.abilities.get(id)
+		if data == null:
+			continue
+		others.add_child(_switch_card(player, data))
+
+
+func _ability_upgrade_card(player: PlayerState, data: AbilityUpgradeData) -> Button:
+	var have := int(player.ability_ranks.get(data.id, 0))
+	var cost := AbilityRules.price(data, have)
+	var detail := "%s\n%d / %d" % [data.effect_text, have, data.max_stacks]
+	var action := "Maxed"
+	var enabled := false
+	if have < data.max_stacks:
+		if player.coins >= cost:
+			action = "Buy  %d" % cost
+			enabled = true
+		else:
+			action = "Need %d" % cost
+	var button := _card(data.display_name, detail, action, enabled, Color("3E6B8A"), 200, 800)
+	if enabled:
+		var picked := data.id
+		button.pressed.connect(func() -> void:
+			_emit("ability_upgrade", picked, true)
+		)
+	return button
+
+
+func _switch_card(player: PlayerState, data: AbilityData) -> Button:
+	var enabled := player.coins >= AbilityRules.SWITCH_COST
+	var action := "Switch  %d" % AbilityRules.SWITCH_COST if enabled else "Need %d" % AbilityRules.SWITCH_COST
+	var button := _card(data.display_name, data.blurb, action, enabled, Color("5C4030"), 150, 740)
+	if enabled:
+		var picked := data.id
+		button.pressed.connect(func() -> void:
+			_emit("ability", picked, true)
+		)
+	return button
+
+
+func _plain_card(title: String, detail: String, action: String, accent: Color, min_height: float, min_width: float) -> Button:
+	return _card(title, detail, action, false, accent, min_height, min_width)
 
 
 func _fill_guns(player: PlayerState) -> void:

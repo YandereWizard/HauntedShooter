@@ -11,6 +11,8 @@ var waves: Array = []
 var upgrades: Dictionary = {}
 var weapon_upgrades: Dictionary = {}
 var defenses: Dictionary = {}
+var abilities: Dictionary = {}
+var ability_upgrades: Dictionary = {}
 var progression: ProgressionData
 
 static func load_default() -> ContentDB:
@@ -22,6 +24,8 @@ static func load_default() -> ContentDB:
 	db.upgrades = _load_by_id("res://assets/data/upgrades")
 	db.weapon_upgrades = _load_by_id("res://assets/data/weapon_upgrades")
 	db.defenses = _load_by_id("res://assets/data/defenses")
+	db.abilities = _load_by_id("res://assets/data/abilities")
+	db.ability_upgrades = _load_by_id("res://assets/data/ability_upgrades")
 	db.progression = load("res://assets/data/progression.tres") as ProgressionData
 	return db
 

@@ -1,0 +1,441 @@
+extends RefCounted
+class_name AbilityRules
+
+## Kill-charged abilities. The host applies these. Clients only draw the snapshot.
+
+const SWITCH_COST := 42
+const PICK_TIMEOUT := 20.0
+const DEFAULT_ID := "flask"
+const SALT_AHEAD := 168.0
+const MIN_CHARGE := 8
+
+static func charge_value(type_id: String) -> int:
+	if type_id == "heavy_zombie":
+		return 2
+	return 1
+
+
+static func upgrade_for(sim: GameSimulation, ability_id: String) -> AbilityUpgradeData:
+	for id in sim.ability_upgrades.keys():
+		var data: AbilityUpgradeData = sim.ability_upgrades[id]
+		if data != null and data.ability_id == ability_id:
+			return data
+	return null
+
+
+static func stacks_of(player: PlayerState, data: AbilityUpgradeData) -> int:
+	if player == null or data == null:
+		return 0
+	return int(player.ability_ranks.get(data.id, 0))
+
+
+static func stats_for(sim: GameSimulation, player: PlayerState) -> Dictionary:
+	var data: AbilityData = sim.abilities.get(player.ability_id) if player != null else null
+	if data == null:
+		return {}
+	var up := upgrade_for(sim, data.id)
+	var stacks := stacks_of(player, up)
+	var bonus_radius := 0.0
+	var bonus_duration := 0.0
+	var bonus_damage := 0.0
+	var bonus_slow := 0.0
+	var bonus_width := 0.0
+	var bonus_dps := 0.0
+	var bonus_mult := 0.0
+	var bonus_knock := 0.0
+	var bonus_stun := 0.0
+	var cost := data.charge_cost
+	var pierce := data.pierce
+	if up != null and stacks > 0:
+		bonus_radius = up.radius * float(stacks)
+		bonus_duration = up.duration * float(stacks)
+		bonus_damage = up.damage * float(stacks)
+		bonus_slow = up.slow * float(stacks)
+		bonus_width = up.width * float(stacks)
+		bonus_dps = up.dps * float(stacks)
+		bonus_mult = up.damage_mult * float(stacks)
+		bonus_knock = up.knockback * float(stacks)
+		bonus_stun = up.stun * float(stacks)
+		cost -= up.charge * stacks
+		pierce += up.pierce * stacks
+		if stacks >= up.max_stacks:
+			pierce += up.capstone_pierce
+	cost = maxi(cost, MIN_CHARGE)
+	return {
+		"id": data.id,
+		"name": data.display_name,
+		"short": data.short_name if data.short_name != "" else data.display_name,
+		"sound": data.sound,
+		"cost": cost,
+		"duration": data.duration + bonus_duration,
+		"damage": data.damage + bonus_damage,
+		"radius": data.radius + bonus_radius,
+		"slow": clampf(data.slow + bonus_slow, 0.0, 0.55),
+		"width": data.width + bonus_width,
+		"dps": data.dps + bonus_dps,
+		"pierce": pierce,
+		"mult": data.damage_mult + bonus_mult,
+		"knock": data.knockback + bonus_knock,
+		"stun": data.stun + bonus_stun,
+		"flight": data.flight,
+		"arc": data.arc,
+		"stacks": stacks,
+	}
+
+
+static func charge_cost(sim: GameSimulation, player: PlayerState) -> int:
+	var stats := stats_for(sim, player)
+	return int(stats.get("cost", 0))
+
+
+static func spectral_on(player: PlayerState) -> bool:
+	return player != null and player.ability_id == "spectral" and player.ability_left > 0.02
+
+
+static func grant_charge(sim: GameSimulation, enemy: EnemyState, owner_id: int) -> void:
+	var owner := sim.player_by_id(owner_id)
+	if owner == null or owner.ability_id == "":
+		return
+	var cost := charge_cost(sim, owner)
+	if cost <= 0:
+		return
+	owner.ability_charge = mini(owner.ability_charge + charge_value(enemy.type_id), cost)
+
+
+static func price(data: AbilityUpgradeData, have: int) -> int:
+	if data == null:
+		return 0
+	return Economy.stack_price(data.price, have)
+
+
+static func cast(sim: GameSimulation, player: PlayerState) -> bool:
+	if sim.phase != GameSimulation.Phase.COMBAT or sim.menu_hold:
+		return false
+	if player == null or not player.active or player.ability_id == "":
+		return false
+	var stats := stats_for(sim, player)
+	if stats.is_empty():
+		return false
+	var cost := int(stats["cost"])
+	if player.ability_charge < cost:
+		return false
+	if player.ability_id == "spectral" and player.ability_left > 0.05:
+		return false
+	player.ability_charge -= cost
+	match player.ability_id:
+		"flask":
+			_throw_flask(sim, player, stats)
+		"salt":
+			_lay_salt(sim, player, stats)
+		"spectral":
+			_open_spectral(sim, player, stats)
+		"lantern":
+			_flare(sim, player, stats)
+		_:
+			player.ability_charge += cost
+			return false
+	sim.events.append({
+		"kind": "ability",
+		"id": player.ability_id,
+		"player_id": player.id,
+		"sound": str(stats["sound"]),
+		"pos": Vector2(player.x, sim.config.player_feet_y),
+	})
+	return true
+
+
+static func auto_cast(sim: GameSimulation, player: PlayerState) -> bool:
+	if player == null or sim.phase != GameSimulation.Phase.COMBAT:
+		return false
+	var cost := charge_cost(sim, player)
+	if cost <= 0 or player.ability_charge < cost:
+		return false
+	if spectral_on(player):
+		return false
+	var alive := 0
+	var in_reach := 0
+	var below := 0
+	var line_y := sim.config.attack_line_y + SALT_AHEAD
+	var stats := stats_for(sim, player)
+	var reach := float(stats.get("radius", 0.0))
+	var origin := Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.35)
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		alive += 1
+		if enemy.y > line_y - 20.0:
+			below += 1
+		if origin.distance_to(_body_point(sim, enemy)) <= reach:
+			in_reach += 1
+	var ok := alive >= 6
+	if player.ability_id == "lantern":
+		ok = in_reach >= 1
+	elif player.ability_id == "salt":
+		ok = below >= 2
+	if not ok:
+		return false
+	return sim.command_cast(player.id)
+
+
+static func tick_status(sim: GameSimulation, delta: float) -> void:
+	for enemy in sim.enemies:
+		if enemy.stun_left > 0.0:
+			enemy.stun_left = maxf(enemy.stun_left - delta, 0.0)
+		if enemy.slow_left > 0.0:
+			enemy.slow_left = maxf(enemy.slow_left - delta, 0.0)
+			if enemy.slow_left <= 0.0:
+				enemy.slow_amount = 0.0
+
+
+static func move_scale(enemy: EnemyState) -> float:
+	if enemy.slow_left <= 0.0:
+		return 1.0
+	return 1.0 - clampf(enemy.slow_amount, 0.0, 0.55)
+
+
+static func hold_salt(sim: GameSimulation, enemy: EnemyState) -> void:
+	for line in sim.salts:
+		var half := float(line["half_width"])
+		var line_x := float(line["x"])
+		if enemy.x < line_x - half or enemy.x > line_x + half:
+			continue
+		var gate_y := float(line["y"]) + 12.0
+		if enemy.y < gate_y - 70.0:
+			continue
+		if enemy.y < gate_y:
+			enemy.y = gate_y
+			enemy.attacking = false
+			enemy.swing = 0.0
+		if enemy.y <= gate_y + 3.0:
+			line["pressed"] = int(line.get("pressed", 0)) + 1
+
+
+static func tick_effects(sim: GameSimulation, delta: float) -> void:
+	for player in sim.players:
+		if player.ability_left > 0.0:
+			player.ability_left = maxf(player.ability_left - delta, 0.0)
+	_tick_flasks(sim, delta)
+	_tick_salts(sim, delta)
+	var flares: Array = []
+	for flare in sim.flares:
+		flare["time_left"] = float(flare["time_left"]) - delta
+		if float(flare["time_left"]) > 0.0:
+			flares.append(flare)
+	sim.flares = flares
+	var splashes: Array = []
+	for splash in sim.splashes:
+		splash["time_left"] = float(splash["time_left"]) - delta
+		if float(splash["time_left"]) > 0.0:
+			splashes.append(splash)
+	sim.splashes = splashes
+
+
+static func clear_effects(sim: GameSimulation) -> void:
+	sim.flasks.clear()
+	sim.salts.clear()
+	sim.flares.clear()
+	sim.splashes.clear()
+	for player in sim.players:
+		player.ability_left = 0.0
+
+
+static func effect_snapshot(sim: GameSimulation) -> Dictionary:
+	return {
+		"next_effect_id": sim.next_effect_id,
+		"pick_time": sim.pick_time,
+		"flasks": _copy_rows(sim.flasks),
+		"salts": _copy_rows(sim.salts),
+		"flares": _copy_rows(sim.flares),
+		"splashes": _copy_rows(sim.splashes),
+	}
+
+
+static func apply_effects(sim: GameSimulation, data: Dictionary) -> void:
+	sim.next_effect_id = int(data.get("next_effect_id", 1))
+	sim.pick_time = float(data.get("pick_time", 0.0))
+	sim.flasks = _copy_rows(data.get("flasks", []))
+	sim.salts = _copy_rows(data.get("salts", []))
+	sim.flares = _copy_rows(data.get("flares", []))
+	sim.splashes = _copy_rows(data.get("splashes", []))
+
+
+static func _throw_flask(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
+	var muzzle := sim.muzzle_position(player)
+	var target := _aim_point(sim, player)
+	var row := {
+		"id": _next_id(sim),
+		"owner_id": player.id,
+		"age": 0.0,
+		"flight": float(stats["flight"]),
+		"sx": muzzle.x,
+		"sy": muzzle.y,
+		"tx": target.x,
+		"ty": target.y,
+		"arc": float(stats["arc"]),
+		"radius": float(stats["radius"]),
+		"damage": float(stats["damage"]),
+		"slow": float(stats["slow"]),
+		"slow_time": float(stats["duration"]),
+	}
+	_place_flask(row)
+	sim.flasks.append(row)
+
+
+static func _lay_salt(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
+	var width := maxf(float(stats["width"]), 40.0)
+	var half := width * 0.5
+	var x := clampf(player.x, sim.config.spawn_x_min + half, sim.config.spawn_x_max - half)
+	sim.salts.append({
+		"id": _next_id(sim),
+		"owner_id": player.id,
+		"x": x,
+		"y": sim.config.attack_line_y + SALT_AHEAD,
+		"half_width": half,
+		"time_left": float(stats["duration"]),
+		"duration": float(stats["duration"]),
+		"dps": float(stats["dps"]),
+		"pressed": 0,
+	})
+
+
+static func _open_spectral(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
+	player.ability_left = float(stats["duration"])
+	var weapon: WeaponData = sim.weapons.get(player.weapon_id)
+	if weapon != null and player.reload_left > 0.0:
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.ammo = sim.magazine_size(player, weapon)
+
+
+static func _flare(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
+	var origin := Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.35)
+	var radius := float(stats["radius"])
+	var stun := float(stats["stun"])
+	var knock := float(stats["knock"])
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		if origin.distance_to(_body_point(sim, enemy)) > radius:
+			continue
+		enemy.stun_left = maxf(enemy.stun_left, stun)
+		enemy.y = minf(enemy.y + knock, sim.config.spawn_y - 8.0)
+		enemy.attacking = false
+		enemy.attack_timer = 0.0
+		enemy.swing = 0.0
+	sim.flares.append({
+		"id": _next_id(sim),
+		"owner_id": player.id,
+		"x": origin.x,
+		"y": origin.y,
+		"radius": radius,
+		"time_left": 0.4,
+		"duration": 0.4,
+	})
+
+
+static func _tick_flasks(sim: GameSimulation, delta: float) -> void:
+	var keep: Array = []
+	for row in sim.flasks:
+		row["age"] = float(row["age"]) + delta
+		_place_flask(row)
+		if float(row["age"]) + 0.0001 < float(row["flight"]):
+			keep.append(row)
+			continue
+		_splash(sim, row)
+	sim.flasks = keep
+
+
+static func _splash(sim: GameSimulation, row: Dictionary) -> void:
+	var at := Vector2(float(row["tx"]), float(row["ty"]))
+	var radius := float(row["radius"])
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		if _distance_to_body(sim, at, enemy) > radius:
+			continue
+		_apply_slow(enemy, float(row["slow"]), float(row["slow_time"]))
+		sim.hurt_enemy(enemy, float(row["damage"]), int(row["owner_id"]), at)
+	var linger := maxf(float(row["slow_time"]), 0.4)
+	sim.splashes.append({
+		"id": _next_id(sim),
+		"x": at.x,
+		"y": at.y,
+		"radius": radius,
+		"time_left": linger,
+		"duration": linger,
+		"kind": "flask",
+	})
+	sim.events.append({
+		"kind": "ability",
+		"id": "flask_splash",
+		"player_id": int(row["owner_id"]),
+		"sound": "ability_flask",
+		"pos": at,
+	})
+
+
+static func _tick_salts(sim: GameSimulation, delta: float) -> void:
+	var keep: Array = []
+	for line in sim.salts:
+		line["time_left"] = float(line["time_left"]) - delta
+		line["pressed"] = 0
+		if float(line["time_left"]) <= 0.0:
+			continue
+		var half := float(line["half_width"])
+		var gate_y := float(line["y"]) + 12.0
+		for enemy in sim.enemies:
+			if enemy.hp <= 0.0:
+				continue
+			if enemy.x < float(line["x"]) - half or enemy.x > float(line["x"]) + half:
+				continue
+			if enemy.y > gate_y + 4.0 or enemy.y < gate_y - 2.0:
+				continue
+			sim.hurt_enemy(enemy, float(line["dps"]) * delta, int(line["owner_id"]), Vector2(enemy.x, enemy.y))
+		keep.append(line)
+	sim.salts = keep
+
+
+static func _apply_slow(enemy: EnemyState, amount: float, time: float) -> void:
+	enemy.slow_amount = maxf(enemy.slow_amount, amount)
+	enemy.slow_left = maxf(enemy.slow_left, time)
+
+
+static func _aim_point(sim: GameSimulation, player: PlayerState) -> Vector2:
+	var target := sim.current_target(player)
+	if target == null:
+		target = sim.nearest_enemy(player)
+	if target == null:
+		return Vector2(player.x, sim.config.attack_line_y + 180.0)
+	return _body_point(sim, target)
+
+
+static func _place_flask(row: Dictionary) -> void:
+	var flight := maxf(float(row["flight"]), 0.05)
+	var t := clampf(float(row["age"]) / flight, 0.0, 1.0)
+	var x := lerpf(float(row["sx"]), float(row["tx"]), t)
+	var y := lerpf(float(row["sy"]), float(row["ty"]), t)
+	y -= sin(t * PI) * float(row["arc"])
+	row["x"] = x
+	row["y"] = y
+
+
+static func _body_point(sim: GameSimulation, enemy: EnemyState) -> Vector2:
+	return Vector2(enemy.x, enemy.y - sim.body_height_of(enemy) * 0.45)
+
+
+static func _distance_to_body(sim: GameSimulation, point: Vector2, enemy: EnemyState) -> float:
+	return point.distance_to(_body_point(sim, enemy))
+
+
+static func _next_id(sim: GameSimulation) -> int:
+	var id := sim.next_effect_id
+	sim.next_effect_id += 1
+	return id
+
+
+static func _copy_rows(rows: Array) -> Array:
+	var out: Array = []
+	for row in rows:
+		if typeof(row) == TYPE_DICTIONARY:
+			out.append((row as Dictionary).duplicate(true))
+	return out

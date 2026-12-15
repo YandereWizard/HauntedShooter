@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="AbilityUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "spectral_rite"
+ability_id = "spectral"
+display_name = "Deeper Rite"
+effect_text = "+0.35s and +5% ghost damage. Tier 3 also adds 1 pierce. Each tier charges 1 kill sooner."
+max_stacks = 3
+price = 32
+duration = 0.35
+damage_mult = 0.05
+capstone_pierce = 1
+charge = 1
