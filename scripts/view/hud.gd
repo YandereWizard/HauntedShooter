@@ -16,10 +16,21 @@ var _end_panel: PanelContainer
 var _end_title: Label
 var _end_body: Label
 var _end_kills: Label
-var _level_label: Label
-var _xp_bar: ProgressBar
-var _xp_text: Label
 var _level_root: Control
+var _strip
+var _wisps = null
+var banked_xp := 0.0
+var pulse := 0.0
+var flash := 0.0
+var hold_full := false
+var flourish := 0
+var swirl_left := 0.0
+
+const FLOURISH_IDLE := 0
+const FLOURISH_WAIT := 1
+const FLOURISH_FLASH := 2
+const FLOURISH_SWIRL := 3
+const FLOURISH_CARDS := 4
 var _level_title: Label
 var _level_sub: Label
 var _card_row: HBoxContainer
@@ -29,9 +40,13 @@ var _sim: GameSimulation
 
 func build() -> void:
 	_build_top_bar()
+	_build_xp_strip()
 	_build_banner()
 	_build_end_panel()
 	_build_level_up()
+
+func bind_wisps(wisps) -> void:
+	_wisps = wisps
 
 func refresh(sim: GameSimulation) -> void:
 	_sim = sim
@@ -65,11 +80,11 @@ func refresh(sim: GameSimulation) -> void:
 	else:
 		_left_label.text = "Fallen"
 	_kills_label.text = "Kills  %d" % sim.kills
+	_note_phase(sim)
 	if sim.players.is_empty():
 		_ammo_label.text = "0 / ∞"
 	else:
 		_ammo_label.text = "%d / ∞" % sim.players[0].ammo
-	_refresh_xp(sim)
 	_refresh_level_up(sim)
 
 	var show_banner := sim.phase == GameSimulation.Phase.PREP
@@ -153,20 +168,6 @@ func _build_top_bar() -> void:
 	_kills_label = _label("Kills  0", 30)
 	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	kill_box.add_child(_kills_label)
-	_level_label = _label("Level 1", 22)
-	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	kill_box.add_child(_level_label)
-	_xp_bar = _bar(Color("C9A6FF"))
-	_xp_bar.custom_minimum_size = Vector2(220, 14)
-	var xp_back := StyleBoxFlat.new()
-	xp_back.bg_color = Color(0.33, 0.24, 0.48, 0.95)
-	xp_back.set_corner_radius_all(7)
-	_xp_bar.add_theme_stylebox_override("background", xp_back)
-	_xp_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
-	kill_box.add_child(_xp_bar)
-	_xp_text = _label("0 / 80", 18)
-	_xp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	kill_box.add_child(_xp_text)
 
 func _build_banner() -> void:
 	_banner = PanelContainer.new()
@@ -259,29 +260,122 @@ func _end_button(text: String, on_pressed: Callable) -> Button:
 	button.pressed.connect(on_pressed)
 	return button
 
-func _refresh_xp(sim: GameSimulation) -> void:
-	_level_label.text = "Level %d" % sim.level
-	var prev := 0.0
-	var nxt := INF
-	if sim.progression != null:
-		prev = sim.progression.xp_to_reach(sim.level)
-		nxt = sim.progression.xp_to_reach(sim.level + 1)
+func _build_xp_strip() -> void:
+	_strip = preload("res://scripts/view/xp_strip.gd").new()
+	_strip.name = "XpStrip"
+	_strip.hud = self
+	add_child(_strip)
+
+func settle_xp(total: float) -> void:
+	banked_xp = total
+	if _sim == null or _sim.phase != GameSimulation.Phase.LEVEL_UP:
+		flourish = FLOURISH_IDLE
+		hold_full = false
+		flash = 0.0
+
+func on_wisp_landed(amount: float) -> void:
+	var cap := _sim.xp if _sim != null else banked_xp + amount
+	banked_xp = minf(banked_xp + amount, cap)
+	pulse = 0.22
+
+func xp_home() -> Vector2:
+	if _strip == null:
+		return Vector2(960, 1060)
+	var bar: Rect2 = _strip.bar_rect()
+	var ratio := float(xp_view()["ratio"])
+	return Vector2(bar.position.x + bar.size.x * clampf(ratio, 0.06, 0.94), bar.position.y + bar.size.y * 0.5)
+
+func xp_view() -> Dictionary:
+	var shown := banked_xp
+	var level := _visual_level(shown)
+	var prev := _threshold(level)
+	var nxt := _threshold(level + 1)
+	var span := 1.0
+	var into := 1.0
+	var ratio := 1.0
+	var text := "Max"
+	var badge_level := level
+	if hold_full and _sim != null:
+		badge_level = maxi(_sim.level - 1, 1)
+		prev = _threshold(badge_level)
+		nxt = _threshold(badge_level + 1)
 	if is_inf(nxt):
-		_xp_bar.max_value = 1.0
-		_xp_bar.value = 1.0
-		_xp_text.text = "Max level"
+		text = "Max"
+		ratio = 1.0
+	else:
+		span = maxf(nxt - prev, 1.0)
+		into = span if hold_full else clampf(shown - prev, 0.0, span)
+		ratio = clampf(into / span, 0.0, 1.0)
+		text = "%d / %d" % [int(round(into)), int(round(span))]
+	var fill := Color("5EEDD6").lerp(Color("E7FFFB"), clampf(pulse / 0.22, 0.0, 0.7))
+	fill = fill.lerp(Color("FFFFFF"), clampf(flash / 0.34, 0.0, 0.72))
+	return {
+		"ratio": ratio,
+		"text": text,
+		"badge": "Lv %d" % badge_level,
+		"pulse": pulse,
+		"flash": flash,
+		"fill": fill,
+	}
+
+func _threshold(level: int) -> float:
+	if _sim == null or _sim.progression == null:
+		return 0.0 if level <= 1 else INF
+	return _sim.progression.xp_to_reach(level)
+
+func _visual_level(total: float) -> int:
+	var level := 1
+	while level < 30:
+		var need := _threshold(level + 1)
+		if is_inf(need) or total + 0.001 < need:
+			return level
+		level += 1
+	return level
+
+func _note_phase(sim: GameSimulation) -> void:
+	if sim.phase == GameSimulation.Phase.LEVEL_UP and flourish == FLOURISH_IDLE:
+		flourish = FLOURISH_WAIT
+
+func _process(delta: float) -> void:
+	pulse = maxf(pulse - delta, 0.0)
+	if _sim == null:
 		return
-	var span := maxf(nxt - prev, 1.0)
-	var into := clampf(sim.xp - prev, 0.0, span)
-	_xp_bar.max_value = span
-	_xp_bar.value = into
-	_xp_text.text = "%d / %d XP" % [int(round(into)), int(round(span))]
+	if _sim.phase != GameSimulation.Phase.LEVEL_UP:
+		if flourish != FLOURISH_IDLE:
+			flourish = FLOURISH_IDLE
+			hold_full = false
+			flash = 0.0
+		if _level_root != null:
+			_level_root.visible = false
+		return
+	if flourish == FLOURISH_IDLE:
+		flourish = FLOURISH_WAIT
+	if flourish == FLOURISH_WAIT:
+		var flying: bool = _wisps != null and bool(_wisps.xp_flying())
+		if not flying:
+			hold_full = true
+			flourish = FLOURISH_SWIRL
+			swirl_left = 0.4
+			flash = 0.34
+			pulse = 0.22
+			if _wisps != null:
+				_wisps.start_swirl()
+	elif flourish == FLOURISH_SWIRL:
+		swirl_left = maxf(swirl_left - delta, 0.0)
+		flash = maxf(flash - delta, 0.0)
+		if swirl_left <= 0.0:
+			flourish = FLOURISH_CARDS
+			hold_full = false
+			flash = 0.0
+	if _level_root != null:
+		_level_root.visible = flourish == FLOURISH_CARDS
 
 func _refresh_level_up(sim: GameSimulation) -> void:
-	var showing := sim.phase == GameSimulation.Phase.LEVEL_UP
+	var showing := sim.phase == GameSimulation.Phase.LEVEL_UP and flourish == FLOURISH_CARDS
 	_level_root.visible = showing
 	if not showing:
-		_offer_key = ""
+		if sim.phase != GameSimulation.Phase.LEVEL_UP:
+			_offer_key = ""
 		return
 	var key := "%d|%s|%s" % [sim.level, "1" if sim.reroll_available else "0", "|".join(sim.offer_ids)]
 	_level_title.text = "Level %d" % sim.level

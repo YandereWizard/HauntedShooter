@@ -70,6 +70,21 @@ def reload() -> None:
     save("reload", samples)
 
 
+def chime() -> None:
+    # Soft bell. Pitch is raised by the player on a streak of pickups.
+    n = int(RATE * 0.16)
+    samples = []
+    for i in range(n):
+        t = i / RATE
+        tone = (
+            math.sin(2 * math.pi * 880 * t) * 0.55
+            + math.sin(2 * math.pi * 1320 * t) * 0.22
+            + math.sin(2 * math.pi * 1760 * t) * 0.1
+        )
+        samples.append(tone * math.exp(-t * 11.0) * 0.42)
+    save("chime", samples)
+
+
 def hit() -> None:
     n = int(RATE * 0.06)
     samples = []
@@ -138,6 +153,7 @@ def lose() -> None:
 if __name__ == "__main__":
     shot()
     reload()
+    chime()
     hit()
     death()
     house()

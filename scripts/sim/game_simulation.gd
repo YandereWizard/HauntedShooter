@@ -584,12 +584,14 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 			kills += 1
 			wave_killed += 1
 			_clear_priority(best.id)
-			_grant_xp(best)
+			var gained := _grant_xp(best)
 			events.append({
 				"kind": "died",
 				"enemy_id": best.id,
 				"type_id": best.type_id,
 				"pos": Vector2(best.x, best.y),
+				"height": body_height_of(best),
+				"xp": gained,
 			})
 		if shot.pierce <= 0:
 			return true
@@ -633,20 +635,24 @@ func _remove_dead() -> void:
 			keep.append(enemy)
 	enemies = keep
 
-func _grant_xp(enemy: EnemyState) -> void:
+## Credits the kill immediately. The HUD may draw the bar behind the real total
+## while soul wisps are still in flight; that delay is presentation only.
+func _grant_xp(enemy: EnemyState) -> float:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	if data == null:
-		return
+		return 0.0
 	var mult := 1.0 + _stat_sum(UpgradeData.Stat.XP_GAIN)
-	xp += data.xp_reward * mult
+	var gained := data.xp_reward * mult
+	xp += gained
 	if progression == null:
-		return
+		return gained
 	while true:
 		var need := progression.xp_to_reach(level + 1)
 		if is_inf(need) or xp + 0.001 < need:
 			break
 		level += 1
 		pending_level_ups += 1
+	return gained
 
 func _open_level_up_if_needed() -> bool:
 	if pending_level_ups <= 0:

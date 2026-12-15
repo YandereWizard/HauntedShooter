@@ -17,6 +17,7 @@ var _enemies_root: Node2D
 var _players_root: Node2D
 var _shots
 var _fx
+var _wisps
 var _hud
 var _sfx
 var _enemy_views: Dictionary = {}
@@ -101,6 +102,11 @@ func _build_tree() -> void:
 	_fx.name = "FX"
 	_fx.z_index = 4000
 	_world.add_child(_fx)
+	_wisps = preload("res://scripts/view/wisp_layer.gd").new()
+	_wisps.name = "Wisps"
+	_wisps.z_as_relative = false
+	_wisps.z_index = 4096
+	add_child(_wisps)
 	_hud = preload("res://scripts/view/hud.gd").new()
 	_hud.name = "HUD"
 	_hud.build()
@@ -109,6 +115,8 @@ func _build_tree() -> void:
 	_sfx.name = "SFX"
 	add_child(_sfx)
 	_sfx.setup()
+	_wisps.bind(_hud, _sfx)
+	_hud.bind_wisps(_wisps)
 
 func _sync_views() -> void:
 	var local := sim.player_by_id(local_player_id)
@@ -141,7 +149,9 @@ func _sync_views() -> void:
 			_players_root.add_child(avatar)
 			_player_views[player.id] = avatar
 		avatar.sync(player, sim)
-func _apply_events(ev: Array, audio: bool) -> void:
+		if player.id == local_player_id:
+			_wisps.defender_pos = Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.68)
+func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 	for event in ev:
 		var kind := str(event.get("kind", ""))
 		match kind:
@@ -167,6 +177,10 @@ func _apply_events(ev: Array, audio: bool) -> void:
 					tex = dying._sprite.texture
 					fitted = dying._sprite.scale.y
 				_fx.death(tex, event["pos"], fitted, 80.0)
+				if wisps:
+					var feet: Vector2 = event["pos"]
+					var height := float(event.get("height", 90.0))
+					_wisps.spawn_xp(feet + Vector2(0.0, -height * 0.45), float(event.get("xp", 0.0)), audio)
 				if audio:
 					_sfx.play("death", randf_range(0.9, 1.05))
 			"house_hit":
@@ -210,6 +224,38 @@ func _run_capture() -> void:
 	await _shot("02_wave1")
 	_fast_forward_shot()
 	await _shot("03_firing")
+	_forward_until_death()
+	var seen_flight := await _wait_until(func() -> bool:
+		var progress: float = _wisps.mean_progress()
+		return _wisps.count() > 0 and progress >= 0.52 and progress <= 0.66
+	, 2.0)
+	if not seen_flight:
+		print("wisp flight window missed count=", _wisps.count(), " progress=", _wisps.mean_progress())
+	await _shot("10_wisps")
+	var seen_pulse := await _wait_until(func() -> bool:
+		return _hud.pulse > 0.08
+	, 1.4)
+	if not seen_pulse:
+		print("xp pulse window missed pulse=", _hud.pulse)
+	await _shot("11_xp_pulse")
+	_settle_wisps()
+	_hold_level_up = true
+	_fast_forward(func() -> bool:
+		return sim.phase == GameSimulation.Phase.LEVEL_UP
+	, 14000, true)
+	var seen_swirl := await _wait_until(func() -> bool:
+		return _hud.flourish == _hud.FLOURISH_SWIRL and _hud.swirl_left > 0.18 and _hud.swirl_left < 0.30 and _hud.flash > 0.08
+	, 2.5)
+	if not seen_swirl:
+		print("swirl window missed flourish=", _hud.flourish, " left=", _hud.swirl_left)
+	await _shot("12_level_swirl")
+	await _wait_until(func() -> bool:
+		return _hud.flourish == _hud.FLOURISH_CARDS
+	, 1.2)
+	await _shot("08_level_up")
+	_hold_level_up = false
+	if sim.phase == GameSimulation.Phase.LEVEL_UP:
+		_auto_pick()
 	_fast_forward(func() -> bool:
 		return _reload_ratio_between(0.12, 0.28)
 	, 4000)
@@ -222,14 +268,6 @@ func _run_capture() -> void:
 		return _reload_ratio_between(0.78, 0.92)
 	, 4000)
 	await _shot("09_reload_late")
-	_hold_level_up = true
-	_fast_forward(func() -> bool:
-		return sim.phase == GameSimulation.Phase.LEVEL_UP
-	, 14000)
-	await _shot("08_level_up")
-	_hold_level_up = false
-	if sim.phase == GameSimulation.Phase.LEVEL_UP:
-		_auto_pick()
 	_fast_forward(func() -> bool:
 		return sim.wave_index >= 2 and sim.enemies.size() >= 2
 	)
@@ -249,7 +287,47 @@ func _run_capture() -> void:
 	print("CAPTURE_DONE phase=", sim.phase)
 	get_tree().quit(0)
 
-func _fast_forward(pred: Callable, max_steps: int = 8000) -> void:
+func _settle_wisps() -> void:
+	_wisps.clear_flight()
+	_hud.settle_xp(sim.xp)
+
+func _forward_until_death() -> void:
+	_settle_wisps()
+	var steps := 0
+	while steps < 6000:
+		if sim.phase == GameSimulation.Phase.LEVEL_UP:
+			if not _auto_pick():
+				break
+			sim.consume_events()
+			continue
+		sim.tick(STEP)
+		var ev := sim.consume_events()
+		steps += 1
+		var died := false
+		for event in ev:
+			if str(event.get("kind", "")) == "died" and sim.phase == GameSimulation.Phase.COMBAT:
+				died = true
+				break
+		if died:
+			_fx.clear()
+			_apply_events(ev, false, true)
+			_sync_views()
+			_hud.refresh(sim)
+			return
+	_sync_views()
+	_hud.refresh(sim)
+
+func _wait_until(pred: Callable, timeout: float) -> bool:
+	var elapsed := 0.0
+	while elapsed < timeout:
+		if pred.call():
+			return true
+		await get_tree().process_frame
+		elapsed += get_process_delta_time()
+	return false
+
+func _fast_forward(pred: Callable, max_steps: int = 8000, spawn_last: bool = false) -> void:
+	_settle_wisps()
 	var steps := 0
 	var last_events: Array = []
 	while not pred.call() and steps < max_steps:
@@ -264,8 +342,19 @@ func _fast_forward(pred: Callable, max_steps: int = 8000) -> void:
 		last_events = sim.consume_events()
 		steps += 1
 	# Juice from the skipped ticks would all draw at once. Keep the last tick.
+	# When that tick's wisps are shown, the bar keeps every earlier kill and
+	# only waits on the XP still in the air.
 	_fx.clear()
-	_apply_events(last_events, false)
+	if spawn_last:
+		var flying: float = 0.0
+		for event in last_events:
+			if str(event.get("kind", "")) == "died":
+				flying += float(event.get("xp", 0.0))
+		_hud.banked_xp = maxf(sim.xp - flying, 0.0)
+		_apply_events(last_events, false, true)
+	else:
+		_apply_events(last_events, false, false)
+		_hud.settle_xp(sim.xp)
 	_sync_views()
 	_hud.refresh(sim)
 
@@ -319,7 +408,7 @@ func _fast_forward_shot() -> void:
 				break
 		if fired:
 			_fx.clear()
-			_apply_events(ev, false)
+			_apply_events(ev, false, false)
 			break
 	_sync_views()
 	_hud.refresh(sim)
@@ -340,7 +429,7 @@ func _force_loss_scene() -> void:
 	sim.enemies.append(foe)
 	for _i in 40:
 		sim.tick(STEP)
-		_apply_events(sim.consume_events(), false)
+		_apply_events(sim.consume_events(), false, false)
 		if sim.phase == GameSimulation.Phase.LOST:
 			break
 	_sync_views()
