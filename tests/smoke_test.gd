@@ -297,7 +297,7 @@ func _check_early_waves(db: ContentDB) -> String:
 		PackedInt32Array([8, 1, 3]),
 		PackedInt32Array([8, 2, 3]),
 	]
-	var intervals: Array[float] = [1.40, 1.25, 1.15, 1.08, 1.02]
+	var intervals: Array[float] = [1.15, 1.02, 0.94, 0.88, 0.84]
 	for i in 5:
 		var wave: WaveData = db.waves[i]
 		if wave.enemy_ids != ids[i] or wave.enemy_counts != counts[i]:

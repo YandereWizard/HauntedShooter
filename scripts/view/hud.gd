@@ -17,7 +17,6 @@ var _end_title: Label
 var _end_body: Label
 var _end_kills: Label
 var _level_root: Control
-var _strip
 var _wisps = null
 var banked_xp := 0.0
 var pulse := 0.0
@@ -64,11 +63,14 @@ var _remote_root: Control
 var _remote_title: Label
 var _shown_speed := 1
 var _coins_label: Label
+var _level_label: Label
+var _xp_line: Control
+var _xp_ratio := 0.0
+var _xp_glow := 0.0
 var shop_panel
 
 func build() -> void:
 	_build_top_bar()
-	_build_xp_strip()
 	_build_banner()
 	_build_end_panel()
 	_build_level_up()
@@ -115,6 +117,13 @@ func refresh(sim: GameSimulation) -> void:
 	else:
 		_left_label.text = "Fallen"
 	_kills_label.text = "Kills  %d" % sim.kills
+	if _level_label != null:
+		var xp := xp_view()
+		_level_label.text = "%s    %s" % [str(xp["badge"]), str(xp["text"])]
+		if _xp_line != null:
+			_xp_ratio = float(xp["ratio"])
+			_xp_glow = clampf(float(xp["pulse"]) / 0.22, 0.0, 1.0) + float(xp["flash"]) * 0.35
+			_xp_line.queue_redraw()
 	_note_phase(sim)
 	var shooter := _local_defender()
 	if shooter == null and not sim.players.is_empty():
@@ -131,8 +140,6 @@ func refresh(sim: GameSimulation) -> void:
 	if shop_panel != null:
 		shop_panel.refresh(sim, local_player_id)
 	var shopping := sim.phase == GameSimulation.Phase.SHOP
-	if _strip != null:
-		_strip.visible = not shopping
 	if _hint_speed != null and not _menu_open:
 		_hint_speed.visible = not shopping and not (_sim.phase == GameSimulation.Phase.WON or _sim.phase == GameSimulation.Phase.LOST)
 
@@ -160,51 +167,50 @@ func refresh(sim: GameSimulation) -> void:
 		_fit_center(_end_panel)
 
 func _build_top_bar() -> void:
-	# Edge clusters only. The center of the top is the roof the defenders stand on.
-	var left := _edge_panel()
+	# Text only. Outlines keep it readable, and there is no panel to cover the moon.
+	var left := VBoxContainer.new()
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	left.offset_left = 16.0
-	left.offset_top = 12.0
-	left.offset_right = 312.0
-	left.offset_bottom = 168.0
+	left.offset_top = 8.0
+	left.offset_right = 280.0
+	left.offset_bottom = 220.0
+	left.add_theme_constant_override("separation", 2)
 	add_child(left)
-	var house_box := VBoxContainer.new()
-	house_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	house_box.add_theme_constant_override("separation", 4)
-	left.add_child(house_box)
-	_house_label = _label("House", 26)
-	house_box.add_child(_house_label)
+	_house_label = _label("House", 24)
+	left.add_child(_house_label)
 	_house_bar = _bar(Color("3EBE4A"))
-	_house_bar.custom_minimum_size = Vector2(250, 16)
+	_house_bar.custom_minimum_size = Vector2(196, 10)
 	_house_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	house_box.add_child(_house_bar)
+	left.add_child(_house_bar)
 	_ammo_label = _label("8 / ∞", 20)
 	_ammo_label.add_theme_color_override("font_color", Color("F0D48A"))
-	house_box.add_child(_ammo_label)
-	# Room under the ammo line for an ability meter. Nothing else sits here.
-	var ability_gap := Control.new()
-	ability_gap.name = "AbilityGap"
-	ability_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ability_gap.custom_minimum_size = Vector2(250, 36)
-	house_box.add_child(ability_gap)
+	left.add_child(_ammo_label)
+	_level_label = _label("Lv 1    0 / 45", 20, Color("F6E7C8"))
+	left.add_child(_level_label)
+	# The climb starts at the bottom edge, so this meter stays under the level text.
+	_xp_line = Control.new()
+	_xp_line.custom_minimum_size = Vector2(196, 3)
+	_xp_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_xp_line.draw.connect(_draw_xp_line)
+	left.add_child(_xp_line)
 
-	var right := _edge_panel()
+	var right := VBoxContainer.new()
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right.offset_left = -400.0
-	right.offset_top = 12.0
-	right.offset_right = -74.0
-	right.offset_bottom = 196.0
+	right.offset_left = -300.0
+	right.offset_top = 8.0
+	right.offset_right = -68.0
+	right.offset_bottom = 240.0
+	right.add_theme_constant_override("separation", 2)
 	add_child(right)
-	var wave_box := VBoxContainer.new()
-	wave_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wave_box.add_theme_constant_override("separation", 3)
-	right.add_child(wave_box)
 	var wave_head := HBoxContainer.new()
 	wave_head.alignment = BoxContainer.ALIGNMENT_END
+	wave_head.size_flags_horizontal = Control.SIZE_SHRINK_END
 	wave_head.add_theme_constant_override("separation", 8)
 	wave_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wave_box.add_child(wave_head)
-	_wave_label = _label("Wave 1 / 20", 26)
+	right.add_child(wave_head)
+	_wave_label = _label("Wave 1 / 20", 24)
 	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wave_head.add_child(_wave_label)
 	_speed_badge = PanelContainer.new()
@@ -220,38 +226,27 @@ func _build_top_bar() -> void:
 	badge_style.content_margin_top = 2
 	badge_style.content_margin_bottom = 2
 	_speed_badge.add_theme_stylebox_override("panel", badge_style)
-	_speed_label = _label("2x", 20, Color("F0D48A"))
+	_speed_label = _label("2x", 18, Color("F0D48A"))
 	_speed_badge.add_child(_speed_label)
 	wave_head.add_child(_speed_badge)
 	_progress = _bar(Color("F0D48A"))
-	_progress.custom_minimum_size = Vector2(220, 18)
+	_progress.custom_minimum_size = Vector2(168, 8)
 	_progress.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wave_box.add_child(_progress)
-	_left_label = _label("Get ready", 20)
-	_left_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wave_box.add_child(_left_label)
-	_kills_label = _label("Kills  0", 22)
-	_kills_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wave_box.add_child(_kills_label)
-	_coins_label = _label("Coins  0", 22)
-	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right.add_child(_progress)
+	_left_label = _label("Get ready", 18)
+	_left_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	right.add_child(_left_label)
+	_kills_label = _label("Kills  0", 20)
+	_kills_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	right.add_child(_kills_label)
+	_coins_label = _label("Coins  0", 20)
+	_coins_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_coins_label.add_theme_color_override("font_color", Color("F0C14A"))
-	wave_box.add_child(_coins_label)
-
-
-func _edge_panel() -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.03, 0.07, 0.28)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 12.0
-	style.content_margin_right = 12.0
-	style.content_margin_top = 8.0
-	style.content_margin_bottom = 8.0
-	panel.add_theme_stylebox_override("panel", style)
-	return panel
+	right.add_child(_coins_label)
+	_hint_speed = _label("F2: speed", 16, Color("E7D3A1"))
+	_hint_speed.size_flags_horizontal = Control.SIZE_SHRINK_END
+	right.add_child(_hint_speed)
 
 
 func coin_home() -> Vector2:
@@ -374,12 +369,6 @@ func _end_style(fill: Color) -> StyleBoxFlat:
 	style.content_margin_right = 12.0
 	return style
 
-func _build_xp_strip() -> void:
-	_strip = preload("res://scripts/view/xp_strip.gd").new()
-	_strip.name = "XpStrip"
-	_strip.hud = self
-	add_child(_strip)
-
 func settle_xp(total: float) -> void:
 	banked_xp = total
 	if _sim == null or _sim.phase != GameSimulation.Phase.LEVEL_UP:
@@ -393,11 +382,25 @@ func on_wisp_landed(amount: float) -> void:
 	pulse = 0.22
 
 func xp_home() -> Vector2:
-	if _strip == null:
-		return Vector2(960, 1060)
-	var bar: Rect2 = _strip.bar_rect()
+	if _xp_line == null:
+		return Vector2(120, 110)
+	var rect := _xp_line.get_global_rect()
 	var ratio := float(xp_view()["ratio"])
-	return Vector2(bar.position.x + bar.size.x * clampf(ratio, 0.06, 0.94), bar.position.y + bar.size.y * 0.5)
+	return Vector2(rect.position.x + rect.size.x * clampf(ratio, 0.06, 0.94), rect.position.y + rect.size.y * 0.5)
+
+func _draw_xp_line() -> void:
+	if _xp_line == null:
+		return
+	var size := _xp_line.size
+	if size.x < 2.0 or size.y < 1.0:
+		return
+	var track := Color(0.91, 0.83, 0.65, 0.9)
+	if _xp_glow > 0.02:
+		track = track.lerp(Color("E7FFFB"), clampf(_xp_glow, 0.0, 1.0))
+	_xp_line.draw_rect(Rect2(Vector2.ZERO, size), track)
+	if _xp_ratio > 0.002:
+		var fill := Color("5EEDD6").lerp(Color("E7FFFB"), clampf(_xp_glow, 0.0, 0.8))
+		_xp_line.draw_rect(Rect2(0.0, 0.0, size.x * _xp_ratio, size.y), fill)
 
 func xp_view() -> Dictionary:
 	var shown := banked_xp
@@ -756,14 +759,6 @@ func _build_chrome() -> void:
 			on_gear.call()
 	)
 	add_child(_gear)
-	_hint_speed = _label("F2: speed", 18, Color("E7D3A1"))
-	_hint_speed.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_hint_speed.offset_left = 48.0
-	_hint_speed.offset_top = -76.0
-	_hint_speed.offset_right = 220.0
-	_hint_speed.offset_bottom = -50.0
-	_hint_speed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_hint_speed)
 	_fps_label = _label("", 18, Color("F6EBD4"))
 	_fps_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_fps_label.offset_left = 20.0

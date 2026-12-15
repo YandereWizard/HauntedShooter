@@ -77,14 +77,14 @@ func _build() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.02, 0.06, 0.72)
 	dim.offset_left = 0.0
-	dim.offset_top = 196.0
+	dim.offset_top = 176.0
 	dim.offset_right = 1920.0
 	dim.offset_bottom = 1080.0
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(dim)
 	var panel := PanelContainer.new()
 	panel.offset_left = 70.0
-	panel.offset_top = 214.0
+	panel.offset_top = 194.0
 	panel.offset_right = 1810.0
 	panel.offset_bottom = 1064.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
