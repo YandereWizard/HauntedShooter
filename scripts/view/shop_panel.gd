@@ -1,9 +1,15 @@
 extends Control
 
-## The armory. Same cream cards as a level-up, laid out under the HUD so the
-## coin line, the three columns, and Ready do not sit on top of each other.
+## The armory. Cards are [ShopCard]: a short line on the face, exact stats on
+## the info mark. Laid out under the HUD so the coin line, the columns, and
+## Ready do not sit on top of each other.
+
+const _Card := preload("res://scripts/view/shop_card.gd")
+const _Offers := preload("res://scripts/view/armory_offers.gd")
 
 var on_action: Callable = Callable()
+var preview_locks: Dictionary = {}
+var pinned_title := ""
 var _sim: GameSimulation
 var _local_id := 1
 var _key := ""
@@ -60,7 +66,9 @@ func refresh(sim: GameSimulation, local_id: int) -> void:
 		_fill_guns(player)
 		_fill_upgrades(player)
 		_fill_defenses(player)
+	_wire_focus(_ability_body if abilities else _main_row)
 	_paint_ready(sim)
+	_open_pinned()
 
 
 func _fingerprint(player: PlayerState, left: float) -> String:
@@ -86,6 +94,11 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 	for id in ability_ids:
 		parts.append("%s:%d" % [id, int(player.ability_ranks[id])])
 	parts.append(str(int(left)))
+	parts.append("pin:" + pinned_title)
+	var lock_ids: Array = preview_locks.keys()
+	lock_ids.sort()
+	for id in lock_ids:
+		parts.append("lock:%s:%s" % [str(id), str(preview_locks[id])])
 	for entry in _sim.choosing_shop_names():
 		parts.append(entry)
 	return "|".join(parts)
@@ -215,12 +228,10 @@ func _fill_abilities(player: PlayerState) -> void:
 	equipped.add_child(_label("Equipped", 26, Color("2A1C16")))
 	var current: AbilityData = _sim.abilities.get(player.ability_id)
 	if current != null:
-		var stats := AbilityRules.stats_for(_sim, player)
-		var detail := "%s\nCharge %d kills. Tiers stay on this ability if you switch away." % [current.blurb, int(stats.get("cost", current.charge_cost))]
-		equipped.add_child(_plain_card(current.display_name, detail, "In hand", Color("C47A32"), 210, 800))
+		equipped.add_child(_offer(_Offers.ability_equipped(_sim, player, current), "", "", false))
 		var up := AbilityRules.upgrade_for(_sim, current.id)
 		if up != null:
-			equipped.add_child(_ability_upgrade_card(player, up))
+			equipped.add_child(_offer(_Offers.ability_upgrade(_sim, player, up), "ability_upgrade", up.id, true))
 	others.add_child(_label("Switch  ·  %d coins" % AbilityRules.SWITCH_COST, 26, Color("2A1C16")))
 	var note := _label("Switching clears the meter. Ranks you already bought stay on each ability.", 18, Color("6B4A28"))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -231,44 +242,7 @@ func _fill_abilities(player: PlayerState) -> void:
 		var data: AbilityData = _sim.abilities.get(id)
 		if data == null:
 			continue
-		others.add_child(_switch_card(player, data))
-
-
-func _ability_upgrade_card(player: PlayerState, data: AbilityUpgradeData) -> Button:
-	var have := int(player.ability_ranks.get(data.id, 0))
-	var cost := AbilityRules.price(data, have)
-	var detail := "%s\n%d / %d" % [data.effect_text, have, data.max_stacks]
-	var action := "Maxed"
-	var enabled := false
-	if have < data.max_stacks:
-		if player.coins >= cost:
-			action = "Buy  %d" % cost
-			enabled = true
-		else:
-			action = "Need %d" % cost
-	var button := _card(data.display_name, detail, action, enabled, Color("3E6B8A"), 200, 800)
-	if enabled:
-		var picked := data.id
-		button.pressed.connect(func() -> void:
-			_emit("ability_upgrade", picked, true)
-		)
-	return button
-
-
-func _switch_card(player: PlayerState, data: AbilityData) -> Button:
-	var enabled := player.coins >= AbilityRules.SWITCH_COST
-	var action := "Switch  %d" % AbilityRules.SWITCH_COST if enabled else "Need %d" % AbilityRules.SWITCH_COST
-	var button := _card(data.display_name, data.blurb, action, enabled, Color("5C4030"), 150, 740)
-	if enabled:
-		var picked := data.id
-		button.pressed.connect(func() -> void:
-			_emit("ability", picked, true)
-		)
-	return button
-
-
-func _plain_card(title: String, detail: String, action: String, accent: Color, min_height: float, min_width: float) -> Button:
-	return _card(title, detail, action, false, accent, min_height, min_width)
+		others.add_child(_offer(_Offers.ability_switch(_sim, player, data), "ability", data.id, true))
 
 
 func _fill_guns(player: PlayerState) -> void:
@@ -296,59 +270,35 @@ func _fill_guns(player: PlayerState) -> void:
 
 
 func _gun_card(player: PlayerState, data: WeaponData) -> Control:
+	var spec: Dictionary = _Offers.gun(_sim, player, data)
 	var owned := player.owned_weapons.has(data.id)
 	var carried := player.loadout.find(data.id)
 	var in_hand := carried >= 0 and carried == player.active_slot
-	var detail := _gun_detail(data)
 	if in_hand:
-		return _card(data.display_name, detail, "In hand", false, _accent(data.id), 128, 450)
+		spec["state"] = "owned"
+		spec["action"] = "In hand"
+		spec["price"] = ""
+		return _offer(spec, "equip", data.id, false)
 	if carried >= 0:
-		var draw := _card(data.display_name, detail, "Draw", true, _accent(data.id), 128, 450)
-		var picked := data.id
-		var slot_index := carried
-		draw.pressed.connect(func() -> void:
-			_emit("equip", picked, true, slot_index)
-		)
-		return draw
+		spec["state"] = "buy"
+		spec["action"] = "Draw"
+		spec["price"] = ""
+		return _offer(spec, "equip", data.id, true, carried)
 	var open_slot := player.loadout.find("") >= 0
 	var can_pay := owned or (data.shop_price > 0 and player.coins >= data.shop_price)
 	if data.shop_price <= 0 and not owned:
-		return _card(data.display_name, detail, "Starter", false, _accent(data.id), 128, 450)
+		spec["state"] = "owned"
+		spec["action"] = "Starter"
+		spec["price"] = ""
+		return _offer(spec, "weapon", data.id, false)
 	if open_slot or not can_pay:
-		var action := "Equip" if owned else "Need %d" % data.shop_price
-		var enabled := owned
-		if not owned and data.shop_price > 0:
-			if can_pay:
-				action = "Buy  %d" % data.shop_price
-				enabled = true
-			else:
-				enabled = false
-		var button := _card(data.display_name, detail, action, enabled, _accent(data.id), 128, 450)
-		if enabled:
-			var picked := data.id
-			var kind := "equip" if owned else "weapon"
-			button.pressed.connect(func() -> void:
-				_emit(kind, picked, true, -1)
-			)
-		return button
+		return _offer(spec, "equip" if owned else "weapon", data.id, true)
 	var block := VBoxContainer.new()
 	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	block.add_theme_constant_override("separation", 6)
-	var price := "Equip" if owned else "Buy  %d" % data.shop_price
-	block.add_child(_info_block(data.display_name, detail, price, _accent(data.id), 450))
+	block.add_child(_offer(spec, "equip" if owned else "weapon", data.id, false))
 	block.add_child(_replace_row(player, data, owned))
 	return block
-
-
-func _gun_detail(data: WeaponData) -> String:
-	var far_rate := Gunfire.far_shots_per_second(data)
-	var rate := "%.2f/s" % data.shots_per_second
-	if far_rate < data.shots_per_second - 0.01:
-		rate = "%.2f–%.2f/s" % [data.shots_per_second, far_rate]
-	var detail := "%d dmg   %s   mag %d   %.2fs   ±%.1f°" % [int(round(data.damage)), rate, data.magazine_size, data.reload_seconds, data.spread_degrees]
-	if data.base_pierce > 0:
-		detail += "   pierce %d" % data.base_pierce
-	return detail
 
 
 func _replace_row(player: PlayerState, data: WeaponData, owned: bool) -> VBoxContainer:
@@ -379,24 +329,6 @@ func _replace_row(player: PlayerState, data: WeaponData, owned: bool) -> VBoxCon
 		row.add_child(button)
 	column.add_child(row)
 	return column
-
-
-func _info_block(title: String, detail: String, action: String, accent: Color, min_width: float) -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.custom_minimum_size = Vector2(min_width, 0)
-	panel.add_theme_stylebox_override("panel", _card_style(Color("F6E7C8"), accent))
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 4)
-	panel.add_child(box)
-	box.add_child(_label(title, 24, Color("2A1C16")))
-	var body := _label(detail, 18, Color("5C4030"))
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(min_width - 40.0, 0)
-	box.add_child(body)
-	box.add_child(_label(action, 20, Color("8A4E16")))
-	return panel
 
 
 func _loadout_id(player: PlayerState, index: int) -> String:
@@ -436,44 +368,17 @@ func _fill_upgrades(player: PlayerState) -> void:
 	if ids.is_empty():
 		_upgrades.add_child(_label("This gun has no shop upgrades.", 20, Color("6B4A28")))
 		return
-	var grid := HBoxContainer.new()
+	var grid := VBoxContainer.new()
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grid.add_theme_constant_override("separation", 12)
-	var left_col := VBoxContainer.new()
-	var right_col := VBoxContainer.new()
-	left_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left_col.custom_minimum_size = Vector2(320, 0)
-	right_col.custom_minimum_size = Vector2(320, 0)
-	left_col.add_theme_constant_override("separation", 10)
-	right_col.add_theme_constant_override("separation", 10)
-	grid.add_child(left_col)
-	grid.add_child(right_col)
+	grid.add_theme_constant_override("separation", 10)
 	_upgrades.add_child(grid)
+	var cards: Array = []
+	var groups := PackedStringArray()
 	for i in ids.size():
 		var data: WeaponUpgradeData = _sim.weapon_upgrades[ids[i]]
-		var have := int(player.gun_ranks.get(data.id, 0))
-		var cost := Economy.upgrade_price(data, have)
-		var detail := "%s\n%d / %d" % [data.effect_text, have, data.max_stacks]
-		var action := "Maxed"
-		var enabled := false
-		if have < data.max_stacks:
-			if player.coins >= cost:
-				action = "Buy  %d" % cost
-				enabled = true
-			else:
-				action = "Need %d" % cost
-		var card_h := 162.0 if ids.size() > 4 else 196.0
-		var button := _card(data.display_name, detail, action, enabled, Color("C47A32"), card_h, 320)
-		if enabled:
-			var picked := data.id
-			button.pressed.connect(func() -> void:
-				_emit("upgrade", picked, true)
-			)
-		if i % 2 == 0:
-			left_col.add_child(button)
-		else:
-			right_col.add_child(button)
+		cards.append(_offer(_Offers.weapon_upgrade(_sim, player, data, preview_locks), "upgrade", data.id, true))
+		groups.append(_Offers.choice_group(data))
+	_stack_offers(grid, cards, groups)
 
 
 func _fill_defenses(player: PlayerState) -> void:
@@ -490,27 +395,10 @@ func _fill_defenses(player: PlayerState) -> void:
 
 func _defense_card(player: PlayerState, data: DefenseData) -> Control:
 	var owned := _sim.defense_owned(data.id)
-	var hp := _sim.defense_hp(data.id)
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 8)
-	var detail := data.blurb
-	if owned:
-		detail = "%d / %d HP" % [int(round(hp)), int(round(data.max_hp))]
-	var action := "Buy  %d" % data.price
-	var enabled := player.coins >= data.price
-	if owned:
-		action = "Holding"
-		enabled = false
-	elif not enabled:
-		action = "Need %d" % data.price
-	var button := _card(data.display_name, detail, action, enabled, Color("8A5A32") if data.id == "boards" else Color("5C6A78"), 148, 440)
-	if enabled:
-		var picked := data.id
-		button.pressed.connect(func() -> void:
-			_emit("defense", picked, true)
-		)
-	box.add_child(button)
+	box.add_child(_offer(_Offers.defense(_sim, player, data), "defense", data.id, true))
 	if not owned:
 		return box
 	var repairs := HBoxContainer.new()
@@ -524,43 +412,8 @@ func _defense_card(player: PlayerState, data: DefenseData) -> Control:
 	return box
 
 
-func _survivor_card(player: PlayerState) -> Button:
-	var owned := _sim.survivor_count()
-	var total := SurvivorLayout.slot_count()
-	var weapon: WeaponData = _sim.weapons.get(_sim.config.starting_weapon_id)
-	var rate := "2.55–0.92/s"
-	var reload := "2.30s"
-	if weapon != null:
-		var far := Gunfire.far_shots_per_second(weapon)
-		rate = "%.2f–%.2f/s" % [weapon.shots_per_second, far]
-		reload = "%.2fs" % weapon.reload_seconds
-	var damage := 24
-	var magazine := 8
-	if weapon != null:
-		damage = int(round(weapon.damage))
-		magazine = weapon.magazine_size
-	var detail := "Upper windows. Starter pistol only, %d dmg, %s, mag %d, %s reload. No pistol upgrades." % [
-		damage,
-		rate,
-		magazine,
-		reload,
-	]
-	detail += "\n%d / %d standing." % [owned, total]
-	var action := "All windows"
-	var enabled := false
-	if owned < total:
-		var cost := _sim.survivor_price()
-		if player.coins >= cost:
-			action = "Buy  %d" % cost
-			enabled = true
-		else:
-			action = "Need %d" % cost
-	var button := _card("Survivor", detail, action, enabled, Color("6E3A28"), 168, 440)
-	if enabled:
-		button.pressed.connect(func() -> void:
-			_emit("survivor", "", true)
-		)
-	return button
+func _survivor_card(player: PlayerState) -> Control:
+	return _offer(_Offers.survivor(_sim, player), "survivor", "", true)
 
 
 func _repair_button(id: String, text: String, full: bool, enabled: bool) -> Button:
@@ -595,48 +448,121 @@ func _paint_ready(sim: GameSimulation) -> void:
 		_ready_row.add_child(label)
 
 
-func _card(title: String, detail: String, action: String, enabled: bool, accent: Color, min_height: float = 188, min_width: float = 440) -> Button:
-	var button := Button.new()
-	button.clip_contents = true
-	button.focus_mode = Control.FOCUS_NONE
-	button.disabled = not enabled
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var fill := Color("F6E7C8")
-	var border := accent
-	button.add_theme_stylebox_override("normal", _card_style(fill, border))
-	button.add_theme_stylebox_override("hover", _card_style(Color("FFF6E4"), Color("F0A030")))
-	button.add_theme_stylebox_override("pressed", _card_style(Color("E7D3A8"), accent))
-	button.add_theme_stylebox_override("disabled", _card_style(Color("E4D3B4"), Color("8A7A68")))
-	button.add_theme_stylebox_override("focus", _card_style(fill, border))
-	var inset_l := 16.0
-	var inset_t := 12.0
-	var inset_r := 14.0
-	var inset_b := 16.0
-	var inner_w := maxf(min_width - inset_l - inset_r, 40.0)
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = inset_l
-	box.offset_top = inset_t
-	box.offset_right = -inset_r
-	box.offset_bottom = -inset_b
-	box.add_theme_constant_override("separation", 4)
-	button.add_child(box)
-	var name := _label(title, 24, Color("2A1C16"))
-	box.add_child(name)
-	var body := _label(detail, 18, Color("5C4030"))
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(inner_w, 0)
-	box.add_child(body)
-	var price := _label(action, 20, Color("8A4E16") if enabled else Color("6B5A48"))
-	box.add_child(price)
-	var font := body.get_theme_font("font")
-	var name_h := font.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 24).y
-	var body_h := font.get_multiline_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 18).y
-	var price_h := font.get_multiline_string_size(action, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 20).y
-	var content_h := name_h + body_h + price_h + 8.0
-	button.custom_minimum_size = Vector2(min_width, maxf(min_height, content_h + inset_t + inset_b))
-	return button
+func _offer(spec: Dictionary, action: String, id: String, clickable: bool, slot: int = -1) -> Control:
+	var card = _Card.new()
+	card.configure(spec)
+	if clickable and str(spec.get("state", "")) == "buy":
+		var picked := id
+		var kind := action
+		var slot_index := slot
+		card.chosen.connect(func() -> void:
+			_emit(kind, picked, true, slot_index)
+		)
+	return card
+
+
+func _stack_offers(host: VBoxContainer, cards: Array, groups: PackedStringArray) -> void:
+	var rows: Array = []
+	var waiting := {}
+	for i in cards.size():
+		var group := groups[i] if i < groups.size() else ""
+		if group == "":
+			rows.append([cards[i]])
+		elif waiting.has(group):
+			rows.append([waiting[group], cards[i]])
+			waiting.erase(group)
+		else:
+			waiting[group] = cards[i]
+	for group in waiting.keys():
+		rows.append([waiting[group]])
+	var pending = null
+	for row in rows:
+		if row.size() == 2:
+			if pending != null:
+				host.add_child(_offer_row(pending, null))
+				pending = null
+			host.add_child(_Card.choice_pair(row[0], row[1]))
+		elif pending == null:
+			pending = row[0]
+		else:
+			host.add_child(_offer_row(pending, row[0]))
+			pending = null
+	if pending != null:
+		host.add_child(_offer_row(pending, null))
+
+
+func _offer_row(left: Control, right: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(left)
+	if right != null:
+		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(right)
+	else:
+		var spacer := Control.new()
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(spacer)
+	return row
+
+
+func _wire_focus(root: Node) -> void:
+	var cards: Array = []
+	_collect_cards(root, cards)
+	if cards.size() < 2:
+		return
+	for i in cards.size():
+		var card: Control = cards[i]
+		var prev: Control = cards[(i - 1 + cards.size()) % cards.size()]
+		var nxt: Control = cards[(i + 1) % cards.size()]
+		card.focus_neighbor_top = card.get_path_to(prev)
+		card.focus_neighbor_bottom = card.get_path_to(nxt)
+
+
+func _collect_cards(node: Node, cards: Array) -> void:
+	if node == null or node.is_queued_for_deletion():
+		return
+	if is_instance_of(node, _Card):
+		cards.append(node)
+		return
+	for child in node.get_children():
+		_collect_cards(child, cards)
+
+
+func _open_pinned() -> void:
+	if pinned_title == "":
+		return
+	var card = find_card(pinned_title)
+	if card != null:
+		card.reveal_stats()
+
+
+func preview_lock(id: String, reason: String) -> void:
+	preview_locks[id] = reason
+	_key = ""
+
+
+func pin_stats(title: String) -> void:
+	pinned_title = title
+	_key = ""
+
+
+func find_card(title: String):
+	return _find_card(self, title)
+
+
+func _find_card(node: Node, title: String):
+	if node == null or node.is_queued_for_deletion():
+		return null
+	if is_instance_of(node, _Card) and str(node.title_text) == title:
+		return node
+	for child in node.get_children():
+		var found = _find_card(child, title)
+		if found != null:
+			return found
+	return null
 
 
 func _emit(action: String, id: String, full: bool, slot: int = -1) -> void:
@@ -656,16 +582,6 @@ func _player() -> PlayerState:
 func _clear(node: Node) -> void:
 	for child in node.get_children():
 		child.queue_free()
-
-
-func _accent(weapon_id: String) -> Color:
-	match weapon_id:
-		"rifle":
-			return Color("8C3A2A")
-		"smg":
-			return Color("2E5A86")
-		_:
-			return Color("C47A32")
 
 
 func _label(text: String, size: int, color: Color) -> Label:

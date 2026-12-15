@@ -52,7 +52,7 @@ func _ready() -> void:
 	elif OS.get_environment("HAUNTED_CAPTURE") == "best":
 		_capture = true
 		_tour_best()
-	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout":
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards":
 		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
