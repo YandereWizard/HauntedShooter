@@ -8,6 +8,8 @@ var config: MatchConfig
 var enemies: Dictionary = {}
 var weapons: Dictionary = {}
 var waves: Array = []
+var upgrades: Dictionary = {}
+var progression: ProgressionData
 
 static func load_default() -> ContentDB:
 	var db := ContentDB.new()
@@ -15,6 +17,8 @@ static func load_default() -> ContentDB:
 	db.enemies = _load_by_id("res://assets/data/enemies")
 	db.weapons = _load_by_id("res://assets/data/weapons")
 	db.waves = _load_sorted("res://assets/data/waves")
+	db.upgrades = _load_by_id("res://assets/data/upgrades")
+	db.progression = load("res://assets/data/progression.tres") as ProgressionData
 	return db
 
 static func _load_by_id(dir_path: String) -> Dictionary:

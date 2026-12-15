@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "crit_damage"
+display_name = "Crit Damage"
+effect_text = "+30% critical damage"
+icon = "crit_damage"
+max_stacks = 4
+stat = 3
+amount = 0.3

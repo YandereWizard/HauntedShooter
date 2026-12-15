@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "xp_gain"
+display_name = "XP Gain"
+effect_text = "+18% XP from kills"
+icon = "xp_gain"
+max_stacks = 4
+stat = 9
+amount = 0.18

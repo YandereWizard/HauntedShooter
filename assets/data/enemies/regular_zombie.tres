@@ -13,3 +13,4 @@ attack_interval = 1.05
 attack_windup = 0.4
 body_height = 108.0
 body_radius = 26.0
+xp_reward = 11.0

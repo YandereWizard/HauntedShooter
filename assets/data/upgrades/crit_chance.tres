@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "crit_chance"
+display_name = "Crit Chance"
+effect_text = "+8% critical chance"
+icon = "crit_chance"
+max_stacks = 5
+stat = 2
+amount = 0.08
