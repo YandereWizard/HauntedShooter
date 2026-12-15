@@ -2,17 +2,19 @@ extends Resource
 class_name MatchConfig
 
 ## Tunable match and layout values for the 1920x1080 battlefield.
-## Positions are pixels in that design resolution. The player walks the porch;
-## enemies spawn along the bottom and stop on [member attack_line_y].
+## Positions are pixels in that design resolution. Defenders walk the rooftop
+## deck; enemies spawn along the bottom and stop on [member attack_line_y].
 
 @export var house_max_hp: float = 580.0
 @export var prep_seconds: float = 4.0
 @export var priority_seconds: float = 1.0
 @export var player_move_speed: float = 560.0
-@export var player_height: float = 110.0
-@export var player_feet_y: float = 602.0
-@export var porch_x_min: float = 860.0
-@export var porch_x_max: float = 1200.0
+@export var player_height: float = 112.0
+## Deck planks the defender stands on. Soles overlap the roof edge so the boots read as planted.
+@export var player_feet_y: float = 296.0
+## Walk lane along the deck, inset from the roof corners. Wide enough for four defenders.
+@export var walk_x_min: float = 838.0
+@export var walk_x_max: float = 1175.0
 @export var attack_line_y: float = 688.0
 @export var spawn_y: float = 1050.0
 @export var spawn_x_min: float = 320.0
@@ -27,7 +29,7 @@ class_name MatchConfig
 ## Fraction of player height from the feet up to the gun muzzle.
 @export var muzzle_height_frac: float = 0.46
 @export var mansion_center_x: float = 980.0
-@export var mansion_bottom_y: float = 652.0
+@export var mansion_bottom_y: float = 676.0
 @export var mansion_display_height: float = 560.0
 @export var moon_x: float = 250.0
 @export var moon_y: float = 300.0
@@ -40,5 +42,5 @@ func depth_scale(y: float) -> float:
 	var t := clampf((y - attack_line_y) / span, 0.0, 1.0)
 	return lerpf(depth_scale_far, depth_scale_near, t)
 
-func porch_center() -> float:
-	return (porch_x_min + porch_x_max) * 0.5
+func walk_center() -> float:
+	return (walk_x_min + walk_x_max) * 0.5

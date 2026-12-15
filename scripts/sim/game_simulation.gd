@@ -70,7 +70,7 @@ func setup(
 	for i in count:
 		var player := PlayerState.new()
 		player.id = i + 1
-		player.x = config.porch_center()
+		player.x = config.walk_center()
 		player.weapon_id = config.starting_weapon_id
 		players.append(player)
 	events.append({"kind": "prep", "wave": 1})
@@ -99,11 +99,13 @@ func tick(delta: float) -> void:
 	if house_hp <= 0.0:
 		house_hp = 0.0
 		phase = Phase.LOST
+		projectiles.clear()
 		events.append({"kind": "lost", "wave": wave_index + 1, "kills": kills})
 		return
 	if spawn_queue.is_empty() and enemies.is_empty():
 		if wave_index >= waves.size() - 1:
 			phase = Phase.WON
+			projectiles.clear()
 			events.append({"kind": "won", "kills": kills})
 		else:
 			wave_index += 1
@@ -268,6 +270,7 @@ func _begin_combat() -> void:
 
 func _build_queue(wave: WaveData) -> Array[String]:
 	var buckets: Array = []
+	var lead: Array[String] = []
 	for i in wave.enemy_ids.size():
 		var type_id := str(wave.enemy_ids[i])
 		var count := int(wave.enemy_counts[i]) if i < wave.enemy_counts.size() else 0
@@ -276,9 +279,14 @@ func _build_queue(wave: WaveData) -> Array[String]:
 		var bucket: Array[String] = []
 		for _n in count:
 			bucket.append(type_id)
-		buckets.append(bucket)
+		if type_id == wave.lead_with:
+			lead = bucket
+		else:
+			buckets.append(bucket)
 	_shuffle(buckets)
 	var queue: Array[String] = []
+	for type_id in lead:
+		queue.append(type_id)
 	var pending := true
 	while pending:
 		pending = false
@@ -375,11 +383,11 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		if player.priority_time > 0.0:
 			player.priority_time = maxf(player.priority_time - delta, 0.0)
 		var target := target_for(player) if allow_fire else null
-		var destination := config.porch_center()
+		var destination := config.walk_center()
 		if target != null:
-			destination = clampf(target.x, config.porch_x_min, config.porch_x_max)
+			destination = clampf(target.x, config.walk_x_min, config.walk_x_max)
 		player.x = move_toward(player.x, destination, config.player_move_speed * delta)
-		player.x = clampf(player.x, config.porch_x_min, config.porch_x_max)
+		player.x = clampf(player.x, config.walk_x_min, config.walk_x_max)
 		if not allow_fire or target == null or player.cooldown > 0.0:
 			continue
 		var weapon: WeaponData = weapons.get(player.weapon_id)

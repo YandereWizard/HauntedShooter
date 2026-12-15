@@ -1,7 +1,7 @@
 extends Node2D
 
 ## Night sky, hill, moon, trees, and the mansion. Layout numbers come from MatchConfig
-## so the porch the defender walks is the same line the art is drawn on.
+## so the rooftop deck the defender walks is the same line the art is drawn on.
 
 var config: MatchConfig
 var mansion: Sprite2D
@@ -16,6 +16,7 @@ func build(match_config: MatchConfig) -> void:
 	_add_moon()
 	_add_trees()
 	_add_mansion()
+	_add_roof_rail()
 
 func ridge_y(x: float) -> float:
 	# Skyline of the hill. The crest tucks under the foundation. It stays above
@@ -57,27 +58,28 @@ func _draw() -> void:
 	draw_circle(Vector2(config.moon_x, config.moon_y), config.moon_display_height * 0.85, Color(1, 0.94, 0.75, 0.07))
 	for i in _stars.size():
 		draw_circle(_stars[i], _star_size[i], Color(1, 1, 0.92, 0.9))
-	var crest := ridge_y(config.mansion_center_x)
-	var hill := PackedVector2Array([
-		Vector2(-40.0, height + 40.0),
-		Vector2(-40.0, ridge_y(0.0)),
-		Vector2(220.0, ridge_y(220.0)),
-		Vector2(config.mansion_center_x - 760.0, crest),
-		Vector2(config.mansion_center_x + 760.0, crest),
-		Vector2(1700.0, ridge_y(1700.0)),
-		Vector2(width + 40.0, ridge_y(width)),
-		Vector2(width + 40.0, height + 40.0),
-	])
-	draw_colored_polygon(hill, Color("176B30"))
-	var shade := PackedVector2Array([
-		Vector2(-40.0, height + 40.0),
-		Vector2(-40.0, 860.0),
-		Vector2(width + 40.0, 900.0),
-		Vector2(width + 40.0, height + 40.0),
-	])
-	draw_colored_polygon(shade, Color("145628"))
-	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, crest + 36.0), 520.0, 46.0, Color("21883C"))
-	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, config.mansion_bottom_y + 8.0), 250.0, 18.0, Color(0, 0, 0, 0.22))
+	_draw_hill(width, height)
+
+func _draw_hill(width: float, height: float) -> void:
+	# One smooth ridge, shaded with a vertical gradient. No second polygon,
+	# so there is no horizontal seam across the slope.
+	var light := Color("2C9A4A")
+	var dark := Color("0C421C")
+	var columns := 56
+	var left := -40.0
+	var right := width + 40.0
+	var bottom := height + 30.0
+	for i in columns:
+		var x0 := lerpf(left, right, float(i) / float(columns))
+		var x1 := lerpf(left, right, float(i + 1) / float(columns))
+		var quad := PackedVector2Array([
+			Vector2(x0, ridge_y(x0)),
+			Vector2(x1, ridge_y(x1)),
+			Vector2(x1, bottom),
+			Vector2(x0, bottom),
+		])
+		draw_polygon(quad, PackedColorArray([light, light, dark, dark]))
+	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0, 0, 0, 0.16))
 
 func _build_stars() -> void:
 	var star_rng := RandomNumberGenerator.new()
@@ -133,3 +135,22 @@ func _add_mansion() -> void:
 	mansion.position = Vector2(config.mansion_center_x, config.mansion_bottom_y)
 	mansion.z_index = 0
 	add_child(mansion)
+
+func _add_roof_rail() -> void:
+	# Front railing of the widow's walk. Drawn above the defenders so it
+	# crosses their legs, and below projectiles (those sit at z 3000).
+	var tex := load("res://assets/art/roof_rail.png") as Texture2D
+	if tex == null:
+		return
+	var sprite := Sprite2D.new()
+	sprite.texture = tex
+	sprite.centered = true
+	var lane := config.walk_x_max - config.walk_x_min + 48.0
+	# Bottom rail stops at the ankles so the boots stay visible on the planks.
+	# Top rail stays under the rifle (muzzle is about 46% of the body height).
+	var rail_h := config.player_height * 0.24
+	sprite.scale = Vector2(lane / float(tex.get_width()), rail_h / float(tex.get_height()))
+	sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
+	sprite.position = Vector2(config.walk_center(), config.player_feet_y - 20.0)
+	sprite.z_index = 2500
+	add_child(sprite)

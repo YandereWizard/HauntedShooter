@@ -209,7 +209,7 @@ func _run_capture() -> void:
 	)
 	await _shot("04_mixed")
 	_fast_forward(func() -> bool:
-		return _someone_attacking()
+		return sim.wave_index >= 4 and _someone_attacking()
 	)
 	await _shot("05_at_the_house")
 	_fast_forward(func() -> bool:
@@ -268,7 +268,7 @@ func _force_loss_scene() -> void:
 	var foe := EnemyState.new()
 	foe.id = 9001
 	foe.type_id = "heavy_zombie"
-	foe.x = sim.config.porch_center()
+	foe.x = sim.config.walk_center()
 	foe.y = sim.config.attack_line_y
 	foe.hp = 500.0
 	foe.attacking = true
@@ -286,6 +286,8 @@ func _shot(name: String) -> void:
 	_sync_views()
 	_hud.refresh(sim)
 	await get_tree().process_frame
+	# Fit again after controls have a real minimum size.
+	_hud.refresh(sim)
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	var path := "res://docs/screenshots/%s.png" % name

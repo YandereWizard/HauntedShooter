@@ -125,7 +125,7 @@ func _check_priority(db: ContentDB) -> String:
 	var distant := EnemyState.new()
 	distant.id = 2
 	distant.type_id = "fast_skeleton"
-	distant.x = config.porch_x_min
+	distant.x = config.walk_x_min
 	distant.y = config.spawn_y
 	distant.hp = 800.0
 	sim.enemies.append(close)

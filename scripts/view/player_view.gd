@@ -43,11 +43,11 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 		fitted *= _attack_scale
 	_sprite.scale = Vector2(fitted, fitted)
 	_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
-	var bob := sin(player.x * 0.09) * 2.2 if moving else 0.0
+	var bob := sin(player.x * 0.09) * 1.0 if moving else 0.0
 	_sprite.position = Vector2(0.0, bob)
 	queue_redraw()
 
 func _draw() -> void:
-	DrawUtil.ellipse(self, Vector2(0.0, 4.0), _height * 0.22, 7.0, Color(0, 0, 0, 0.4))
+	DrawUtil.ellipse(self, Vector2(0.0, 1.0), _height * 0.16, 4.0, Color(0, 0, 0, 0.28))
 	if _sprite.texture == null:
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
