@@ -60,6 +60,8 @@ var enemies: Array[EnemyState] = []
 var projectiles: Array[ProjectileState] = []
 
 var rng := RandomNumberGenerator.new()
+## Shot deviation only. Kept off [member rng] so a cone roll does not move spawns.
+var aim_rng := RandomNumberGenerator.new()
 var events: Array = []
 
 func setup(
@@ -89,6 +91,7 @@ func setup(
 	if waves.is_empty():
 		push_error("GameSimulation.setup requires at least one wave")
 	rng.seed = seed_value
+	aim_rng.seed = seed_value + 7919
 	phase = Phase.PICK if not abilities.is_empty() else Phase.PREP
 	phase_time = 0.0
 	wave_index = 0
@@ -303,32 +306,45 @@ func aimed_shots_per_second(player: PlayerState, weapon: WeaponData, target: Ene
 	var stacks := 1.0 + _stat_sum(player, UpgradeData.Stat.FIRE_RATE)
 	if weapon != null:
 		stacks += Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.FIRE_RATE, weapon_upgrades)
-	var far := AIM_FAR_SCALE
-	if weapon != null and weapon.far_rate_scale > 0.0:
-		far = weapon.far_rate_scale
-	return weapon.shots_per_second * _aim_blend(player, target, far) * stacks
+	return weapon.shots_per_second * _aim_blend(player, target, Gunfire.far_rate_scale(weapon)) * stacks
 
 func aim_rate_scale(player: PlayerState, target: EnemyState) -> float:
 	return _aim_blend(player, target, AIM_FAR_SCALE)
 
 func aim_scale_for(player: PlayerState, target: EnemyState, weapon: WeaponData) -> float:
-	var far := AIM_FAR_SCALE
-	if weapon != null and weapon.far_rate_scale > 0.0:
-		far = weapon.far_rate_scale
-	return _aim_blend(player, target, far)
+	return _aim_blend(player, target, Gunfire.far_rate_scale(weapon))
 
-func _aim_blend(player: PlayerState, target: EnemyState, far_scale: float) -> float:
+## 0 at the house, 1 at the far spawn. Smoothstep, same curve as the fire-rate blend.
+func aim_distance_t(player: PlayerState, target: EnemyState) -> float:
 	if player == null or target == null:
-		return 1.0
+		return 0.0
 	var muzzle := muzzle_position(player)
 	var dist := muzzle.distance_to(_body_center(target))
 	var near_d := _aim_anchor(player, config.attack_line_y)
 	var far_d := _aim_anchor(player, config.spawn_y)
 	if far_d <= near_d + 1.0:
-		return 1.0
+		return 0.0
 	var t := clampf((dist - near_d) / (far_d - near_d), 0.0, 1.0)
-	t = t * t * (3.0 - 2.0 * t)
-	return lerpf(1.0, far_scale, t)
+	return t * t * (3.0 - 2.0 * t)
+
+## Current cone half-angle in degrees. Reads sim state only; the view does not roll it.
+func cone_degrees(player: PlayerState, target: EnemyState) -> float:
+	var weapon: WeaponData = weapons.get(player.weapon_id) if player != null else null
+	if weapon == null:
+		return Gunfire.MIN_CONE_DEGREES
+	var totals := Gunfire.accuracy_totals(player, weapon.id, weapon_upgrades)
+	return Gunfire.cone_degrees(
+		weapon,
+		_stat_sum(player, UpgradeData.Stat.SPREAD),
+		float(totals["tighten"]),
+		player.bloom,
+		aim_distance_t(player, target)
+	)
+
+func _aim_blend(player: PlayerState, target: EnemyState, far_scale: float) -> float:
+	if player == null or target == null:
+		return 1.0
+	return lerpf(1.0, far_scale, aim_distance_t(player, target))
 
 func _aim_anchor(player: PlayerState, feet_y: float) -> float:
 	var height := 108.0 * config.depth_scale(feet_y)
@@ -383,6 +399,8 @@ func snapshot() -> Dictionary:
 		"next_projectile_id": next_projectile_id,
 		"rng_seed": rng.seed,
 		"rng_state": rng.state,
+		"aim_rng_seed": aim_rng.seed,
+		"aim_rng_state": aim_rng.state,
 		"level": level,
 		"xp": xp,
 		"pending_level_ups": pending_level_ups,
@@ -416,6 +434,9 @@ func apply_snapshot(data: Dictionary) -> void:
 	next_projectile_id = int(data["next_projectile_id"])
 	rng.seed = int(data["rng_seed"])
 	rng.state = int(data["rng_state"])
+	if data.has("aim_rng_state"):
+		aim_rng.seed = int(data.get("aim_rng_seed", aim_rng.seed))
+		aim_rng.state = int(data["aim_rng_state"])
 	level = int(data.get("level", 1))
 	xp = float(data.get("xp", 0.0))
 	pending_level_ups = int(data.get("pending_level_ups", 0))
@@ -675,6 +696,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		var weapon: WeaponData = weapons.get(player.weapon_id)
 		if weapon == null or weapon.shots_per_second <= 0.0:
 			continue
+		_cool_bloom(player, weapon, delta)
 		var target: EnemyState = targets.get(player.id)
 		if target == null:
 			player.no_target_time += delta
@@ -705,17 +727,19 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			if player.ammo <= 0:
 				_begin_reload(player, weapon)
 
+func _cool_bloom(player: PlayerState, weapon: WeaponData, delta: float) -> void:
+	var totals := Gunfire.accuracy_totals(player, weapon.id, weapon_upgrades)
+	var recover := Gunfire.bloom_recover(weapon, float(totals["recover"]))
+	player.bloom = maxf(player.bloom - recover * delta, 0.0)
+
+
 func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 	var muzzle := muzzle_position(player)
 	var speed := weapon.projectile_speed * (1.0 + _stat_sum(player, UpgradeData.Stat.PROJECTILE_SPEED))
 	var velocity := _aim_velocity(muzzle, target, speed)
-	var spread := Gunfire.spread_radians(
-		weapon,
-		_stat_sum(player, UpgradeData.Stat.SPREAD),
-		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.SPREAD, weapon_upgrades)
-	)
+	var spread := deg_to_rad(cone_degrees(player, target))
 	if spread > 0.0:
-		velocity = velocity.rotated(rng.randf_range(-spread, spread))
+		velocity = velocity.rotated(aim_rng.randf_range(-spread, spread))
 	var shot := ProjectileState.new()
 	shot.id = next_projectile_id
 	next_projectile_id += 1
@@ -752,6 +776,9 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		shot.damage *= multiplier
 		crit = true
 	projectiles.append(shot)
+	var totals := Gunfire.accuracy_totals(player, weapon.id, weapon_upgrades)
+	var cap := Gunfire.bloom_cap(weapon, float(totals["cap_cut"]))
+	player.bloom = minf(player.bloom + Gunfire.bloom_kick(weapon, float(totals["bloom_cut"])), cap)
 	events.append({
 		"kind": "shot",
 		"player_id": player.id,
@@ -1608,6 +1635,7 @@ func command_equip(player_id: int, weapon_id: String) -> bool:
 	player.reload_left = 0.0
 	player.reload_duration = 0.0
 	player.no_target_time = 0.0
+	player.bloom = 0.0
 	player.cooldown = maxf(player.cooldown, 0.12)
 	events.append({"kind": "weapon_swap", "player_id": player.id, "weapon_id": weapon_id})
 	return true

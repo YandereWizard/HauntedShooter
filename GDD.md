@@ -40,7 +40,7 @@ Each player spends their own coins. Boards and the gate are shared: anyone can b
 
 The next wave starts when every connected player presses Ready. A disconnected defender does not block the group. Rejoining during the shop clears that player's ready flag. If the host countdown hits zero, the host closes the shop for everyone.
 
-Shop upgrades are separate from level-up cards. They are bought per gun: damage, fire rate, magazine, and reload. The rifle can buy one extra pierce. The SMG can buy a tighter spread. A track's price is its base times one more than the stacks already owned. The Armory also sells the three tiers of the ability that defender has equipped.
+Shop upgrades are separate from level-up cards. They are bought per gun: damage, fire rate, magazine, reload, and accuracy. The rifle can buy one extra pierce. Accuracy is four ranks and tightens the cone, cuts bloom, and speeds recovery. A track's price is its base times one more than the stacks already owned. The Armory also sells the three tiers of the ability that defender has equipped. The title screen's Weapons page reads these same files.
 
 ## Abilities
 
@@ -59,17 +59,19 @@ Switching in the Armory costs 42 coins. The meter clears. Tiers already bought s
 
 Maxing one track costs 156 to 192 coins, which is most of a run once the guns and the defenses are paid for. The slow stays a slow: flask tiers do not raise the 40%.
 
-Level-up offers reserve one card for the gun in hand when that card is not maxed. Rifle Line adds pierce. SMG Focus tightens spread. The pistol draws from the shared pool.
+Level-up offers reserve one card for the gun in hand when that card is not maxed. Rifle Line adds pierce. SMG Focus tightens the SMG cone by 1.4° a stack. The pistol draws from the shared pool.
 
 ## Guns
 
-Close rate is `shots_per_second`, the rate against a target at the house. Far rate is that number times `far_rate_scale`, the rate against a target at the spawn line. A scale of 0 uses the shared 0.67, about a third slower. The blend is a smoothstep on the distance from the muzzle to the target. Anything closer than the house stays at the close rate. Fire-rate bonuses multiply both ends. The aim line climbs as the next shot comes due and reaches farther when the target is far.
+Close rate is `shots_per_second`, the rate against a target at the house. Guns that keep `range_slowdown` also have a far rate: `shots_per_second` times `far_rate_scale` at the spawn line. A scale of 0 uses the shared 0.67, about a third slower. The blend is a smoothstep on the distance from the muzzle to the target. Anything closer than the house stays at the close rate. The pistol keeps that slowdown. The rifle keeps a shallower one (0.85), because its far cone still lands. The SMG does not: it is the spray gun, and the wide far cone is its range tax, so stacking a slower rate on top of it would punish the same shots twice. Fire-rate bonuses multiply the rates that gun uses. The aim line climbs as the next shot comes due and reaches farther when the target is far.
 
-| Gun | Close | Far scale | Damage | Magazine | Reload | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Pistol | 2.55 | 0.67 | 24 | 8 | 1.9s | Starter. Far rate about 1.71. Range 1500 |
-| Rifle | 1.40 | 0.85 | 36 | 5 | 2.35s | Pierce 1, so it hits two bodies. Range 1700. Shallower falloff because it is the long gun |
-| SMG | 7.50 | 0.62 | 10 | 28 | 1.8s | 3.2° spread. Range 1200. A little more falloff than the pistol |
+The cone is `spread_degrees` up close and `spread_far_degrees` at the spawn line, plus bloom. Each shot adds `bloom_per_shot`, clamped to `bloom_max`, and the bloom then recovers at `bloom_recover` degrees per second. The first shot of a burst uses the bloom from before that shot. The roll is deterministic: a seeded aim RNG in the simulation, snapshotted with the rest of the match. The reticle is that same cone drawn on the target.
+
+| Gun | Close | Far rate | Damage | Magazine | Reload | Cone | Bloom |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pistol | 2.55 | ~1.71 | 24 | 8 | 1.9s | ±1.50° close, ±3.40° far | +0.72° a shot, cap +1.60°, recover 1.20°/s. Range 1500. Steady Grip, 4 ranks, base 14 |
+| Rifle | 1.40 | ~1.19 | 36 | 5 | 2.35s | ±0.40° close, ±1.55° far | +0.45° a shot, cap +0.55°, recover 3.00°/s. Pierce 1, range 1700. Match Sights, 4 ranks, base 16 |
+| SMG | 7.50 | 7.50 | 10 | 28 | 1.8s | ±2.15° close, ±5.00° far | +0.55° a shot, cap +1.70°, recover 2.80°/s. Range 1200. No range slowdown. Tighter Bore, 4 ranks, base 16 |
 
 A regular zombie has 44 health, so the rifle kills one in two shots. A heavy has 84, so the rifle kills one in three. Reserve ammo does not run out. Reloading is the limit.
 

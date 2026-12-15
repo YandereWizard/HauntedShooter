@@ -147,7 +147,7 @@ static func _best_upgrade(sim: GameSimulation, player: PlayerState) -> String:
 
 static func _upgrade_rank(data: WeaponUpgradeData) -> int:
 	match data.effect:
-		WeaponUpgradeData.Effect.PIERCE, WeaponUpgradeData.Effect.SPREAD:
+		WeaponUpgradeData.Effect.PIERCE, WeaponUpgradeData.Effect.SPREAD, WeaponUpgradeData.Effect.ACCURACY:
 			return 0
 		WeaponUpgradeData.Effect.DAMAGE:
 			return 1

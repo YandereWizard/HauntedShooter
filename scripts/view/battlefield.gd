@@ -92,6 +92,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_lane_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "accuracy" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_accuracy_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -998,6 +1002,52 @@ func _active_count() -> int:
 		if player.active:
 			count += 1
 	return count
+
+func _run_accuracy_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var player := sim.players[0]
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.pending_level_ups = 0
+	player.ability_id = "flask"
+	player.weapon_id = "starter_pistol"
+	player.ammo = 8
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.cooldown = 0.04
+	player.bloom = 0.0
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	var foe := EnemyState.new()
+	foe.id = 41
+	foe.type_id = "regular_zombie"
+	foe.x = player.x + 10.0
+	foe.y = sim.config.attack_line_y + 220.0
+	foe.hp = 9000.0
+	foe.attacking = true
+	foe.attack_timer = 30.0
+	foe.slot_x = foe.x
+	sim.enemies = [foe]
+	await _shot("reticle_tight")
+	var pistol: WeaponData = sim.weapons["starter_pistol"]
+	player.bloom = pistol.bloom_max
+	player.cooldown = 0.02
+	await _shot("reticle_bloomed")
+	player.bloom = 0.0
+	player.coins = 80
+	player.weapon_id = "starter_pistol"
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 6.0
+	sim.wave_index = 4
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "guns"
+	await _shot("shop_accuracy")
+	print("ACCURACY_CAPTURE_DONE")
+	get_tree().quit(0)
+
 
 func _run_armory_capture() -> void:
 	await get_tree().process_frame

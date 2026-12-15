@@ -291,11 +291,13 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Button:
 	var owned := player.owned_weapons.has(data.id)
 	var equipped := player.weapon_id == data.id
 	var text := data.display_name
-	var detail := "%d dmg   %.1f/s   mag %d" % [int(round(data.damage)), data.shots_per_second, data.magazine_size]
+	var far_scale := Gunfire.far_rate_scale(data)
+	var rate := "%.2f/s" % data.shots_per_second
+	if far_scale < 0.999:
+		rate = "%.2f–%.2f/s" % [data.shots_per_second * far_scale, data.shots_per_second]
+	var detail := "%d dmg   %s   mag %d   ±%.1f°" % [int(round(data.damage)), rate, data.magazine_size, data.spread_degrees]
 	if data.base_pierce > 0:
 		detail += "   pierce %d" % data.base_pierce
-	if data.spread_degrees > 0.0:
-		detail += "   spread"
 	var action := "In hand"
 	var enabled := true
 	if equipped:
@@ -370,7 +372,8 @@ func _fill_upgrades(player: PlayerState) -> void:
 				enabled = true
 			else:
 				action = "Need %d" % cost
-		var button := _card(data.display_name, detail, action, enabled, Color("C47A32"), 196, 320)
+		var card_h := 162.0 if ids.size() > 4 else 196.0
+		var button := _card(data.display_name, detail, action, enabled, Color("C47A32"), card_h, 320)
 		if enabled:
 			var picked := data.id
 			button.pressed.connect(func() -> void:
@@ -462,8 +465,7 @@ func _paint_ready(sim: GameSimulation) -> void:
 
 func _card(title: String, detail: String, action: String, enabled: bool, accent: Color, min_height: float = 188, min_width: float = 440) -> Button:
 	var button := Button.new()
-	button.clip_contents = false
-	button.custom_minimum_size = Vector2(min_width, min_height)
+	button.clip_contents = true
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = not enabled
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -474,22 +476,34 @@ func _card(title: String, detail: String, action: String, enabled: bool, accent:
 	button.add_theme_stylebox_override("pressed", _card_style(Color("E7D3A8"), accent))
 	button.add_theme_stylebox_override("disabled", _card_style(Color("E4D3B4"), Color("8A7A68")))
 	button.add_theme_stylebox_override("focus", _card_style(fill, border))
+	var inset_l := 16.0
+	var inset_t := 12.0
+	var inset_r := 14.0
+	var inset_b := 16.0
+	var inner_w := maxf(min_width - inset_l - inset_r, 40.0)
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 16.0
-	box.offset_top = 12.0
-	box.offset_right = -14.0
-	box.offset_bottom = -18.0
+	box.offset_left = inset_l
+	box.offset_top = inset_t
+	box.offset_right = -inset_r
+	box.offset_bottom = -inset_b
 	box.add_theme_constant_override("separation", 4)
 	button.add_child(box)
 	var name := _label(title, 24, Color("2A1C16"))
 	box.add_child(name)
 	var body := _label(detail, 18, Color("5C4030"))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(inner_w, 0)
 	box.add_child(body)
 	var price := _label(action, 20, Color("8A4E16") if enabled else Color("6B5A48"))
 	box.add_child(price)
+	var font := body.get_theme_font("font")
+	var name_h := font.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 24).y
+	var body_h := font.get_multiline_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 18).y
+	var price_h := font.get_multiline_string_size(action, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 20).y
+	var content_h := name_h + body_h + price_h + 8.0
+	button.custom_minimum_size = Vector2(min_width, maxf(min_height, content_h + inset_t + inset_b))
 	return button
 
 

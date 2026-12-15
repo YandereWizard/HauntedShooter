@@ -4,11 +4,14 @@
 
 [resource]
 script = ExtResource("1_up")
-id = "smg_spread"
-weapon_id = "smg"
-display_name = "Tighter Bore"
-effect_text = "SMG spread narrows"
-max_stacks = 2
-effect = 5
-amount = -1.5
+id = "rifle_accuracy"
+weapon_id = "rifle"
+display_name = "Match Sights"
+effect_text = "Tighter aim, faster recovery"
+max_stacks = 4
+effect = 6
+amount = 0.07
+bloom_amount = 0.06
+bloom_cap_amount = 0.08
+recovery_amount = 0.45
 price = 16

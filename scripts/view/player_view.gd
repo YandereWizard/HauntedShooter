@@ -16,6 +16,9 @@ var _reload_ratio: float = 0.0
 var _aim_raise: float = 0.0
 var _aim_target := Vector2.ZERO
 var _show_aim := false
+var _show_reticle := false
+var _reticle_radius := 8.0
+var _reticle_heat := 0.0
 var _muzzle_forward := 0.0
 var _muzzle_frac := 0.34
 var _coat_mat: ShaderMaterial
@@ -102,21 +105,33 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	# A reload leans the whole pose around the soles, so the pistol stays in the hand
 	# and the boots stay on the deck.
 	_show_aim = false
+	_show_reticle = false
 	_aim_raise = 0.0
-	if target != null and not _reloading:
+	_reticle_heat = 0.0
+	if target != null:
 		var weapon: WeaponData = sim.weapons.get(player.weapon_id)
 		_muzzle_forward = weapon.muzzle_forward if weapon != null else 0.0
 		_muzzle_frac = weapon.muzzle_height_frac if weapon != null and weapon.muzzle_height_frac > 0.0 else sim.config.muzzle_height_frac
-		var aim_scale := sim.aim_scale_for(player, target, weapon)
-		var full := 0.36
-		if weapon != null:
-			full = 1.0 / maxf(sim.aimed_shots_per_second(player, weapon, target), 0.01)
-		var remain := clampf(player.cooldown / full, 0.0, 1.0)
-		# The muzzle climbs as the next shot gets close, and the climb is longer
-		# when the target is far. Close shots barely lift.
-		_aim_raise = (1.0 - aim_scale) * (1.0 - remain)
 		_aim_target = sim._body_center(target)
-		_show_aim = _aim_raise > 0.03
+		var degrees := sim.cone_degrees(player, target)
+		var reach := sim.muzzle_position(player).distance_to(_aim_target)
+		_reticle_radius = clampf(tan(deg_to_rad(degrees)) * reach, 8.0, 148.0)
+		var cap := 1.0
+		if weapon != null:
+			var totals := Gunfire.accuracy_totals(player, weapon.id, sim.weapon_upgrades)
+			cap = maxf(Gunfire.bloom_cap(weapon, float(totals["cap_cut"])), 0.05)
+		_reticle_heat = clampf(player.bloom / cap, 0.0, 1.0)
+		_show_reticle = player.active
+		if not _reloading:
+			var aim_scale := sim.aim_scale_for(player, target, weapon)
+			var full := 0.36
+			if weapon != null:
+				full = 1.0 / maxf(sim.aimed_shots_per_second(player, weapon, target), 0.01)
+			var remain := clampf(player.cooldown / full, 0.0, 1.0)
+			# The muzzle climbs as the next shot gets close, and the climb is longer
+			# when the target is far. Close shots barely lift.
+			_aim_raise = (1.0 - aim_scale) * (1.0 - remain)
+			_show_aim = _aim_raise > 0.03
 	# Far targets sit further down the hill. Tip the pistol toward them as the
 	# next shot comes due. Close shots stay in the braced pose.
 	_sprite.rotation = -0.18 if _reloading else 0.75 * _aim_raise
@@ -151,13 +166,8 @@ func _draw() -> void:
 	# and in front, so the shadow stays on the deck instead of the roof slope.
 	var shadow := 0.34 if _active else 0.14
 	DrawUtil.ellipse(self, Vector2(0.0, -14.0), _height * 0.12, 3.0, Color(0, 0, 0, shadow))
-	if _show_aim:
-		var muzzle := _muzzle_local()
-		var aim := _aim_target - position
-		var color := Color(0.98, 0.88, 0.55, 0.42 + 0.4 * _aim_raise)
-		var dir := (aim - muzzle).normalized()
-		var length := minf(muzzle.distance_to(aim) * 0.62, 560.0)
-		draw_line(muzzle, muzzle + dir * length, color, 3.0, true)
+	if _show_reticle:
+		_draw_reticle(_muzzle_local(), _aim_target - position)
 	if _reloading and not _show_tags:
 		# Solo has no name tag, so the bar keeps its spot just above the hair.
 		_draw_reload(Rect2(-20.0, -_height - 14.0, 40.0, 6.0))
@@ -167,6 +177,28 @@ func _draw() -> void:
 
 func _muzzle_local() -> Vector2:
 	return Vector2(38.0 + _muzzle_forward, -_height * _muzzle_frac)
+
+
+func _draw_reticle(muzzle: Vector2, aim: Vector2) -> void:
+	var delta := aim - muzzle
+	var dist := delta.length()
+	if dist < 12.0:
+		return
+	var forward := delta / dist
+	var side := Vector2(-forward.y, forward.x)
+	var radius := _reticle_radius
+	var ink := Color(0.98, 0.9, 0.58).lerp(Color(1.0, 0.38, 0.16), _reticle_heat)
+	ink.a = 0.92
+	var shade := Color(0.08, 0.04, 0.05, 0.78)
+	var left := aim + side * radius
+	var right := aim - side * radius
+	draw_line(muzzle, left, shade, 5.0, true)
+	draw_line(muzzle, right, shade, 5.0, true)
+	draw_line(muzzle, left, Color(ink, 0.72), 2.2, true)
+	draw_line(muzzle, right, Color(ink, 0.72), 2.2, true)
+	draw_arc(aim, radius, 0.0, TAU, 40, shade, 6.0, true)
+	draw_arc(aim, radius, 0.0, TAU, 40, ink, 2.6, true)
+	draw_circle(aim, 2.4, ink)
 
 
 func _draw_reload(bar: Rect2) -> void:

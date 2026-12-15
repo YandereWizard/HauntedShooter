@@ -20,6 +20,8 @@ var reload_left: float = 0.0
 var reload_duration: float = 0.0
 ## How long the defender has gone without a target. Drives the idle reload.
 var no_target_time: float = 0.0
+## Extra cone degrees from sustained fire. The sim owns this; the reticle only reads it.
+var bloom: float = 0.0
 ## False when their client has dropped. They stay on the roof but do not shoot.
 var active: bool = true
 var display_name: String = ""
@@ -106,6 +108,7 @@ func to_dict() -> Dictionary:
 		"reload_left": reload_left,
 		"reload_duration": reload_duration,
 		"no_target_time": no_target_time,
+		"bloom": bloom,
 		"active": active,
 		"display_name": display_name,
 		"coat": coat,
@@ -143,6 +146,7 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.reload_left = float(data.get("reload_left", 0.0))
 	state.reload_duration = float(data.get("reload_duration", 0.0))
 	state.no_target_time = float(data.get("no_target_time", 0.0))
+	state.bloom = float(data.get("bloom", 0.0))
 	state.active = bool(data.get("active", true))
 	state.display_name = str(data.get("display_name", ""))
 	state.coat = int(data.get("coat", 0))
