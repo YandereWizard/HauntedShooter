@@ -748,6 +748,14 @@ func _check_shop_sync(sessions: Array, host: CoopSession, ada: CoopSession, bo: 
 	var host_ada := host.sim.player_by_id(ada.local_slot)
 	if host_ada == null or host_ada.weapon_id != "rifle":
 		return "the host did not equip Ada's rifle"
+	host_ada.coins = 200
+	ada.send_shop("survivor", "", true)
+	if not _until(sessions, func() -> bool:
+		return _survivor_owned(ada.latest_snapshot, 0) and host.sim.survivor_count() >= 1
+	, 1.0):
+		return "Ada's survivor purchase did not sync"
+	if host.sim.survivors[0].buyer_id != ada.local_slot:
+		return "the host did not record Ada as the survivor's buyer"
 	ada.send_shop("ready", "", true)
 	if not _until(sessions, func() -> bool:
 		var row := _player_row(ada.latest_snapshot, ada.local_slot)
@@ -781,6 +789,12 @@ func _check_shop_sync(sessions: Array, host: CoopSession, ada: CoopSession, bo: 
 	if int(bo.latest_snapshot.get("phase", int(GameSimulation.Phase.SHOP))) == GameSimulation.Phase.SHOP:
 		return "a client stayed in the shop after the timeout"
 	return ""
+
+func _survivor_owned(snap: Dictionary, slot: int) -> bool:
+	for row in snap.get("survivors", []):
+		if int(row.get("slot", -1)) == slot and bool(row.get("owned", false)):
+			return true
+	return false
 
 func _player_row(snap: Dictionary, slot: int) -> Dictionary:
 	for row in snap.get("players", []):

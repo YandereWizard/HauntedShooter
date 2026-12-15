@@ -21,6 +21,7 @@ var _fx
 var _wisps
 var _coins
 var _defenses
+var _survivors
 var _ability_ground
 var _ability_air
 var _hud
@@ -59,6 +60,8 @@ func _ready() -> void:
 			seed_value = env_seed.to_int()
 		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
 	_shots.sim = sim
+	if _survivors != null:
+		_survivors.sim = sim
 	if _ability_ground != null:
 		_ability_ground.sim = sim
 	if _ability_air != null:
@@ -96,6 +99,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_accuracy_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "survivors" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_survivor_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -209,6 +216,10 @@ func _build_tree() -> void:
 	_defenses.name = "Defenses"
 	_defenses.build(_db.config)
 	_world.add_child(_defenses)
+	_survivors = preload("res://scripts/view/survivor_view.gd").new()
+	_survivors.name = "Survivors"
+	_survivors.setup(_art.get_frames("player"))
+	_world.add_child(_survivors)
 	var ground := preload("res://scripts/view/ability_layer.gd").new()
 	ground.name = "AbilityGround"
 	ground.ground = true
@@ -396,6 +407,8 @@ func _on_match_restarted() -> void:
 	else:
 		sim = _session.replica
 	_shots.sim = sim
+	if _survivors != null:
+		_survivors.sim = sim
 	if _ability_ground != null:
 		_ability_ground.sim = sim
 	if _ability_air != null:
@@ -1322,6 +1335,59 @@ func _run_ability_capture() -> void:
 		_hud.shop_panel.page = "ability"
 	await _shot("armory_ability")
 	print("ABILITY_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _run_survivor_capture() -> void:
+	await get_tree().process_frame
+	var player := sim.players[0]
+	player.coins = 400
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 8.0
+	sim.wave_index = 9
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "guns"
+	await _shot("shop_survivors")
+	sim.command_buy_survivor(player.id)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.pending_level_ups = 0
+	var watcher := sim.survivors[0]
+	watcher.cooldown = 0.2
+	watcher.reload_left = 0.0
+	watcher.ammo = 8
+	var foe := EnemyState.new()
+	foe.id = 41
+	foe.type_id = "regular_zombie"
+	foe.x = SurvivorLayout.feet_position(sim.config, 0).x
+	foe.y = sim.config.attack_line_y + 220.0
+	foe.hp = 9000.0
+	foe.attacking = false
+	foe.slot_x = foe.x
+	sim.enemies = [foe]
+	player.cooldown = 30.0
+	player.ammo = 8
+	player.reload_left = 0.0
+	await _shot("survivors_1")
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.command_buy_survivor(player.id)
+	sim.command_buy_survivor(player.id)
+	sim.phase = GameSimulation.Phase.COMBAT
+	for survivor in sim.survivors:
+		survivor.cooldown = 0.0
+		survivor.reload_left = 0.0
+		survivor.ammo = 8
+		survivor.bloom = 0.0
+	sim.projectiles.clear()
+	sim.enemies = [foe]
+	for _i in 18:
+		sim.tick(STEP)
+		sim.consume_events()
+	player.cooldown = 30.0
+	await _shot("survivors_3")
+	print("SURVIVOR_CAPTURE_DONE windows=", sim.survivor_count(), " shots=", sim.projectiles.size())
 	get_tree().quit(0)
 
 

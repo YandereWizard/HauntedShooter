@@ -4,6 +4,8 @@ class_name ShopAI
 ## What an unattended defender buys. One purchase per call, then Ready.
 ## In a fight it also swaps to the rifle when the hill is crowded and back
 ## to the SMG when it is not. Coins stay on that defender.
+## A window survivor is one extra base pistol for the whole team. Guns and
+## boards come first, then at most one new window per shop.
 
 static func settle(sim: GameSimulation, player_id: int) -> bool:
 	var player := sim.player_by_id(player_id)
@@ -72,12 +74,54 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 		return sim.command_buy_defense(player.id, "gate")
 	if _repair(sim, player, true):
 		return true
+	if _buy_survivor(sim, player):
+		return true
 	if sim.wave_index >= 9 and _buy_ability(sim, player):
 		return true
 	var upgrade := _best_upgrade(sim, player)
 	if upgrade != "":
 		return sim.command_buy_upgrade(player.id, upgrade)
 	return false
+
+
+static func _buy_survivor(sim: GameSimulation, player: PlayerState) -> bool:
+	if sim.survivor_count() >= SurvivorLayout.slot_count():
+		return false
+	if _survivors_this_shop(sim) >= 1:
+		return false
+	if not player.owned_weapons.has("smg") and not player.owned_weapons.has("rifle"):
+		return false
+	if not sim.defense_owned("boards"):
+		return false
+	# Repairs already ran. Buy a window when the hill is getting through,
+	# and leave the coins in the gun track when the house is comfortable.
+	# A house already under 12% will not be saved by one more pistol.
+	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
+	if ratio > 0.20 or ratio < 0.12:
+		return false
+	# The third window waits for the last shop, so it does not eat the rifle track.
+	if sim.survivor_count() >= 2 and sim.wave_index < 14:
+		return false
+	var keep := 16
+	if sim.wave_index < 9:
+		keep = 28
+	elif sim.wave_index >= 14:
+		keep = 4
+	var cost := sim.survivor_price()
+	if cost <= 0 or player.coins < cost + keep:
+		return false
+	return sim.command_buy_survivor(player.id)
+
+
+static func _survivors_this_shop(sim: GameSimulation) -> int:
+	var count := 0
+	for i in range(sim.purchase_log.size() - 1, -1, -1):
+		var line := str(sim.purchase_log[i])
+		if line.begins_with("shop after"):
+			break
+		if line.begins_with("buy survivor"):
+			count += 1
+	return count
 
 
 static func _buy_ability(sim: GameSimulation, player: PlayerState) -> bool:

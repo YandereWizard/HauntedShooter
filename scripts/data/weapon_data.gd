@@ -10,13 +10,16 @@ class_name WeaponData
 @export var shots_per_second: float = 2.55
 ## 0 uses the shared 33% slowdown at the far spawn. A long gun can stay higher.
 @export var far_rate_scale: float = 0.0
+## Seconds added to the far shot interval, on top of [member far_rate_scale].
+## 0 keeps the rate-scale blend. Fire-rate bonuses divide the blended interval.
+@export var far_interval_penalty: float = 0.0
 @export var projectile_speed: float = 720.0
 ## How far a bullet travels before it drops. 0 keeps the old lifetime-only limit.
 @export var max_range: float = 0.0
 ## Rounds in the gun before an automatic reload. 0 means the magazine never runs dry.
 @export var magazine_size: int = 8
 ## Seconds to fill the magazine. Reserve ammo is unlimited.
-@export var reload_seconds: float = 1.9
+@export var reload_seconds: float = 2.3
 ## With no target, a partial magazine starts reloading after this long.
 @export var idle_reload_seconds: float = 2.0
 ## Extra enemies this bullet passes through before upgrades. 0 hits one body.
