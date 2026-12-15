@@ -344,12 +344,25 @@ func _spawn(delta: float) -> void:
 	var wave: WaveData = waves[wave_index]
 	spawn_timer -= delta
 	var guard := 0
+	var cap := maxi(config.max_live_enemies, 1)
 	while spawn_timer <= 0.0 and not spawn_queue.is_empty() and guard < 6:
+		if _live_enemy_count() >= cap:
+			# The interval already elapsed. Hold the next body until a slot
+			# opens, without letting a long wait dump several at once.
+			spawn_timer = 0.0
+			return
 		guard += 1
 		_spawn_one(spawn_queue.pop_front())
 		spawn_timer += wave.spawn_interval
 	if spawn_timer < 0.0:
 		spawn_timer = 0.0
+
+func _live_enemy_count() -> int:
+	var alive := 0
+	for enemy in enemies:
+		if enemy.hp > 0.0:
+			alive += 1
+	return alive
 
 func _spawn_one(type_id: String) -> void:
 	var data: EnemyData = enemy_defs.get(type_id)
@@ -361,7 +374,7 @@ func _spawn_one(type_id: String) -> void:
 	enemy.type_id = type_id
 	enemy.x = _spawn_x()
 	enemy.y = config.spawn_y
-	enemy.hp = data.max_health * _health_multiplier()
+	enemy.hp = data.max_health * _health_multiplier() * _wave_health_scale()
 	enemy.slot_x = _pick_slot_x()
 	enemies.append(enemy)
 	events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": type_id})
@@ -960,6 +973,14 @@ func _quantity_multiplier() -> float:
 func _health_multiplier() -> float:
 	var extra := maxi(players.size() - 1, 0)
 	return 1.0 + float(extra) * config.health_scale_per_extra_player
+
+func _wave_health_scale() -> float:
+	if wave_index < 0 or wave_index >= waves.size():
+		return 1.0
+	var wave: WaveData = waves[wave_index]
+	if wave.health_scale <= 0.0:
+		return 1.0
+	return wave.health_scale
 
 func _scaled_count(count: int) -> int:
 	if count <= 0:

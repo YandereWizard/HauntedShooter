@@ -51,6 +51,9 @@ class_name MatchConfig
 @export var quantity_scale_per_extra_player: float = 0.70
 ## Extra health for each defender after the first. Kept smaller than quantity.
 @export var health_scale_per_extra_player: float = 0.12
+## Enemies alive at once. The rest of a wave stays in the spawn queue until
+## one dies, so a long wave cannot fill the hill in a single tick.
+@export var max_live_enemies: int = 16
 
 func depth_scale(y: float) -> float:
 	var span := spawn_y - attack_line_y

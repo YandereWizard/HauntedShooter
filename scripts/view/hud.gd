@@ -77,7 +77,7 @@ func refresh(sim: GameSimulation) -> void:
 
 	var wave_count := maxi(sim.waves.size(), 1)
 	var shown_wave := mini(sim.wave_index + 1, wave_count)
-	_wave_label.text = "Wave  %d / %d" % [shown_wave, wave_count]
+	_wave_label.text = "Wave %d / %d" % [shown_wave, wave_count]
 	var total := maxi(sim.wave_size, 1)
 	_progress.max_value = total
 	_progress.value = sim.wave_killed if sim.phase == GameSimulation.Phase.COMBAT else 0
@@ -114,7 +114,7 @@ func refresh(sim: GameSimulation) -> void:
 	_end_panel.visible = ended
 	if sim.phase == GameSimulation.Phase.WON:
 		_end_title.text = "The hill is quiet"
-		_end_body.text = "The mansion stands through all 5 waves."
+		_end_body.text = "The mansion stands through all %d waves." % wave_count
 		_end_kills.text = "Kills  %d    Level %d" % [sim.kills, sim.level]
 	elif sim.phase == GameSimulation.Phase.LOST:
 		_end_title.text = "The mansion has fallen"
@@ -164,7 +164,7 @@ func _build_top_bar() -> void:
 	wave_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wave_box.add_theme_constant_override("separation", 4)
 	row.add_child(wave_box)
-	_wave_label = _label("Wave 1 / 5", 32)
+	_wave_label = _label("Wave 1 / 20", 32)
 	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wave_box.add_child(_wave_label)
 	_progress = _bar(Color("F0D48A"))

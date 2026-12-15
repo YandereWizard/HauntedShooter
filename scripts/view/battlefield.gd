@@ -59,6 +59,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "late" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_late_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -404,6 +408,36 @@ func _run_capture() -> void:
 	_force_loss_scene()
 	await _shot("07_defeat")
 	print("CAPTURE_DONE phase=", sim.phase)
+	get_tree().quit(0)
+
+func _run_late_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_fast_forward(func() -> bool:
+		if sim.wave_index < 14 or sim.phase != GameSimulation.Phase.COMBAT:
+			return false
+		var climbing := 0
+		var attacking := 0
+		var alive := 0
+		for enemy in sim.enemies:
+			if enemy.hp <= 0.0:
+				continue
+			alive += 1
+			if enemy.attacking:
+				attacking += 1
+			elif enemy.y < sim.config.spawn_y - 120.0:
+				climbing += 1
+		# Late waves rarely hold more than about ten at once. Six, with a few
+		# still on the slope, is the crowd the player actually sees.
+		return alive >= 6 and climbing >= 3 and attacking < alive
+	, 50000)
+	if sim.wave_index < 14 or sim.phase != GameSimulation.Phase.COMBAT:
+		print("LATE_CAPTURE_MISS wave=", sim.wave_index + 1, " phase=", sim.phase, " enemies=", sim.enemies.size())
+		get_tree().quit(1)
+		return
+	print("late wave=", sim.wave_index + 1, " enemies=", sim.enemies.size(), " phase=", sim.phase)
+	await _shot("wave_15")
+	print("LATE_CAPTURE_DONE")
 	get_tree().quit(0)
 
 func _settle_wisps() -> void:

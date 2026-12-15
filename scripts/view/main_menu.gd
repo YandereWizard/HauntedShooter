@@ -44,6 +44,8 @@ func _ready() -> void:
 	if OS.get_environment("HAUNTED_CAPTURE") == "menu":
 		_capture = true
 		_tour()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late":
+		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
 	_clock += delta

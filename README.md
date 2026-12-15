@@ -1,6 +1,6 @@
 # HauntedShooter
 
-A 16:9 co-op horde defense on the roof of a haunted mansion. One to four defenders walk the railed deck and fire a pistol on their own. The only manual aim is a click: that monster stays the priority target for about a second. Clearing five waves wins. If the mansion's shared health reaches zero, the run is lost.
+A 16:9 co-op horde defense on the roof of a haunted mansion. One to four defenders walk the railed deck and fire a pistol on their own. The only manual aim is a click: that monster stays the priority target for about a second. Clearing twenty waves wins. If the mansion's shared health reaches zero, the run is lost.
 
 The main scene is the title screen. From there you can play solo, host a private game, join one, change the master volume and fullscreen, or quit. Solo never opens a network socket. Co-op is host-authoritative: the host runs the simulation, and clients send inputs and draw snapshots.
 
@@ -44,7 +44,7 @@ godot --headless --path . -s res://tests/smoke_test.gd
 godot --headless --path . -s res://tests/net_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation through all 5 waves for seeds 1–8, and checks priority, snapshots, house bites, level-up, reload, squad spacing, per-defender cards, and that an inactive defender does not shoot. A clear on those seeds is meant to end with the house between 25% and 75% health. A passing run prints `SMOKE PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. It also checks priority, snapshots, house bites, level-up, reload, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, and the wisp cap. Waves 1–5 are unchanged, and the house is meant to leave wave 5 between 25% and 75% health. Across the eight seeds, 3 to 5 should clear wave 20, at least six should reach wave 12, and at least one should fall on wave 16 or later. A passing run prints `SMOKE PASS`.
 
 `net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, a level-up that stays paused until every player picks, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click.
 
@@ -57,12 +57,12 @@ godot --headless --path . -s res://tests/net_test.gd
 | `assets/data/enemies/fast_skeleton.tres` | Fast skeleton |
 | `assets/data/weapons/starter_pistol.tres` | Pistol damage, fire rate, bullet speed, magazine size, and reload time |
 | `assets/data/upgrades/*.tres` | Per-defender upgrades: effect, amount per stack, and max stacks |
-| `assets/data/progression.tres` | XP required for each level, and the base crit multiplier |
-| `assets/data/waves/wave_01.tres` … `wave_05.tres` | Who spawns, how many, and the pause between spawns |
-| `assets/data/match_config.tres` | House HP, prep countdown, walk lane, and how enemy count and health grow with extra players |
+| `assets/data/progression.tres` | XP required for each level, and the base crit multiplier. The first seven steps are the original curve; later steps keep a defender gaining levels through wave 20 |
+| `assets/data/waves/wave_01.tres` … `wave_20.tres` | Who spawns, how many, the pause between spawns, and that wave's health multiplier |
+| `assets/data/match_config.tres` | House HP, prep countdown, walk lane, how enemy count and health grow with extra players, and the cap on enemies alive at once |
 
-Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key.
+Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Each wave's `health_scale` multiplies enemy health before the co-op player-count scale. `max_live_enemies` (16) is how many can be on the hill at once; the rest of the wave waits in the spawn queue. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them.
 
 ## Screenshots
 
-`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, and a greyed defender whose player disconnected. Older solo captures (waves, wisps, reload, win, defeat) are in the same folder.
+`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, and a wave 15+ fight (`wave_15.png`). Older solo captures (waves, wisps, reload, win, defeat) are in the same folder.

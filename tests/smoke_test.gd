@@ -2,12 +2,14 @@ extends SceneTree
 
 ## Headless match simulation.
 ##   godot --headless --path . -s res://tests/smoke_test.gd
-## Plays every seed in SEEDS through all 5 waves, then checks click-priority,
+## Plays every seed in SEEDS at the real 1/60 step (headless, not a bigger
+## delta), then checks the 20-wave band, the live-enemy cap, click-priority,
 ## snapshot restore, enemies that walk onto the house, and the loss that follows.
 
 const STEP := 1.0 / 60.0
 const SEEDS: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
-const MAX_SECONDS := 180.0
+const MAX_SECONDS := 420.0
+const WispLayerScript := preload("res://scripts/view/wisp_layer.gd")
 ## Unattended runs take the strongest of the three cards and skip the reroll.
 const PICK_ORDER: Array[String] = [
 	"damage", "fire_rate", "reload_speed", "pierce", "repair", "max_hp",
@@ -25,11 +27,38 @@ func _run() -> int:
 		push_error(content_error)
 		return 1
 	var failed := false
+	_wins = 0
+	_reached_mid = 0
+	_late_losses = 0
 	for seed_value in SEEDS:
 		var message := _play_seed(db, seed_value)
 		if message != "":
 			push_error(message)
 			failed = true
+	var band_error := _check_campaign_band()
+	if band_error != "":
+		push_error(band_error)
+		failed = true
+	else:
+		print("PASS campaign band (%d/8 clear wave 20, %d reach wave 12, %d lose at wave 16+)" % [_wins, _reached_mid, _late_losses])
+	var cap_error := _check_live_cap(db)
+	if cap_error != "":
+		push_error(cap_error)
+		failed = true
+	else:
+		print("PASS live enemy cap queues the rest of the wave")
+	var wisp_error := _check_wisp_cap()
+	if wisp_error != "":
+		push_error(wisp_error)
+		failed = true
+	else:
+		print("PASS wisp cap")
+	var scale_error := _check_wave_health_scale(db)
+	if scale_error != "":
+		push_error(scale_error)
+		failed = true
+	else:
+		print("PASS wave health stacks under the co-op scale")
 	var priority_error := _check_priority(db)
 	if priority_error != "":
 		push_error(priority_error)
@@ -85,12 +114,29 @@ func _run() -> int:
 	return 0
 
 var _last_summary := ""
+var _wins := 0
+var _reached_mid := 0
+var _late_losses := 0
 
 func _check_content(db: ContentDB) -> String:
 	if db.config == null:
 		return "match_config.tres did not load"
-	if db.waves.size() != 5:
-		return "expected 5 waves, found %d" % db.waves.size()
+	if db.waves.size() != 20:
+		return "expected 20 waves, found %d" % db.waves.size()
+	if db.config.max_live_enemies < 8 or db.config.max_live_enemies > 24:
+		return "live enemy cap %d is outside 8-24" % db.config.max_live_enemies
+	var early := _check_early_waves(db)
+	if early != "":
+		return early
+	var climb := _check_late_climb(db)
+	if climb != "":
+		return climb
+	if db.progression.level_xp.size() < 15:
+		return "XP curve stops too early for a 20-wave match (%d steps)" % db.progression.level_xp.size()
+	var kept: Array[float] = [45.0, 100.0, 120.0, 140.0, 165.0, 200.0, 240.0]
+	for i in kept.size():
+		if not is_equal_approx(db.progression.level_xp[i], kept[i]):
+			return "XP step %d changed (%.0f), waves 1-5 would level at a different time" % [i, db.progression.level_xp[i]]
 	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton"]:
 		if not db.enemies.has(id):
 			return "missing enemy %s" % id
@@ -123,6 +169,9 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	var elapsed := 0.0
 	var hp_marks: PackedStringArray = PackedStringArray()
 	var seen_wave := 0
+	var peak_live := 0
+	var wave5_hp := -1.0
+	var wave5_max := 1.0
 	while elapsed < MAX_SECONDS and sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
 		if sim.phase == GameSimulation.Phase.LEVEL_UP:
 			if not _choose_upgrade(sim):
@@ -132,6 +181,15 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		sim.tick(STEP)
 		sim.consume_events()
 		elapsed += STEP
+		var alive := 0
+		for enemy in sim.enemies:
+			if enemy.hp > 0.0:
+				alive += 1
+		if alive > peak_live:
+			peak_live = alive
+		if sim.wave_index == 5 and sim.phase == GameSimulation.Phase.PREP and wave5_hp < 0.0:
+			wave5_hp = sim.house_hp
+			wave5_max = sim.house_max()
 		if sim.wave_index != seen_wave:
 			hp_marks.append("w%d:%d" % [seen_wave + 1, int(round(sim.house_hp))])
 			seen_wave = sim.wave_index
@@ -144,31 +202,202 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	for id in stack_ids:
 		picks.append("%s:%d" % [id, int(sim.players[0].stacks[id])])
 	var hp_ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
-	_last_summary = "seed %d: %s hp=%d/%d (%.0f%%) kills=%d/%d level=%d ups=%d leaked=%d t=%.1fs [%s] {%s}" % [
+	var wave_no := sim.wave_index + 1
+	var won := sim.phase == GameSimulation.Phase.WON
+	_last_summary = "seed %d: %s wave=%d hp=%d/%d (%.0f%%) w5=%d/%d kills=%d/%d level=%d peak=%d t=%.1fs [%s] {%s}" % [
 		seed_value,
-		"WON" if sim.phase == GameSimulation.Phase.WON else ("LOST" if sim.phase == GameSimulation.Phase.LOST else "TIMEOUT"),
+		"WON" if won else ("LOST" if sim.phase == GameSimulation.Phase.LOST else "TIMEOUT"),
+		wave_no,
 		int(round(sim.house_hp)),
 		int(round(sim.house_max())),
 		hp_ratio * 100.0,
+		int(round(wave5_hp)),
+		int(round(wave5_max)),
 		sim.kills,
 		expected,
 		sim.level,
-		sim.level - 1,
-		int(round(sim.damage_to_house)),
+		peak_live,
 		elapsed,
 		", ".join(hp_marks),
 		", ".join(picks),
 	]
 	print(_last_summary)
-	if sim.phase != GameSimulation.Phase.WON:
-		return "seed %d did not clear 5 waves (%s)" % [seed_value, _last_summary]
-	if sim.kills != expected:
+	if sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
+		return "seed %d did not finish (%s)" % [seed_value, _last_summary]
+	if peak_live > db.config.max_live_enemies:
+		return "seed %d had %d live enemies, cap is %d" % [seed_value, peak_live, db.config.max_live_enemies]
+	if wave5_hp < 0.0:
+		return "seed %d never finished wave 5" % seed_value
+	var wave5_ratio := wave5_hp / maxf(wave5_max, 1.0)
+	if wave5_ratio < 0.25 or wave5_ratio > 0.75:
+		return "seed %d left wave 5 at %.0f%% house HP, wanted 25-75%%" % [seed_value, wave5_ratio * 100.0]
+	if won and sim.kills != expected:
 		return "seed %d kills %d != %d" % [seed_value, sim.kills, expected]
-	if sim.house_hp <= 0.0:
+	if won and sim.house_hp <= 0.0:
 		return "seed %d won with a dead house" % seed_value
-	if hp_ratio < 0.25 or hp_ratio > 0.75:
-		return "seed %d ended at %.0f%% house HP, wanted 25-75%% (%s)" % [seed_value, hp_ratio * 100.0, _last_summary]
+	if won:
+		_wins += 1
+	if wave_no >= 12:
+		_reached_mid += 1
+	if not won and wave_no >= 16:
+		_late_losses += 1
 	return ""
+
+func _check_campaign_band() -> String:
+	if _wins < 3 or _wins > 5:
+		return "%d of 8 seeds cleared wave 20, wanted 3-5" % _wins
+	if _reached_mid < 6:
+		return "only %d of 8 seeds reached wave 12" % _reached_mid
+	if _late_losses < 1:
+		return "no seed lost on wave 16 or later"
+	return ""
+
+func _check_early_waves(db: ContentDB) -> String:
+	var ids: Array = [
+		PackedStringArray(["regular_zombie"]),
+		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
+		PackedStringArray(["regular_zombie", "fast_skeleton"]),
+		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
+		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
+	]
+	var counts: Array = [
+		PackedInt32Array([8]),
+		PackedInt32Array([8, 2, 1]),
+		PackedInt32Array([6, 5]),
+		PackedInt32Array([6, 3, 3]),
+		PackedInt32Array([6, 4, 6]),
+	]
+	var intervals: Array[float] = [0.9, 0.8, 0.7, 0.72, 0.42]
+	for i in 5:
+		var wave: WaveData = db.waves[i]
+		if wave.enemy_ids != ids[i] or wave.enemy_counts != counts[i]:
+			return "wave %d composition changed" % (i + 1)
+		if not is_equal_approx(wave.spawn_interval, intervals[i]):
+			return "wave %d interval changed" % (i + 1)
+		if not is_equal_approx(wave.health_scale, 1.0):
+			return "wave %d health scale is %.2f, waves 1-5 stay at 1" % [i + 1, wave.health_scale]
+	return ""
+
+func _check_late_climb(db: ContentDB) -> String:
+	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton"]
+	var prev_total: int = (db.waves[4] as WaveData).total_count()
+	var prev_interval := 999.0
+	var prev_share := -1.0
+	var prev_health := 0.0
+	for i in range(5, db.waves.size()):
+		var wave: WaveData = db.waves[i]
+		var total := 0
+		var specials := 0
+		for n in wave.enemy_ids.size():
+			var type_id := str(wave.enemy_ids[n])
+			if not known.has(type_id):
+				return "wave %d uses %s" % [i + 1, type_id]
+			var count := int(wave.enemy_counts[n]) if n < wave.enemy_counts.size() else 0
+			total += count
+			if type_id != "regular_zombie":
+				specials += count
+		if total < prev_total:
+			return "wave %d has fewer enemies than the wave before it" % (i + 1)
+		if wave.spawn_interval > prev_interval + 0.001:
+			return "wave %d spawn interval loosened" % (i + 1)
+		var share := float(specials) / float(maxi(total, 1))
+		if share + 0.001 < prev_share:
+			return "wave %d special share dropped" % (i + 1)
+		if wave.health_scale < 1.0 or wave.health_scale > 1.25:
+			return "wave %d health scale %.2f is outside 1.00-1.25" % [i + 1, wave.health_scale]
+		if prev_health > 0.0 and wave.health_scale + 0.021 < prev_health:
+			return "wave %d health scale dropped more than a little" % (i + 1)
+		prev_total = total
+		prev_interval = wave.spawn_interval
+		prev_share = share
+		prev_health = wave.health_scale
+	if prev_total < 20:
+		return "wave 20 is still a small wave (%d)" % prev_total
+	return ""
+
+func _check_live_cap(db: ContentDB) -> String:
+	var wave := WaveData.new()
+	wave.enemy_ids = PackedStringArray(["regular_zombie"])
+	wave.enemy_counts = PackedInt32Array([40])
+	wave.spawn_interval = 0.01
+	var waves: Array[WaveData] = [wave]
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, waves, 4, 1, db.upgrades, db.progression)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.wave_index = 0
+	var queue: Array[String] = []
+	for _i in 40:
+		queue.append("regular_zombie")
+	sim.spawn_queue = queue
+	sim.spawn_timer = 0.0
+	sim.players[0].weapon_id = ""
+	var cap := sim.config.max_live_enemies
+	for _i in 40:
+		sim.tick(STEP)
+		sim.consume_events()
+		if _live(sim) > cap:
+			return "live enemies %d exceeded cap %d" % [_live(sim), cap]
+	if _live(sim) != cap:
+		return "live cap did not fill (%d of %d, queued %d)" % [_live(sim), cap, sim.spawn_queue.size()]
+	if sim.spawn_queue.is_empty():
+		return "the spawn queue emptied past the live cap"
+	var queued := sim.spawn_queue.size()
+	sim.enemies[0].hp = 0.0
+	sim.tick(STEP)
+	sim.consume_events()
+	if _live(sim) != cap:
+		return "a death did not release one queued enemy (%d live)" % _live(sim)
+	if sim.spawn_queue.size() != queued - 1:
+		return "queue went from %d to %d after one death" % [queued, sim.spawn_queue.size()]
+	return ""
+
+func _check_wisp_cap() -> String:
+	var layer = WispLayerScript.new()
+	for _i in 40:
+		layer.spawn_xp(Vector2(120.0, 400.0), 11.0, false)
+	if layer.count() != layer.MAX_WISPS:
+		return "40 xp bursts left %d wisps, cap is %d" % [layer.count(), layer.MAX_WISPS]
+	layer.spawn_xp(Vector2(120.0, 400.0), 20.0, false)
+	if layer.count() > layer.MAX_WISPS:
+		return "a full wisp layer grew to %d" % layer.count()
+	layer.free()
+	return ""
+
+func _check_wave_health_scale(db: ContentDB) -> String:
+	var index := -1
+	for i in db.waves.size():
+		if db.waves[i].health_scale > 1.001:
+			index = i
+			break
+	if index < 0:
+		return "no wave raises enemy health"
+	var wave: WaveData = db.waves[index]
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, 6, 2, db.upgrades, db.progression)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.wave_index = index
+	var queue: Array[String] = ["regular_zombie"]
+	sim.spawn_queue = queue
+	sim.spawn_timer = 0.0
+	for player in sim.players:
+		player.weapon_id = ""
+	sim.tick(STEP)
+	sim.consume_events()
+	if sim.enemies.is_empty():
+		return "a scaled wave spawned nothing"
+	var data: EnemyData = db.enemies["regular_zombie"]
+	var coop := 1.0 + db.config.health_scale_per_extra_player
+	var expected := data.max_health * coop * wave.health_scale
+	if absf(sim.enemies[0].hp - expected) > 0.05:
+		return "enemy health %.2f != base %.0f x co-op %.2f x wave %.2f" % [sim.enemies[0].hp, data.max_health, coop, wave.health_scale]
+	return ""
+
+func _live(sim: GameSimulation) -> int:
+	var alive := 0
+	for enemy in sim.enemies:
+		if enemy.hp > 0.0:
+			alive += 1
+	return alive
 
 func _check_priority(db: ContentDB) -> String:
 	var config := db.config.duplicate() as MatchConfig
