@@ -65,18 +65,73 @@ def metal_mask(im: Image.Image) -> set[tuple[int, int]]:
 	return keep
 
 
-def is_hand(color: tuple[int, int, int, int]) -> bool:
+def is_glove(color: tuple[int, int, int, int]) -> bool:
 	r, g, b, a = color
-	if a < 160:
+	if a < 200:
 		return False
-	if r > 170 and g > 110 and b < 150:
-		return True
-	if r > 70 and r > g + 12 and g > b - 5 and (r - b) > 18 and r < 190:
-		return True
-	return False
+	# Dark brown gloves only. The coat is a brighter orange and the pistol's
+	# wooden grip is lighter, so neither of those is kept on top of the new gun.
+	if not (65 <= r <= 125 and 25 <= g <= 65 and 8 <= b <= 40):
+		return False
+	return r > g + 25
 
 
-def erase_pistol(im: Image.Image, metal: set[tuple[int, int]]) -> set[tuple[int, int]]:
+def is_pistol_wood(color: tuple[int, int, int, int]) -> bool:
+	r, g, b, a = color
+	if a < 160 or is_glove(color):
+		return False
+	if r > 175 and g < 100:
+		return False
+	return 100 <= r <= 190 and 45 <= g <= 130 and b < 100 and r > g + 8 and (r - b) > 40
+
+
+def hand_pixels(im: Image.Image) -> set[tuple[int, int]]:
+	px = im.load()
+	w, h = im.size
+	glove: set[tuple[int, int]] = set()
+	for y in range(h):
+		for x in range(w):
+			if is_glove(px[x, y]):
+				glove.add((x, y))
+	seen: set[tuple[int, int]] = set()
+	keep: set[tuple[int, int]] = set()
+	for start in glove:
+		if start in seen:
+			continue
+		q = deque([start])
+		seen.add(start)
+		comp = [start]
+		while q:
+			x, y = q.popleft()
+			for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+				n = (x + dx, y + dy)
+				if n in glove and n not in seen:
+					seen.add(n)
+					q.append(n)
+					comp.append(n)
+		if len(comp) < 60:
+			continue
+		touches_coat = False
+		for x, y in comp:
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					xx, yy = x + dx, y + dy
+					if not (0 <= xx < w and 0 <= yy < h):
+						continue
+					r, g, b, a = px[xx, yy]
+					if a > 180 and r > 160 and 40 < g < 140 and b < 70:
+						touches_coat = True
+						break
+				if touches_coat:
+					break
+			if touches_coat:
+				break
+		if touches_coat:
+			keep.update(comp)
+	return keep
+
+
+def erase_pistol(im: Image.Image, metal: set[tuple[int, int]], hands: set[tuple[int, int]]) -> set[tuple[int, int]]:
 	px = im.load()
 	w, h = im.size
 	mask = set(metal)
@@ -91,42 +146,77 @@ def erase_pistol(im: Image.Image, metal: set[tuple[int, int]]) -> set[tuple[int,
 						continue
 					color = px[xx, yy]
 					r, g, b, a = color
-					if a < 40 or is_hand(color):
+					if a < 40 or is_glove(color):
 						continue
-					if r > 150 and g > 40 and b < 90:
+					if r > 150 and g > 40 and b < 90 and not is_pistol_wood(color):
 						continue
-					if max(r, g, b) < 50:
+					if max(r, g, b) < 50 or is_pistol_wood(color):
 						extra.append((xx, yy))
 		mask.update(extra)
-	# Fill the hole the pistol left in the coat. Pixels out in empty space stay clear.
-	fills: dict[tuple[int, int], tuple[int, int, int, int]] = {}
+	# The wooden grip is brown, so the gray mask misses it. Flood it from the metal.
+	wood = set(mask)
+	for _ in range(16):
+		grown: list[tuple[int, int]] = []
+		for x, y in wood:
+			for dy in (-1, 0, 1):
+				for dx in (-1, 0, 1):
+					xx, yy = x + dx, y + dy
+					if (xx, yy) in wood or not (0 <= xx < w and 0 <= yy < h):
+						continue
+					if is_pistol_wood(px[xx, yy]):
+						grown.append((xx, yy))
+		if not grown:
+			break
+		wood.update(grown)
+	mask.update(wood)
+	# Brown furniture on the pistol matches the glove color. Drop it when it sits
+	# on the gun and is not part of a glove that touches the sleeve.
+	near: set[tuple[int, int]] = set()
+	for x, y in metal:
+		for dy in range(-14, 15):
+			for dx in range(-28, 29):
+				near.add((x + dx, y + dy))
+	for x, y in near:
+		if not (0 <= x < w and 0 <= y < h):
+			continue
+		r, g, b, a = px[x, y]
+		if a < 160:
+			continue
+		# Leave the orange sleeve. Everything else warm against the pistol is the old grip.
+		if r > 175 and g > 50 and b < 90:
+			continue
+		if is_glove(px[x, y]) or is_pistol_wood(px[x, y]) or (r > 70 and r > g + 8 and b < 110 and (r - b) > 25):
+			mask.add((x, y))
+	# Fill the coat where the pistol used to be. Barrel pixels out in the air stay clear.
+	hole: set[tuple[int, int]] = set()
 	for x, y in mask:
-		if is_hand(px[x, y]):
-			mask.discard((x, y)) if False else None
-			continue
-		r = g = b = n = 0
-		for dy in range(-5, 6):
-			for dx in range(-5, 6):
-				if dx * dx + dy * dy > 25:
-					continue
-				xx, yy = x + dx, y + dy
-				if (xx, yy) in mask or not (0 <= xx < w and 0 <= yy < h):
-					continue
-				pr, pg, pb, pa = px[xx, yy]
-				if pa < 200:
-					continue
-				r += pr
-				g += pg
-				b += pb
-				n += 1
-		if n >= 6:
-			fills[(x, y)] = (r // n, g // n, b // n, 255)
-		else:
-			fills[(x, y)] = (0, 0, 0, 0)
-	for (x, y), color in fills.items():
-		if is_hand(px[x, y]):
-			continue
-		px[x, y] = color
+		hole.add((x, y))
+		px[x, y] = (0, 0, 0, 0)
+	for _ in range(80):
+		updates: list[tuple[int, int, int, int, int]] = []
+		for x, y in hole:
+			r = g = b = n = 0
+			for dy in (-1, 0, 1):
+				for dx in (-1, 0, 1):
+					if dx == 0 and dy == 0:
+						continue
+					xx, yy = x + dx, y + dy
+					if (xx, yy) in hole or not (0 <= xx < w and 0 <= yy < h):
+						continue
+					pr, pg, pb, pa = px[xx, yy]
+					if pa < 220:
+						continue
+					r += pr
+					g += pg
+					b += pb
+					n += 1
+			if n:
+				updates.append((x, y, r // n, g // n, b // n))
+		if not updates:
+			break
+		for x, y, r, g, b in updates:
+			px[x, y] = (r, g, b, 255)
+			hole.discard((x, y))
 	_bleed(im, 2)
 	return mask
 
@@ -180,81 +270,98 @@ def _box(draw: ImageDraw.ImageDraw, origin: tuple[float, float], axis: tuple[flo
 		draw.polygon(pts, fill=fill)
 
 
-def paint_gun(im: Image.Image, kind: str, metal: set[tuple[int, int]]) -> tuple[float, float]:
+def _axis_from(metal: set[tuple[int, int]]) -> tuple[tuple[float, float], tuple[float, float], float]:
 	xs = [p[0] for p in metal]
-	ys = [p[1] for p in metal]
-	x0, x1 = min(xs), max(xs)
-	y0, y1 = min(ys), max(ys)
-	mid_y = (y0 + y1) / 2.0
-	# A slim gun in the old grip. The erased pistol is filled with the coat.
-	if kind == "rifle":
-		axis = (0.98, 0.20 if (y1 > mid_y) else 0.0)
-		extra = 200.0
-		thick = 15.0
-		body_len = 78.0
-	else:
-		axis = (1.0, 0.08)
-		extra = 64.0
-		thick = 18.0
-		body_len = 86.0
-	norm = (axis[0] ** 2 + axis[1] ** 2) ** 0.5
-	axis = (axis[0] / norm, axis[1] / norm)
-	scale = 3
-	layer = Image.new("RGBA", (im.width * scale, im.height * scale), (0, 0, 0, 0))
-	draw = ImageDraw.Draw(layer)
-	ink = (28, 18, 14, 255)
-	steel = (86, 92, 100, 255)
-	steel_hi = (186, 194, 204, 255)
-	wood = (104, 64, 34, 255)
+	minx, maxx = min(xs), max(xs)
+	tip = [p for p in metal if p[0] >= maxx - 10]
+	rear = [p for p in metal if p[0] <= minx + 18]
+	def center(pts: list[tuple[int, int]]) -> tuple[float, float]:
+		return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+	rear_c = center(rear)
+	tip_c = center(tip)
+	dx, dy = tip_c[0] - rear_c[0], tip_c[1] - rear_c[1]
+	length = max((dx * dx + dy * dy) ** 0.5, 1.0)
+	return rear_c, (dx / length, dy / length), length
 
-	def S(pt: tuple[float, float]) -> tuple[float, float]:
-		return (pt[0] * scale, pt[1] * scale)
 
-	origin = (x0 + 4, mid_y)
-	_box(draw, S(origin), axis, body_len * scale, thick * scale, steel, ink, 3 * scale)
-	hi = (origin[0] + axis[0] * 8, origin[1] + axis[1] * 8 - thick * 0.28)
-	_box(draw, S(hi), axis, body_len * scale * 0.55, 4 * scale, steel_hi, steel_hi, 0)
-	if kind == "rifle":
-		stock = (origin[0] - axis[0] * 48, origin[1] - axis[1] * 48)
-		_box(draw, S(stock), axis, 52 * scale, (thick + 2) * scale, wood, ink, 3 * scale)
-	barrel_from = (origin[0] + axis[0] * body_len * 0.72, origin[1] + axis[1] * body_len * 0.72)
-	barrel_thick = 9.0 if kind == "rifle" else 12.0
-	_box(draw, S(barrel_from), axis, extra * scale, barrel_thick * scale, steel, ink, 3 * scale)
-	muzzle = (barrel_from[0] + axis[0] * extra, barrel_from[1] + axis[1] * extra)
-	_box(draw, S((muzzle[0] - axis[0] * 12, muzzle[1] - axis[1] * 12)), axis, 18 * scale, (barrel_thick + 5) * scale, (58, 62, 70, 255), ink, 3 * scale)
+def paint_gun(im: Image.Image, kind: str, metal: set[tuple[int, int]]) -> tuple[float, float]:
+	rear, axis, reach = _axis_from(metal)
 	down = (-axis[1], axis[0])
 	if down[1] < 0:
 		down = (-down[0], -down[1])
-	mag_at = (origin[0] + axis[0] * body_len * 0.45, origin[1] + axis[1] * body_len * 0.45 + thick * 0.2)
-	mag_len = 26 if kind == "rifle" else 42
-	_box(draw, S(mag_at), down, mag_len * scale, (10 if kind == "rifle" else 13) * scale, (52, 56, 64, 255), ink, 3 * scale)
-	small = layer.resize(im.size, Image.Resampling.LANCZOS)
+	scale = 3
+	layer = Image.new("RGBA", (im.width * scale, im.height * scale), (0, 0, 0, 0))
+	draw = ImageDraw.Draw(layer)
+	ink = (22, 14, 10, 255)
+	steel = (96, 102, 112, 255)
+	steel_hi = (214, 220, 228, 255)
+	wood = (128, 76, 36, 255)
+	wood_dark = (78, 44, 22, 255)
+
+	def put(along: float, across: float, direction: tuple[float, float], length: float, thick: float, fill: tuple[int, int, int, int], outline: tuple[int, int, int, int], edge: int) -> tuple[float, float]:
+		ox = rear[0] + axis[0] * along + down[0] * across
+		oy = rear[1] + axis[1] * along + down[1] * across
+		_box(draw, (ox * scale, oy * scale), direction, length * scale, thick * scale, fill, outline, edge * scale)
+		return (ox + direction[0] * length, oy + direction[1] * length)
+
+	# The rear point is the pistol grip, already inside the gloves. The new gun
+	# runs through that grip along the same aim the hands were built for.
+	if kind == "smg":
+		put(-58, 6, axis, 62, 16, wood, ink, 3)
+		put(-58, 14, axis, 22, 12, wood_dark, ink, 3)
+		body = max(96.0, reach * 0.78)
+		put(-4, 0, axis, body, 17, steel, ink, 3)
+		put(6, -9, axis, body * 0.62, 4, steel_hi, steel_hi, 0)
+		barrel = max(52.0, reach * 0.42)
+		muzzle = put(body - 16, -1, axis, barrel, 10, steel, ink, 3)
+		put(body + barrel - 34, -1, axis, 20, 14, (62, 66, 74, 255), ink, 3)
+		put(18, 12, down, 54, 12, (46, 50, 58, 255), ink, 3)
+	else:
+		put(-108, 8, axis, 112, 20, wood, ink, 4)
+		put(-108, 18, axis, 36, 14, wood_dark, ink, 3)
+		body = max(70.0, reach * 0.48)
+		put(-6, 0, axis, body, 15, steel, ink, 3)
+		put(4, -8, axis, body * 0.7, 4, steel_hi, steel_hi, 0)
+		barrel = max(150.0, reach * 1.35)
+		muzzle = put(body - 18, -1, axis, barrel, 11, steel, ink, 3)
+		put(body + barrel - 36, -1, axis, 22, 15, (62, 66, 74, 255), ink, 3)
+		put(16, 10, down, 22, 8, (46, 50, 58, 255), ink, 3)
+	small = layer.resize(im.size, Image.Resampling.BOX)
 	sp = small.load()
 	dp = im.load()
 	for y in range(im.height):
 		for x in range(im.width):
 			r, g, b, a = sp[x, y]
-			if a < 140:
+			if a < 90:
 				continue
 			dp[x, y] = (r, g, b, 255)
 	_bleed(im, 1)
 	return muzzle
 
 
-def restore_hand(base: Image.Image, edited: Image.Image, metal: set[tuple[int, int]]) -> None:
+def restore_hand(base: Image.Image, edited: Image.Image, hands: set[tuple[int, int]]) -> None:
 	src = base.load()
 	dst = edited.load()
-	if not metal:
-		return
-	left = min(p[0] for p in metal) + 28
-	for x, y in metal:
-		if x > left:
-			continue
-		for dx in range(-6, 7):
-			for dy in range(-6, 7):
-				xx, yy = x + dx, y + dy
-				if 0 <= xx < base.width and 0 <= yy < base.height and is_hand(src[xx, yy]):
-					dst[xx, yy] = src[xx, yy]
+	# Keep the palm and the back of the glove. A thin finger that used to wrap
+	# the pistol reads as a stick across the new barrel, so it stays under the gun.
+	solid: set[tuple[int, int]] = set()
+	for x, y in hands:
+		count = 0
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				if (x + dx, y + dy) in hands:
+					count += 1
+		if count >= 28:
+			solid.add((x, y))
+	keep: set[tuple[int, int]] = set(solid)
+	for x, y in hands:
+		for dy in (-2, -1, 0, 1, 2):
+			for dx in (-2, -1, 0, 1, 2):
+				if (x + dx, y + dy) in solid:
+					keep.add((x, y))
+					break
+	for x, y in keep:
+		dst[x, y] = src[x, y]
 
 
 def pad_even(im: Image.Image) -> Image.Image:
@@ -314,11 +421,12 @@ def main() -> None:
 		if len(metal) < 40:
 			raise SystemExit(f"no pistol on {pose}")
 		for kind in ("rifle", "smg"):
-			frame, shifted = expand(src, metal, 260)
+			frame, shifted = expand(src, metal, 340)
 			base = frame.copy()
-			erase_pistol(frame, shifted)
+			hands = hand_pixels(frame)
+			erase_pistol(frame, shifted, hands)
 			muzzle = paint_gun(frame, kind, shifted)
-			restore_hand(base, frame, shifted)
+			restore_hand(base, frame, hands)
 			frame, trim = trim_even(frame)
 			_bleed(frame, 2)
 			dest = ART / f"{kind}_{pose}.png"

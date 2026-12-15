@@ -137,33 +137,104 @@ func _draw_gate() -> void:
 	var feet := DefenseLayout.gate_feet_y(config)
 	var top := feet - DefenseLayout.GATE_HEIGHT
 	if stage == 2:
-		_gate.draw_rect(Rect2(left, feet - 10, 16, 14), Color("4A3018"))
-		_gate.draw_rect(Rect2(right - 18, feet - 8, 18, 12), Color("3A2818"))
-		_gate.draw_line(Vector2(left + 20, feet - 6), Vector2(left + 90, feet - 18), Color("6A4628"), 6.0)
-		_gate.draw_line(Vector2(right - 30, feet - 4), Vector2(right - 110, feet - 16), Color("5C6A78"), 4.0)
+		_draw_gate_broken(left, right, feet, top)
 		return
+	_draw_gate_standing(left, right, feet, top, stage == 1)
+
+
+func _arch_point(left: float, right: float, top: float, t: float) -> Vector2:
+	var x := lerpf(left + 10.0, right - 10.0, t)
+	var lift := sin(t * PI) * 26.0
+	return Vector2(x, top + 8.0 - lift)
+
+
+func _spike(at: Vector2, height: float, iron: Color, ink: Color) -> void:
+	var tip := at + Vector2(0, -height)
+	_gate.draw_colored_polygon(PackedVector2Array([
+		at + Vector2(-5, 2), tip, at + Vector2(5, 2)
+	]), ink)
+	_gate.draw_colored_polygon(PackedVector2Array([
+		at + Vector2(-3, 1), tip + Vector2(0, 3), at + Vector2(3, 1)
+	]), iron)
+
+
+func _iron_bar(x: float, y0: float, y1: float, iron: Color, ink: Color, bent: bool) -> void:
+	if bent:
+		var mid := Vector2(x + 16.0, (y0 + y1) * 0.55)
+		_gate.draw_line(Vector2(x, y0), mid, ink, 8.0)
+		_gate.draw_line(mid, Vector2(x + 28.0, y1 - 6.0), ink, 8.0)
+		_gate.draw_line(Vector2(x, y0), mid, iron, 4.0)
+		_gate.draw_line(mid, Vector2(x + 28.0, y1 - 6.0), Color("8A5A32"), 4.0)
+		_gate.draw_line(mid, mid + Vector2(10, -8), Color("C9A27A"), 3.0)
+		return
+	_gate.draw_line(Vector2(x, y0), Vector2(x, y1), ink, 8.0)
+	_gate.draw_line(Vector2(x, y0), Vector2(x, y1), iron, 4.0)
+	_gate.draw_line(Vector2(x - 1, y0 + 4), Vector2(x - 1, y1 - 4), Color("9AA4B2"), 1.5)
+
+
+func _draw_gate_standing(left: float, right: float, feet: float, top: float, cracked: bool) -> void:
+	var ink := Color("1A120C")
+	var iron := Color("6A5648") if cracked else Color("3A414C")
 	var wood := Color("6B4424")
-	var iron := Color("3E4652")
-	var edge := Color("24160C")
-	_gate.draw_rect(Rect2(left, top, 16, DefenseLayout.GATE_HEIGHT), edge)
-	_gate.draw_rect(Rect2(left + 2, top + 2, 12, DefenseLayout.GATE_HEIGHT - 4), wood)
-	_gate.draw_rect(Rect2(right - 16, top, 16, DefenseLayout.GATE_HEIGHT), edge)
-	_gate.draw_rect(Rect2(right - 14, top + 2, 12, DefenseLayout.GATE_HEIGHT - 4), wood)
-	_gate.draw_rect(Rect2(left, top, right - left, 14), edge)
-	_gate.draw_rect(Rect2(left + 2, top + 2, right - left - 4, 10), wood)
-	_gate.draw_rect(Rect2(left, top + 48, right - left, 10), edge)
-	_gate.draw_rect(Rect2(left + 2, top + 50, right - left - 4, 6), wood)
-	var bars := 7
-	var span := right - left - 36.0
+	_gate.draw_rect(Rect2(left - 2, top + 6, 18, feet - top - 4), ink)
+	_gate.draw_rect(Rect2(left, top + 8, 14, feet - top - 8), wood)
+	_gate.draw_rect(Rect2(right - 16, top + 6, 18, feet - top - 4), ink)
+	_gate.draw_rect(Rect2(right - 14, top + 8, 14, feet - top - 8), wood)
+	var arch: PackedVector2Array = []
+	for i in 13:
+		arch.append(_arch_point(left, right, top, float(i) / 12.0))
+	_gate.draw_polyline(arch, ink, 10.0, true)
+	_gate.draw_polyline(arch, iron, 5.0, true)
+	for i in 6:
+		var at := _arch_point(left, right, top, float(i + 1) / 7.0)
+		var spike_h := 16.0
+		if cracked and i == 4:
+			spike_h = 6.0
+		_spike(at, spike_h, iron, ink)
+	var rail_y := top + 46.0
+	_gate.draw_line(Vector2(left + 8, rail_y), Vector2(right - 8, rail_y), ink, 8.0)
+	_gate.draw_line(Vector2(left + 8, rail_y), Vector2(right - 8, rail_y), wood, 4.0)
+	_gate.draw_line(Vector2(left + 8, feet - 8), Vector2(right - 8, feet - 8), ink, 8.0)
+	_gate.draw_line(Vector2(left + 8, feet - 8), Vector2(right - 8, feet - 8), wood, 4.0)
+	var bars := 8
 	for i in bars:
-		var x := left + 22.0 + span * float(i) / float(bars - 1)
-		_gate.draw_rect(Rect2(x, top + 14, 6, DefenseLayout.GATE_HEIGHT - 22), iron)
-		_gate.draw_rect(Rect2(x + 1, top + 16, 2, DefenseLayout.GATE_HEIGHT - 28), Color("8A94A2"))
-	if stage == 1:
-		_gate.draw_line(Vector2(left + 30, top + 20), Vector2(left + 70, feet - 16), Color(0.1, 0.08, 0.07, 0.85), 2.0)
-		_gate.draw_line(Vector2(right - 80, top + 30), Vector2(right - 40, top + 70), Color(0.1, 0.08, 0.07, 0.75), 2.0)
-		var bent := right - 70.0
-		_gate.draw_line(Vector2(bent, top + 16), Vector2(bent + 10, feet - 20), Color("2A3038"), 5.0)
+		var t := float(i + 1) / float(bars + 1)
+		var x := lerpf(left + 16.0, right - 16.0, t)
+		var crown := _arch_point(left, right, top, t)
+		var missing := cracked and i == 5
+		var bent := cracked and i == 2
+		if missing:
+			_gate.draw_line(Vector2(x - 10, feet - 4), Vector2(x + 18, feet - 16), iron, 5.0)
+			_gate.draw_line(Vector2(x - 8, feet - 4), Vector2(x + 16, feet - 16), ink, 2.0)
+			continue
+		_iron_bar(x, crown.y + 6.0, feet - 10.0, iron, ink, bent)
+		if not bent:
+			_spike(Vector2(x, crown.y + 4.0), 11.0, iron, ink)
+	if cracked:
+		_gate.draw_line(Vector2(left + 28, rail_y - 2), Vector2(left + 78, rail_y + 16), ink, 4.0)
+		_gate.draw_line(Vector2(right - 90, top + 18), Vector2(right - 48, top + 52), Color("C9A27A"), 3.0)
+
+
+func _draw_gate_broken(left: float, right: float, feet: float, top: float) -> void:
+	var ink := Color("1A120C")
+	var iron := Color("5C5148")
+	var wood := Color("6B4424")
+	_gate.draw_line(Vector2(left + 6, top + 20), Vector2(left + 18, feet), ink, 16.0)
+	_gate.draw_line(Vector2(left + 6, top + 20), Vector2(left + 18, feet), wood, 10.0)
+	_gate.draw_rect(Rect2(right - 8, feet - 16, 22, 16), ink)
+	_gate.draw_rect(Rect2(right - 6, feet - 14, 18, 12), wood)
+	_gate.draw_line(Vector2(left + 24, feet - 6), Vector2(left + 150, feet - 28), ink, 8.0)
+	_gate.draw_line(Vector2(left + 24, feet - 6), Vector2(left + 150, feet - 28), iron, 4.0)
+	_gate.draw_line(Vector2(left + 70, feet - 4), Vector2(left + 130, feet - 36), ink, 6.0)
+	_gate.draw_line(Vector2(left + 90, feet - 8), Vector2(left + 40, feet - 22), wood, 5.0)
+	var hang := Vector2((left + right) * 0.5, top + 24.0)
+	_gate.draw_line(Vector2(left + 16, top + 18), hang, ink, 8.0)
+	_gate.draw_line(hang, Vector2(hang.x + 36, feet - 20), ink, 7.0)
+	_gate.draw_line(Vector2(left + 16, top + 18), hang, iron, 4.0)
+	_gate.draw_line(hang, Vector2(hang.x + 36, feet - 20), iron, 4.0)
+	_gate.draw_line(Vector2(right - 40, feet - 10), Vector2(right - 120, feet - 34), ink, 7.0)
+	_gate.draw_line(Vector2(right - 40, feet - 10), Vector2(right - 120, feet - 34), wood, 4.0)
+	_spike(Vector2(left + 150, feet - 30), 14.0, iron, ink)
 
 
 func _draw_bar() -> void:

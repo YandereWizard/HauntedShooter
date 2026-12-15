@@ -130,6 +130,11 @@ func refresh(sim: GameSimulation) -> void:
 	_refresh_level_up(sim)
 	if shop_panel != null:
 		shop_panel.refresh(sim, local_player_id)
+	var shopping := sim.phase == GameSimulation.Phase.SHOP
+	if _strip != null:
+		_strip.visible = not shopping
+	if _hint_speed != null and not _menu_open:
+		_hint_speed.visible = not shopping and not (_sim.phase == GameSimulation.Phase.WON or _sim.phase == GameSimulation.Phase.LOST)
 
 	var show_banner := sim.phase == GameSimulation.Phase.PREP
 	_banner.visible = show_banner
@@ -672,6 +677,10 @@ func _waiting_text(sim: GameSimulation, player: PlayerState) -> String:
 		head += names[i]
 	return "Waiting on %s, and %s" % [head, last]
 
+func _shopping() -> bool:
+	return _sim != null and _sim.phase == GameSimulation.Phase.SHOP
+
+
 func set_match_chrome(menu_open: bool, banner: String, speed: int) -> void:
 	_shown_speed = 2 if speed >= 2 else 1
 	if _speed_badge != null:
@@ -681,7 +690,7 @@ func set_match_chrome(menu_open: bool, banner: String, speed: int) -> void:
 	if _gear != null:
 		_gear.visible = not menu_open and not ended
 	if _hint_speed != null:
-		_hint_speed.visible = not menu_open and banner == "" and not ended
+		_hint_speed.visible = not menu_open and banner == "" and not ended and not _shopping()
 	if _pause_root != null:
 		_pause_root.visible = menu_open
 	if _remote_root != null:

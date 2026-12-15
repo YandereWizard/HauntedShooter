@@ -191,7 +191,7 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Button:
 	else:
 		action = "Need %d" % data.shop_price
 		enabled = false
-	var button := _card(text, detail, action, enabled, _accent(data.id))
+	var button := _card(text, detail, action, enabled, _accent(data.id), 172, 450)
 	if enabled:
 		var picked := data.id
 		var kind := "equip" if owned else "weapon"
@@ -230,6 +230,8 @@ func _fill_upgrades(player: PlayerState) -> void:
 	var right_col := VBoxContainer.new()
 	left_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_col.custom_minimum_size = Vector2(320, 0)
+	right_col.custom_minimum_size = Vector2(320, 0)
 	left_col.add_theme_constant_override("separation", 10)
 	right_col.add_theme_constant_override("separation", 10)
 	grid.add_child(left_col)
@@ -248,8 +250,7 @@ func _fill_upgrades(player: PlayerState) -> void:
 				enabled = true
 			else:
 				action = "Need %d" % cost
-		var button := _card(data.display_name, detail, action, enabled, Color("C47A32"))
-		button.custom_minimum_size = Vector2(350, 118)
+		var button := _card(data.display_name, detail, action, enabled, Color("C47A32"), 196, 320)
 		if enabled:
 			var picked := data.id
 			button.pressed.connect(func() -> void:
@@ -287,8 +288,7 @@ func _defense_card(player: PlayerState, data: DefenseData) -> Control:
 		enabled = false
 	elif not enabled:
 		action = "Need %d" % data.price
-	var button := _card(data.display_name, detail, action, enabled, Color("8A5A32") if data.id == "boards" else Color("5C6A78"))
-	button.custom_minimum_size = Vector2(480, 132)
+	var button := _card(data.display_name, detail, action, enabled, Color("8A5A32") if data.id == "boards" else Color("5C6A78"), 200, 440)
 	if enabled:
 		var picked := data.id
 		button.pressed.connect(func() -> void:
@@ -340,9 +340,10 @@ func _paint_ready(sim: GameSimulation) -> void:
 		_ready_row.add_child(label)
 
 
-func _card(title: String, detail: String, action: String, enabled: bool, accent: Color) -> Button:
+func _card(title: String, detail: String, action: String, enabled: bool, accent: Color, min_height: float = 188, min_width: float = 440) -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(480, 146)
+	button.clip_contents = false
+	button.custom_minimum_size = Vector2(min_width, min_height)
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = not enabled
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -357,10 +358,10 @@ func _card(title: String, detail: String, action: String, enabled: bool, accent:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.offset_left = 16.0
-	box.offset_top = 10.0
+	box.offset_top = 12.0
 	box.offset_right = -14.0
-	box.offset_bottom = -8.0
-	box.add_theme_constant_override("separation", 2)
+	box.offset_bottom = -18.0
+	box.add_theme_constant_override("separation", 4)
 	button.add_child(box)
 	var name := _label(title, 24, Color("2A1C16"))
 	box.add_child(name)
@@ -434,6 +435,6 @@ func _card_style(fill: Color, border: Color) -> StyleBoxFlat:
 	style.set_corner_radius_all(14)
 	style.content_margin_left = 12
 	style.content_margin_right = 12
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
+	style.content_margin_top = 10
+	style.content_margin_bottom = 16
 	return style
