@@ -78,15 +78,61 @@ static func _slider_row(title: String, current: float, on_change: Callable) -> V
 	column.add_child(slider)
 	return column
 
+static var _icon_on: Texture2D
+static var _icon_off: Texture2D
+
 static func _check(title: String, on: bool, toggled: Callable) -> CheckButton:
 	var button := CheckButton.new()
 	button.text = title
 	button.button_pressed = on
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.custom_minimum_size = Vector2(440, 40)
 	button.add_theme_font_size_override("font_size", 24)
 	button.add_theme_color_override("font_color", Color("F6EBD4"))
 	button.add_theme_color_override("font_hover_color", Color("FFF8E8"))
 	button.add_theme_color_override("font_pressed_color", Color("E7D3A1"))
+	button.add_theme_constant_override("h_separation", 16)
+	_apply_switch_icons(button)
 	button.toggled.connect(toggled)
 	return button
+
+## The default CheckButton off icon is a dark track, which vanishes on this
+## panel and leaves a dot. Both states are drawn here so the off pill matches
+## the on pill, with the knob on the left.
+static func _apply_switch_icons(button: CheckButton) -> void:
+	if _icon_on == null:
+		_icon_on = _switch_texture(true)
+	if _icon_off == null:
+		_icon_off = _switch_texture(false)
+	for icon_name in ["checked", "checked_disabled", "checked_mirrored", "checked_disabled_mirrored"]:
+		button.add_theme_icon_override(icon_name, _icon_on)
+	for icon_name in ["unchecked", "unchecked_disabled", "unchecked_mirrored", "unchecked_disabled_mirrored"]:
+		button.add_theme_icon_override(icon_name, _icon_off)
+
+static func _switch_texture(on: bool) -> ImageTexture:
+	var width := 64
+	var height := 34
+	var image := Image.create(width, height, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	var track := Color("F2EDE4") if on else Color("7A7268")
+	var knob := Color("FFFFFF") if on else Color("E7E1D6")
+	var radius := float(height) * 0.5
+	var knob_radius := radius - 4.0
+	var knob_center := Vector2(float(width) - radius, radius) if on else Vector2(radius, radius)
+	for y in height:
+		for x in width:
+			var point := Vector2(float(x) + 0.5, float(y) + 0.5)
+			var along := clampf(point.x, radius, float(width) - radius)
+			var track_cover := radius - point.distance_to(Vector2(along, radius))
+			var knob_cover := knob_radius - point.distance_to(knob_center)
+			if knob_cover > 0.0:
+				var color := knob
+				color.a = clampf(knob_cover, 0.0, 1.0)
+				image.set_pixel(x, y, color)
+			elif track_cover > 0.0:
+				var color := track
+				color.a = clampf(track_cover, 0.0, 1.0)
+				image.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(image)
