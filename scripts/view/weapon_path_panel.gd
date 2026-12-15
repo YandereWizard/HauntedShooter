@@ -8,8 +8,8 @@ class_name WeaponPathPanel
 const _SUMMARIES := {
 	"tesla_a1_welder": "One more chain hop",
 	"tesla_a2_capacitor": "Hold fire, then a heavy bolt",
-	"tesla_a3_fork_grounded": "Chain hits stun heavies",
-	"tesla_a3_fork_conductive": "Zapped foes take more damage",
+	"tesla_a3_fork_grounded": "Stuns heavies",
+	"tesla_a3_fork_conductive": "Extra damage",
 	"tesla_a4_super": "Chains stop falling off",
 	"tesla_b1_hair": "Zaps freeze the target",
 	"tesla_b2_ball": "Every 8th arc drops a ball",
@@ -32,7 +32,7 @@ const _STATS := {
 static func shop_block(player: PlayerState, weapon: WeaponData, catalog: Dictionary, on_action: Callable) -> Control:
 	var root := VBoxContainer.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_theme_constant_override("separation", 6)
+	root.add_theme_constant_override("separation", 4)
 	root.add_child(_label("Rank 1 locks this gun", 18, Color("2A1C16")))
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -40,8 +40,11 @@ static func shop_block(player: PlayerState, weapon: WeaponData, catalog: Diction
 	root.add_child(row)
 	for path_id in WeaponPaths.path_ids(catalog, weapon.id):
 		row.add_child(_shop_path(player, weapon, catalog, path_id, on_action))
-	root.add_child(_respec_card(player, weapon, catalog, on_action))
 	return root
+
+
+static func respec_card(player: PlayerState, weapon: WeaponData, catalog: Dictionary, on_action: Callable) -> ShopCard:
+	return _respec_card(player, weapon, catalog, on_action)
 
 
 static func _shop_path(player: PlayerState, weapon: WeaponData, catalog: Dictionary, path_id: String, on_action: Callable) -> Control:
@@ -62,17 +65,16 @@ static func _shop_path(player: PlayerState, weapon: WeaponData, catalog: Diction
 		if entries.is_empty():
 			continue
 		if entries.size() == 1:
-			column.add_child(_shop_card(player, entries[0], catalog, accent, on_action, length, owned_rank, Vector2(300, 112)))
+			column.add_child(_shop_card(player, entries[0], catalog, accent, on_action, length, owned_rank, Vector2(320, 0)))
 		else:
-			var pair := ShopCard.choice_pair(
-				_shop_card(player, entries[0], catalog, accent, on_action, length, owned_rank, Vector2(150, 120)),
-				_shop_card(player, entries[1], catalog, accent, on_action, length, owned_rank, Vector2(150, 120))
-			)
-			column.add_child(pair)
+			column.add_child(ShopCard.choice_pair(
+				_shop_card(player, entries[0], catalog, accent, on_action, length, owned_rank, Vector2(156, 0), true),
+				_shop_card(player, entries[1], catalog, accent, on_action, length, owned_rank, Vector2(156, 0), true)
+			))
 	return column
 
 
-static func _shop_card(player: PlayerState, data: WeaponUpgradeData, catalog: Dictionary, accent: Color, on_action: Callable, length: int, owned_rank: int, min_size: Vector2) -> ShopCard:
+static func _shop_card(player: PlayerState, data: WeaponUpgradeData, catalog: Dictionary, accent: Color, on_action: Callable, length: int, owned_rank: int, min_size: Vector2, tight: bool = false) -> ShopCard:
 	var have := int(player.gun_ranks.get(data.id, 0))
 	var cost := Economy.upgrade_price(data, have)
 	var reason := WeaponPaths.block_reason(player, data, catalog)
@@ -104,8 +106,11 @@ static func _shop_card(player: PlayerState, data: WeaponUpgradeData, catalog: Di
 		"accent": accent,
 		"stats": PackedStringArray(_STATS.get(data.id, PackedStringArray([data.effect_text]))),
 		"min_size": min_size,
-		"title_size": 20,
-		"summary_size": 18,
+		"title_size": 16 if tight else 18,
+		"summary_size": 16 if tight else 18,
+		"action_size": 16 if tight else 18,
+		"compact": true,
+		"inline_pips": not tight,
 	})
 	if state == "buy" and on_action.is_valid():
 		card.chosen.connect(func() -> void:
@@ -141,9 +146,11 @@ static func _respec_card(player: PlayerState, weapon: WeaponData, catalog: Dicti
 		"state": state,
 		"accent": Color("8A5A28"),
 		"stats": PackedStringArray(["Clears the path lock", "Refunds half the coins spent"]),
-		"min_size": Vector2(560, 96),
-		"title_size": 22,
+		"min_size": Vector2(430, 0),
+		"title_size": 20,
 		"summary_size": 18,
+		"action_size": 18,
+		"compact": true,
 	})
 	if state == "buy" and on_action.is_valid():
 		card.chosen.connect(func() -> void:

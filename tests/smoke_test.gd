@@ -2313,7 +2313,7 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 	full.wave_index = 14
 	var holder := full.players[0]
 	holder.coins = 500
-	if not full.command_buy_weapon(holder.id, "rifle") or not full.command_buy_weapon(holder.id, "smg"):
+	if not full.command_buy_weapon(holder.id, "rifle") or not full.command_buy_weapon(holder.id, "smg", 0):
 		return "could not fill both gun slots"
 	if full.command_buy_weapon(holder.id, "tesla"):
 		return "tesla bought while both slots were full"

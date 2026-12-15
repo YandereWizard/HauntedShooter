@@ -1717,8 +1717,9 @@ func _run_tesla_capture() -> void:
 	player.gun_ranks.clear()
 	if _hud.shop_panel != null:
 		_hud.shop_panel.page = "guns"
-		_hud.shop_panel.pin_stats("Arc Welder")
+		_hud.shop_panel.pin_stats("Superconductor")
 	await _shot("shop_tesla")
+	_print_card_layout("tesla")
 	print("TESLA_CAPTURE_DONE")
 	get_tree().quit(0)
 
