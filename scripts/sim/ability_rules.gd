@@ -328,8 +328,8 @@ static func _flare(sim: GameSimulation, player: PlayerState, stats: Dictionary) 
 		"x": origin.x,
 		"y": origin.y,
 		"radius": radius,
-		"time_left": 0.45,
-		"duration": 0.45,
+		"time_left": 0.4,
+		"duration": 0.4,
 	})
 
 
@@ -355,13 +355,14 @@ static func _splash(sim: GameSimulation, row: Dictionary) -> void:
 			continue
 		_apply_slow(enemy, float(row["slow"]), float(row["slow_time"]))
 		sim.hurt_enemy(enemy, float(row["damage"]), int(row["owner_id"]), at)
+	var linger := maxf(float(row["slow_time"]), 0.4)
 	sim.splashes.append({
 		"id": _next_id(sim),
 		"x": at.x,
 		"y": at.y,
 		"radius": radius,
-		"time_left": 0.42,
-		"duration": 0.42,
+		"time_left": linger,
+		"duration": linger,
 		"kind": "flask",
 	})
 	sim.events.append({

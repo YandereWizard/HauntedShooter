@@ -684,7 +684,7 @@ func _check_ability_cast(sessions: Array, host: CoopSession, ada: CoopSession) -
 	foe.id = 91
 	foe.type_id = "regular_zombie"
 	foe.x = ada_player.x
-	foe.y = host.sim.config.attack_line_y
+	foe.y = host.sim.config.player_feet_y - host.sim.config.player_height * 0.35 + 150.0
 	foe.hp = 80.0
 	foe.attacking = true
 	foe.attack_timer = 4.0

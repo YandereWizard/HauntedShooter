@@ -1170,11 +1170,17 @@ func _run_ability_capture() -> void:
 	mark.x = player.x + 340.0
 	mark.y = sim.config.attack_line_y + 180.0
 	mark.hp = 200.0
+	mark.attacking = true
+	mark.attack_timer = 9.0
 	mark.slot_x = mark.x
 	sim.enemies = [mark]
 	sim.spawn_queue.clear()
 	sim.command_cast(player.id)
-	for _i in 15:
+	var flew := 0
+	while not sim.flasks.is_empty() and flew < 90:
+		sim.tick(STEP)
+		flew += 1
+	for _i in 8:
 		sim.tick(STEP)
 	sim.consume_events()
 	await _shot("ability_flask")
@@ -1191,7 +1197,7 @@ func _run_ability_capture() -> void:
 		var foe := EnemyState.new()
 		foe.id = 40 + i
 		foe.type_id = "regular_zombie"
-		foe.x = player.x - 60.0 + float(i) * 40.0
+		foe.x = player.x - 105.0 + float(i) * 70.0
 		foe.y = line_y + 28.0
 		foe.hp = 80.0
 		foe.slot_x = foe.x
@@ -1233,13 +1239,15 @@ func _run_ability_capture() -> void:
 	player.ability_id = "lantern"
 	player.ability_left = 0.0
 	player.ability_charge = AbilityRules.charge_cost(sim, player)
+	var origin_y := sim.config.player_feet_y - sim.config.player_height * 0.35
 	var crowd: Array[EnemyState] = []
 	for i in 3:
 		var foe := EnemyState.new()
 		foe.id = 80 + i
 		foe.type_id = "regular_zombie"
-		foe.x = player.x - 90.0 + float(i) * 90.0
-		foe.y = sim.config.attack_line_y - 90.0
+		# Keep them over the porch roof, which is the ground at this height.
+		foe.x = player.x - 390.0 + float(i) * 55.0
+		foe.y = origin_y + 210.0
 		foe.hp = 80.0
 		foe.attacking = true
 		foe.attack_timer = 2.0
@@ -1250,6 +1258,9 @@ func _run_ability_capture() -> void:
 	player.ammo = 8
 	player.reload_left = 0.0
 	sim.command_cast(player.id)
+	for _i in 10:
+		sim.tick(STEP)
+	sim.consume_events()
 	await _shot("ability_lantern")
 	player.coins = 400
 	player.ability_id = "flask"

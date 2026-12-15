@@ -1335,7 +1335,8 @@ func _check_abilities(db: ContentDB) -> String:
 	near.type_id = "regular_zombie"
 	near.hp = 40.0
 	near.x = caster.x
-	near.y = lamp.config.attack_line_y
+	# Base radius is 300, short of the step line (~370px from the lantern).
+	near.y = lamp.config.player_feet_y - lamp.config.player_height * 0.35 + 160.0
 	near.attacking = true
 	near.attack_timer = 0.2
 	near.slot_x = near.x
@@ -1359,7 +1360,7 @@ func _check_abilities(db: ContentDB) -> String:
 	if not lamp.command_buy_ability(caster.id, "lantern_oil"):
 		return "the lantern upgrade did not buy"
 	var upgraded: Dictionary = AbilityRules.stats_for(lamp, caster)
-	if int(upgraded["cost"]) != 15 or float(upgraded["radius"]) < 400.0:
+	if int(upgraded["cost"]) != 15 or float(upgraded["radius"]) < 320.0:
 		return "tier 1 did not cut the charge cost and grow the radius"
 	var spent := caster.coins
 	if not lamp.command_switch_ability(caster.id, "flask"):

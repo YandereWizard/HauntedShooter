@@ -190,13 +190,23 @@ func _refresh_ability(sim: GameSimulation, shooter: PlayerState) -> void:
 	_ability_meter.ratio = float(charge) / float(cost)
 	_ability_meter.meter_ready = ready
 	var short_name := str(stats.get("short", "Ability"))
+	_ability_meter.show_key = ready
 	if ready:
-		_ability_meter.caption = "%s   READY   E" % short_name
+		_ability_meter.caption = "%s  READY" % short_name
 	elif shooter.ability_left > 0.05:
 		_ability_meter.caption = "%s   %.1fs" % [short_name, shooter.ability_left]
 	else:
 		_ability_meter.caption = "%s   %d / %d" % [short_name, shooter.ability_charge, cost]
 	_ability_meter.queue_redraw()
+
+
+## Parents the meter into the ammo slot. The meter does not know about the
+## rest of the HUD, so the same call works if AbilityGap moves under a
+## left-edge ammo label.
+func _mount_ability_meter(slot: Control) -> void:
+	_ability_meter = preload("res://scripts/view/ability_meter.gd").new()
+	_ability_meter.name = "AbilityMeter"
+	slot.add_child(_ability_meter)
 
 
 func _build_top_bar() -> void:
@@ -231,11 +241,9 @@ func _build_top_bar() -> void:
 	var ability_gap := Control.new()
 	ability_gap.name = "AbilityGap"
 	ability_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ability_gap.custom_minimum_size = Vector2(220, 36)
+	ability_gap.custom_minimum_size = Vector2(220, 40)
 	left.add_child(ability_gap)
-	_ability_meter = preload("res://scripts/view/ability_meter.gd").new()
-	_ability_meter.name = "AbilityMeter"
-	ability_gap.add_child(_ability_meter)
+	_mount_ability_meter(ability_gap)
 
 	var right := VBoxContainer.new()
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
