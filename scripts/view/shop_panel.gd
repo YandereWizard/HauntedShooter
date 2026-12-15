@@ -67,6 +67,11 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 	var parts: PackedStringArray = PackedStringArray()
 	parts.append(str(player.coins))
 	parts.append(player.weapon_id)
+	parts.append(str(player.active_slot))
+	var carried_bits: PackedStringArray = PackedStringArray()
+	for carried_id in player.loadout:
+		carried_bits.append(str(carried_id))
+	parts.append(",".join(carried_bits))
 	parts.append("|".join(player.owned_weapons))
 	var ranks: Array = player.gun_ranks.keys()
 	ranks.sort()
@@ -271,6 +276,10 @@ func _plain_card(title: String, detail: String, action: String, accent: Color, m
 func _fill_guns(player: PlayerState) -> void:
 	_clear(_guns)
 	_guns.add_child(_label("Guns", 26, Color("2A1C16")))
+	var hand := _weapon_name(_loadout_id(player, player.active_slot))
+	var holster := _weapon_name(_loadout_id(player, 1 - clampi(player.active_slot, 0, 1)))
+	var carrying := _label("In hand  %s     Holster  %s" % [hand, holster], 18, Color("6B4A28"))
+	_guns.add_child(carrying)
 	var ids: Array = _sim.weapons.keys()
 	ids.sort_custom(func(a: String, b: String) -> bool:
 		var left: WeaponData = _sim.weapons[a]
@@ -284,14 +293,56 @@ func _fill_guns(player: PlayerState) -> void:
 		if data.slot <= 0 and data.shop_price <= 0 and id != _sim.config.starting_weapon_id:
 			continue
 		_guns.add_child(_gun_card(player, data))
-	var hint := _label("1 pistol    2 rifle    3 SMG    Q swaps", 18, Color("6B4A28"))
+	var hint := _label("Space swaps     1 and 2 select a slot", 18, Color("6B4A28"))
 	_guns.add_child(hint)
 
 
-func _gun_card(player: PlayerState, data: WeaponData) -> Button:
+func _gun_card(player: PlayerState, data: WeaponData) -> Control:
 	var owned := player.owned_weapons.has(data.id)
-	var equipped := player.weapon_id == data.id
-	var text := data.display_name
+	var carried := player.loadout.find(data.id)
+	var in_hand := carried >= 0 and carried == player.active_slot
+	var detail := _gun_detail(data)
+	if in_hand:
+		return _card(data.display_name, detail, "In hand", false, _accent(data.id), 148, 450)
+	if carried >= 0:
+		var draw := _card(data.display_name, detail, "Draw", true, _accent(data.id), 148, 450)
+		var picked := data.id
+		var slot_index := carried
+		draw.pressed.connect(func() -> void:
+			_emit("equip", picked, true, slot_index)
+		)
+		return draw
+	var open_slot := player.loadout.find("") >= 0
+	var can_pay := owned or (data.shop_price > 0 and player.coins >= data.shop_price)
+	if data.shop_price <= 0 and not owned:
+		return _card(data.display_name, detail, "Starter", false, _accent(data.id), 148, 450)
+	if open_slot or not can_pay:
+		var action := "Equip" if owned else "Need %d" % data.shop_price
+		var enabled := owned
+		if not owned and data.shop_price > 0:
+			if can_pay:
+				action = "Buy  %d" % data.shop_price
+				enabled = true
+			else:
+				enabled = false
+		var button := _card(data.display_name, detail, action, enabled, _accent(data.id), 148, 450)
+		if enabled:
+			var picked := data.id
+			var kind := "equip" if owned else "weapon"
+			button.pressed.connect(func() -> void:
+				_emit(kind, picked, true, -1)
+			)
+		return button
+	var block := VBoxContainer.new()
+	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	block.add_theme_constant_override("separation", 6)
+	var price := "Equip" if owned else "Buy  %d" % data.shop_price
+	block.add_child(_info_block(data.display_name, detail, price, _accent(data.id), 450))
+	block.add_child(_replace_row(player, data, owned))
+	return block
+
+
+func _gun_detail(data: WeaponData) -> String:
 	var far_rate := Gunfire.far_shots_per_second(data)
 	var rate := "%.2f/s" % data.shots_per_second
 	if far_rate < data.shots_per_second - 0.01:
@@ -299,29 +350,70 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Button:
 	var detail := "%d dmg   %s   mag %d   %.2fs   ±%.1f°" % [int(round(data.damage)), rate, data.magazine_size, data.reload_seconds, data.spread_degrees]
 	if data.base_pierce > 0:
 		detail += "   pierce %d" % data.base_pierce
-	var action := "In hand"
-	var enabled := true
-	if equipped:
-		action = "In hand"
-		enabled = false
-	elif owned:
-		action = "Equip"
-	elif data.shop_price <= 0:
-		action = "Starter"
-		enabled = false
-	elif player.coins >= data.shop_price:
-		action = "Buy  %d" % data.shop_price
-	else:
-		action = "Need %d" % data.shop_price
-		enabled = false
-	var button := _card(text, detail, action, enabled, _accent(data.id), 172, 450)
-	if enabled:
+	return detail
+
+
+func _replace_row(player: PlayerState, data: WeaponData, owned: bool) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 4)
+	column.add_child(_label("Replaces", 16, Color("6B4A28")))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	for i in 2:
+		var slot_index := i
 		var picked := data.id
 		var kind := "equip" if owned else "weapon"
+		var button := Button.new()
+		button.text = _weapon_name(_loadout_id(player, i))
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(210, 40)
+		button.add_theme_font_size_override("font_size", 18)
+		button.add_theme_color_override("font_color", Color("2A1C16"))
+		button.add_theme_color_override("font_hover_color", Color("2A1C16"))
+		button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
+		button.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
+		button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
 		button.pressed.connect(func() -> void:
-			_emit(kind, picked, true)
+			_emit(kind, picked, true, slot_index)
 		)
-	return button
+		row.add_child(button)
+	column.add_child(row)
+	return column
+
+
+func _info_block(title: String, detail: String, action: String, accent: Color, min_width: float) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.custom_minimum_size = Vector2(min_width, 0)
+	panel.add_theme_stylebox_override("panel", _card_style(Color("F6E7C8"), accent))
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 4)
+	panel.add_child(box)
+	box.add_child(_label(title, 24, Color("2A1C16")))
+	var body := _label(detail, 18, Color("5C4030"))
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(min_width - 40.0, 0)
+	box.add_child(body)
+	box.add_child(_label(action, 20, Color("8A4E16")))
+	return panel
+
+
+func _loadout_id(player: PlayerState, index: int) -> String:
+	if index < 0 or index >= player.loadout.size():
+		return ""
+	return str(player.loadout[index])
+
+
+func _weapon_name(weapon_id: String) -> String:
+	if weapon_id == "":
+		return "Empty"
+	var data: WeaponData = _sim.weapons.get(weapon_id)
+	if data == null:
+		return weapon_id
+	return data.display_name
 
 
 func _fill_upgrades(player: PlayerState) -> void:
@@ -549,9 +641,9 @@ func _card(title: String, detail: String, action: String, enabled: bool, accent:
 	return button
 
 
-func _emit(action: String, id: String, full: bool) -> void:
+func _emit(action: String, id: String, full: bool, slot: int = -1) -> void:
 	if on_action.is_valid():
-		on_action.call(action, id, full)
+		on_action.call(action, id, full, slot)
 
 
 func _player() -> PlayerState:

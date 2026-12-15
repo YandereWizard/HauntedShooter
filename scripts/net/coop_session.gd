@@ -303,12 +303,12 @@ func send_reroll() -> void:
 	elif link != null:
 		link.send(1, {"type": "input", "kind": "reroll"}, true)
 
-func send_shop(action: String, id: String, full: bool = true) -> void:
+func send_shop(action: String, id: String, full: bool = true, slot: int = -1) -> void:
 	if is_host:
-		if sim != null and not paused() and sim.command_shop(local_slot, action, id, full):
+		if sim != null and not paused() and sim.command_shop(local_slot, action, id, full, slot):
 			_flush_state()
 	elif link != null:
-		link.send(1, {"type": "input", "kind": "shop", "action": action, "id": id, "full": full}, true)
+		link.send(1, {"type": "input", "kind": "shop", "action": action, "id": id, "full": full, "slot": slot}, true)
 
 func send_ability(action: String, id: String = "") -> void:
 	if is_host:
@@ -521,7 +521,7 @@ func _host_input(peer_id: int, msg: Dictionary) -> void:
 		"reroll":
 			changed = sim.command_reroll(slot_id)
 		"shop":
-			changed = sim.command_shop(slot_id, str(msg.get("action", "")), str(msg.get("id", "")), bool(msg.get("full", true)))
+			changed = sim.command_shop(slot_id, str(msg.get("action", "")), str(msg.get("id", "")), bool(msg.get("full", true)), int(msg.get("slot", -1)))
 		"weapon":
 			changed = sim.command_weapon_slot(slot_id, int(msg.get("slot", -1)))
 		"ability":

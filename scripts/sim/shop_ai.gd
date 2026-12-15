@@ -2,8 +2,10 @@ extends RefCounted
 class_name ShopAI
 
 ## What an unattended defender buys. One purchase per call, then Ready.
-## In a fight it also swaps to the rifle when the hill is crowded and back
-## to the SMG when it is not. Coins stay on that defender.
+## Two guns are carried. The pistol starts in slot 1. The rifle fills slot 2,
+## and the SMG replaces the pistol once both are owned. In a fight the
+## rifle comes out for a crowd or a pair of heavies, and the SMG comes back
+## once the hill thins out. Coins stay on that defender.
 ## A window survivor is one extra base pistol for the whole team. Guns and
 ## boards come first, then at most one new window per shop.
 
@@ -32,8 +34,12 @@ static func pick_gun(sim: GameSimulation, player: PlayerState) -> void:
 
 
 static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bool) -> void:
+	if not prefer_smg and player.swap_left > 0.0:
+		return
+	var smg_slot := _carried_slot(player, "smg")
+	var rifle_slot := _carried_slot(player, "rifle")
 	var want := ""
-	if not prefer_smg and player.owned_weapons.has("rifle"):
+	if not prefer_smg and rifle_slot >= 0:
 		var alive := 0
 		var heavies := 0
 		for enemy in sim.enemies:
@@ -44,12 +50,21 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 				heavies += 1
 		if heavies >= 2 or alive >= 4:
 			want = "rifle"
-	if want == "" and player.owned_weapons.has("smg"):
+		elif smg_slot >= 0 and heavies == 0 and alive <= 2:
+			want = "smg"
+		elif smg_slot >= 0:
+			return
+		else:
+			want = "rifle"
+	if want == "" and smg_slot >= 0:
 		want = "smg"
-	elif want == "" and player.owned_weapons.has("rifle"):
+	elif want == "" and rifle_slot >= 0:
 		want = "rifle"
-	if want != "" and want != player.weapon_id:
-		sim.command_equip(player.id, want)
+	if want == "" or want == player.weapon_id:
+		return
+	var slot := _carried_slot(player, want)
+	if slot >= 0:
+		sim.command_weapon_slot(player.id, slot + 1)
 
 
 static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
@@ -62,12 +77,12 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 		return true
 	var reserve := 8 if ratio >= 0.45 else 0
 	if not player.owned_weapons.has("smg") and _pay_weapon(sim, player, "smg", reserve):
-		return sim.command_buy_weapon(player.id, "smg")
+		return sim.command_buy_weapon(player.id, "smg", _drop_slot(player))
 	if not player.owned_weapons.has("rifle") and player.owned_weapons.has("smg") and _pay_weapon(sim, player, "rifle", reserve):
-		return sim.command_buy_weapon(player.id, "rifle")
+		return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
 	if not player.owned_weapons.has("rifle") and not player.owned_weapons.has("smg") and _pay_weapon(sim, player, "rifle", 0):
 		if not _pay_weapon(sim, player, "smg", reserve):
-			return sim.command_buy_weapon(player.id, "rifle")
+			return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
 	if not sim.defense_owned("boards") and _pay_keep(sim, player, "boards", 6):
 		return sim.command_buy_defense(player.id, "boards")
 	if sim.defense_owned("boards") and not sim.defense_owned("gate") and _pay_keep(sim, player, "gate", 4):
@@ -216,3 +231,24 @@ static func _pay_keep(sim: GameSimulation, player: PlayerState, id: String, keep
 static func _pay_weapon(sim: GameSimulation, player: PlayerState, id: String, keep: int) -> bool:
 	var data: WeaponData = sim.weapons.get(id)
 	return data != null and data.shop_price > 0 and player.coins >= data.shop_price + keep
+
+
+static func _carried_slot(player: PlayerState, weapon_id: String) -> int:
+	for i in mini(player.loadout.size(), 2):
+		if str(player.loadout[i]) == weapon_id:
+			return i
+	return -1
+
+
+## Slot to overwrite once both are full. An empty slot is left for the sim.
+## The pistol is the one that leaves the hands, so the rifle and the SMG stay.
+static func _drop_slot(player: PlayerState) -> int:
+	if player.loadout.size() < 2:
+		return -1
+	for i in 2:
+		if str(player.loadout[i]) == "":
+			return -1
+	for i in 2:
+		if str(player.loadout[i]) == "starter_pistol":
+			return i
+	return 1 - clampi(player.active_slot, 0, 1)

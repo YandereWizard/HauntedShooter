@@ -39,7 +39,8 @@ class_name WeaponData
 @export var range_slowdown: bool = true
 ## Coin price in the shop. 0 means it is not sold.
 @export var shop_price: int = 0
-## Keyboard slot. 1, 2, and 3 equip that gun when it is owned.
+## Shop list order. The pistol, rifle, and SMG are 1, 2, and 3.
+## A defender carries two of these, chosen in the armory, not by this number.
 @export var slot: int = 1
 ## Added to the shared muzzle x so a longer barrel flashes at the muzzle.
 @export var muzzle_forward: float = 0.0
