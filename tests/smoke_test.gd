@@ -126,6 +126,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS cone, bloom, recovery, and per-gun accuracy")
+	var survivor_error := _check_survivors(db)
+	if survivor_error != "":
+		push_error(survivor_error)
+		failed = true
+	else:
+		print("PASS window survivors")
 	var speed_error := _check_double_speed(db)
 	if speed_error != "":
 		push_error(speed_error)
@@ -180,8 +186,18 @@ func _check_content(db: ContentDB) -> String:
 	var aim_error := _check_aim_rate(db, pistol)
 	if aim_error != "":
 		return aim_error
-	if pistol.reload_seconds < 1.8 or pistol.reload_seconds > 2.0:
-		return "pistol reload %.2f is outside 1.8-2.0s" % pistol.reload_seconds
+	if pistol.reload_seconds < 2.2 or pistol.reload_seconds > 2.4:
+		return "pistol reload %.2f is outside 2.2-2.4s" % pistol.reload_seconds
+	if pistol.far_interval_penalty < 0.49 or pistol.far_interval_penalty > 0.51:
+		return "pistol far interval penalty is %.2f, wanted 0.50s" % pistol.far_interval_penalty
+	var far_interval := Gunfire.base_shot_interval(pistol, 1.0)
+	if absf(far_interval - 1.085) > 0.02:
+		return "pistol far interval %.3fs, wanted about 1.085s" % far_interval
+	var far_rate := Gunfire.far_shots_per_second(pistol)
+	if absf(far_rate - 0.92) > 0.02:
+		return "pistol far rate %.3f, wanted about 0.92 shots/s" % far_rate
+	if not Gunfire.rate_blurb(pistol).contains("0.92"):
+		return "weapons text hid the far pistol rate (%s)" % Gunfire.rate_blurb(pistol)
 	if pistol.magazine_size < 6 or pistol.magazine_size > 8:
 		return "pistol magazine %d, wanted 6-8" % pistol.magazine_size
 	var regular: EnemyData = db.enemies["regular_zombie"]
@@ -216,7 +232,14 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	var peak_live := 0
 	var wave5_hp := -1.0
 	var wave5_max := 1.0
+	var pauses := 0
 	while elapsed < MAX_SECONDS and sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
+		if sim.phase == GameSimulation.Phase.LEVEL_UP or sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK:
+			pauses += 1
+			if pauses > 40:
+				return "seed %d stuck in phase %d at wave %d" % [seed_value, int(sim.phase), sim.wave_index + 1]
+		else:
+			pauses = 0
 		if sim.phase == GameSimulation.Phase.LEVEL_UP:
 			if not _choose_upgrade(sim):
 				return "seed %d stuck on a level-up card" % seed_value
@@ -323,7 +346,7 @@ func _check_early_waves(db: ContentDB) -> String:
 		PackedInt32Array([6, 1, 2]),
 		PackedInt32Array([6, 2, 2]),
 	]
-	var intervals: Array[float] = [1.40, 1.25, 1.12, 1.04, 0.98]
+	var intervals: Array[float] = [1.48, 1.33, 1.20, 1.12, 1.06]
 	for i in 5:
 		var wave: WaveData = db.waves[i]
 		if wave.enemy_ids != ids[i] or wave.enemy_counts != counts[i]:
@@ -847,8 +870,18 @@ func _check_reload(db: ContentDB) -> String:
 		return "pistol resource missing"
 	if pistol.magazine_size < 6 or pistol.magazine_size > 16:
 		return "pistol magazine %d is outside the tuned range" % pistol.magazine_size
-	if pistol.reload_seconds < 1.8 or pistol.reload_seconds > 2.0:
-		return "pistol reload %.2f is outside 1.8-2.0s" % pistol.reload_seconds
+	if pistol.reload_seconds < 2.2 or pistol.reload_seconds > 2.4:
+		return "pistol reload %.2f is outside 2.2-2.4s" % pistol.reload_seconds
+	if pistol.far_interval_penalty < 0.49 or pistol.far_interval_penalty > 0.51:
+		return "pistol far interval penalty is %.2f, wanted 0.50s" % pistol.far_interval_penalty
+	var far_interval := Gunfire.base_shot_interval(pistol, 1.0)
+	if absf(far_interval - 1.085) > 0.02:
+		return "pistol far interval %.3fs, wanted about 1.085s" % far_interval
+	var far_rate := Gunfire.far_shots_per_second(pistol)
+	if absf(far_rate - 0.92) > 0.02:
+		return "pistol far rate %.3f, wanted about 0.92 shots/s" % far_rate
+	if not Gunfire.rate_blurb(pistol).contains("0.92"):
+		return "weapons text hid the far pistol rate (%s)" % Gunfire.rate_blurb(pistol)
 	var sim := _fresh(db, 31)
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
@@ -892,7 +925,7 @@ func _check_reload(db: ContentDB) -> String:
 	# Drop the target so the tick that finishes the reload does not spend the first new round.
 	sim.enemies.clear()
 	var guard := 0
-	while player.reload_left > 0.0 and guard < 120:
+	while player.reload_left > 0.0 and guard < 200:
 		sim.tick(STEP)
 		sim.consume_events()
 		guard += 1
@@ -1111,25 +1144,28 @@ func _check_aim_rate(db: ContentDB, pistol: WeaponData) -> String:
 	var near := _aim_foe(player.x, db.config.attack_line_y)
 	var far := _aim_foe(player.x, db.config.spawn_y)
 	var mid := _aim_foe(player.x, (db.config.attack_line_y + db.config.spawn_y) * 0.5)
-	var near_scale := sim.aim_rate_scale(player, near)
-	var far_scale := sim.aim_rate_scale(player, far)
-	var mid_scale := sim.aim_rate_scale(player, mid)
-	if absf(near_scale - 1.0) > 0.02:
-		return "close aim scale is %.3f, wanted about 1" % near_scale
-	if absf(far_scale - GameSimulation.AIM_FAR_SCALE) > 0.02:
-		return "far aim scale is %.3f, wanted %.2f" % [far_scale, GameSimulation.AIM_FAR_SCALE]
-	if mid_scale <= far_scale + 0.02 or mid_scale >= near_scale - 0.02:
-		return "mid aim scale %.3f is not between close and far" % mid_scale
-	player.stacks["fire_rate"] = 5
+	if sim.aim_distance_t(player, near) > 0.02:
+		return "a target at the house was not the close end of the curve"
+	if sim.aim_distance_t(player, far) < 0.98:
+		return "a target at the spawn was not the far end of the curve"
 	var close_rate := sim.aimed_shots_per_second(player, pistol, near)
 	var far_rate := sim.aimed_shots_per_second(player, pistol, far)
+	var mid_rate := sim.aimed_shots_per_second(player, pistol, mid)
+	if absf(close_rate - pistol.shots_per_second) > 0.02:
+		return "close pistol rate %.3f, wanted %.2f" % [close_rate, pistol.shots_per_second]
+	var expected_far := 1.0 / (1.0 / (pistol.shots_per_second * GameSimulation.AIM_FAR_SCALE) + pistol.far_interval_penalty)
+	if absf(far_rate - expected_far) > 0.02:
+		return "far pistol rate %.3f, wanted %.3f" % [far_rate, expected_far]
+	if mid_rate <= far_rate + 0.01 or mid_rate >= close_rate - 0.01:
+		return "mid pistol rate %.3f is not between close %.3f and far %.3f" % [mid_rate, close_rate, far_rate]
+	player.stacks["fire_rate"] = 5
 	var boosted := 1.0 + 0.06 * 5.0
-	if absf(close_rate - pistol.shots_per_second * near_scale * boosted) > 0.05:
+	close_rate = sim.aimed_shots_per_second(player, pistol, near)
+	far_rate = sim.aimed_shots_per_second(player, pistol, far)
+	if absf(close_rate - pistol.shots_per_second * boosted) > 0.05:
 		return "fire rate upgrade did not multiply the close end (%.3f)" % close_rate
-	if absf(far_rate - pistol.shots_per_second * far_scale * boosted) > 0.05:
-		return "fire rate upgrade did not multiply the far end (%.3f)" % far_rate
-	if far_rate > close_rate * 0.70:
-		return "far rate %.3f is not about 33%% under the close rate %.3f" % [far_rate, close_rate]
+	if absf(far_rate - expected_far * boosted) > 0.05:
+		return "fire rate upgrade did not multiply the new far base (%.3f)" % far_rate
 	return ""
 
 func _aim_foe(x: float, y: float) -> EnemyState:
@@ -1581,6 +1617,121 @@ func _plant(x: float, y: float, hp: float) -> EnemyState:
 	foe.attack_timer = 30.0
 	foe.slot_x = x
 	return foe
+
+
+func _check_survivors(db: ContentDB) -> String:
+	if SurvivorLayout.slot_count() != 3:
+		return "expected 3 upper windows, found %d" % SurvivorLayout.slot_count()
+	if SurvivorLayout.PRICES.size() != 3:
+		return "survivor prices are not one per window"
+	var sim := _fresh(db, 12)
+	sim.abilities = db.abilities
+	sim.ability_upgrades = db.ability_upgrades
+	if sim.survivors.size() != 3 or sim.survivor_count() != 0:
+		return "a new match did not start with three empty windows"
+	sim.phase = GameSimulation.Phase.SHOP
+	var buyer := sim.players[0]
+	buyer.coins = 40
+	if sim.command_buy_survivor(buyer.id):
+		return "a survivor was bought without the price"
+	buyer.coins = 400
+	buyer.stacks["damage"] = 5
+	buyer.gun_ranks["pistol_damage"] = 3
+	buyer.gun_ranks["pistol_fire_rate"] = 3
+	buyer.gun_ranks["pistol_reload"] = 2
+	if not sim.command_buy_survivor(buyer.id):
+		return "could not buy the first survivor"
+	if buyer.coins != 400 - SurvivorLayout.PRICES[0]:
+		return "first survivor cost %d, wanted %d" % [400 - buyer.coins, SurvivorLayout.PRICES[0]]
+	if not sim.survivors[0].owned or sim.survivors[1].owned:
+		return "the first purchase did not fill the left window only"
+	if not sim.command_buy_survivor(buyer.id):
+		return "could not buy the second survivor"
+	if buyer.coins != 400 - SurvivorLayout.PRICES[0] - SurvivorLayout.PRICES[1]:
+		return "second survivor did not use the next price"
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	var weapon: WeaponData = db.weapons["starter_pistol"]
+	var foe := _plant(SurvivorLayout.feet_position(db.config, 0).x, db.config.spawn_y - 40.0, 8000.0)
+	foe.id = 61
+	sim.enemies = [foe]
+	buyer.cooldown = 50.0
+	buyer.ammo = 8
+	for survivor in sim.survivors:
+		if survivor.owned:
+			survivor.cooldown = 0.0
+			survivor.ammo = 1
+			survivor.reload_left = 0.0
+			survivor.bloom = 0.0
+	var before := buyer.ability_charge
+	var coins_before := buyer.coins
+	buyer.ability_id = "flask"
+	sim.tick(STEP)
+	sim.consume_events()
+	var survivor_shot: ProjectileState = null
+	for shot in sim.projectiles:
+		if shot.owner_id == SurvivorState.owner_id_for(0):
+			survivor_shot = shot
+	if survivor_shot == null:
+		return "the window survivor did not fire"
+	if absf(survivor_shot.damage - weapon.damage) > 0.01:
+		return "survivor damage %.1f used a pistol upgrade" % survivor_shot.damage
+	if survivor_shot.pierce != 0:
+		return "survivor pistol gained pierce"
+	if absf(sim.survivors[0].reload_left - (weapon.reload_seconds - STEP)) > 0.02:
+		return "survivor reload %.2f is not the base %.2fs" % [sim.survivors[0].reload_left, weapon.reload_seconds]
+	foe.hp = 1.0
+	var guard := 0
+	while foe.hp > 0.0 and guard < 200:
+		sim.tick(STEP)
+		sim.consume_events()
+		guard += 1
+	if foe.hp > 0.0:
+		return "the survivor's shot never landed"
+	if buyer.coins <= coins_before:
+		return "the buyer was not paid for the survivor's kill"
+	if buyer.ability_charge != before:
+		return "a survivor kill charged the buyer's ability"
+	var snap := sim.snapshot()
+	sim.survivors[0].bloom = 9.0
+	sim.survivors[0].owned = false
+	sim.apply_snapshot(snap)
+	if not sim.survivors[0].owned or absf(sim.survivors[0].bloom - snap_bloom(snap, 0)) > 0.001:
+		return "snapshot did not restore the survivor"
+	var again := _fresh(db, 12)
+	again.phase = GameSimulation.Phase.COMBAT
+	again.spawn_queue.clear()
+	again.pending_level_ups = 0
+	again.phase = GameSimulation.Phase.SHOP
+	again.players[0].coins = 400
+	again.command_buy_survivor(again.players[0].id)
+	again.phase = GameSimulation.Phase.COMBAT
+	again.enemies = [_plant(foe.x, foe.y, 8000.0)]
+	again.enemies[0].id = 61
+	again.players[0].cooldown = 50.0
+	again.tick(STEP)
+	if again.projectiles.is_empty() or not is_equal_approx(again.projectiles[0].vx, survivor_shot.vx):
+		return "survivor aim rng was not deterministic"
+	again.enemies.clear()
+	again.projectiles.clear()
+	again.spawn_queue.clear()
+	again.pending_level_ups = 0
+	again.wave_index = 0
+	again.phase = GameSimulation.Phase.COMBAT
+	again.tick(STEP)
+	if not again.survivors[0].owned:
+		return "clearing a wave removed the survivor"
+	return ""
+
+
+func snap_bloom(snap: Dictionary, slot: int) -> float:
+	for row in snap.get("survivors", []):
+		if int(row.get("slot", -1)) == slot:
+			return float(row.get("bloom", -1.0))
+	return -1.0
 
 
 func _check_shop(db: ContentDB) -> String:

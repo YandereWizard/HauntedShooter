@@ -35,6 +35,35 @@ static func shots_per_second(weapon: WeaponData, rate_bonus: float, muzzle: Vect
 	return maxf(rate, 0.05)
 
 
+## Seconds between shots at [param distance_t] (0 at the house, 1 at the spawn),
+## before fire-rate bonuses. A gun with [member WeaponData.far_interval_penalty]
+## blends the interval itself. Everyone else keeps the rate-scale blend.
+static func base_shot_interval(weapon: WeaponData, distance_t: float) -> float:
+	if weapon == null:
+		return 1.0
+	var close_iv := 1.0 / maxf(weapon.shots_per_second, 0.05)
+	if not weapon.range_slowdown:
+		return close_iv
+	var t := clampf(distance_t, 0.0, 1.0)
+	var scale := far_rate_scale(weapon)
+	if weapon.far_interval_penalty > 0.0:
+		var far_iv := close_iv / maxf(scale, 0.05) + weapon.far_interval_penalty
+		return lerpf(close_iv, far_iv, t)
+	var rate_scale := lerpf(1.0, scale, t)
+	return close_iv / maxf(rate_scale, 0.05)
+
+
+## [param rate_mult] is 1 plus every fire-rate bonus. It divides the interval,
+## so a percentage applies to the close rate and to the far rate alike.
+static func aimed_rate(weapon: WeaponData, rate_mult: float, distance_t: float) -> float:
+	var interval := base_shot_interval(weapon, distance_t) / maxf(rate_mult, 0.05)
+	return 1.0 / maxf(interval, 0.02)
+
+
+static func far_shots_per_second(weapon: WeaponData) -> float:
+	return aimed_rate(weapon, 1.0, 1.0)
+
+
 static func rank_sum(player: PlayerState, weapon_id: String, effect: WeaponUpgradeData.Effect, catalog: Dictionary) -> float:
 	var total := 0.0
 	if player == null:
@@ -123,10 +152,18 @@ static func rate_blurb(weapon: WeaponData) -> String:
 	if weapon == null:
 		return ""
 	var close := weapon.shots_per_second
-	var scale := far_rate_scale(weapon)
-	if scale >= 0.999:
+	var far := far_shots_per_second(weapon)
+	if far >= close - 0.01:
 		return "%.2f shots/s at any range" % close
-	return "%.2f close / %.2f far shots/s" % [close, close * scale]
+	return "%.2f close / %.2f far shots/s" % [close, far]
+
+
+static func range_blurb(weapon: WeaponData) -> String:
+	if weapon == null or not weapon.range_slowdown:
+		return "No range slowdown"
+	if weapon.far_interval_penalty > 0.0:
+		return "Far %.2fs between shots" % base_shot_interval(weapon, 1.0)
+	return "Range slowdown to %d%%" % int(round(far_rate_scale(weapon) * 100.0))
 
 
 static func upgrade_effect_line(data: WeaponUpgradeData, stacks: int) -> String:

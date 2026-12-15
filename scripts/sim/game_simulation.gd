@@ -58,6 +58,9 @@ var next_projectile_id: int = 1
 var players: Array[PlayerState] = []
 var enemies: Array[EnemyState] = []
 var projectiles: Array[ProjectileState] = []
+## Shared window neighbours. Empty slots stay in the array so the shop and
+## the snapshot always have one row per upper window.
+var survivors: Array[SurvivorState] = []
 
 var rng := RandomNumberGenerator.new()
 ## Shot deviation only. Kept off [member rng] so a cone roll does not move spawns.
@@ -107,6 +110,7 @@ func setup(
 	players = []
 	enemies = []
 	projectiles = []
+	_reset_survivors()
 	events = []
 	level = 1
 	xp = 0.0
@@ -211,6 +215,7 @@ func tick(delta: float) -> void:
 	if phase == Phase.PREP:
 		phase_time += delta
 		_tick_players(delta, false)
+		_tick_survivors(delta, false)
 		if phase_time >= config.prep_seconds:
 			_begin_combat()
 		return
@@ -219,6 +224,7 @@ func tick(delta: float) -> void:
 	AbilityRules.tick_status(self, delta)
 	_move_enemies(delta)
 	_tick_players(delta, true)
+	_tick_survivors(delta, true)
 	_tick_projectiles(delta)
 	AbilityRules.tick_effects(self, delta)
 	_remove_dead()
@@ -303,25 +309,34 @@ func enemies_remaining() -> int:
 const AIM_FAR_SCALE := 0.67
 
 func aimed_shots_per_second(player: PlayerState, weapon: WeaponData, target: EnemyState) -> float:
+	if weapon == null:
+		return 0.05
 	var stacks := 1.0 + _stat_sum(player, UpgradeData.Stat.FIRE_RATE)
-	if weapon != null:
-		stacks += Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.FIRE_RATE, weapon_upgrades)
-	return weapon.shots_per_second * _aim_blend(player, target, Gunfire.far_rate_scale(weapon)) * stacks
+	stacks += Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.FIRE_RATE, weapon_upgrades)
+	return Gunfire.aimed_rate(weapon, stacks, aim_distance_t(player, target))
 
 func aim_rate_scale(player: PlayerState, target: EnemyState) -> float:
 	return _aim_blend(player, target, AIM_FAR_SCALE)
 
 func aim_scale_for(player: PlayerState, target: EnemyState, weapon: WeaponData) -> float:
-	return _aim_blend(player, target, Gunfire.far_rate_scale(weapon))
+	if weapon == null or player == null or target == null:
+		return 1.0
+	var close_iv := Gunfire.base_shot_interval(weapon, 0.0)
+	var interval := Gunfire.base_shot_interval(weapon, aim_distance_t(player, target))
+	return clampf(close_iv / maxf(interval, 0.0001), 0.05, 1.0)
 
 ## 0 at the house, 1 at the far spawn. Smoothstep, same curve as the fire-rate blend.
 func aim_distance_t(player: PlayerState, target: EnemyState) -> float:
 	if player == null or target == null:
 		return 0.0
-	var muzzle := muzzle_position(player)
+	return _distance_t_from(muzzle_position(player), target, player.x)
+
+func _distance_t_from(muzzle: Vector2, target: EnemyState, anchor_x: float) -> float:
+	if target == null:
+		return 0.0
 	var dist := muzzle.distance_to(_body_center(target))
-	var near_d := _aim_anchor(player, config.attack_line_y)
-	var far_d := _aim_anchor(player, config.spawn_y)
+	var near_d := _anchor_distance(muzzle, anchor_x, config.attack_line_y)
+	var far_d := _anchor_distance(muzzle, anchor_x, config.spawn_y)
 	if far_d <= near_d + 1.0:
 		return 0.0
 	var t := clampf((dist - near_d) / (far_d - near_d), 0.0, 1.0)
@@ -346,10 +361,10 @@ func _aim_blend(player: PlayerState, target: EnemyState, far_scale: float) -> fl
 		return 1.0
 	return lerpf(1.0, far_scale, aim_distance_t(player, target))
 
-func _aim_anchor(player: PlayerState, feet_y: float) -> float:
+func _anchor_distance(muzzle: Vector2, anchor_x: float, feet_y: float) -> float:
 	var height := 108.0 * config.depth_scale(feet_y)
-	var center := Vector2(player.x, feet_y - height * 0.45)
-	return muzzle_position(player).distance_to(center)
+	var center := Vector2(anchor_x, feet_y - height * 0.45)
+	return muzzle.distance_to(center)
 
 func muzzle_position(player: PlayerState) -> Vector2:
 	var weapon: WeaponData = weapons.get(player.weapon_id)
@@ -412,6 +427,7 @@ func snapshot() -> Dictionary:
 		"flares": AbilityRules._copy_rows(flares),
 		"splashes": AbilityRules._copy_rows(splashes),
 		"defenses": _defense_rows(),
+		"survivors": _survivor_rows(),
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -451,6 +467,12 @@ func apply_snapshot(data: Dictionary) -> void:
 				defense_state[defense_id] = {"owned": false, "hp": 0.0}
 			defense_state[defense_id]["owned"] = bool(row.get("owned", false))
 			defense_state[defense_id]["hp"] = float(row.get("hp", 0.0))
+	_reset_survivors()
+	if data.has("survivors"):
+		for row in data["survivors"]:
+			var state := SurvivorState.from_dict(row)
+			if state.slot >= 0 and state.slot < survivors.size():
+				survivors[state.slot] = state
 	players = []
 	for row in data["players"]:
 		players.append(PlayerState.from_dict(row))
@@ -727,6 +749,101 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			if player.ammo <= 0:
 				_begin_reload(player, weapon)
 
+
+func _tick_survivors(delta: float, allow_fire: bool) -> void:
+	var weapon := _survivor_weapon()
+	if weapon == null:
+		return
+	for survivor in survivors:
+		if not survivor.owned:
+			continue
+		survivor.cooldown = maxf(survivor.cooldown - delta, 0.0)
+		var recover := Gunfire.bloom_recover(weapon, 0.0)
+		survivor.bloom = maxf(survivor.bloom - recover * delta, 0.0)
+		var target: EnemyState = survivor_target(survivor) if allow_fire else null
+		if target == null:
+			survivor.no_target_time += delta
+		else:
+			survivor.no_target_time = 0.0
+		if survivor.reload_left > 0.0:
+			survivor.reload_left = maxf(survivor.reload_left - delta, 0.0)
+			if survivor.reload_left > 0.0:
+				continue
+			_finish_survivor_reload(survivor, weapon)
+		var mag := weapon.magazine_size
+		if mag > 0 and survivor.ammo <= 0:
+			_begin_survivor_reload(survivor, weapon)
+			continue
+		if mag > 0 and survivor.ammo < mag and survivor.no_target_time >= weapon.idle_reload_seconds:
+			_begin_survivor_reload(survivor, weapon)
+			continue
+		if not allow_fire or target == null or survivor.cooldown > 0.0:
+			continue
+		var muzzle := SurvivorLayout.muzzle_position(config, survivor.slot)
+		var distance_t := _distance_t_from(muzzle, target, SurvivorLayout.feet_position(config, survivor.slot).x)
+		var rate := Gunfire.aimed_rate(weapon, 1.0, distance_t)
+		_fire_survivor(survivor, target, weapon, muzzle, distance_t)
+		survivor.cooldown = 1.0 / maxf(rate, 0.01)
+		if mag > 0:
+			survivor.ammo -= 1
+			if survivor.ammo <= 0:
+				_begin_survivor_reload(survivor, weapon)
+
+
+func _fire_survivor(survivor: SurvivorState, target: EnemyState, weapon: WeaponData, muzzle: Vector2, distance_t: float) -> void:
+	var velocity := _aim_velocity(muzzle, target, weapon.projectile_speed)
+	var spread := deg_to_rad(Gunfire.cone_degrees(weapon, 0.0, 0.0, survivor.bloom, distance_t))
+	if spread > 0.0:
+		velocity = velocity.rotated(aim_rng.randf_range(-spread, spread))
+	var shot := ProjectileState.new()
+	shot.id = next_projectile_id
+	next_projectile_id += 1
+	shot.owner_id = SurvivorState.owner_id_for(survivor.slot)
+	shot.x = muzzle.x
+	shot.y = muzzle.y
+	shot.origin_x = muzzle.x
+	shot.origin_y = muzzle.y
+	shot.vx = velocity.x
+	shot.vy = velocity.y
+	shot.damage = weapon.damage
+	shot.pierce = weapon.base_pierce
+	shot.max_range = weapon.max_range
+	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
+	projectiles.append(shot)
+	var cap := Gunfire.bloom_cap(weapon, 0.0)
+	survivor.bloom = minf(survivor.bloom + Gunfire.bloom_kick(weapon, 0.0), cap)
+	events.append({
+		"kind": "shot",
+		"player_id": shot.owner_id,
+		"pos": muzzle,
+		"dir": velocity,
+		"crit": false,
+		"sound": weapon.shot_sound if weapon.shot_sound != "" else "shot",
+		"flash": shot.kind,
+		"spectral": false,
+	})
+
+
+func _begin_survivor_reload(survivor: SurvivorState, weapon: WeaponData) -> void:
+	if survivor.reload_left > 0.0 or weapon.magazine_size <= 0:
+		return
+	var duration := weapon.reload_seconds
+	if duration <= 0.0:
+		survivor.ammo = weapon.magazine_size
+		return
+	survivor.reload_duration = duration
+	survivor.reload_left = duration
+	events.append({"kind": "reload_started", "player_id": SurvivorState.owner_id_for(survivor.slot)})
+
+
+func _finish_survivor_reload(survivor: SurvivorState, weapon: WeaponData) -> void:
+	survivor.reload_left = 0.0
+	survivor.reload_duration = 0.0
+	survivor.ammo = weapon.magazine_size
+	survivor.no_target_time = 0.0
+	events.append({"kind": "reload_finished", "player_id": SurvivorState.owner_id_for(survivor.slot)})
+
+
 func _cool_bloom(player: PlayerState, weapon: WeaponData, delta: float) -> void:
 	var totals := Gunfire.accuracy_totals(player, weapon.id, weapon_upgrades)
 	var recover := Gunfire.bloom_recover(weapon, float(totals["recover"]))
@@ -942,6 +1059,10 @@ func _note_kill(enemy: EnemyState, owner_id: int) -> void:
 	var gained := _grant_xp(enemy, owner_id)
 	var coins := _grant_coins(enemy, owner_id)
 	AbilityRules.grant_charge(self, enemy, owner_id)
+	var shown := owner_id
+	var payer := _coin_player(owner_id)
+	if payer != null:
+		shown = payer.id
 	events.append({
 		"kind": "died",
 		"enemy_id": enemy.id,
@@ -950,7 +1071,7 @@ func _note_kill(enemy: EnemyState, owner_id: int) -> void:
 		"height": body_height_of(enemy),
 		"xp": gained,
 		"coins": coins,
-		"owner_id": owner_id,
+		"owner_id": shown,
 	})
 
 
@@ -1336,10 +1457,22 @@ func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 	var amount := Economy.coins_for(data, wave_index)
 	if amount <= 0:
 		return 0
-	var owner := player_by_id(owner_id)
+	var owner := _coin_player(owner_id)
 	if owner != null:
 		owner.coins += amount
 	return amount
+
+
+## A survivor's kill pays the defender who bought that window. Ability charge
+## stays with a real shooter: [method _note_kill] still passes the shot owner.
+func _coin_player(owner_id: int) -> PlayerState:
+	var owner := player_by_id(owner_id)
+	if owner != null:
+		return owner
+	var survivor := survivor_by_owner(owner_id)
+	if survivor == null:
+		return null
+	return player_by_id(survivor.buyer_id)
 
 
 func _gate_up() -> bool:
@@ -1764,6 +1897,108 @@ func command_repair(player_id: int, defense_id: String, full: bool) -> bool:
 	return true
 
 
+func survivor_count() -> int:
+	var count := 0
+	for survivor in survivors:
+		if survivor.owned:
+			count += 1
+	return count
+
+
+func survivor_price() -> int:
+	return SurvivorLayout.price_for_count(survivor_count())
+
+
+func survivor_by_owner(owner_id: int) -> SurvivorState:
+	var slot := SurvivorState.slot_from_owner(owner_id)
+	if slot < 0 or slot >= survivors.size():
+		return null
+	var survivor := survivors[slot]
+	if not survivor.owned:
+		return null
+	return survivor
+
+
+## Closest to the house among enemies this window can reach.
+## Ties go to the body nearer the window, so two at the same depth can split.
+func survivor_target(survivor: SurvivorState) -> EnemyState:
+	if survivor == null or not survivor.owned:
+		return null
+	var weapon := _survivor_weapon()
+	if weapon == null:
+		return null
+	var muzzle := SurvivorLayout.muzzle_position(config, survivor.slot)
+	var reach := weapon.max_range if weapon.max_range > 0.0 else 1500.0
+	var best: EnemyState = null
+	var best_y := INF
+	var best_d := INF
+	for enemy in enemies:
+		if enemy.hp <= 0.0 or not _engageable(enemy):
+			continue
+		var dist := muzzle.distance_to(_body_center(enemy))
+		if dist > reach:
+			continue
+		if enemy.y < best_y - 0.01 or (absf(enemy.y - best_y) <= 0.01 and dist < best_d):
+			best = enemy
+			best_y = enemy.y
+			best_d = dist
+	return best
+
+
+func command_buy_survivor(player_id: int) -> bool:
+	if phase != Phase.SHOP:
+		return false
+	var player := player_by_id(player_id)
+	if player == null or not player.active:
+		return false
+	var slot := -1
+	for survivor in survivors:
+		if not survivor.owned:
+			slot = survivor.slot
+			break
+	if slot < 0:
+		return false
+	var cost := survivor_price()
+	if cost <= 0 or player.coins < cost:
+		return false
+	player.coins -= cost
+	var bought := survivors[slot]
+	var weapon := _survivor_weapon()
+	bought.owned = true
+	bought.buyer_id = player.id
+	bought.ammo = weapon.magazine_size if weapon != null else 8
+	bought.reload_left = 0.0
+	bought.reload_duration = 0.0
+	bought.cooldown = 0.0
+	bought.bloom = 0.0
+	bought.no_target_time = 0.0
+	purchase_log.append("buy survivor %d" % slot)
+	events.append({"kind": "purchase", "player_id": player.id, "id": str(slot), "what": "survivor"})
+	return true
+
+
+func _survivor_weapon() -> WeaponData:
+	return weapons.get(config.starting_weapon_id) as WeaponData
+
+
+func _reset_survivors() -> void:
+	survivors = []
+	var weapon := _survivor_weapon()
+	var mag := weapon.magazine_size if weapon != null else 8
+	for i in SurvivorLayout.slot_count():
+		var state := SurvivorState.new()
+		state.slot = i
+		state.ammo = mag
+		survivors.append(state)
+
+
+func _survivor_rows() -> Array:
+	var rows: Array = []
+	for survivor in survivors:
+		rows.append(survivor.to_dict())
+	return rows
+
+
 func command_shop(player_id: int, action: String, id: String, full: bool = true) -> bool:
 	match action:
 		"weapon":
@@ -1774,6 +2009,8 @@ func command_shop(player_id: int, action: String, id: String, full: bool = true)
 			return command_buy_defense(player_id, id)
 		"repair":
 			return command_repair(player_id, id, full)
+		"survivor":
+			return command_buy_survivor(player_id)
 		"ability":
 			return command_switch_ability(player_id, id)
 		"ability_upgrade":

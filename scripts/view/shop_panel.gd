@@ -74,6 +74,7 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 		parts.append("%s:%d" % [id, int(player.gun_ranks[id])])
 	for id in ["boards", "gate"]:
 		parts.append("%s:%s:%.0f" % [id, "1" if _sim.defense_owned(id) else "0", _sim.defense_hp(id)])
+	parts.append("survivors:%d" % _sim.survivor_count())
 	parts.append(player.ability_id)
 	var ability_ids: Array = player.ability_ranks.keys()
 	ability_ids.sort()
@@ -291,11 +292,11 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Button:
 	var owned := player.owned_weapons.has(data.id)
 	var equipped := player.weapon_id == data.id
 	var text := data.display_name
-	var far_scale := Gunfire.far_rate_scale(data)
+	var far_rate := Gunfire.far_shots_per_second(data)
 	var rate := "%.2f/s" % data.shots_per_second
-	if far_scale < 0.999:
-		rate = "%.2f–%.2f/s" % [data.shots_per_second * far_scale, data.shots_per_second]
-	var detail := "%d dmg   %s   mag %d   ±%.1f°" % [int(round(data.damage)), rate, data.magazine_size, data.spread_degrees]
+	if far_rate < data.shots_per_second - 0.01:
+		rate = "%.2f–%.2f/s" % [data.shots_per_second, far_rate]
+	var detail := "%d dmg   %s   mag %d   %.2fs   ±%.1f°" % [int(round(data.damage)), rate, data.magazine_size, data.reload_seconds, data.spread_degrees]
 	if data.base_pierce > 0:
 		detail += "   pierce %d" % data.base_pierce
 	var action := "In hand"
@@ -393,6 +394,8 @@ func _fill_defenses(player: PlayerState) -> void:
 		if data == null:
 			continue
 		_defenses.add_child(_defense_card(player, data))
+	_defenses.add_child(_label("Survivors", 26, Color("2A1C16")))
+	_defenses.add_child(_survivor_card(player))
 
 
 func _defense_card(player: PlayerState, data: DefenseData) -> Control:
@@ -411,7 +414,7 @@ func _defense_card(player: PlayerState, data: DefenseData) -> Control:
 		enabled = false
 	elif not enabled:
 		action = "Need %d" % data.price
-	var button := _card(data.display_name, detail, action, enabled, Color("8A5A32") if data.id == "boards" else Color("5C6A78"), 200, 440)
+	var button := _card(data.display_name, detail, action, enabled, Color("8A5A32") if data.id == "boards" else Color("5C6A78"), 148, 440)
 	if enabled:
 		var picked := data.id
 		button.pressed.connect(func() -> void:
@@ -429,6 +432,45 @@ func _defense_card(player: PlayerState, data: DefenseData) -> Control:
 	repairs.add_child(_repair_button(data.id, "Repair all  %d" % full, true, full > 0 and player.coins >= full))
 	box.add_child(repairs)
 	return box
+
+
+func _survivor_card(player: PlayerState) -> Button:
+	var owned := _sim.survivor_count()
+	var total := SurvivorLayout.slot_count()
+	var weapon: WeaponData = _sim.weapons.get(_sim.config.starting_weapon_id)
+	var rate := "2.55–0.92/s"
+	var reload := "2.30s"
+	if weapon != null:
+		var far := Gunfire.far_shots_per_second(weapon)
+		rate = "%.2f–%.2f/s" % [weapon.shots_per_second, far]
+		reload = "%.2fs" % weapon.reload_seconds
+	var damage := 24
+	var magazine := 8
+	if weapon != null:
+		damage = int(round(weapon.damage))
+		magazine = weapon.magazine_size
+	var detail := "Upper windows. Starter pistol only, %d dmg, %s, mag %d, %s reload. No pistol upgrades." % [
+		damage,
+		rate,
+		magazine,
+		reload,
+	]
+	detail += "\n%d / %d standing." % [owned, total]
+	var action := "All windows"
+	var enabled := false
+	if owned < total:
+		var cost := _sim.survivor_price()
+		if player.coins >= cost:
+			action = "Buy  %d" % cost
+			enabled = true
+		else:
+			action = "Need %d" % cost
+	var button := _card("Survivor", detail, action, enabled, Color("6E3A28"), 168, 440)
+	if enabled:
+		button.pressed.connect(func() -> void:
+			_emit("survivor", "", true)
+		)
+	return button
 
 
 func _repair_button(id: String, text: String, full: bool, enabled: bool) -> Button:
