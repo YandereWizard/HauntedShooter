@@ -62,7 +62,7 @@ func spawn_xp(origin: Vector2, amount: float, audible: bool) -> void:
 			"xp": share,
 			"radius": radius,
 			"t": 0.0,
-			"dur": 0.56 + float((_seq + i) % 4) * 0.06,
+			"dur": 0.85 + float((_seq + i) % 4) * 0.08,
 			"audible": audible,
 		})
 	_seq += count

@@ -34,7 +34,7 @@ Kills fill one XP bar for the whole team. When anyone levels up, the hill pauses
 
 Settings (master volume and fullscreen), plus the last name, port, and join address, are saved in `user://settings.cfg`.
 
-The pistol is the only starter weapon. It fires at 6.1 shots per second, about 38% slower than the old 8.4, with an 8-round magazine and a 1.1 second reload. Reserve ammo does not run out.
+The pistol is the only starter weapon. It fires at 2.75 shots per second and hits for 28, so a regular zombie dies in two shots. The magazine is 8 rounds and a reload takes 1.9 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Fire Rate is still +6% a stack (five stacks is 2.75 to 3.58 shots/s). Reload Speed is still 12% a stack (four stacks cuts 1.9s to about 1.0s).
 
 ## Test
 
@@ -44,7 +44,7 @@ godot --headless --path . -s res://tests/smoke_test.gd
 godot --headless --path . -s res://tests/net_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. It also checks priority, snapshots, house bites, level-up, reload, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, and the wisp cap. Waves 1–5 are unchanged, and the house is meant to leave wave 5 between 25% and 75% health. Across the eight seeds, 3 to 5 should clear wave 20, at least six should reach wave 12, and at least one should fall on wave 16 or later. A passing run prints `SMOKE PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 20 waves for seeds 1–8. It also checks priority, snapshots, house bites, level-up, reload, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, and the wisp cap. Every seed should reach at least wave 10, at least six should reach wave 12, and 3 to 5 should clear wave 20. A passing run prints `SMOKE PASS`.
 
 `net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, a level-up that stays paused until every player picks, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click.
 
@@ -52,9 +52,9 @@ godot --headless --path . -s res://tests/net_test.gd
 
 | File | What it changes |
 | --- | --- |
-| `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed, and bite |
-| `assets/data/enemies/heavy_zombie.tres` | Heavy zombie |
-| `assets/data/enemies/fast_skeleton.tres` | Fast skeleton |
+| `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed (82), and bite |
+| `assets/data/enemies/heavy_zombie.tres` | Heavy zombie (speed 53, 84 health) |
+| `assets/data/enemies/fast_skeleton.tres` | Fast skeleton (speed 116) |
 | `assets/data/weapons/starter_pistol.tres` | Pistol damage, fire rate, bullet speed, magazine size, and reload time |
 | `assets/data/upgrades/*.tres` | Per-defender upgrades: effect, amount per stack, and max stacks |
 | `assets/data/progression.tres` | XP required for each level, and the base crit multiplier. The first seven steps are the original curve; later steps keep a defender gaining levels through wave 20 |
@@ -65,4 +65,4 @@ Waves, enemies, weapons, and upgrades are loaded from their folders in filename 
 
 ## Screenshots
 
-`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, and a wave 15+ fight (`wave_15.png`). Older solo captures (waves, wisps, reload, win, defeat) are in the same folder.
+`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). Older solo captures are in the same folder.

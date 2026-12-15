@@ -63,6 +63,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_late_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "pace" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_pace_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -283,7 +287,10 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					_sfx.play("shot", randf_range(0.94, 1.06))
 			"reload_started":
 				if audio:
-					_sfx.play("reload", 1.0)
+					_sfx.play("reload_click", 1.0)
+			"reload_finished":
+				if audio:
+					_sfx.play("reload_clack", 1.0)
 			"hit":
 				_fx.hit(event["pos"])
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
@@ -408,6 +415,61 @@ func _run_capture() -> void:
 	_force_loss_scene()
 	await _shot("07_defeat")
 	print("CAPTURE_DONE phase=", sim.phase)
+	get_tree().quit(0)
+
+func _run_pace_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_fast_forward(func() -> bool:
+		if sim.wave_index < 7 or sim.phase != GameSimulation.Phase.COMBAT:
+			return false
+		var climbing := 0
+		for enemy in sim.enemies:
+			if enemy.hp > 0.0 and not enemy.attacking and enemy.y < sim.config.spawn_y - 80.0:
+				climbing += 1
+		return climbing >= 3
+	, 40000)
+	print("pace fight wave=", sim.wave_index + 1, " enemies=", sim.enemies.size())
+	await _shot("pace_fight")
+	var walker: EnemyState = null
+	for enemy in sim.enemies:
+		if enemy.type_id == "regular_zombie" and enemy.hp > 0.0 and not enemy.attacking:
+			walker = enemy
+			break
+	if walker == null:
+		print("PACE_WALK_MISS")
+		get_tree().quit(1)
+		return
+	for player in sim.players:
+		player.weapon_id = ""
+	sim.projectiles.clear()
+	sim.enemies = [walker]
+	walker.hp = 5000.0
+	walker.attacking = false
+	walker.y = sim.config.spawn_y - 30.0
+	walker.x = 980.0
+	var view: EnemyView = _enemy_views.get(walker.id)
+	if view != null:
+		view._travel = 0.0
+		view._has_last = false
+	# One frame per half-step, so the contact foot can be checked against the ground.
+	var step := 8.0
+	for i in 8:
+		var start_y := walker.y
+		var guard := 0
+		while walker.y > start_y - step and not walker.attacking and guard < 180:
+			sim.tick(STEP)
+			sim.consume_events()
+			guard += 1
+		_sync_views()
+		_hud.refresh(sim)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var image := get_viewport().get_texture().get_image()
+		var name := "pace_step_%02d" % (i + 1)
+		image.save_png(ProjectSettings.globalize_path("res://docs/screenshots/%s.png" % name))
+		print("step ", i + 1, " x=", snapped(walker.x, 0.1), " y=", snapped(walker.y, 0.1), " travel_dy=", snapped(start_y - walker.y, 0.1))
+	print("PACE_CAPTURE_DONE")
 	get_tree().quit(0)
 
 func _run_late_capture() -> void:
