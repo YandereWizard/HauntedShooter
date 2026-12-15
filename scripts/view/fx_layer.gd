@@ -12,8 +12,11 @@ func clear() -> void:
 	_fades.clear()
 	queue_redraw()
 
-func muzzle(at: Vector2) -> void:
-	_flashes.append({"pos": at, "t": 0.0, "life": 0.16})
+func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN) -> void:
+	var dir := direction
+	if dir.length_squared() < 0.0001:
+		dir = Vector2.DOWN
+	_flashes.append({"pos": at, "dir": dir.normalized(), "t": 0.0, "life": 0.07})
 
 func hit(at: Vector2) -> void:
 	for i in 4:
@@ -85,14 +88,26 @@ func _draw() -> void:
 		color.a = alpha
 		draw_circle(bit["pos"], float(bit["r"]), color)
 	for flash in _flashes:
-		var alpha := 1.0 - float(flash["t"]) / float(flash["life"])
-		_draw_burst(flash["pos"], 18.0 + float(flash["t"]) * 80.0, Color(1, 0.95, 0.7, alpha))
+		_draw_muzzle(flash)
 
-func _draw_burst(center: Vector2, radius: float, color: Color) -> void:
-	var poly := PackedVector2Array()
-	for i in 8:
-		var angle := float(i) / 8.0 * TAU
-		var length := radius if i % 2 == 0 else radius * 0.4
-		poly.append(center + Vector2(cos(angle), sin(angle)) * length)
-	draw_colored_polygon(poly, color)
-	draw_circle(center, radius * 0.28, Color(1, 1, 0.85, color.a))
+func _draw_muzzle(flash: Dictionary) -> void:
+	# A short bright streak along the shot. A convex quad, so it stays a flash
+	# instead of a broken polygon beside the barrel.
+	var life := float(flash["life"])
+	var t := clampf(float(flash["t"]) / life, 0.0, 1.0)
+	var alpha := 1.0 - t
+	var pos: Vector2 = flash["pos"]
+	var dir: Vector2 = flash["dir"]
+	var side := Vector2(-dir.y, dir.x)
+	var length := lerpf(20.0, 8.0, t)
+	var base := pos - dir * 1.5
+	var tip := pos + dir * length
+	var quad := PackedVector2Array([
+		base + side * 3.4,
+		tip + side * 1.1,
+		tip - side * 1.1,
+		base - side * 3.4,
+	])
+	draw_colored_polygon(quad, Color(1.0, 0.82, 0.28, alpha))
+	draw_circle(pos, lerpf(5.5, 2.4, t), Color(1.0, 0.96, 0.75, alpha))
+	draw_circle(pos, lerpf(2.6, 1.2, t), Color(1.0, 1.0, 1.0, alpha))

@@ -14,7 +14,7 @@ From a terminal, if `godot` is on your PATH:
 godot --path .
 ```
 
-Left-click a monster to make it the priority target for about a second. After that, targeting returns to the nearest monster. Movement and firing are automatic. The defender stays on the rooftop deck. The walk lane is wide enough for four defenders later.
+Left-click a monster to make it the priority target for about a second. After that, targeting returns to the nearest monster. Movement and firing are automatic. The defender stays on the rooftop deck. The walk lane is about 500 pixels wide, enough for four defenders later.
 
 ## Test
 

@@ -16,8 +16,10 @@ func setup(id: int, art: Dictionary) -> void:
 	_attack_scale = float(art.get("attack_scale", 1.0))
 	_sprite = Sprite2D.new()
 	_sprite.centered = true
+	_sprite.z_as_relative = true
 	_sprite.z_index = 1
 	add_child(_sprite)
+	z_as_relative = false
 	z_index = 2000
 
 func sync(player: PlayerState, sim: GameSimulation) -> void:
@@ -48,6 +50,8 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	DrawUtil.ellipse(self, Vector2(0.0, 1.0), _height * 0.16, 4.0, Color(0, 0, 0, 0.28))
+	# Contact shadow on the planks behind the boots. The front railing draws later
+	# and in front, so the shadow stays on the deck instead of the roof slope.
+	DrawUtil.ellipse(self, Vector2(0.0, -18.0), _height * 0.12, 3.0, Color(0, 0, 0, 0.34))
 	if _sprite.texture == null:
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)

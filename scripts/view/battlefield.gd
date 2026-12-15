@@ -143,7 +143,7 @@ func _apply_events(ev: Array, audio: bool) -> void:
 		var kind := str(event.get("kind", ""))
 		match kind:
 			"shot":
-				_fx.muzzle(event["pos"])
+				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN))
 				if audio:
 					_sfx.play("shot", randf_range(0.94, 1.06))
 			"hit":
