@@ -579,12 +579,12 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), int(event.get("player_id", -1)))
 				if audio:
 					var sound := str(event.get("sound", "shot"))
-					_sfx.play(sound if sound != "" else "shot", randf_range(0.94, 1.06))
+					_sfx.play_varied(sound if sound != "" else "shot")
 			"horde":
 				if audio:
 					var horde_sound := str(event.get("sound", ""))
 					if horde_sound != "":
-						_sfx.play(horde_sound, randf_range(0.96, 1.04))
+						_sfx.play_varied(horde_sound)
 			"tesla_arc", "tesla_sky":
 				if _tesla != null:
 					if kind == "tesla_sky":
@@ -593,15 +593,15 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						_tesla.arc(event)
 				if audio:
 					var zap := str(event.get("sound", "zap"))
-					_sfx.play(zap if zap != "" else "zap", randf_range(0.96, 1.04))
+					_sfx.play_varied(zap if zap != "" else "zap")
 			"reload_started":
 				# Survivors click as the reload starts. Defenders click when the
 				# view crosses the mag-in mark, so the sound matches the sheet.
 				if audio and int(event.get("player_id", -1)) < 0:
-					_sfx.play("reload_click", 1.0)
+					_sfx.play_varied("reload_click")
 			"reload_finished":
 				if audio:
-					_sfx.play("reload_clack", 1.0)
+					_sfx.play_varied("reload_clack")
 			"batch_fx":
 				if _batch != null:
 					_batch.burst(event)
@@ -612,7 +612,7 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if view != null:
 					view.punch()
 				if audio:
-					_sfx.play("hit", randf_range(0.92, 1.08))
+					_sfx.play_varied("hit")
 			"died":
 				var dying: EnemyView = _enemy_views.get(event["enemy_id"])
 				var tex: Texture2D = null
@@ -636,23 +636,23 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						var mine := killer == local_player_id or sim.players.size() <= 1
 						_coins.spawn(feet + Vector2(0.0, -height * 0.35), coins, mine, audio and mine)
 				if audio:
-					_sfx.play("death", randf_range(0.9, 1.05))
+					_sfx.play_varied("death")
 			"house_hit":
 				_environment.hurt()
 				_shake = 1.0
 				_fx.splinters(event["pos"])
 				if audio:
-					_sfx.play("house", randf_range(0.94, 1.06))
+					_sfx.play_varied("house")
 			"defense_hit":
 				_fx.splinters(event["pos"])
 				_shake = 0.45
 				if audio:
-					_sfx.play("house", randf_range(1.12, 1.28))
+					_sfx.play_varied("house", 1.2)
 			"ability":
 				if audio:
 					var sound := str(event.get("sound", ""))
 					if sound != "":
-						_sfx.play(sound, randf_range(0.96, 1.04))
+						_sfx.play_varied(sound)
 			"wave_started":
 				if audio:
 					_sfx.play("wave", 1.0)
@@ -2517,7 +2517,7 @@ func _shot_crop(name: String, rect: Rect2i) -> void:
 
 func _on_defender_mag_in(_player_id: int) -> void:
 	if _sfx != null:
-		_sfx.play("reload_click", 1.0)
+		_sfx.play_varied("reload_click")
 
 
 func _run_warden_capture() -> void:

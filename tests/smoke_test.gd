@@ -3257,8 +3257,8 @@ func _check_batch2(db: ContentDB) -> String:
 func _check_batch2_content(db: ContentDB) -> String:
 	var expected := {
 		"censer": [12.0, 5.0, 60, 2.0, 80, 8, 5],
-		"pumpkin": [120.0, 0.8, 3, 2.0, 90, 10, 6],
-		"organ": [46.0, 1.0, 5, 2.8, 110, 14, 7],
+		"pumpkin": [150.0, 0.8, 3, 1.75, 90, 10, 6],
+		"organ": [55.0, 1.0, 5, 2.5, 110, 14, 7],
 	}
 	for id in expected.keys():
 		var data: WeaponData = db.weapons.get(id)
@@ -3279,7 +3279,7 @@ func _check_batch2_content(db: ContentDB) -> String:
 			return "%s does not have two paths" % id
 	if not is_equal_approx(db.weapons["censer"].max_range, 260.0):
 		return "censer reach drifted"
-	if not is_equal_approx(db.weapons["pumpkin"].damage, 120.0):
+	if not is_equal_approx(db.weapons["pumpkin"].damage, 150.0):
 		return "pumpkin splash drifted"
 	var tesla: WeaponData = db.weapons["tesla"]
 	if tesla.damage != 52.0 or tesla.magazine_size != 5 or not is_equal_approx(tesla.reload_seconds, 3.5):
@@ -3382,7 +3382,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 		sim.tick(STEP)
 		if center.hp < 200.0:
 			break
-	if absf(200.0 - center.hp - 120.0) > 0.2 or absf(200.0 - beside.hp - 120.0) > 0.2 or outside.hp < 200.0:
+	if absf(200.0 - center.hp - 150.0) > 0.2 or absf(200.0 - beside.hp - 150.0) > 0.2 or outside.hp < 200.0:
 		return "pumpkin splash was %.1f / %.1f / %.1f" % [200.0 - center.hp, 200.0 - beside.hp, 200.0 - outside.hp]
 	player.gun_ranks["pumpkin_a1_gourds"] = 1
 	player.cooldown = 0.0
@@ -3393,7 +3393,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 		sim.tick(STEP)
 		if bigger.hp < 200.0:
 			break
-	if absf(200.0 - bigger.hp - 134.4) > 0.2:
+	if absf(200.0 - bigger.hp - 168.0) > 0.2:
 		return "bigger gourds dealt %.2f" % (200.0 - bigger.hp)
 	sim.phase = GameSimulation.Phase.SHOP
 	player.gun_offers = ["organ"]
@@ -3411,7 +3411,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 	var wide := _foe(22, muzzle.x + 220.0, muzzle.y + 420.0, 200.0)
 	sim.enemies = [front, wide]
 	sim.tick(STEP)
-	if absf(200.0 - front.hp - 46.0) > 0.2 or wide.hp < 200.0:
+	if absf(200.0 - front.hp - 55.0) > 0.2 or wide.hp < 200.0:
 		return "organ wave was %.1f and the miss was %.1f" % [200.0 - front.hp, 200.0 - wide.hp]
 	if absf(front.y - y0 - 45.0) > 0.6:
 		return "organ push was %.1f" % (front.y - y0)
@@ -3848,9 +3848,9 @@ func _check_batch_guns(db: ContentDB) -> String:
 		return "shotgun should not slow down at range"
 	if revolver.shop_price != 60 or revolver.unlock_wave != 4 or revolver.magazine_size != 6:
 		return "revolver price, unlock, or cylinder drifted"
-	if not is_equal_approx(revolver.damage, 45.0) or not is_equal_approx(revolver.shots_per_second, 1.6):
+	if not is_equal_approx(revolver.damage, 54.0) or not is_equal_approx(revolver.shots_per_second, 1.6):
 		return "revolver damage or rate drifted"
-	if not is_equal_approx(revolver.reload_seconds, 2.6) or not is_equal_approx(revolver.far_rate_scale, 0.8125):
+	if not is_equal_approx(revolver.reload_seconds, 2.2) or not is_equal_approx(revolver.far_rate_scale, 0.8125):
 		return "revolver reload or far rate drifted"
 	if blunder.shop_price != 65 or blunder.unlock_wave != 5 or blunder.magazine_size != 1:
 		return "blunderbuss price, unlock, or shell drifted"
@@ -3954,16 +3954,16 @@ func _check_batch_guns(db: ContentDB) -> String:
 	if sim.projectiles.is_empty():
 		return "revolver did not fire the last round"
 	var round_damage := sim.projectiles[0].damage
-	if absf(round_damage - 90.0) > 0.5:
-		return "sixth shot damage %.1f, wanted 90" % round_damage
+	if absf(round_damage - 108.0) > 0.5:
+		return "sixth shot damage %.1f, wanted 108" % round_damage
 	var spirit := sim.enemies[0]
 	for _i in 90:
 		if spirit.hp < 500.0:
 			break
 		sim.tick(STEP)
 	var dealt := 500.0 - spirit.hp
-	if absf(dealt - 112.5) > 1.0:
-		return "silver round dealt %.1f to a banshee, wanted 112.5" % dealt
+	if absf(dealt - 135.0) > 1.0:
+		return "silver round dealt %.1f to a banshee, wanted 135" % dealt
 	player.owned_weapons.append("blunderbuss")
 	player.loadout = ["blunderbuss", "shotgun"]
 	if not sim.command_equip(player.id, "blunderbuss"):

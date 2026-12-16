@@ -68,7 +68,7 @@ func _land(coin: Dictionary) -> void:
 	if _since < 0.08:
 		return
 	_since = 0.0
-	_sfx.play("coin", randf_range(0.96, 1.08))
+	_sfx.play_varied("coin")
 
 
 func _draw() -> void:
