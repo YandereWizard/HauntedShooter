@@ -123,7 +123,7 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 			var totals := Gunfire.accuracy_totals(player, weapon.id, sim.weapon_upgrades)
 			cap = maxf(Gunfire.bloom_cap(weapon, float(totals["cap_cut"])), 0.05)
 		_reticle_heat = clampf(player.bloom / cap, 0.0, 1.0)
-		_show_reticle = player.active and OS.get_environment("HAUNTED_CAPTURE") != "tesla"
+		_show_reticle = player.active and ShotStyle.testing() and OS.get_environment("HAUNTED_CAPTURE") != "tesla"
 		if not _reloading:
 			var aim_scale := sim.aim_scale_for(player, target, weapon)
 			var full := 0.36

@@ -31,6 +31,7 @@ var _port_edit: LineEdit
 var _address_edit: LineEdit
 var _name_edit: LineEdit
 var _codex: Control
+var _testing_toast: Label
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
@@ -55,7 +56,7 @@ func _ready() -> void:
 	elif OS.get_environment("HAUNTED_CAPTURE") == "tesla_menu":
 		_capture = true
 		_tour_tesla()
-	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla" or OS.get_environment("HAUNTED_CAPTURE") == "offers" or OS.get_environment("HAUNTED_CAPTURE") == "boards" or OS.get_environment("HAUNTED_CAPTURE") == "smg" or OS.get_environment("HAUNTED_CAPTURE") == "finale":
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla" or OS.get_environment("HAUNTED_CAPTURE") == "offers" or OS.get_environment("HAUNTED_CAPTURE") == "boards" or OS.get_environment("HAUNTED_CAPTURE") == "smg" or OS.get_environment("HAUNTED_CAPTURE") == "finale" or OS.get_environment("HAUNTED_CAPTURE") == "testing":
 		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
@@ -130,9 +131,16 @@ func _build_ui() -> void:
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body.add_theme_constant_override("separation", 14)
 	_panel.add_child(_body)
+	_testing_toast = preload("res://scripts/view/testing_toast.gd").new()
+	_testing_toast.name = "TestingToast"
+	_ui.add_child(_testing_toast)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _capture:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_F3:
+		_toggle_testing()
+		get_viewport().set_input_as_handled()
 		return
 	if _screen == "weapons":
 		if event.is_action_pressed("ui_cancel"):
@@ -198,6 +206,13 @@ func _show_weapons() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus != null:
 		focus.release_focus()
+
+func _toggle_testing() -> void:
+	Net.set_testing(not Net.testing)
+	if _testing_toast != null:
+		_testing_toast.call("flash", Net.testing)
+	preload("res://scripts/view/settings_form.gd").sync_testing(self)
+
 
 func _show_settings() -> void:
 	_screen = "settings"

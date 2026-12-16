@@ -61,6 +61,7 @@ var _waiting: Label
 var _speed_badge: PanelContainer
 var _speed_label: Label
 var _hint_speed: Label
+var _testing_toast: Label
 var _fps_label: Label
 var _gear: Button
 var _hud_left: VBoxContainer
@@ -170,7 +171,8 @@ func refresh(sim: GameSimulation) -> void:
 		ability_picker.refresh(sim, local_player_id)
 	var shopping := sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK
 	if _hint_speed != null and not _menu_open:
-		_hint_speed.visible = not shopping and not (_sim.phase == GameSimulation.Phase.WON or _sim.phase == GameSimulation.Phase.LOST)
+		var over := _sim.phase == GameSimulation.Phase.WON or _sim.phase == GameSimulation.Phase.LOST
+		_hint_speed.visible = ShotStyle.testing() and not shopping and not over
 
 	var show_banner := sim.phase == GameSimulation.Phase.PREP
 	_banner.visible = show_banner
@@ -963,7 +965,13 @@ func set_match_chrome(menu_open: bool, banner: String, speed: int) -> void:
 	if _gear != null:
 		_gear.visible = not menu_open and not ended
 	if _hint_speed != null:
-		_hint_speed.visible = not menu_open and banner == "" and not ended and not _shopping()
+		_hint_speed.visible = ShotStyle.testing() and not menu_open and banner == "" and not ended and not _shopping()
+	if _pause_body != null and overlay_mode != "leave":
+		var body := "The hill holds still for everyone.\nSpace or Y swaps guns."
+		if ShotStyle.testing():
+			body += "\nF2: speed"
+		if _pause_body.text != body:
+			_pause_body.text = body
 	if _pause_root != null:
 		_pause_root.visible = menu_open
 	if _remote_root != null:
@@ -1028,6 +1036,18 @@ func _build_chrome() -> void:
 	_fps_label.visible = false
 	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fps_label)
+	_testing_toast = preload("res://scripts/view/testing_toast.gd").new()
+	_testing_toast.name = "TestingToast"
+	add_child(_testing_toast)
+
+
+func flash_testing(on: bool) -> void:
+	if _testing_toast != null:
+		_testing_toast.call("flash", on)
+
+
+func sync_testing_switch() -> void:
+	preload("res://scripts/view/settings_form.gd").sync_testing(self)
 
 func _build_pause() -> void:
 	_pause_root = Control.new()
@@ -1062,7 +1082,7 @@ func _build_pause() -> void:
 	_pause_title = _label("Paused", 46)
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_page.add_child(_pause_title)
-	_pause_body = _label("The hill holds still for everyone.\nSpace or Y swaps guns.\nF2: speed", 22)
+	_pause_body = _label("The hill holds still for everyone.\nSpace or Y swaps guns.", 22)
 	_pause_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pause_body.custom_minimum_size = Vector2(440, 0)

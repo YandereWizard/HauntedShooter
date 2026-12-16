@@ -42,6 +42,15 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 		Net.show_fps = on
 		Net.save_settings()
 	))
+	var testing := _check("Testing", Net.testing, func(on: bool) -> void:
+		Net.set_testing(on)
+	)
+	testing.name = "TestingSwitch"
+	box.add_child(testing)
+	var testing_note := UiKit.label("Aim cone and loud tracers. F3 toggles this.", 18, Color("CDB892"))
+	testing_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	testing_note.custom_minimum_size = Vector2(440, 0)
+	box.add_child(testing_note)
 	# Build the button before the handler. A lambda captures locals when it is
 	# created, so a handler passed into UiKit.button() would still see null.
 	var speed_button := UiKit.button(_speed_caption(_displayed_speed(shown_speed), speed_locked), func() -> void:
@@ -61,6 +70,22 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls.custom_minimum_size = Vector2(440, 0)
 	box.add_child(controls)
+
+static func sync_testing(root: Node) -> void:
+	var button := _find_testing_switch(root)
+	if button != null:
+		button.set_pressed_no_signal(Net.testing)
+
+
+static func _find_testing_switch(node: Node) -> CheckButton:
+	if node is CheckButton and node.name == "TestingSwitch":
+		return node
+	for child in node.get_children():
+		var found := _find_testing_switch(child)
+		if found != null:
+			return found
+	return null
+
 
 static func _speed_caption(speed: int, locked: bool) -> String:
 	if locked:

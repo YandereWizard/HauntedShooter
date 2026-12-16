@@ -210,6 +210,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS 2x reaches the same state in half the wall frames")
+	var testing_error := _check_testing_visuals(db)
+	if testing_error != "":
+		push_error(testing_error)
+		failed = true
+	else:
+		print("PASS testing toggle hides the cone and persists")
 	if failed:
 		print("SMOKE FAIL")
 		return 1
@@ -1130,6 +1136,120 @@ func _choose_upgrade(sim: GameSimulation) -> bool:
 			best_rank = rank
 			best = i
 	return sim.command_choose(player.id, best)
+
+## The aim cone follows the Testing switch, and the switch round-trips through settings.cfg.
+## Quiet tracers are shorter than the loud ones and pick up the shooter's coat.
+func _check_testing_visuals(db: ContentDB) -> String:
+	var net := root.get_node_or_null("Net")
+	if net == null:
+		return "Net autoload is missing"
+	var style = load("res://scripts/view/shot_style.gd")
+	if style == null:
+		return "shot style did not load"
+	var saved_testing := bool(net.get("testing"))
+	var file := ConfigFile.new()
+	var settings_path := "user://settings.cfg"
+	file.load(settings_path)
+	if file.has_section_key("video", "testing"):
+		file.erase_section_key("video", "testing")
+		file.save(settings_path)
+	net.set("testing", true)
+	style.enabled = true
+	net.call("load_settings")
+	if bool(net.get("testing")) or style.testing():
+		_restore_testing(net, style, saved_testing)
+		return "testing defaults on when settings.cfg has no testing key"
+	net.call("set_testing", true)
+	net.set("testing", false)
+	style.enabled = false
+	net.call("load_settings")
+	if not bool(net.get("testing")) or not style.testing():
+		_restore_testing(net, style, saved_testing)
+		return "turning testing on did not persist"
+	net.call("set_testing", false)
+	net.set("testing", true)
+	style.enabled = true
+	net.call("load_settings")
+	if bool(net.get("testing")) or style.testing():
+		_restore_testing(net, style, saved_testing)
+		return "turning testing off did not persist"
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, 2, 2, db.upgrades, db.progression, db.weapon_upgrades, db.defenses)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.players[0].coat = 0
+	sim.players[1].coat = 1
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.active = true
+	var foe := EnemyState.new()
+	foe.id = 41
+	foe.type_id = "regular_zombie"
+	foe.x = player.x + 12.0
+	foe.y = sim.config.attack_line_y + 220.0
+	foe.hp = 9000.0
+	foe.slot_x = foe.x
+	sim.enemies = [foe]
+	player.priority_enemy_id = foe.id
+	player.priority_time = 2.0
+	if sim.current_target(player) == null:
+		_restore_testing(net, style, saved_testing)
+		return "testing check had no target to aim at"
+	var idle := load("res://assets/art/characters/player_idle.png") as Texture2D
+	var shoot := load("res://assets/art/characters/player_shoot.png") as Texture2D
+	if idle == null or shoot == null:
+		_restore_testing(net, style, saved_testing)
+		return "testing check is missing the defender sprites"
+	var view_script = load("res://scripts/view/player_view.gd")
+	var view = view_script.new()
+	view.setup(player.id, {"idle": [idle], "walk": [idle], "attack": [shoot]})
+	root.add_child(view)
+	net.call("set_testing", false)
+	view.sync(player, sim)
+	if bool(view.get("_show_reticle")):
+		view.free()
+		_restore_testing(net, style, saved_testing)
+		return "the aim cone draws while testing is off"
+	net.call("set_testing", true)
+	view.sync(player, sim)
+	if not bool(view.get("_show_reticle")):
+		view.free()
+		_restore_testing(net, style, saved_testing)
+		return "the aim cone hides while testing is on"
+	view.free()
+	var layer = ProjectileLayerScript.new()
+	var shot := ProjectileState.new()
+	shot.kind = "smg"
+	shot.owner_id = 1
+	shot.vx = 10.0
+	shot.vy = 720.0
+	var look: Dictionary = layer._look(shot)
+	if float(look["length"]) < 30.0 or float(look["trail"]) < 100.0:
+		_restore_testing(net, style, saved_testing)
+		return "the loud SMG streak changed"
+	var quiet: Dictionary = style.quiet_metrics(look, "smg", false, 1, sim)
+	if float(quiet["length"]) >= float(look["length"]) or float(quiet["length"]) > 34.0 or float(quiet["width"]) > 2.4 or float(quiet["length"]) < 18.0:
+		_restore_testing(net, style, saved_testing)
+		return "the quiet SMG streak is not a short visible dash (%.1f x %.1f)" % [float(quiet["length"]), float(quiet["width"])]
+	var other: Dictionary = style.quiet_metrics(look, "smg", false, 2, sim)
+	var mine: Color = quiet["color"]
+	var theirs: Color = other["color"]
+	if is_equal_approx(mine.r, theirs.r) and is_equal_approx(mine.g, theirs.g) and is_equal_approx(mine.b, theirs.b):
+		_restore_testing(net, style, saved_testing)
+		return "two coats share one tracer tint"
+	var pellet_look := {"length": 16.0, "width": 3.5, "color": Color("E8C070"), "tip": Color.WHITE}
+	var pellet: Dictionary = style.quiet_metrics(pellet_look, "pellet", false, 1, sim)
+	if float(pellet["length"]) > 16.5:
+		_restore_testing(net, style, saved_testing)
+		return "a pellet streak stayed long enough to smear a volley"
+	_restore_testing(net, style, saved_testing)
+	return ""
+
+
+func _restore_testing(net: Node, style, saved: bool) -> void:
+	net.call("set_testing", saved)
+	style.enabled = saved
+
 
 func _fresh(db: ContentDB, seed_value: int) -> GameSimulation:
 	var sim := GameSimulation.new()
