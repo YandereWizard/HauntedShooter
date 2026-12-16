@@ -18,6 +18,7 @@ var _has_last := false
 ## Planted sole of the frame on screen, in this node's space. The shadow sits on it.
 var _foot := Vector2.ZERO
 var _stunned := false
+var _frazzled := false
 
 static var _sole_cache: Dictionary = {}
 
@@ -81,8 +82,12 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_sprite.position = Vector2.ZERO
 	_foot = Vector2((sole.x - tex_w * 0.5) * fitted, 0.0)
 	var tint := Color.WHITE
-	_stunned = enemy.stun_left > 0.0
-	if enemy.stun_left > 0.0:
+	var bolt := TeslaGun.sprite_tint(sim, enemy)
+	_frazzled = TeslaGun.frazzle_left(sim, enemy) > 0.0
+	_stunned = enemy.stun_left > 0.0 and not _frazzled
+	if bolt.a > 0.0:
+		tint = bolt
+	elif enemy.stun_left > 0.0:
 		tint = Color(1.45, 1.2, 0.5)
 	elif enemy.slow_left > 0.0:
 		tint = Color(0.7, 0.86, 1.2)
@@ -165,3 +170,9 @@ func _draw() -> void:
 		var head := Vector2(_foot.x, -_shown_height * 0.92)
 		draw_circle(head, 6.0, Color("FFE08A"))
 		draw_arc(head, 6.0, 0.0, TAU, 12, Color("8A4E16"), 2.0, true)
+	if _frazzled:
+		var scalp := Vector2(_foot.x, -_shown_height * 0.98)
+		for i in 5:
+			var spread := float(i - 2) * 6.0
+			var tip := scalp + Vector2(spread, -14.0 - float(absi(i - 2)) * 3.0)
+			draw_line(scalp + Vector2(spread * 0.25, -2.0), tip, Color("D6FF6A"), 2.2, true)

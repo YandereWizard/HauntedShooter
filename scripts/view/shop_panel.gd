@@ -161,7 +161,7 @@ func _build() -> void:
 	_ready_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_ready_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ready_row.add_theme_constant_override("separation", 18)
-	_ready_row.custom_minimum_size = Vector2(0, 36)
+	_ready_row.custom_minimum_size = Vector2(0, 24)
 	column.add_child(_ready_row)
 	var button_row := CenterContainer.new()
 	button_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -260,18 +260,46 @@ func _fill_guns(player: PlayerState) -> void:
 			return a < b
 		return left.slot < right.slot
 	)
+	var guns: Array[WeaponData] = []
 	for id in ids:
 		var data: WeaponData = _sim.weapons[id]
 		if data.slot <= 0 and data.shop_price <= 0 and id != _sim.config.starting_weapon_id:
 			continue
-		_guns.add_child(_gun_card(player, data))
+		guns.append(data)
+	# Four guns plus a replace prompt no longer fit in one column.
+	if guns.size() >= 4:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		for data in guns:
+			var card := _gun_card(player, data, true)
+			card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			grid.add_child(card)
+		_guns.add_child(grid)
+	else:
+		for data in guns:
+			_guns.add_child(_gun_card(player, data))
 	var hint := _label("Space or Y swaps", 22, Color("5C4030"))
 	_guns.add_child(hint)
+	var equipped: WeaponData = _sim.weapons.get(player.weapon_id)
+	if equipped != null and WeaponPaths.has_paths(_sim.weapon_upgrades, equipped.id):
+		_guns.add_child(WeaponPathPanel.respec_card(player, equipped, _sim.weapon_upgrades, on_action))
 
 
-func _gun_card(player: PlayerState, data: WeaponData) -> Control:
+func _gun_card(player: PlayerState, data: WeaponData, narrow: bool = false) -> Control:
 	var spec: Dictionary = _Offers.gun(_sim, player, data)
+	if narrow:
+		spec["min_size"] = Vector2(210, 0)
+		spec["title_size"] = 20
+		spec["summary_size"] = 16
 	var owned := player.owned_weapons.has(data.id)
+	if not owned and data.unlock_wave > 0 and not _sim.weapon_unlocked(data):
+		spec["state"] = "locked"
+		spec["action"] = "Unlocks wave %d" % data.unlock_wave
+		spec["price"] = ""
+		return _offer(spec, "weapon", data.id, false)
 	var carried := player.loadout.find(data.id)
 	var in_hand := carried >= 0 and carried == player.active_slot
 	if in_hand:
@@ -297,18 +325,21 @@ func _gun_card(player: PlayerState, data: WeaponData) -> Control:
 	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	block.add_theme_constant_override("separation", 6)
 	block.add_child(_offer(spec, "equip" if owned else "weapon", data.id, false))
-	block.add_child(_replace_row(player, data, owned))
+	block.add_child(_replace_row(player, data, owned, narrow))
 	return block
 
 
-func _replace_row(player: PlayerState, data: WeaponData, owned: bool) -> VBoxContainer:
+func _replace_row(player: PlayerState, data: WeaponData, owned: bool, narrow: bool = false) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 4)
-	column.add_child(_label("Replace which gun?", 22, Color("2A1C16")))
+	column.add_theme_constant_override("separation", 2 if narrow else 4)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6 if narrow else 8)
+	if narrow:
+		column.add_child(_label("Replace which gun?", 15, Color("2A1C16")))
+	else:
+		row.add_child(_label("Replace which gun?", 18, Color("2A1C16")))
 	for i in 2:
 		var slot_index := i
 		var picked := data.id
@@ -316,8 +347,9 @@ func _replace_row(player: PlayerState, data: WeaponData, owned: bool) -> VBoxCon
 		var button := Button.new()
 		button.text = _weapon_name(_loadout_id(player, i))
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(210, 44)
-		button.add_theme_font_size_override("font_size", 18)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(0, 32 if narrow else 36)
+		button.add_theme_font_size_override("font_size", 14 if narrow else 16)
 		button.add_theme_color_override("font_color", Color("2A1C16"))
 		button.add_theme_color_override("font_hover_color", Color("2A1C16"))
 		button.add_theme_stylebox_override("normal", _slot_style(Color("E7D3A1"), Color("8A4E16")))
@@ -354,9 +386,14 @@ func _fill_upgrades(player: PlayerState) -> void:
 		title = "%s upgrades" % weapon.display_name
 	_upgrades.add_child(_label(title, 26, Color("2A1C16")))
 	var ids: Array = []
+	var path_ids: Array = []
 	for id in _sim.weapon_upgrades.keys():
 		var data: WeaponUpgradeData = _sim.weapon_upgrades[id]
-		if data != null and data.weapon_id == player.weapon_id:
+		if data == null or data.weapon_id != player.weapon_id:
+			continue
+		if data.path_id != "":
+			path_ids.append(data.id)
+		else:
 			ids.append(data.id)
 	ids.sort_custom(func(a: String, b: String) -> bool:
 		var left: WeaponUpgradeData = _sim.weapon_upgrades[a]
@@ -365,8 +402,12 @@ func _fill_upgrades(player: PlayerState) -> void:
 			return a < b
 		return int(left.effect) < int(right.effect)
 	)
-	if ids.is_empty():
+	if ids.is_empty() and path_ids.is_empty():
 		_upgrades.add_child(_label("This gun has no shop upgrades.", 20, Color("6B4A28")))
+		return
+	if not path_ids.is_empty() and weapon != null:
+		_upgrades.add_child(WeaponPathPanel.shop_block(player, weapon, _sim.weapon_upgrades, on_action))
+	if ids.is_empty():
 		return
 	var grid := VBoxContainer.new()
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE

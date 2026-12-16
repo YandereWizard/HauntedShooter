@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "tesla"
+display_name = "Tesla Coil"
+damage = 22.0
+shots_per_second = 2.0
+far_rate_scale = 1.0
+projectile_speed = 0.0
+max_range = 1500.0
+magazine_size = 40
+reload_seconds = 2.2
+idle_reload_seconds = 2.0
+base_pierce = 0
+spread_degrees = 1.15
+spread_far_degrees = 2.6
+bloom_per_shot = 0.4
+bloom_max = 1.1
+bloom_recover = 2.4
+range_slowdown = false
+shop_price = 100
+slot = 4
+muzzle_forward = 20.3
+muzzle_height_frac = 0.313
+shot_sound = "zap"
+flash_style = "tesla"
+unlock_wave = 12
+respec_price = 25
+tagline = "22 dmg, 2 arcs/s, charge 40, chains 2. No range slowdown."

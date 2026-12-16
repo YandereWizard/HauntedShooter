@@ -38,6 +38,8 @@ var _title_size := 24
 var _summary_size := 18
 var _action_size := 22
 var _min_size := Vector2(320, 140)
+var _compact := false
+var _inline_pips := false
 var _hover := false
 var _preview_hover := false
 var _info_hot := false
@@ -84,6 +86,8 @@ func configure(spec: Dictionary) -> void:
 	_title_size = int(spec.get("title_size", 24))
 	_summary_size = int(spec.get("summary_size", 18))
 	_action_size = int(spec.get("action_size", 22))
+	_compact = bool(spec.get("compact", false))
+	_inline_pips = bool(spec.get("inline_pips", false))
 	var asked: Vector2 = spec.get("min_size", Vector2(320, 140))
 	_min_size = asked
 	_stats = PackedStringArray()
@@ -103,10 +107,10 @@ func configure(spec: Dictionary) -> void:
 	box.mouse_filter = MOUSE_FILTER_IGNORE
 	box.set_anchors_preset(PRESET_FULL_RECT)
 	box.offset_left = 14.0
-	box.offset_top = 10.0
-	box.offset_right = -46.0
-	box.offset_bottom = -12.0
-	box.add_theme_constant_override("separation", 4)
+	box.offset_top = 6.0 if _compact else 10.0
+	box.offset_right = -12.0 if _min_size.x < 220.0 else -46.0
+	box.offset_bottom = -8.0 if _compact else -12.0
+	box.add_theme_constant_override("separation", 2 if _compact else 4)
 	add_child(box)
 	z_index = 2 if _capstone else 0
 	if _capstone:
@@ -128,7 +132,7 @@ func configure(spec: Dictionary) -> void:
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(summary)
-	if _max_rank > 0:
+	if _max_rank > 0 and not _inline_pips:
 		var pips := RankPips.new()
 		pips.have = _rank
 		pips.cap = _max_rank
@@ -207,7 +211,8 @@ func stats_text() -> String:
 func _fit(box: VBoxContainer) -> void:
 	var font := ThemeDB.fallback_font
 	var inner_w := maxf(_min_size.x - 50.0, 80.0)
-	var height := 10.0 + 12.0
+	var gap := 2.0 if _compact else 4.0
+	var height := (6.0 if _compact else 10.0) + (8.0 if _compact else 12.0)
 	if _capstone:
 		height += 30.0
 	if box.get_node_or_null("GlyphPad") != null:
@@ -216,11 +221,11 @@ func _fit(box: VBoxContainer) -> void:
 		if child is UpgradeGlyph:
 			height += 92.0
 	height += font.get_multiline_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _title_size).y
-	height += 4.0 + font.get_multiline_string_size(_summary, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _summary_size).y
-	if _max_rank > 0:
-		height += 4.0 + 22.0
-	height += 4.0 + font.get_height(_action_size)
-	height += 10.0
+	height += gap + font.get_multiline_string_size(_summary, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _summary_size).y
+	if _max_rank > 0 and not _inline_pips:
+		height += gap + 22.0
+	height += gap + font.get_height(_action_size)
+	height += 6.0 if _compact else 10.0
 	custom_minimum_size = Vector2(_min_size.x, maxf(_min_size.y, height))
 
 
@@ -229,6 +234,12 @@ func _action_row(colors: Dictionary) -> Control:
 	row.mouse_filter = MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 8)
 	var ink: Color = colors["price"]
+	if _inline_pips and _max_rank > 0:
+		var pips := RankPips.new()
+		pips.have = _rank
+		pips.cap = _max_rank
+		pips.dim = state == STATE_LOCKED
+		row.add_child(pips)
 	if state == STATE_OWNED:
 		row.add_child(CheckMark.new())
 		ink = _GREEN
@@ -358,11 +369,46 @@ func _place_tip() -> void:
 			pos.x = clampf(pos.x, view.position.x + margin, maxf(view.position.x + margin, view.end.x - margin - size.x))
 			pos.y = clampf(aim.y - size.y * 0.42, view.position.y + margin, maxf(view.position.y + margin, view.end.y - margin - size.y))
 			bubble.pointer_at = clampf(aim.y - pos.y, 20.0, size.y - 20.0)
+	var cleared := _clear_of_cards(Rect2(pos, size), card)
+	if cleared != pos:
+		pos = cleared
+		if side == "right" or side == "left":
+			bubble.pointer_at = clampf(aim.y - pos.y, 20.0, size.y - 20.0)
 	bubble.side = side
 	bubble.size = size
 	_seat_tip_text(bubble, side)
 	bubble.queue_redraw()
 	bubble.global_position = pos
+
+
+func _clear_of_cards(rect: Rect2, own: Rect2) -> Vector2:
+	if not _hits_other_card(rect):
+		return rect.position
+	var view := get_viewport().get_visible_rect()
+	var limit := view.end.y - 12.0 - rect.size.y
+	var y := rect.position.y
+	while y < limit:
+		y += 8.0
+		var moved := Rect2(Vector2(rect.position.x, y), rect.size)
+		if moved.intersects(own.grow(-2.0)):
+			continue
+		if y >= view.position.y + 12.0 and not _hits_other_card(moved):
+			return moved.position
+	return rect.position
+
+
+func _hits_other_card(rect: Rect2) -> bool:
+	var node: Node = get_tree().root
+	var pending: Array[Node] = [node]
+	while not pending.is_empty():
+		var current: Node = pending.pop_back()
+		if current is ShopCard and current != self:
+			var other := (current as Control).get_global_rect()
+			if other.size.x > 2.0 and rect.intersects(other.grow(2.0)):
+				return true
+		for child in current.get_children():
+			pending.append(child)
+	return false
 
 
 func _seat_tip_text(bubble: TipBubble, side: String) -> void:

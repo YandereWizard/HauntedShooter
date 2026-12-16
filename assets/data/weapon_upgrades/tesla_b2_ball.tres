@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "tesla_b2_ball"
+weapon_id = "tesla"
+display_name = "Ball Lightning"
+effect_text = "Every 8th arc drops a ball, 10 dmg/s for 3s"
+max_stacks = 1
+effect = 7
+price = 30
+path_id = "mad"
+path_name = "Mad Science"
+path_rank = 2
+behavior = "ball_lightning"

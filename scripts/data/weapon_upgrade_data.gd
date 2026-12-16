@@ -4,7 +4,7 @@ class_name WeaponUpgradeData
 ## A coin upgrade for one gun. These are bought in the shop. They are not
 ## character cards, and a stack only changes the gun named by [member weapon_id].
 
-enum Effect { DAMAGE, FIRE_RATE, MAGAZINE, RELOAD, PIERCE, SPREAD, ACCURACY }
+enum Effect { DAMAGE, FIRE_RATE, MAGAZINE, RELOAD, PIERCE, SPREAD, ACCURACY, SPECIAL }
 
 @export var id: String = ""
 @export var weapon_id: String = ""
@@ -24,3 +24,14 @@ enum Effect { DAMAGE, FIRE_RATE, MAGAZINE, RELOAD, PIERCE, SPREAD, ACCURACY }
 @export var recovery_amount: float = 0.0
 ## Coin price of the first stack. The next stack costs twice this, then three times.
 @export var price: int = 12
+## Empty means a flat track any owner of the gun can buy.
+## The first rank bought on a path locks that gun to [member path_id].
+@export var path_id: String = ""
+## Title shared by every rank of [member path_id]. The Armory and the Weapons page show it.
+@export var path_name: String = ""
+## 1-based step along the path. Rank N requires some rank N-1 purchase on this path.
+@export var path_rank: int = 0
+## Ranks that share a fork are one choice. Buying one locks the others until a respec.
+@export var fork_id: String = ""
+## Key the gun's own rules read. Flat tracks leave this empty and use [member effect].
+@export var behavior: String = ""

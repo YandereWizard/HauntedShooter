@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "tesla_a2_capacitor"
+weapon_id = "tesla"
+display_name = "Capacitor Dump"
+effect_text = "Hold 1s, then a x2.5 bolt. Costs 5 charge."
+max_stacks = 1
+effect = 7
+price = 30
+path_id = "overcharge"
+path_name = "Overcharge"
+path_rank = 2
+behavior = "capacitor"
