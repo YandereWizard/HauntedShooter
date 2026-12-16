@@ -19,6 +19,8 @@ var show_fps := false
 var testing := false
 ## Test playback speed. 1 or 2. Saved with the other settings.
 var test_speed := 1
+## Local cosmetic. Off keeps the goth girl. Not synced to other machines.
+var play_survivor := false
 ## How fast juice (wisps, flashes, the level-up flourish) should play this frame.
 ## 0 while the match menu is open, so the pause freezes them too.
 var presentation_scale := 1.0
@@ -60,6 +62,7 @@ func load_settings() -> void:
 	if file.load(SETTINGS_PATH) != OK:
 		# A missing file is the default look. Do not keep a flag set in memory.
 		testing = false
+		play_survivor = false
 		_apply_testing_flag()
 		return
 	volume = clampf(float(file.get_value("audio", "master", 1.0)), 0.0, 1.0)
@@ -73,6 +76,7 @@ func load_settings() -> void:
 	testing = bool(file.get_value("video", "testing", false))
 	test_speed = 2 if int(file.get_value("test", "speed", 1)) >= 2 else 1
 	player_name = str(file.get_value("player", "name", "Defender"))
+	play_survivor = bool(file.get_value("player", "survivor", false))
 	last_port = int(file.get_value("net", "port", CoopSession.DEFAULT_PORT))
 	last_address = str(file.get_value("net", "address", "127.0.0.1:24555"))
 	if last_port < 1 or last_port > 65535:
@@ -93,6 +97,7 @@ func save_settings() -> void:
 	file.set_value("video", "testing", testing)
 	file.set_value("test", "speed", test_speed)
 	file.set_value("player", "name", player_name)
+	file.set_value("player", "survivor", play_survivor)
 	file.set_value("net", "port", last_port)
 	file.set_value("net", "address", last_address)
 	file.save(SETTINGS_PATH)

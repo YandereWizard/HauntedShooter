@@ -158,6 +158,14 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_batch1_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "survivor" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_groundskeeper_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "holds" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_holds_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "warden" and not _online:
 		_capturing = true
 		_frame_window()
@@ -560,6 +568,7 @@ func _sync_views() -> void:
 			})
 			_players_root.add_child(avatar)
 			_player_views[player.id] = avatar
+		avatar.play_survivor = player.id == local_player_id and Net.play_survivor
 		avatar.sync(player, sim)
 		if _defenses != null:
 			_defenses.sync(sim)
@@ -576,7 +585,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 		var kind := str(event.get("kind", ""))
 		match kind:
 			"shot":
-				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), int(event.get("player_id", -1)))
+				# The crouch-fire frame already has the muzzle flash. Neighbours
+				# still use the drawn streak.
+				var shooter := int(event.get("player_id", -1))
+				if shooter < 0 or HoldBank.hold_id(str(event.get("weapon_id", ""))) == "":
+					_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), shooter)
 				if audio:
 					var sound := str(event.get("sound", "shot"))
 					_sfx.play_varied(sound if sound != "" else "shot")
@@ -606,7 +619,7 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if _batch != null:
 					_batch.burst(event)
 			"hit":
-				_fx.hit(event["pos"], str(event.get("style", "")))
+				_fx.hit(event["pos"], str(event.get("style", "")), str(event.get("weapon_id", "")))
 				_fx.number(event["pos"], float(event.get("amount", 0.0)))
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
 				if view != null:
@@ -2842,6 +2855,172 @@ func _stage_victory() -> void:
 	player.stat_best_streak = 18
 	player.stat_weapon_kills = {"smg": 420, "tesla": 260, "rifle": 132}
 	_sync_views()
+
+
+func _run_groundskeeper_capture() -> void:
+	# The aim cone would cover him. Don't write either flag back to disk.
+	ShotStyle.enabled = false
+	Net.play_survivor = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	sim.phase = GameSimulation.Phase.COMBAT
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.ammo = 30
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.cooldown = 0.0
+	player.swap_left = 0.0
+	sim.enemies.clear()
+	_sync_views()
+	var avatar: PlayerView = _player_views.get(player.id)
+	var guns := ["starter_pistol", "smg", "rifle"]
+	var aims := [["up", -40.0], ["level", 0.0], ["down", 50.0]]
+	for weapon_id in guns:
+		if not player.owned_weapons.has(weapon_id):
+			player.owned_weapons.append(weapon_id)
+		player.swap_left = 0.0
+		if not sim.command_equip(player.id, weapon_id, 0):
+			player.weapon_id = weapon_id
+			player.loadout = [weapon_id, ""]
+			player.active_slot = 0
+		player.swap_left = 0.0
+		player.cooldown = 0.0
+		var short := str(weapon_id).trim_prefix("starter_")
+		for pose_name in ["stand", "crouch"]:
+			for aim_row in aims:
+				avatar.pose_override = pose_name
+				avatar.aim_override = float(aim_row[1])
+				avatar.walk_frame = -1
+				_sync_views()
+				await RenderingServer.frame_post_draw
+				_crop_player("survivor_%s_%s_%s" % [short, pose_name, aim_row[0]], Rect2i(int(player.x) - 130, 0, 420, 280))
+	avatar.pose_override = "walk"
+	avatar.aim_override = NAN
+	avatar.walk_frame = 0
+	player.weapon_id = "smg"
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	_crop_player("survivor_walk", Rect2i(int(player.x) - 130, 0, 420, 280))
+	avatar.pose_override = ""
+	avatar.aim_override = NAN
+	avatar.walk_frame = -1
+	get_tree().quit()
+
+
+func _run_holds_capture() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	sim.phase = GameSimulation.Phase.COMBAT
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.ammo = 30
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.cooldown = 0.0
+	player.swap_left = 0.0
+	sim.enemies.clear()
+	var foe := EnemyState.new()
+	foe.id = 1
+	foe.type_id = "regular_zombie"
+	foe.x = player.x
+	foe.y = sim.config.attack_line_y + 80.0
+	foe.hp = 400.0
+	foe.attacking = true
+	foe.attack_timer = 30.0
+	var guns := ["starter_pistol", "revolver", "smg", "rifle", "shotgun", "blunderbuss", "crossbow", "tesla", "pumpkin", "organ", "censer"]
+	for weapon_id in guns:
+		sim.enemies.clear()
+		sim.projectiles.clear()
+		sim.horde_state.clear()
+		_fx.clear()
+		if not player.owned_weapons.has(weapon_id):
+			player.owned_weapons.append(weapon_id)
+		player.swap_left = 0.0
+		if not sim.command_equip(player.id, weapon_id, 0):
+			player.weapon_id = weapon_id
+			player.loadout = [weapon_id, ""]
+			player.active_slot = 0
+		# A live swap lock would eat the shot. The capture only needs the pose.
+		player.swap_left = 0.0
+		player.cooldown = 0.0
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		var weapon: WeaponData = sim.weapons.get(weapon_id)
+		player.ammo = weapon.magazine_size if weapon != null else 12
+		_sync_views()
+		await RenderingServer.frame_post_draw
+		_crop_player("hold_" + weapon_id + "_stand", Rect2i(int(player.x) - 240, 0, 480, 300))
+		sim.enemies = [foe]
+		foe.hp = 400.0
+		player.swap_left = 0.0
+		player.cooldown = 0.0
+		player.reload_left = 0.0
+		sim.tick(1.0 / 60.0)
+		_apply_events(sim.consume_events(), false, false)
+		var pumpkins: Array = sim.horde_state.get("pumpkins", [])
+		var stream: Dictionary = sim.horde_state.get("stream", {})
+		print("HOLD_FIRE ", weapon_id, " equipped=", player.weapon_id, " shots=", sim.projectiles.size(), " pumpkins=", pumpkins.size(), " stream=", stream.size())
+		player.cooldown = 10.0
+		_place_hold_fx(player, foe, weapon_id)
+		_sync_views()
+		await RenderingServer.frame_post_draw
+		_crop_player("hold_" + weapon_id + "_fire", Rect2i(int(player.x) - 280, 0, 720, 820))
+	get_tree().quit()
+
+
+func _place_hold_fx(player: PlayerState, foe: EnemyState, weapon_id: String) -> void:
+	if weapon_id == "pumpkin":
+		var row: Dictionary = sim_horde_pumpkin(player)
+		if not row.is_empty():
+			# The lob's middle is the top of the arc, up by the roof. Further along
+			# it is coming down the hill, clear of the character.
+			row["age"] = float(row.get("flight", 1.0)) * 0.78
+		if not sim.horde_state.has("flashes"):
+			sim.horde_state["flashes"] = []
+		sim.horde_state["flashes"].append({
+			"kind": "burst",
+			"x": foe.x + 70.0,
+			"y": foe.y,
+			"r": 70.0,
+			"life": 0.26,
+			"giant": false,
+		})
+		return
+	if weapon_id == "censer":
+		_fx.hit(Vector2(foe.x, foe.y), "", weapon_id)
+		if not _fx._grounds.is_empty():
+			_fx._grounds[-1]["pin"] = true
+			_fx._grounds[-1]["t"] = 0.42
+		return
+	var feet := sim.config.player_feet_y
+	for shot in sim.projectiles:
+		shot.x = player.x + 36.0
+		shot.y = feet + 210.0
+	_fx.hit(Vector2(player.x + 36.0, feet + 360.0), "", weapon_id)
+	if not _fx._impacts.is_empty():
+		_fx._impacts[-1]["pin"] = true
+		_fx._impacts[-1]["t"] = float(_fx._impacts[-1]["life"]) * 0.4
+
+
+func sim_horde_pumpkin(player: PlayerState) -> Dictionary:
+	var rows: Array = sim.horde_state.get("pumpkins", [])
+	for row in rows:
+		if int(row.get("owner", -1)) == player.id:
+			return row
+	return {}
+
+
+func _crop_player(name: String, crop: Rect2i) -> void:
+	var image := get_viewport().get_texture().get_image()
+	var used := crop.intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+	if used.size.x > 8 and used.size.y > 8:
+		image = image.get_region(used)
+	var path := "res://docs/screenshots/%s.png" % name
+	image.save_png(ProjectSettings.globalize_path(path))
+	print("HOLD_SHOT %s" % path)
 
 
 func _shot(name: String) -> void:

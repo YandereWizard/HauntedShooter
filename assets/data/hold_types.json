@@ -1,0 +1,722 @@
+{
+  "cell": [
+    800,
+    1000
+  ],
+  "feet_y": 944,
+  "stand_top": 88,
+  "recoil": 24,
+  "gun_sheet": "res://assets/art/characters/holds/guns.png",
+  "gun_cell": [
+    512,
+    256
+  ],
+  "flash": {
+    "texture": "res://assets/art/fx/muzzle_flash.png",
+    "cell": 256,
+    "frames": 3,
+    "origin": [
+      40,
+      128
+    ]
+  },
+  "notes": "Bodies are gun-less. Draw the hold sheet, then that weapon's gun on the frame grip (rotated by the frame angle, kicked back by recoil on the fire frame), then the hands overlay. The shoulder overlay includes the head, so those guns sit behind it. Rifle and crossbow use the SMG pose: the stock reaches her shoulder and the front hand meets the fore-end, so they do not need a separate sheet. Every weapon uses its own gun cell and its own fx strip. Scales are in screen pixels relative to a 256px cell, sized against the 112px defender. Walk still uses the skin sheet.",
+  "types": {
+    "pistol": {
+      "sheet": "res://assets/art/characters/holds/pistol.png",
+      "overlay": "res://assets/art/characters/holds/pistol_hands.png",
+      "anchors_x": [
+        397,
+        426,
+        419,
+        415
+      ],
+      "frames": [
+        {
+          "grip": [
+            423.4,
+            520.0
+          ],
+          "angle": 52,
+          "far_hand": [
+            455.4,
+            545.6
+          ]
+        },
+        {
+          "grip": [
+            553.0,
+            611.4
+          ],
+          "angle": 14,
+          "far_hand": [
+            533.8,
+            702.4
+          ]
+        },
+        {
+          "grip": [
+            530.8,
+            595.0
+          ],
+          "angle": -4,
+          "far_hand": [
+            534.6,
+            702.6
+          ]
+        },
+        {
+          "grip": [
+            477.0,
+            639.4
+          ],
+          "angle": -32,
+          "far_hand": [
+            512.6,
+            709.4
+          ]
+        }
+      ]
+    },
+    "smg": {
+      "sheet": "res://assets/art/characters/holds/smg.png",
+      "overlay": "res://assets/art/characters/holds/smg_hands.png",
+      "anchors_x": [
+        401,
+        415,
+        407,
+        413
+      ],
+      "frames": [
+        {
+          "grip": [
+            419.4,
+            536.0
+          ],
+          "angle": 8,
+          "far_hand": [
+            517.4,
+            540.0
+          ]
+        },
+        {
+          "grip": [
+            425.0,
+            687.4
+          ],
+          "angle": 10,
+          "far_hand": [
+            522.8,
+            694.8
+          ]
+        },
+        {
+          "grip": [
+            406.2,
+            683.0
+          ],
+          "angle": 3,
+          "far_hand": [
+            504.2,
+            678.4
+          ]
+        },
+        {
+          "grip": [
+            433.0,
+            667.4
+          ],
+          "angle": -20,
+          "far_hand": [
+            515.0,
+            757.0
+          ]
+        }
+      ]
+    },
+    "shoulder": {
+      "sheet": "res://assets/art/characters/holds/shoulder.png",
+      "overlay": "res://assets/art/characters/holds/shoulder_hands.png",
+      "anchors_x": [
+        394,
+        431,
+        424,
+        424
+      ],
+      "frames": [
+        {
+          "grip": [
+            501.4,
+            387.0
+          ],
+          "angle": -18,
+          "far_hand": [
+            575.0,
+            354.6
+          ]
+        },
+        {
+          "grip": [
+            511.8,
+            601.6
+          ],
+          "angle": 7,
+          "far_hand": [
+            592.2,
+            603.4
+          ]
+        },
+        {
+          "grip": [
+            493.6,
+            583.4
+          ],
+          "angle": -3,
+          "far_hand": [
+            573.0,
+            571.2
+          ]
+        },
+        {
+          "grip": [
+            441.0,
+            651.4
+          ],
+          "angle": 24,
+          "far_hand": [
+            582.2,
+            688.0
+          ]
+        }
+      ]
+    },
+    "censer": {
+      "sheet": "res://assets/art/characters/holds/censer.png",
+      "overlay": "res://assets/art/characters/holds/censer_hands.png",
+      "anchors_x": [
+        397,
+        420,
+        426,
+        408
+      ],
+      "frames": [
+        {
+          "grip": [
+            415.4,
+            532.0
+          ],
+          "angle": 98,
+          "far_hand": [
+            455.4,
+            545.6
+          ]
+        },
+        {
+          "grip": [
+            505.0,
+            611.4
+          ],
+          "angle": 118,
+          "far_hand": [
+            533.8,
+            702.4
+          ]
+        },
+        {
+          "grip": [
+            498.4,
+            596.8
+          ],
+          "angle": 28,
+          "far_hand": [
+            532.8,
+            702.2
+          ]
+        },
+        {
+          "grip": [
+            469.0,
+            587.4
+          ],
+          "angle": 90,
+          "far_hand": [
+            401.0,
+            699.4
+          ]
+        }
+      ]
+    }
+  },
+  "guns": {
+    "pistol": {
+      "origin": [
+        0,
+        0
+      ],
+      "grip": [
+        212.0,
+        138.0
+      ],
+      "muzzle": [
+        324.6,
+        96.6
+      ]
+    },
+    "smg": {
+      "origin": [
+        512,
+        0
+      ],
+      "grip": [
+        236.0,
+        104.0
+      ],
+      "muzzle": [
+        404.4,
+        62.6
+      ],
+      "grip2": [
+        333.6,
+        94.2
+      ]
+    },
+    "pumpkin": {
+      "origin": [
+        1024,
+        0
+      ],
+      "grip": [
+        244.0,
+        184.0
+      ],
+      "muzzle": [
+        376.0,
+        116.0
+      ],
+      "grip2": [
+        324.0,
+        176.0
+      ],
+      "shoulder": [
+        188.0,
+        156.0
+      ]
+    },
+    "censer": {
+      "origin": [
+        1536,
+        0
+      ],
+      "grip": [
+        140.0,
+        128.0
+      ],
+      "muzzle": [
+        382.0,
+        128.0
+      ]
+    },
+    "rifle": {
+      "origin": [
+        0,
+        256
+      ],
+      "grip": [
+        216.0,
+        140.0
+      ],
+      "muzzle": [
+        436.2,
+        112.4
+      ],
+      "grip2": [
+        302.0,
+        124.6
+      ],
+      "butt": [
+        78.4,
+        129.6
+      ]
+    },
+    "shotgun": {
+      "origin": [
+        512,
+        256
+      ],
+      "grip": [
+        204.0,
+        140.0
+      ],
+      "muzzle": [
+        444.0,
+        102.0
+      ],
+      "grip2": [
+        336.0,
+        124.0
+      ]
+    },
+    "revolver": {
+      "origin": [
+        1024,
+        256
+      ],
+      "grip": [
+        176.0,
+        136.0
+      ],
+      "muzzle": [
+        358.0,
+        108.0
+      ]
+    },
+    "blunderbuss": {
+      "origin": [
+        1536,
+        256
+      ],
+      "grip": [
+        210.0,
+        152.0
+      ],
+      "muzzle": [
+        424.8,
+        119.6
+      ],
+      "grip2": [
+        308.8,
+        136.8
+      ]
+    },
+    "crossbow": {
+      "origin": [
+        0,
+        512
+      ],
+      "grip": [
+        246.0,
+        160.0
+      ],
+      "muzzle": [
+        418.0,
+        110.0
+      ],
+      "grip2": [
+        322.0,
+        148.0
+      ],
+      "butt": [
+        98.0,
+        148.0
+      ]
+    },
+    "tesla": {
+      "origin": [
+        512,
+        512
+      ],
+      "grip": [
+        208.0,
+        164.0
+      ],
+      "muzzle": [
+        413.8,
+        126.2
+      ],
+      "grip2": [
+        302.4,
+        159.8
+      ]
+    },
+    "organ": {
+      "origin": [
+        1024,
+        512
+      ],
+      "grip": [
+        240.0,
+        204.0
+      ],
+      "muzzle": [
+        416.0,
+        130.0
+      ],
+      "grip2": [
+        280.0,
+        196.0
+      ],
+      "shoulder": [
+        184.0,
+        176.0
+      ]
+    }
+  },
+  "fx": {
+    "pistol": {
+      "texture": "res://assets/art/fx/fx_pistol.png",
+      "cell": 256,
+      "frames": 4,
+      "projectile_frames": [
+        0
+      ],
+      "impact_frames": [
+        1,
+        2,
+        3
+      ],
+      "nose_x": 217,
+      "projectile_scale": 0.12,
+      "impact_scale": 0.2,
+      "impact_life": 0.24
+    },
+    "smg": {
+      "texture": "res://assets/art/fx/fx_smg.png",
+      "cell": 256,
+      "frames": 3,
+      "projectile_frames": [
+        0
+      ],
+      "impact_frames": [
+        1,
+        2
+      ],
+      "nose_x": 212,
+      "projectile_scale": 0.1,
+      "impact_scale": 0.16,
+      "impact_life": 0.18
+    },
+    "rifle": {
+      "texture": "res://assets/art/fx/fx_rifle.png",
+      "cell": 256,
+      "frames": 3,
+      "projectile_frames": [
+        0
+      ],
+      "impact_frames": [
+        1,
+        2
+      ],
+      "nose_x": 231,
+      "projectile_scale": 0.12,
+      "impact_scale": 0.18,
+      "impact_life": 0.2
+    },
+    "shotgun": {
+      "texture": "res://assets/art/fx/fx_shotgun.png",
+      "cell": 256,
+      "frames": 3,
+      "projectile_frames": [
+        0
+      ],
+      "impact_frames": [
+        1,
+        2
+      ],
+      "nose_x": 128,
+      "projectile_scale": 0.16,
+      "impact_scale": 0.18,
+      "impact_life": 0.18
+    },
+    "revolver": {
+      "texture": "res://assets/art/fx/fx_revolver.png",
+      "cell": 256,
+      "frames": 4,
+      "projectile_frames": [
+        0
+      ],
+      "impact_frames": [
+        1,
+        2,
+        3
+      ],
+      "nose_x": 219,
+      "projectile_scale": 0.12,
+      "impact_scale": 0.2,
+      "impact_life": 0.24
+    },
+    "blunderbuss": {
+      "texture": "res://assets/art/fx/fx_blunderbuss.png",
+      "cell": 256,
+      "frames": 4,
+      "projectile_frames": [],
+      "impact_frames": [
+        1,
+        2,
+        3
+      ],
+      "nose_x": 128,
+      "projectile_scale": 0.16,
+      "impact_scale": 0.22,
+      "impact_life": 0.28
+    },
+    "crossbow": {
+      "texture": "res://assets/art/fx/fx_crossbow.png",
+      "cell": 256,
+      "frames": 4,
+      "projectile_frames": [
+        0
+      ],
+      "impact_frames": [
+        1,
+        2,
+        3
+      ],
+      "nose_x": 222,
+      "projectile_scale": 0.14,
+      "impact_scale": 0.2,
+      "impact_life": 0.24
+    },
+    "tesla": {
+      "texture": "res://assets/art/fx/fx_tesla.png",
+      "cell": 256,
+      "frames": 4,
+      "projectile_frames": [
+        0,
+        1
+      ],
+      "impact_frames": [
+        2,
+        3
+      ],
+      "nose_x": 230,
+      "projectile_scale": 0.14,
+      "impact_scale": 0.18,
+      "impact_life": 0.2
+    },
+    "pumpkin": {
+      "texture": "res://assets/art/fx/fx_pumpkin.png",
+      "cell": 256,
+      "frames": 6,
+      "projectile_frames": [
+        0,
+        1
+      ],
+      "impact_frames": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "nose_x": 128,
+      "projectile_scale": 0.13,
+      "impact_scale": 0.22,
+      "impact_life": 0.4
+    },
+    "organ": {
+      "texture": "res://assets/art/fx/fx_organ.png",
+      "cell": 256,
+      "frames": 5,
+      "projectile_frames": [
+        0,
+        1
+      ],
+      "impact_frames": [
+        2,
+        3,
+        4
+      ],
+      "nose_x": 128,
+      "projectile_scale": 0.14,
+      "impact_scale": 0.16,
+      "impact_life": 0.34
+    },
+    "censer": {
+      "texture": "res://assets/art/fx/fx_censer.png",
+      "cell": 256,
+      "frames": 5,
+      "projectile_frames": [
+        0,
+        1
+      ],
+      "impact_frames": [],
+      "nose_x": 210,
+      "projectile_scale": 0.12,
+      "impact_scale": 0.2,
+      "impact_life": 0.9,
+      "splash_frame": 2,
+      "ground_frames": [
+        3,
+        4
+      ]
+    }
+  },
+  "weapons": {
+    "starter_pistol": {
+      "hold": "pistol",
+      "gun": "pistol",
+      "fx": "pistol",
+      "projectile": true,
+      "impact": "each"
+    },
+    "revolver": {
+      "hold": "pistol",
+      "gun": "revolver",
+      "fx": "revolver",
+      "projectile": true,
+      "impact": "each"
+    },
+    "smg": {
+      "hold": "smg",
+      "gun": "smg",
+      "fx": "smg",
+      "projectile": true,
+      "impact": "each"
+    },
+    "rifle": {
+      "hold": "smg",
+      "gun": "rifle",
+      "fx": "rifle",
+      "projectile": true,
+      "impact": "each"
+    },
+    "shotgun": {
+      "hold": "smg",
+      "gun": "shotgun",
+      "fx": "shotgun",
+      "projectile": true,
+      "impact": "one"
+    },
+    "blunderbuss": {
+      "hold": "smg",
+      "gun": "blunderbuss",
+      "fx": "blunderbuss",
+      "projectile": false,
+      "impact": "one"
+    },
+    "tesla": {
+      "hold": "smg",
+      "gun": "tesla",
+      "fx": "tesla",
+      "projectile": false,
+      "impact": "one"
+    },
+    "crossbow": {
+      "hold": "smg",
+      "gun": "crossbow",
+      "fx": "crossbow",
+      "projectile": true,
+      "impact": "each"
+    },
+    "pumpkin": {
+      "hold": "shoulder",
+      "gun": "pumpkin",
+      "fx": "pumpkin",
+      "projectile": false,
+      "impact": "burst"
+    },
+    "organ": {
+      "hold": "shoulder",
+      "gun": "organ",
+      "fx": "organ",
+      "projectile": false,
+      "impact": "flash"
+    },
+    "censer": {
+      "hold": "censer",
+      "gun": "censer",
+      "fx": "censer",
+      "projectile": false,
+      "impact": "ground"
+    }
+  }
+}

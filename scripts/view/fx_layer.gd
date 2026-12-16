@@ -13,6 +13,10 @@ var _bits: Array = []
 var _fades: Array = []
 var _numbers: Array = []
 var _rings: Array = []
+var _impacts: Array = []
+var _grounds: Array = []
+var _impact_at: Dictionary = {}
+var _fx_clock := 0.0
 
 func _init() -> void:
 	z_index = LAYER_Z
@@ -23,6 +27,9 @@ func clear() -> void:
 	_fades.clear()
 	_numbers.clear()
 	_rings.clear()
+	_impacts.clear()
+	_grounds.clear()
+	_impact_at.clear()
 	queue_redraw()
 
 func number(at: Vector2, amount: float) -> void:
@@ -104,7 +111,9 @@ func splinters(at: Vector2) -> void:
 			"chip": false,
 		})
 
-func hit(at: Vector2, style: String = "") -> void:
+func hit(at: Vector2, style: String = "", weapon_id: String = "") -> void:
+	if _hold_impact(at, weapon_id):
+		return
 	var color := Color("FFE7A0")
 	if style == "bat":
 		color = Color("C8B0D8")
@@ -212,6 +221,7 @@ func death(tex: Texture2D, at: Vector2, fitted_scale: float, height: float) -> v
 
 func _process(delta: float) -> void:
 	delta *= Net.presentation_scale
+	_fx_clock += delta
 	if pin_muzzles:
 		for flash in _flashes:
 			flash["t"] = 0.0
@@ -221,6 +231,8 @@ func _process(delta: float) -> void:
 	_advance(_fades, delta)
 	_advance(_numbers, delta)
 	_advance(_rings, delta)
+	_advance(_impacts, delta)
+	_advance(_grounds, delta)
 	for bit in _bits:
 		var vel: Vector2 = bit["vel"]
 		bit["pos"] = (bit["pos"] as Vector2) + vel * delta
@@ -243,6 +255,8 @@ func _advance(items: Array, delta: float) -> void:
 		items.append(item)
 
 func _draw() -> void:
+	for ground in _grounds:
+		_draw_ground(ground)
 	for ring in _rings:
 		_draw_ring(ring)
 	for fade in _fades:
@@ -283,6 +297,8 @@ func _draw() -> void:
 			draw_colored_polygon(inner, color)
 		else:
 			draw_circle(pos, float(bit["r"]), color)
+	for impact in _impacts:
+		_draw_impact(impact)
 	for flash in _flashes:
 		_draw_muzzle(flash)
 	var font := ThemeDB.fallback_font
@@ -305,6 +321,84 @@ func _draw_ring(ring: Dictionary) -> void:
 	draw_arc(pos, radius, 0.0, TAU, 56, Color(0.82, 0.9, 1.0, alpha), 8.0, true)
 	draw_arc(pos, maxf(radius - 14.0, 8.0), 0.0, TAU, 48, Color(1.0, 1.0, 1.0, alpha * 0.7), 3.0, true)
 	draw_arc(pos, radius + 10.0, 0.0, TAU, 48, Color(0.62, 0.72, 0.95, alpha * 0.45), 2.0, true)
+
+
+func _hold_impact(at: Vector2, weapon_id: String) -> bool:
+	var mode := HoldBank.impact_mode(weapon_id)
+	if mode == "" or mode == "burst" or mode == "flash":
+		return mode != ""
+	var row := HoldBank.weapon(weapon_id)
+	var fx := HoldBank.fx_id(weapon_id)
+	if HoldBank.fx_texture(fx) == null:
+		return false
+	var gap := 0.0
+	if mode == "one":
+		gap = 0.08
+	elif mode == "ground":
+		gap = 0.45
+	if gap > 0.0:
+		var stamp := float(_impact_at.get(weapon_id, -10.0))
+		if _fx_clock - stamp < gap:
+			return true
+		_impact_at[weapon_id] = _fx_clock
+	if mode == "ground":
+		for ground in _grounds:
+			if (ground["pos"] as Vector2).distance_to(at) < 72.0:
+				ground["t"] = 0.0
+				return true
+		if _grounds.size() >= HoldBank.GROUND_CAP:
+			_grounds.pop_front()
+		_grounds.append({
+			"pos": at + Vector2(0.0, 22.0),
+			"t": 0.0,
+			"life": float(HoldBank.fx_spec(fx).get("impact_life", 0.9)),
+			"fx": fx,
+			"tint": Color.WHITE,
+			"scale": float(HoldBank.fx_spec(fx).get("impact_scale", 0.36)),
+		})
+		return true
+	if _impacts.size() >= HoldBank.IMPACT_CAP:
+		_impacts.pop_front()
+	var spec := HoldBank.fx_spec(fx)
+	_impacts.append({
+		"pos": at,
+		"t": 0.0,
+		"life": float(spec.get("impact_life", 0.22)),
+		"fx": fx,
+		"tint": Color.WHITE,
+		"scale": float(row.get("impact_scale", spec.get("impact_scale", 0.34))),
+		"frames": spec.get("impact_frames", []),
+	})
+	return true
+
+
+func _draw_impact(impact: Dictionary) -> void:
+	var frames: Array = impact.get("frames", [])
+	if frames.is_empty():
+		return
+	var life := maxf(float(impact["life"]), 0.001)
+	var t := clampf(float(impact["t"]) / life, 0.0, 0.999)
+	var frame := int(frames[int(t * frames.size())])
+	var alpha := 1.0 if t < 0.72 else clampf((1.0 - t) / 0.28, 0.0, 1.0)
+	var tint: Color = impact["tint"]
+	tint.a = alpha
+	HoldBank.draw_fx(self, str(impact["fx"]), frame, impact["pos"], 0.0, float(impact["scale"]), tint, false)
+
+
+func _draw_ground(ground: Dictionary) -> void:
+	var spec := HoldBank.fx_spec(str(ground["fx"]))
+	var life := maxf(float(ground["life"]), 0.001)
+	var t := float(ground["t"])
+	var splash := int(spec.get("splash_frame", 2))
+	var loop: Array = spec.get("ground_frames", [3, 4])
+	var frame := splash
+	if t >= 0.16 and not loop.is_empty():
+		frame = int(loop[int((t - 0.16) / 0.14) % loop.size()])
+	var fade_for := 0.34
+	var alpha := 1.0 if t < life - fade_for else clampf((life - t) / fade_for, 0.0, 1.0)
+	var tint: Color = ground["tint"]
+	tint.a = alpha
+	HoldBank.draw_fx(self, str(ground["fx"]), frame, ground["pos"], 0.0, float(ground["scale"]), tint, false)
 
 
 func _draw_muzzle(flash: Dictionary) -> void:

@@ -10,6 +10,7 @@ var _hands: Sprite2D
 var _rig: Node2D
 var _guns: Array[Sprite2D] = []
 var _mags: Array[Sprite2D] = []
+var _flash: Sprite2D
 var _idle: Array = []
 var _walk: Array = []
 var _attack: Array = []
@@ -41,6 +42,14 @@ var _catalog: DefenderCatalog
 var _anim: Dictionary = {}
 var _gun_defs: Dictionary = {}
 var _frame := -1
+var _survivor: SurvivorRig
+## Local cosmetic. The battlefield sets this for the local defender only.
+var play_survivor := false
+## Capture poses. aim_override is degrees; NAN means aim from the target.
+var aim_override := NAN
+var pose_override := ""
+var walk_frame := -1
+var _face := 1.0
 
 static var _shared_anim: Dictionary = {}
 static var _shared_guns: Dictionary = {}
@@ -63,7 +72,9 @@ func setup(id: int, art: Dictionary) -> void:
 	_rig.z_as_relative = true
 	add_child(_rig)
 	_sprite = _make_layer(1)
-	_hands = _make_layer(4)
+	_hands = _make_layer(5)
+	_flash = _make_layer(6)
+	_flash.visible = false
 	for slot in 2:
 		_guns.append(_make_layer(2))
 		_mags.append(_make_layer(3))
@@ -133,7 +144,8 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	else:
 		_apply_inactive()
 	_use_weapon(player.weapon_id)
-	var step := absf(player.x - _last_x)
+	var prev_x := _last_x
+	var step := absf(player.x - prev_x)
 	var moving := player.active and step > 0.35 and step < 40.0
 	_last_x = player.x
 	position = Vector2(player.x, sim.config.player_feet_y)
@@ -179,8 +191,14 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 			# Kept so the reticle heat still tracks a shot that is about to fire.
 			_aim_raise = (1.0 - aim_scale) * (1.0 - shot_remain)
 			_show_aim = _aim_raise > 0.03
-	if not _pose_sheet(player, traveling, target != null, shot_remain, moving):
-		_pose_legacy(traveling, target != null, moving)
+	if _survivor_on():
+		_pose_survivor(player, target, traveling, shot_remain, prev_x)
+	else:
+		if _survivor != null:
+			_survivor.visible = false
+		_rig.visible = true
+		if not _pose_sheet(player, traveling, target != null, shot_remain, moving):
+			_pose_legacy(traveling, target != null, moving)
 	queue_redraw()
 
 
@@ -199,6 +217,11 @@ func _cue_mag() -> void:
 func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain: float, moving: bool) -> bool:
 	if _skin == null or _skin.sheet == null or _anim.is_empty():
 		return false
+	# Crouch sheets cover idle, aim, fire, and reload. A step with no target
+	# still plays the skin's walk cycle.
+	var kind := _hold_kind(player, traveling, has_target, remain)
+	if kind != "walk" and _pose_hold(kind, moving, player):
+		return true
 	var cell: Array = _anim.get("cell", [])
 	var frames: Array = _anim.get("frames", [])
 	if cell.size() < 2 or frames.is_empty():
@@ -213,6 +236,7 @@ func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain:
 	_sprite.region_rect = rect
 	_sprite.centered = true
 	_sprite.offset = Vector2(0.0, -cell_h * 0.5)
+	_hide_hold_flash()
 	_hands.texture = _skin.sheet
 	_hands.region_enabled = true
 	_hands.region_rect = Rect2(index * cell_w, cell_h, cell_w, cell_h)
@@ -229,6 +253,141 @@ func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain:
 	return true
 
 
+func _hold_kind(player: PlayerState, traveling: bool, has_target: bool, remain: float) -> String:
+	if _reloading:
+		return "reload"
+	# Shooting plants the crouch even while the feet are still stepping.
+	if has_target and player.active:
+		var above := float(_anim.get("clips", {}).get("shoot", {}).get("above", 0.72))
+		if remain > above:
+			return "fire"
+		return "aim"
+	if traveling:
+		return "walk"
+	return "idle"
+
+
+func _pose_hold(kind: String, moving: bool, player: PlayerState) -> bool:
+	var hold := HoldBank.hold_id(_weapon_id)
+	var tex := HoldBank.pose_texture(hold)
+	var gun := HoldBank.gun_spec(_weapon_id)
+	if tex == null or gun.is_empty():
+		return false
+	var cell := HoldBank.cell()
+	var index := HoldBank.clip_index(kind)
+	var rect := Rect2(index * cell.x, 0.0, cell.x, cell.y)
+	var feet_y := float(HoldBank.doc().get("feet_y", cell.y))
+	var stand_top := float(HoldBank.doc().get("stand_top", 0.0))
+	var body := maxf(feet_y - stand_top, 1.0)
+	var anchor := HoldBank.anchor_x(hold, index)
+	var shift := Vector2(cell.x * 0.5 - anchor, cell.y * 0.5 - feet_y)
+	_sprite.texture = tex
+	_sprite.region_enabled = true
+	_sprite.region_rect = rect
+	_sprite.centered = true
+	_sprite.offset = shift
+	var overlay := HoldBank.overlay_texture(hold)
+	_hands.texture = overlay if overlay != null else tex
+	_hands.region_enabled = true
+	_hands.region_rect = rect
+	_hands.centered = true
+	_hands.offset = shift
+	_hands.visible = overlay != null
+	_hands.rotation = 0.0
+	_hands.position = Vector2.ZERO
+	for slot in 2:
+		_guns[slot].visible = false
+		_mags[slot].visible = false
+	_place_hold_gun(hold, index, anchor, feet_y, kind)
+	var fitted := _height / body
+	var bob := 0.0
+	if kind == "idle" and moving:
+		bob = -absf(sin(player.x * 0.09)) * 0.8
+	_rig.scale = Vector2(fitted, fitted)
+	_rig.position = Vector2(0.0, bob)
+	_rig.rotation = 0.0
+	_frame = index
+	return true
+
+
+func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kind: String) -> void:
+	var spec := HoldBank.gun_spec(_weapon_id)
+	var pose := HoldBank.frame_pose(hold, index)
+	var sheet := HoldBank.gun_texture()
+	if spec.is_empty() or pose.is_empty() or sheet == null:
+		_hide_hold_flash()
+		return
+	var cell := HoldBank.gun_cell()
+	var origin: Array = spec.get("origin", [0, 0])
+	var grip := Vector2(float(spec["grip"][0]), float(spec["grip"][1]))
+	var muzzle := Vector2(float(spec["muzzle"][0]), float(spec["muzzle"][1]))
+	var aim: Array = pose.get("grip", [0, 0])
+	var angle := deg_to_rad(float(pose.get("angle", 0.0)))
+	var at := Vector2(float(aim[0]) - anchor, float(aim[1]) - feet_y)
+	if _weapon_id == "crossbow" and index > 0:
+		# The bolt sits above the grip, so the SMG angle leaves it cocked up
+		# across her body. Match the rifle's aim and keep the butt on the shoulder.
+		var fitted := _crossbow_on_rifle_aim(angle, grip, muzzle, at, spec)
+		angle = fitted.x
+		at = Vector2(fitted.y, fitted.z)
+	elif _weapon_id == "censer":
+		# The chain has to stay in the fist. A kick pulls it off the hand, and the
+		# crouch thrust at the authored angle drops the bowl behind the rail.
+		if kind == "fire":
+			angle = deg_to_rad(4.0)
+	var barrel := (muzzle - grip).rotated(angle)
+	var kick := 0.0 if _weapon_id == "censer" else HoldBank.recoil_px(kind)
+	if kick > 0.0 and barrel.length_squared() > 1.0:
+		at -= barrel.normalized() * kick
+	var gun := _guns[0]
+	gun.texture = sheet
+	gun.region_enabled = true
+	gun.region_rect = Rect2(float(origin[0]), float(origin[1]), cell.x, cell.y)
+	gun.centered = false
+	gun.offset = -grip
+	gun.position = at
+	gun.rotation = angle
+	gun.visible = true
+	var flash_tex := HoldBank.flash_texture()
+	var flash := HoldBank.flash_spec()
+	if kind != "fire" or flash_tex == null or flash.is_empty() or _flash == null:
+		_hide_hold_flash()
+		return
+	var attach: Array = flash.get("origin", [0, 0])
+	var flash_cell := float(flash.get("cell", 256))
+	var frames := maxi(int(flash.get("frames", 1)), 1)
+	var frame := int(Time.get_ticks_msec() / 45) % frames
+	var muzzle_at := at + barrel
+	_flash.texture = flash_tex
+	_flash.region_enabled = true
+	_flash.region_rect = Rect2(frame * flash_cell, 0.0, flash_cell, flash_cell)
+	_flash.centered = false
+	_flash.offset = -Vector2(float(attach[0]), float(attach[1]))
+	_flash.position = muzzle_at
+	_flash.rotation = angle
+	_flash.visible = true
+
+
+func _crossbow_on_rifle_aim(pose_angle: float, grip: Vector2, muzzle: Vector2, hand: Vector2, spec: Dictionary) -> Vector3:
+	var rifle := HoldBank.gun_spec("rifle")
+	if rifle.is_empty() or not spec.has("butt") or not rifle.has("butt"):
+		return Vector3(pose_angle, hand.x, hand.y)
+	var rifle_grip := Vector2(float(rifle["grip"][0]), float(rifle["grip"][1]))
+	var rifle_muzzle := Vector2(float(rifle["muzzle"][0]), float(rifle["muzzle"][1]))
+	var rifle_butt := Vector2(float(rifle["butt"][0]), float(rifle["butt"][1]))
+	var butt := Vector2(float(spec["butt"][0]), float(spec["butt"][1]))
+	var aim := (rifle_muzzle - rifle_grip).angle() + pose_angle
+	var rotation := aim - (muzzle - grip).angle()
+	var shoulder := (rifle_butt - rifle_grip).rotated(pose_angle)
+	var placed := hand + shoulder - (butt - grip).rotated(rotation)
+	return Vector3(rotation, placed.x, placed.y)
+
+
+func _hide_hold_flash() -> void:
+	if _flash != null:
+		_flash.visible = false
+
+
 func _clip_frame(player: PlayerState, traveling: bool, has_target: bool, remain: float) -> int:
 	var clips: Dictionary = _anim.get("clips", {})
 	if _reloading:
@@ -236,6 +395,8 @@ func _clip_frame(player: PlayerState, traveling: bool, has_target: bool, remain:
 	if traveling:
 		var walk: Dictionary = clips.get("walk", {})
 		var walk_frames: Array = walk.get("frames", [1, 2])
+		# Pixels per frame, not a clock. At 304 px/s this is 8.9 frames/s,
+		# down from 11.2 at 380, and the planted foot still covers one stride.
 		var stride := float(walk.get("stride", 34.0))
 		if walk_frames.is_empty():
 			return 0
@@ -292,6 +453,7 @@ func _place_guns(frame: Dictionary, cell_w: float, cell_h: float) -> void:
 		if not show:
 			continue
 		_guns[slot].texture = tex
+		_guns[slot].region_enabled = false
 		_guns[slot].centered = false
 		_guns[slot].offset = -pivot
 		_guns[slot].position = anchors[slot]
@@ -306,6 +468,7 @@ func _place_guns(frame: Dictionary, cell_w: float, cell_h: float) -> void:
 
 
 func _pose_legacy(traveling: bool, has_target: bool, moving: bool) -> void:
+	_hide_hold_flash()
 	for slot in 2:
 		_guns[slot].visible = false
 		_mags[slot].visible = false
@@ -315,7 +478,8 @@ func _pose_legacy(traveling: bool, has_target: bool, moving: bool) -> void:
 	if braced:
 		tex = _attack[0]
 	elif traveling and not _walk.is_empty():
-		tex = _walk[int(absf(_last_x) / 34.0) % _walk.size()]
+		var stride := float(_anim.get("clips", {}).get("walk", {}).get("stride", 34.0))
+		tex = _walk[int(absf(_last_x) / maxf(stride, 1.0)) % _walk.size()]
 	elif not _idle.is_empty():
 		tex = _idle[0]
 	elif not _walk.is_empty():
@@ -361,8 +525,60 @@ func _draw() -> void:
 		else:
 			_draw_reload(Rect2(-20.0, -_height - 14.0, 40.0, 6.0))
 	_draw_tags()
-	if _sprite.texture == null:
+	if _sprite.texture == null and (_survivor == null or not _survivor.visible):
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
+
+
+func _survivor_on() -> bool:
+	if OS.get_environment("HAUNTED_CHARACTER") == "survivor":
+		return true
+	return play_survivor
+
+
+func _pose_survivor(player: PlayerState, target: EnemyState, traveling: bool, remain: float, prev_x: float) -> void:
+	_rig.visible = false
+	if _survivor == null:
+		_survivor = SurvivorRig.new()
+		_survivor.z_as_relative = true
+		add_child(_survivor)
+	_survivor.visible = true
+	var kind := pose_override
+	if kind == "":
+		kind = _hold_kind(player, traveling, target != null, remain)
+	var crouched := kind == "crouch" or kind == "aim" or kind == "fire" or kind == "reload"
+	var walking := kind == "walk"
+	var firing := kind == "fire"
+	var facing := _face
+	if is_nan(aim_override):
+		if target != null:
+			facing = -1.0 if _aim_target.x < player.x - 4.0 else 1.0
+		elif absf(player.x - prev_x) > 0.35:
+			facing = -1.0 if player.x < prev_x else 1.0
+	_face = facing
+	var neutral := true
+	var aim := 0.0
+	if not is_nan(aim_override):
+		neutral = false
+		aim = clampf(deg_to_rad(aim_override), SurvivorRig.AIM_MIN, SurvivorRig.AIM_MAX)
+	elif target != null and not walking:
+		neutral = false
+		aim = _survivor_aim(facing, crouched)
+	var frame := -1
+	if walking:
+		frame = walk_frame if walk_frame >= 0 else int(absf(player.x) / SurvivorRig.STRIDE) % SurvivorRig.WALK_FRAMES
+	_survivor.pose(crouched, frame, aim, neutral, player.weapon_id, firing, facing, _height)
+	_hide_hold_flash()
+
+
+func _survivor_aim(facing: float, crouched: bool) -> float:
+	var fitted := _height / SurvivorRig.FIT_HEIGHT
+	var anchor := SurvivorRig.CROUCH_ANCHOR if crouched else SurvivorRig.ANCHOR_X
+	var feet := SurvivorRig.CROUCH_FEET if crouched else SurvivorRig.FEET_Y
+	var pivot := SurvivorRig.SHOULDER_CROUCH if crouched else SurvivorRig.SHOULDER_STAND
+	var shoulder := position + Vector2((pivot.x - anchor) * facing * fitted, (pivot.y - feet) * fitted)
+	var world_angle := (_aim_target - shoulder).angle()
+	var local_aim := world_angle if facing > 0.0 else -wrapf(world_angle - PI, -PI, PI)
+	return clampf(local_aim, SurvivorRig.AIM_MIN, SurvivorRig.AIM_MAX)
 
 func _muzzle_local() -> Vector2:
 	return Vector2(38.0 + _muzzle_forward, -_height * _muzzle_frac)
@@ -483,5 +699,7 @@ func _set_layer_material(material: Material) -> void:
 		_hands.material = material
 	for gun in _guns:
 		gun.material = material
+	if _flash != null:
+		_flash.material = material
 	for mag in _mags:
 		mag.material = material

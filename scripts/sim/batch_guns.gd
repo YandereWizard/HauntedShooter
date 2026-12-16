@@ -696,6 +696,7 @@ static func _muzzle(sim: GameSimulation, player: PlayerState, weapon: WeaponData
 		"sound": weapon.shot_sound if weapon.shot_sound != "" else "shot",
 		"flash": weapon.flash_style if weapon.flash_style != "" else "pistol",
 		"spectral": AbilityRules.spectral_on(player),
+		"weapon_id": weapon.id,
 	})
 
 

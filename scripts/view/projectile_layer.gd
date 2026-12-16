@@ -7,6 +7,7 @@ extends Node2D
 const LAYER_Z := 3000
 
 var sim: GameSimulation
+var _spread_drawn: Dictionary = {}
 
 func _init() -> void:
 	z_index = LAYER_Z
@@ -17,7 +18,10 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if sim == null:
 		return
+	_spread_drawn.clear()
 	for shot in sim.projectiles:
+		if _draw_hold_shot(shot):
+			continue
 		var look := _look(shot)
 		if ShotStyle.testing():
 			_draw_testing(shot, look)
@@ -86,6 +90,37 @@ func _look(shot) -> Dictionary:
 		"trail": trail,
 		"spectral": bool(shot.spectral),
 	}
+
+
+func _draw_hold_shot(shot) -> bool:
+	var weapon_id := str(shot.weapon_id)
+	if not HoldBank.shows_bullet(weapon_id):
+		return false
+	var kind := str(shot.kind)
+	# Bats and the moonbeam keep their own streaks. A bullet sprite is the wrong shape.
+	if kind == "bat" or kind == "moon":
+		return false
+	var row := HoldBank.weapon(weapon_id)
+	var fx := HoldBank.fx_id(weapon_id)
+	var spec := HoldBank.fx_spec(fx)
+	var frames: Array = spec.get("projectile_frames", [])
+	if frames.is_empty() or HoldBank.fx_texture(fx) == null:
+		return false
+	# A spread shares one cluster sprite. The other pellets stay invisible.
+	if HoldBank.impact_mode(weapon_id) == "one":
+		var owner := int(shot.owner_id)
+		var key := "%s:%s" % [weapon_id, owner]
+		if _spread_drawn.has(key):
+			return true
+		_spread_drawn[key] = true
+	var vel := Vector2(shot.vx, shot.vy)
+	var rot := vel.angle() if vel.length_squared() > 1.0 else 0.0
+	var tint := Color.WHITE
+	if bool(shot.spectral):
+		tint = tint.lerp(Color(0.62, 0.92, 1.0), 0.45)
+	var frame := int(frames[int(shot.age * 12.0) % frames.size()])
+	HoldBank.draw_fx(self, fx, frame, Vector2(shot.x, shot.y), rot, HoldBank.projectile_scale(row), tint, true)
+	return true
 
 
 func _draw_testing(shot, look: Dictionary) -> void:

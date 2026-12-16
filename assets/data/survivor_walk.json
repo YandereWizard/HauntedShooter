@@ -1,0 +1,144 @@
+{
+ "frames": [
+  {
+   "frame": 0,
+   "shoulder_front": [
+    116.0,
+    103.2
+   ],
+   "shoulder_back": [
+    136.0,
+    104.2
+   ],
+   "head_pivot": [
+    131.0,
+    96.2
+   ],
+   "hip": [
+    122,
+    152.2
+   ],
+   "lean_deg": 4.0
+  },
+  {
+   "frame": 1,
+   "shoulder_front": [
+    116.6,
+    99.8
+   ],
+   "shoulder_back": [
+    136.6,
+    101.1
+   ],
+   "head_pivot": [
+    131.7,
+    93.0
+   ],
+   "hip": [
+    122,
+    148.9
+   ],
+   "lean_deg": 4.69
+  },
+  {
+   "frame": 2,
+   "shoulder_front": [
+    116.6,
+    99.8
+   ],
+   "shoulder_back": [
+    136.6,
+    101.1
+   ],
+   "head_pivot": [
+    131.7,
+    93.0
+   ],
+   "hip": [
+    122,
+    148.9
+   ],
+   "lean_deg": 4.69
+  },
+  {
+   "frame": 3,
+   "shoulder_front": [
+    116.0,
+    103.2
+   ],
+   "shoulder_back": [
+    136.0,
+    104.2
+   ],
+   "head_pivot": [
+    131.0,
+    96.2
+   ],
+   "hip": [
+    122,
+    152.2
+   ],
+   "lean_deg": 4.0
+  },
+  {
+   "frame": 4,
+   "shoulder_front": [
+    115.4,
+    100.0
+   ],
+   "shoulder_back": [
+    135.4,
+    100.7
+   ],
+   "head_pivot": [
+    130.3,
+    92.8
+   ],
+   "hip": [
+    122,
+    148.9
+   ],
+   "lean_deg": 3.31
+  },
+  {
+   "frame": 5,
+   "shoulder_front": [
+    115.4,
+    100.0
+   ],
+   "shoulder_back": [
+    135.4,
+    100.7
+   ],
+   "head_pivot": [
+    130.3,
+    92.8
+   ],
+   "hip": [
+    122,
+    148.9
+   ],
+   "lean_deg": 3.31
+  }
+ ],
+ "ground_y": 246,
+ "cell": [
+  256,
+  256
+ ],
+ "fps_suggestion": 10,
+ "standing_reference": {
+  "shoulder_front": [
+   116,
+   101
+  ],
+  "shoulder_back": [
+   136,
+   102
+  ],
+  "head_pivot": [
+   131,
+   94
+  ]
+ }
+}

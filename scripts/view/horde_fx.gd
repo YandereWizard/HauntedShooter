@@ -53,40 +53,18 @@ func _stream(row: Dictionary) -> void:
 	var side := Vector2(-dir.y, dir.x)
 	var half := deg_to_rad(HordeGuns.CENSER_CONE)
 	var loud := ShotStyle.testing()
-	# Testing piles the cone with extra puffs, smoke, and a hot muzzle.
-	# Off, the same cone stays readable: fewer tongues, still widening and fading.
-	# Same cone either way, so the quiet stream still reads as fire.
-	# Testing adds the extra smoke, embers, and the hotter muzzle.
-	var lanes := 3
-	var step := 8.0
-	var puff_far := 24.0
-	var body_a := 0.86 if loud else 0.74
-	_muzzle_bloom(origin, Color(1.0, 0.62, 0.16), 18.0 if loud else 9.0)
-	var dist := 8.0
-	while dist < end:
-		var t := clampf(dist / end, 0.0, 1.0)
-		var fade := 1.0
-		var fade_from := 0.7 if loud else 0.82
-		if t > fade_from:
-			fade = clampf((1.0 - t) / (1.0 - fade_from), 0.0, 1.0)
-		var half_w := tan(half) * dist + (4.0 if loud else 2.0)
-		for lane in lanes:
-			var lane_u := 0.0 if lanes <= 1 else float(lane) / float(lanes - 1)
-			var across := lerpf(-1.0, 1.0, lane_u) * half_w * (0.7 if loud else 0.55)
-			across += sin(dist * 0.17 + float(lane) * 2.2) * half_w * 0.22
-			var at := origin + dir * dist + side * across
-			var puff := lerpf(7.0, puff_far, t) * (0.78 + 0.22 * absf(sin(dist * 0.21 + float(lane) * 1.7)))
-			var alpha := fade * (0.72 if lane == lanes / 2 else 0.46)
-			draw_circle(at, puff * 1.45, Color(0.42, 0.16, 0.05, alpha * (0.28 if loud else 0.16)))
-			draw_circle(at, puff, Color(0.92, 0.34, 0.06, alpha * body_a))
-			draw_circle(at + Vector2(-puff * 0.12, -puff * 0.22), puff * 0.4, Color(1.0, 0.84, 0.38, alpha * (0.75 if loud else 0.5)))
-		if loud or int(dist / 22.0) % 2 == 0:
-			var smoke := origin + dir * dist + side * sin(dist * 0.08) * half_w + Vector2(0.0, -6.0 - t * 14.0)
-			draw_circle(smoke, lerpf(5.0, (16.0 if loud else 10.0), t), Color(0.55, 0.52, 0.5, fade * (0.22 if loud else 0.12)))
-		if int(dist / (13.0 if loud else 26.0)) % 2 == 1:
-			var ember := origin + dir * (dist + 6.0) + side * sin(dist * 0.33) * half_w * 1.15
-			draw_circle(ember, (2.6 if loud else 1.8), Color(1.0, 0.72, 0.22, fade * (0.9 if loud else 0.55)))
-		dist += step
+	# A few flame blobs along the cone, not a puff on every step.
+	var count := 4 if loud else 3
+	for i in count:
+		var u := float(i) / float(maxi(count - 1, 1))
+		var dist := lerpf(28.0, end * 0.86, u)
+		var half_w := tan(half) * dist
+		var across := sin(dist * 0.11 + float(i)) * half_w * 0.42
+		var at := origin + dir * dist + side * across
+		var frame := int(Time.get_ticks_msec() / 90 + i) % 2
+		var scale := lerpf(0.1, 0.14, u)
+		var tint := Color(1, 1, 1, lerpf(1.0, 0.72, u))
+		HoldBank.draw_fx(self, "censer", frame, at, dir.angle(), scale, tint, true)
 
 
 func _flash(row: Dictionary) -> void:
@@ -99,23 +77,19 @@ func _flash(row: Dictionary) -> void:
 
 
 func _burst(row: Dictionary, at: Vector2) -> void:
-	var loud := ShotStyle.testing()
-	_lob_trail(row.get("trail", []), true)
-	var radius := float(row.get("r", 70.0))
-	if bool(row.get("giant", false)):
-		radius = maxf(radius, 56.0)
-	draw_circle(at, radius * (0.92 if loud else 0.7), Color(1.0, 0.42, 0.08, (0.32 if loud else 0.16)))
-	draw_arc(at, radius, 0.0, TAU, 36, Color("4A1808"), (12.0 if loud else 6.0), true)
-	draw_arc(at, radius * 0.72, 0.0, TAU, 28, Color("FF7A16"), (8.0 if loud else 4.0), true)
-	if loud:
-		draw_arc(at, radius * 0.46, 0.0, TAU, 24, Color("FFD24A"), 5.0, true)
-	draw_circle(at, (18.0 if loud else 11.0), Color("FFF1C2"))
-	var seeds := 8 if loud else 5
-	for i in seeds:
-		var ang := float(i) * TAU / float(seeds) + 0.35
-		var seed := at + Vector2(cos(ang), sin(ang)) * radius * 0.84
-		draw_circle(seed, (6.0 if loud else 4.0), Color("3A2414"))
-		draw_circle(seed + Vector2(-1.0, -1.0), (3.4 if loud else 2.2), Color("E8C56A"))
+	var remain := float(row.get("life", 0.2))
+	var span := 0.4
+	var t := clampf(1.0 - remain / span, 0.0, 0.999)
+	var frames: Array = HoldBank.fx_spec("pumpkin").get("impact_frames", [2, 3, 4, 5])
+	if frames.is_empty():
+		return
+	var frame := int(frames[int(t * frames.size())])
+	var giant := bool(row.get("giant", false))
+	var scale := float(HoldBank.fx_spec("pumpkin").get("impact_scale", 0.22))
+	if giant:
+		scale *= 1.3
+	var alpha := 1.0 if t < 0.78 else clampf((1.0 - t) / 0.22, 0.0, 1.0)
+	HoldBank.draw_fx(self, "pumpkin", frame, at, 0.0, scale, Color(1, 1, 1, alpha), false)
 
 
 func _waves(row: Dictionary, at: Vector2, kind: String) -> void:
@@ -152,12 +126,10 @@ func _waves(row: Dictionary, at: Vector2, kind: String) -> void:
 		draw_polyline(pts, ink, (3.5 if loud else 2.6), true)
 		if (loud and i % 2 == 0) or (not loud and i == 1):
 			_note(center - dir * (bow + 8.0) + side * span * 0.42, ink)
-	var puff_n := 4 if loud else 2
-	draw_circle(tip, (22.0 if loud else 16.0), Color(1.0, 0.9, 0.72, (0.32 if loud else 0.42)))
-	draw_circle(tip, (9.0 if loud else 6.0), Color(1.0, 0.96, 0.86, (0.85 if loud else 0.75)))
-	for k in puff_n:
-		var puff := dir.rotated(deg_to_rad(-18.0 + float(k) * (12.0 if loud else 18.0)))
-		draw_line(tip, tip + puff * (26.0 if loud else 16.0), Color(1.0, 0.92, 0.75, (0.75 if loud else 0.7)), (3.0 if loud else 2.2), true)
+	var spec := HoldBank.fx_spec("organ")
+	var organ_frames: Array = spec.get("impact_frames", [2])
+	var organ_frame := int(organ_frames[0]) if not organ_frames.is_empty() else 2
+	HoldBank.draw_fx(self, "organ", organ_frame, tip, 0.0, float(spec.get("impact_scale", 0.16)), Color.WHITE, false)
 
 
 func _note(at: Vector2, ink: Color) -> void:
@@ -169,20 +141,18 @@ func _note(at: Vector2, ink: Color) -> void:
 
 
 func _pumpkin_flight(row: Dictionary) -> void:
-	var loud := ShotStyle.testing()
-	var ghost: Dictionary = row.duplicate()
 	var age := float(row.get("age", 0.0))
-	var backs: Array = [0.16, 0.09, 0.04] if loud else [0.14, 0.06]
-	for back in backs:
-		ghost["age"] = maxf(age - float(back), 0.0)
-		var puff := HordeGuns.arc_point(ghost)
-		var alpha := (0.16 + float(back) * 0.4) * (1.0 if loud else 0.65)
-		draw_circle(puff, (10.0 if loud else 6.0), Color(1.0, 0.45, 0.1, alpha))
-	if age < 0.22:
-		_muzzle_bloom(Vector2(float(row.get("ox", 0.0)), float(row.get("oy", 0.0))), Color(1.0, 0.55, 0.12), 14.0 if loud else 7.0)
+	var at := HordeGuns.arc_point(row)
+	var ahead: Dictionary = row.duplicate()
+	ahead["age"] = age + 0.05
+	var delta := HordeGuns.arc_point(ahead) - at
+	var rot := delta.angle() if delta.length_squared() > 4.0 else PI * 0.5
+	var frame := int(age / 0.09) % 2
 	var giant := bool(row.get("giant", false))
-	var radius := (46.0 if giant else 32.0) if loud else (34.0 if giant else 24.0)
-	_pumpkin(HordeGuns.arc_point(row), radius, giant)
+	var scale := float(HoldBank.fx_spec("pumpkin").get("projectile_scale", 0.13))
+	if giant:
+		scale *= 1.35
+	HoldBank.draw_fx(self, "pumpkin", frame, at, rot, scale, Color.WHITE, false)
 
 
 func _lob_trail(pts: Array, faces: bool) -> void:

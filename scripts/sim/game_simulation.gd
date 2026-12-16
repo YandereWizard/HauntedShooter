@@ -962,6 +962,7 @@ func _fire_survivor(survivor: SurvivorState, target: EnemyState, weapon: WeaponD
 		"sound": weapon.shot_sound if weapon.shot_sound != "" else "shot",
 		"flash": shot.kind,
 		"spectral": false,
+		"weapon_id": weapon.id,
 	})
 
 
@@ -1048,6 +1049,7 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		"sound": weapon.shot_sound if weapon.shot_sound != "" else "shot",
 		"flash": shot.kind,
 		"spectral": shot.spectral,
+		"weapon_id": weapon.id,
 	})
 
 func _approach_velocity(enemy: EnemyState) -> Vector2:
@@ -1217,6 +1219,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 		"amount": amount,
 		"killed": killed,
 		"style": style,
+		"weapon_id": weapon_id,
 	})
 	if killed:
 		_note_kill(enemy, owner_id, weapon_id)

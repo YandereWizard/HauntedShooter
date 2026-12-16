@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_weapon")
 id = "crossbow"
+hold_type = "smg"
 display_name = "Stake Crossbow"
 damage = 150.0
 shots_per_second = 0.6
