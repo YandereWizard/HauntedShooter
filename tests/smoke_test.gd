@@ -17,6 +17,13 @@ const PICK_ORDER: Array[String] = [
 ]
 
 func _init() -> void:
+	# The suite used to run inside _init, before this tree enters the scene
+	# tree. The armory replace buttons call grab_focus, which Godot refuses
+	# until the node is inside the tree, so the checks start on the first frame.
+	call_deferred("_start")
+
+
+func _start() -> void:
 	if OS.get_environment("HAUNTED_TESLA_ONLY") == "1":
 		var db := ContentDB.load_default()
 		var message := _check_tesla(db)
@@ -130,6 +137,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS two-gun loadout, swap lock, and slot replace")
+	var offer_error := _check_gun_offers(db)
+	if offer_error != "":
+		push_error(offer_error)
+		failed = true
+	else:
+		print("PASS gun offers, cancel, and slot replace")
 	var shop_error := _check_shop(db)
 	if shop_error != "":
 		push_error(shop_error)
@@ -1779,6 +1792,7 @@ func _check_loadout(db: ContentDB) -> String:
 		return "swapped into an empty slot"
 	sim.phase = GameSimulation.Phase.SHOP
 	player.coins = 400
+	player.gun_offers = ["rifle", "smg", "tesla", "starter_pistol"]
 	if not sim.command_buy_weapon(player.id, "rifle") or player.weapon_id != "rifle":
 		return "the rifle did not fill the empty slot"
 	if player.loadout[0] != "starter_pistol" or player.loadout[1] != "rifle" or player.active_slot != 1:
@@ -1870,6 +1884,259 @@ func _check_loadout(db: ContentDB) -> String:
 	if not restored.owned_weapons.has("rifle") or int(restored.gun_ranks.get("rifle_pierce", 0)) != 1:
 		return "snapshot dropped an owned gun or its upgrade"
 	return ""
+
+
+func _check_gun_offers(db: ContentDB) -> String:
+	var sim := _open_shop_at(db, 3, 1, 4)
+	if sim.phase != GameSimulation.Phase.SHOP:
+		return "clearing wave 5 did not open the shop for offers"
+	var player := sim.players[0]
+	if player.gun_offers.size() != 3:
+		return "shop offered %d guns, wanted 3 (%s)" % [player.gun_offers.size(), ",".join(player.gun_offers)]
+	if player.gun_offers.has("starter_pistol"):
+		return "today's offers included the pistol in hand"
+	var again := _open_shop_at(db, 3, 1, 4)
+	if again.players[0].gun_offers != player.gun_offers:
+		return "the same seed rolled different offers"
+	var frozen: Array[String] = player.gun_offers.duplicate()
+	player.coins = 80
+	if not sim.command_buy_defense(player.id, "boards"):
+		return "could not buy boards while checking that offers stay put"
+	if player.gun_offers != frozen:
+		return "offers changed during the shop visit"
+	var snap := sim.snapshot()
+	var rng_state := sim.offer_rng.state
+	player.gun_offers = ["rifle"]
+	sim.offer_rng.state = 1
+	sim.apply_snapshot(snap)
+	player = sim.players[0]
+	if player.gun_offers != frozen:
+		return "snapshot dropped the gun offers"
+	if sim.offer_rng.state != rng_state:
+		return "snapshot dropped the offer rng"
+	var rolled := sim.offer_rng.state
+	sim.command_shop_ready(player.id, true)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.wave_index = 9
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	sim.pending_level_ups = 0
+	player.cooldown = 100.0
+	sim.tick(STEP)
+	if sim.phase != GameSimulation.Phase.SHOP:
+		return "the next shop phase did not open"
+	if sim.offer_rng.state == rolled:
+		return "the next shop did not roll new offers"
+	if player.gun_offers.size() != 3 or player.gun_offers.has(player.weapon_id):
+		return "the next shop offered %s" % ",".join(player.gun_offers)
+	var thin := _open_shop_at(db, 5, 1, 4)
+	var holder := thin.players[0]
+	holder.loadout = ["starter_pistol", "rifle"]
+	holder.owned_weapons = ["starter_pistol", "rifle"]
+	holder.weapon_id = "starter_pistol"
+	holder.active_slot = 0
+	thin._roll_gun_offers(holder)
+	if holder.gun_offers.size() != 2:
+		return "two held guns left %d offers (%s)" % [holder.gun_offers.size(), ",".join(holder.gun_offers)]
+	if holder.gun_offers.has("starter_pistol") or holder.gun_offers.has("rifle"):
+		return "offers included a gun that was already held"
+	var coop := _open_shop_at(db, 11, 2, 4)
+	if coop.players.size() < 2:
+		return "co-op shop did not seat two defenders"
+	var left: Array[String] = coop.players[0].gun_offers
+	var right: Array[String] = coop.players[1].gun_offers
+	if left.size() != 3 or right.size() != 3:
+		return "co-op offers were %d and %d" % [left.size(), right.size()]
+	if left == right:
+		return "co-op offers did not differ (%s)" % ",".join(left)
+	for defender in coop.players:
+		for carried in defender.loadout:
+			if carried != "" and defender.gun_offers.has(carried):
+				return "player %d was offered a held gun" % defender.id
+	var back := _fresh(db, 6)
+	back.phase = GameSimulation.Phase.SHOP
+	var buyer := back.players[0]
+	buyer.coins = 300
+	buyer.gun_ranks["rifle_pierce"] = 1
+	buyer.gun_offers = ["rifle", "smg", "starter_pistol"]
+	if not back.command_buy_weapon(buyer.id, "rifle") or not back.command_buy_weapon(buyer.id, "smg", 0):
+		return "could not fill both slots before taking a gun back"
+	buyer.gun_offers = ["starter_pistol"]
+	var wallet := buyer.coins
+	if not back.command_equip(buyer.id, "starter_pistol", 1):
+		return "an owned gun on offer could not be equipped"
+	if buyer.coins != wallet:
+		return "equipping an owned gun spent coins"
+	if buyer.loadout[1] != "starter_pistol" or int(buyer.gun_ranks.get("rifle_pierce", 0)) != 1:
+		return "taking the pistol back dropped the rifle upgrade or the slot"
+	wallet = buyer.coins
+	if back.command_buy_weapon(buyer.id, "tesla"):
+		return "bought a gun that was not offered"
+	if buyer.coins != wallet:
+		return "a gun outside the offers spent coins"
+	var bot_sim := _fresh(db, 8)
+	bot_sim.phase = GameSimulation.Phase.SHOP
+	bot_sim.wave_index = 4
+	bot_sim.house_hp = bot_sim.house_max()
+	var bot := bot_sim.players[0]
+	bot.coins = 200
+	bot.gun_offers = ["rifle"]
+	if not ShopAI._buy_one(bot_sim, bot) or not bot.owned_weapons.has("rifle") or bot.owned_weapons.has("smg"):
+		return "the AI did not stay inside its offers (%s)" % ",".join(bot.owned_weapons)
+	var late := _fresh(db, 8)
+	late.phase = GameSimulation.Phase.SHOP
+	late.wave_index = 14
+	late.house_hp = late.house_max()
+	var pilot := late.players[0]
+	pilot.coins = 400
+	pilot.owned_weapons = ["starter_pistol", "rifle", "smg"]
+	pilot.loadout = ["rifle", "smg"]
+	pilot.weapon_id = "rifle"
+	pilot.gun_offers = ["starter_pistol"]
+	if ShopAI._buy_tesla(late, pilot):
+		return "the AI bought the tesla when it was not offered"
+	var ui := _check_replace_prompt(db)
+	if ui != "":
+		return ui
+	return ""
+
+
+func _open_shop_at(db: ContentDB, seed_value: int, players: int, wave_index: int) -> GameSimulation:
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, players, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	sim.pending_level_ups = 0
+	sim.wave_index = wave_index
+	for defender in sim.players:
+		defender.cooldown = 100.0
+	sim.tick(STEP)
+	return sim
+
+
+func _check_replace_prompt(db: ContentDB) -> String:
+	var sim := _fresh(db, 4)
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.wave_index = 14
+	var player := sim.players[0]
+	player.coins = 200
+	player.gun_ranks["rifle_pierce"] = 1
+	player.gun_offers = ["rifle", "smg", "tesla"]
+	var panel = load("res://scripts/view/shop_panel.gd").new()
+	panel.on_action = func(action: String, id: String, full: bool, slot: int) -> void:
+		sim.command_shop(player.id, action, id, full, slot)
+	root.add_child(panel)
+	panel.refresh(sim, player.id)
+	if _has_label(panel, "Replace which gun?"):
+		panel.free()
+		return "the replace prompt was open before Buy"
+	if panel.find_card("Rifle") == null or panel.find_card("SMG") == null or panel.find_card("Tesla Coil") == null:
+		panel.free()
+		return "the armory did not show three offers"
+	if not _has_label(panel, "Today's offers") or not _has_label(panel, "Space or Y swaps"):
+		panel.free()
+		return "the offers heading or the swap hint is missing"
+	var rifle = panel.find_card("Rifle")
+	rifle.chosen.emit()
+	if _has_label(panel, "Replace which gun?"):
+		panel.free()
+		return "an empty slot still asked which gun to replace"
+	if player.loadout[1] != "rifle" or player.coins != 154:
+		panel.free()
+		return "Buy did not fill the empty slot (loadout %s, coins %d)" % [",".join(player.loadout), player.coins]
+	panel.refresh(sim, player.id)
+	var smg = panel.find_card("SMG")
+	if smg == null:
+		panel.free()
+		return "the SMG left the offers after the rifle purchase"
+	var coins := player.coins
+	smg.chosen.emit()
+	if not _has_label(panel, "Replace which gun?"):
+		panel.free()
+		return "Buy did not open the replace prompt"
+	if player.coins != coins:
+		panel.free()
+		return "opening the prompt spent coins"
+	var cancel := _live_button(panel, "ReplaceCancel")
+	var slot1 := _live_button(panel, "ReplaceSlot1")
+	var slot0 := _live_button(panel, "ReplaceSlot0")
+	if cancel == null or slot0 == null or slot1 == null:
+		panel.free()
+		return "the replace prompt is missing a gun or Cancel"
+	if slot0.text != "Pistol" or slot1.text != "Rifle" or cancel.text != "Cancel":
+		panel.free()
+		return "replace buttons read %s / %s / %s" % [slot0.text, slot1.text, cancel.text]
+	if slot1.get_theme_font_size("font_size") < 20 or cancel.get_theme_font_size("font_size") < 20:
+		panel.free()
+		return "replace text is under 20px"
+	if slot1.focus_mode != Control.FOCUS_ALL or slot1.focus_neighbor_left == NodePath(""):
+		panel.free()
+		return "replace buttons are outside the gamepad focus chain"
+	if not slot0.has_focus():
+		panel.free()
+		return "the replace prompt did not take gamepad focus"
+	cancel.pressed.emit()
+	if player.coins != coins or player.loadout[1] != "rifle":
+		panel.free()
+		return "Cancel spent coins or changed a slot"
+	if _has_label(panel, "Replace which gun?"):
+		panel.free()
+		return "Cancel left the prompt open"
+	smg = panel.find_card("SMG")
+	smg.chosen.emit()
+	var dim := panel.find_child("Dim", true, false) as Control
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	dim.gui_input.emit(click)
+	if player.coins != coins or player.loadout[1] != "rifle":
+		panel.free()
+		return "clicking elsewhere spent coins or changed a slot"
+	if _has_label(panel, "Replace which gun?"):
+		panel.free()
+		return "clicking elsewhere left the prompt open"
+	smg = panel.find_card("SMG")
+	smg.chosen.emit()
+	slot1 = _live_button(panel, "ReplaceSlot1")
+	slot1.pressed.emit()
+	if player.loadout[0] != "starter_pistol" or player.loadout[1] != "smg":
+		panel.free()
+		return "replace did not land in the chosen slot (%s)" % ",".join(player.loadout)
+	if player.coins != coins - 46:
+		panel.free()
+		return "replace spent %d, wanted 46" % (coins - player.coins)
+	if int(player.gun_ranks.get("rifle_pierce", 0)) != 1 or not player.owned_weapons.has("rifle"):
+		panel.free()
+		return "replacing the rifle deleted it or its upgrade"
+	if _has_label(panel, "Replace which gun?"):
+		panel.free()
+		return "the prompt stayed open after the purchase"
+	panel.free()
+	return ""
+
+
+func _live_button(node: Node, node_name: String) -> Button:
+	if node == null or node.is_queued_for_deletion():
+		return null
+	if node is Button and str(node.name) == node_name:
+		return node as Button
+	for child in node.get_children():
+		var found := _live_button(child, node_name)
+		if found != null:
+			return found
+	return null
+
+
+func _has_label(node: Node, text: String) -> bool:
+	if node == null or node.is_queued_for_deletion():
+		return false
+	if node is Label and (node as Label).text == text:
+		return true
+	for child in node.get_children():
+		if _has_label(child, text):
+			return true
+	return false
 
 
 func _check_shop(db: ContentDB) -> String:
@@ -2294,6 +2561,7 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 	shop.phase = GameSimulation.Phase.SHOP
 	var buyer := shop.players[0]
 	buyer.coins = 500
+	buyer.gun_offers = ["rifle", "smg", "tesla"]
 	shop.wave_index = 9
 	if shop.command_buy_weapon(buyer.id, "tesla"):
 		return "tesla sold at the wave 10 shop"
@@ -2313,6 +2581,7 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 	full.wave_index = 14
 	var holder := full.players[0]
 	holder.coins = 500
+	holder.gun_offers = ["rifle", "smg", "tesla"]
 	if not full.command_buy_weapon(holder.id, "rifle") or not full.command_buy_weapon(holder.id, "smg", 0):
 		return "could not fill both gun slots"
 	if full.command_buy_weapon(holder.id, "tesla"):
@@ -2374,6 +2643,7 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 	var pilot := ai.players[0]
 	pilot.coins = 400
 	pilot.owned_weapons = ["starter_pistol", "rifle", "smg"]
+	pilot.gun_offers = ["tesla", "starter_pistol"]
 	if ShopAI._buy_tesla(ai, pilot):
 		return "shop AI bought the tesla before the wave 15 shop"
 	ai.wave_index = 14

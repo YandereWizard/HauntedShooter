@@ -2,10 +2,11 @@ extends RefCounted
 class_name ShopAI
 
 ## What an unattended defender buys. One purchase per call, then Ready.
-## Two guns are carried. The pistol starts in slot 1. The rifle fills slot 2,
-## and the SMG replaces the pistol once both are owned. In a fight the
-## rifle comes out for a crowd or a pair of heavies, and the SMG comes back
-## once the hill thins out. Coins stay on that defender.
+## Two guns are carried. The pistol starts in slot 1. A new gun is bought only
+## when it is one of this visit's offers: the SMG first, then the rifle, and
+## the coil once both of those are owned. In a fight the rifle comes out for
+## a crowd or a pair of heavies, the coil for a thicker crowd, and the SMG
+## comes back once the hill thins out. Coins stay on that defender.
 ## A window survivor is one extra base pistol for the whole team. Guns and
 ## boards come first, then at most one new window per shop.
 
@@ -80,12 +81,13 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 	if _repair(sim, player, ratio < 0.55):
 		return true
 	var reserve := 8 if ratio >= 0.45 else 0
-	if not player.owned_weapons.has("smg") and _pay_weapon(sim, player, "smg", reserve):
+	var smg_ready := _offered(player, "smg") and not player.owned_weapons.has("smg") and _pay_weapon(sim, player, "smg", reserve)
+	if smg_ready:
 		return sim.command_buy_weapon(player.id, "smg", _drop_slot(player))
-	if not player.owned_weapons.has("rifle") and player.owned_weapons.has("smg") and _pay_weapon(sim, player, "rifle", reserve):
+	if _offered(player, "rifle") and not player.owned_weapons.has("rifle") and player.owned_weapons.has("smg") and _pay_weapon(sim, player, "rifle", reserve):
 		return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
-	if not player.owned_weapons.has("rifle") and not player.owned_weapons.has("smg") and _pay_weapon(sim, player, "rifle", 0):
-		if not _pay_weapon(sim, player, "smg", reserve):
+	if _offered(player, "rifle") and not player.owned_weapons.has("rifle") and not player.owned_weapons.has("smg") and _pay_weapon(sim, player, "rifle", 0):
+		if not smg_ready:
 			return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
 	if not sim.defense_owned("boards") and _pay_keep(sim, player, "boards", 6):
 		return sim.command_buy_defense(player.id, "boards")
@@ -249,6 +251,8 @@ static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
 		return false
 	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
 	if not player.owned_weapons.has("tesla"):
+		if not _offered(player, "tesla"):
+			return false
 		if ratio < 0.30:
 			return false
 		if player.coins < data.shop_price + 28:
@@ -264,6 +268,10 @@ static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
 	if cost <= 0 or player.coins < cost + 8:
 		return false
 	return sim.command_buy_upgrade(player.id, rank_id)
+
+
+static func _offered(player: PlayerState, weapon_id: String) -> bool:
+	return player.gun_offers.has(weapon_id)
 
 
 static func _pay_weapon(sim: GameSimulation, player: PlayerState, id: String, keep: int) -> bool:

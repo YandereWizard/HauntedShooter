@@ -39,6 +39,9 @@ class_name WeaponData
 @export var range_slowdown: bool = true
 ## Coin price in the shop. 0 means it is not sold.
 @export var shop_price: int = 0
+## Weight when the shop draws today's gun offers. 0 is treated as 1.
+## A higher weight is more likely to be one of the three cards.
+@export var offer_weight: float = 1.0
 ## Shop list order. The pistol, rifle, and SMG are 1, 2, and 3.
 ## A defender carries two of these, chosen in the armory, not by this number.
 @export var slot: int = 1

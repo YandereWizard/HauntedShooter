@@ -24,26 +24,35 @@ var _ready_button: Button
 var _main_row: HBoxContainer
 var _ability_body: HBoxContainer
 var page := "guns"
+## Gun waiting on a "Replace which gun?" choice. Empty until Buy or Equip.
+var _replace_weapon_id := ""
+var _replace_needs_focus := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_build()
+	if _root == null:
+		_build()
 	visible = false
 
 
 func refresh(sim: GameSimulation, local_id: int) -> void:
+	if _root == null:
+		_build()
 	_sim = sim
 	_local_id = local_id
 	var showing := sim != null and sim.phase == GameSimulation.Phase.SHOP
 	visible = showing
 	if not showing:
 		_key = ""
+		_replace_weapon_id = ""
+		_replace_needs_focus = false
 		return
 	var player := _player()
 	if player == null:
 		visible = false
 		return
+	_keep_replace(player)
 	var limit := sim.config.shop_timeout_seconds
 	var left := maxf(limit - sim.shop_time, 0.0)
 	_title.text = "The Armory"
@@ -67,8 +76,12 @@ func refresh(sim: GameSimulation, local_id: int) -> void:
 		_fill_upgrades(player)
 		_fill_defenses(player)
 	_wire_focus(_ability_body if abilities else _main_row)
+	_wire_replace_neighbors(_guns)
 	_paint_ready(sim)
 	_open_pinned()
+	if _replace_needs_focus and _replace_weapon_id != "":
+		_replace_needs_focus = false
+		_grab_replace_focus()
 
 
 func _fingerprint(player: PlayerState, left: float) -> String:
@@ -95,6 +108,8 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 		parts.append("%s:%d" % [id, int(player.ability_ranks[id])])
 	parts.append(str(int(left)))
 	parts.append("pin:" + pinned_title)
+	parts.append("offers:" + ",".join(player.gun_offers))
+	parts.append("replace:" + _replace_weapon_id)
 	var lock_ids: Array = preview_locks.keys()
 	lock_ids.sort()
 	for id in lock_ids:
@@ -110,10 +125,12 @@ func _build() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	var dim := ColorRect.new()
+	dim.name = "Dim"
 	dim.color = Color(0.03, 0.02, 0.06, 0.72)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.offset_top = 168.0
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(_on_blank_click)
 	_root.add_child(dim)
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -121,7 +138,9 @@ func _build() -> void:
 	panel.offset_top = 176.0
 	panel.offset_right = -110.0
 	panel.offset_bottom = -20.0
+	panel.name = "Sheet"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.gui_input.connect(_on_blank_click)
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	_root.add_child(panel)
 	var column := VBoxContainer.new()
@@ -150,10 +169,10 @@ func _build() -> void:
 	_ability_body.add_theme_constant_override("separation", 18)
 	_ability_body.visible = false
 	column.add_child(_ability_body)
-	_guns = _column(470.0)
+	_guns = _column(520.0)
 	_guns.add_theme_constant_override("separation", 6)
-	_upgrades = _column(700.0)
-	_defenses = _column(470.0)
+	_upgrades = _column(660.0)
+	_defenses = _column(450.0)
 	row.add_child(_guns)
 	row.add_child(_upgrades)
 	row.add_child(_defenses)
@@ -248,39 +267,49 @@ func _fill_abilities(player: PlayerState) -> void:
 func _fill_guns(player: PlayerState) -> void:
 	_clear(_guns)
 	_guns.add_child(_label("Guns", 26, Color("2A1C16")))
-	var hand := _weapon_name(_loadout_id(player, player.active_slot))
-	var holster := _weapon_name(_loadout_id(player, 1 - clampi(player.active_slot, 0, 1)))
-	var carrying := _label("In hand  %s     Holster  %s" % [hand, holster], 22, Color("5C4030"))
+	var hand_index := clampi(player.active_slot, 0, 1)
+	var holster_index := 1 - hand_index
+	var carrying := _label("In hand  %s     Holster  %s" % [_weapon_name(_loadout_id(player, hand_index)), _weapon_name(_loadout_id(player, holster_index))], 22, Color("5C4030"))
 	_guns.add_child(carrying)
-	var ids: Array = _sim.weapons.keys()
-	ids.sort_custom(func(a: String, b: String) -> bool:
-		var left: WeaponData = _sim.weapons[a]
-		var right: WeaponData = _sim.weapons[b]
-		if left.slot == right.slot:
-			return a < b
-		return left.slot < right.slot
-	)
-	var guns: Array[WeaponData] = []
-	for id in ids:
-		var data: WeaponData = _sim.weapons[id]
-		if data.slot <= 0 and data.shop_price <= 0 and id != _sim.config.starting_weapon_id:
-			continue
-		guns.append(data)
-	# Four guns plus a replace prompt no longer fit in one column.
-	if guns.size() >= 4:
-		var grid := GridContainer.new()
-		grid.columns = 2
-		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		grid.add_theme_constant_override("h_separation", 8)
-		grid.add_theme_constant_override("v_separation", 8)
-		for data in guns:
-			var card := _gun_card(player, data, true)
-			card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			grid.add_child(card)
-		_guns.add_child(grid)
+	var hand_id := _loadout_id(player, hand_index)
+	var holster_id := _loadout_id(player, holster_index)
+	# Two carried guns sit on one row so the replace prompt still leaves Ready on screen.
+	if hand_id != "" and holster_id != "":
+		var pair := HBoxContainer.new()
+		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pair.add_theme_constant_override("separation", 8)
+		var hand_data: WeaponData = _sim.weapons.get(hand_id)
+		var holster_data: WeaponData = _sim.weapons.get(holster_id)
+		if hand_data != null:
+			var hand_card := _held_card(player, hand_data, true, true)
+			hand_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pair.add_child(hand_card)
+		if holster_data != null:
+			var holster_card := _held_card(player, holster_data, false, true)
+			holster_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pair.add_child(holster_card)
+		_guns.add_child(pair)
 	else:
-		for data in guns:
-			_guns.add_child(_gun_card(player, data))
+		for index in [hand_index, holster_index]:
+			var carried_id := _loadout_id(player, index)
+			if carried_id == "":
+				continue
+			var carried: WeaponData = _sim.weapons.get(carried_id)
+			if carried == null:
+				continue
+			_guns.add_child(_held_card(player, carried, index == hand_index, false))
+	_guns.add_child(_label("Today's offers", 26, Color("2A1C16")))
+	var shown := 0
+	for offer_id in player.gun_offers:
+		if _holding(player, offer_id):
+			continue
+		var data: WeaponData = _sim.weapons.get(offer_id)
+		if data == null:
+			continue
+		shown += 1
+		_guns.add_child(_offer_block(player, data))
+	if shown == 0:
+		_guns.add_child(_label("Nothing else today.", 20, Color("6B4A28")))
 	var hint := _label("Space or Y swaps", 22, Color("5C4030"))
 	_guns.add_child(hint)
 	var equipped: WeaponData = _sim.weapons.get(player.weapon_id)
@@ -288,79 +317,178 @@ func _fill_guns(player: PlayerState) -> void:
 		_guns.add_child(WeaponPathPanel.respec_card(player, equipped, _sim.weapon_upgrades, on_action))
 
 
-func _gun_card(player: PlayerState, data: WeaponData, narrow: bool = false) -> Control:
-	var spec: Dictionary = _Offers.gun(_sim, player, data)
+func _held_card(player: PlayerState, data: WeaponData, in_hand: bool, narrow: bool) -> Control:
+	var spec: Dictionary = _gun_spec(player, data)
 	if narrow:
-		spec["min_size"] = Vector2(210, 0)
-		spec["title_size"] = 20
-		spec["summary_size"] = 16
-	var owned := player.owned_weapons.has(data.id)
-	if not owned and data.unlock_wave > 0 and not _sim.weapon_unlocked(data):
-		spec["state"] = "locked"
-		spec["action"] = "Unlocks wave %d" % data.unlock_wave
-		spec["price"] = ""
-		return _offer(spec, "weapon", data.id, false)
-	var carried := player.loadout.find(data.id)
-	var in_hand := carried >= 0 and carried == player.active_slot
+		spec["min_size"] = Vector2(248, 0)
 	if in_hand:
 		spec["state"] = "owned"
 		spec["action"] = "In hand"
 		spec["price"] = ""
 		return _offer(spec, "equip", data.id, false)
-	if carried >= 0:
-		spec["state"] = "buy"
-		spec["action"] = "Draw"
+	spec["state"] = "buy"
+	spec["action"] = "Draw"
+	spec["price"] = ""
+	var slot := player.loadout.find(data.id)
+	return _offer(spec, "equip", data.id, true, slot)
+
+
+func _offer_block(player: PlayerState, data: WeaponData) -> Control:
+	var spec: Dictionary = _gun_spec(player, data)
+	var owned := player.owned_weapons.has(data.id)
+	if not owned and data.unlock_wave > 0 and not _sim.weapon_unlocked(data):
+		spec["state"] = "locked"
+		spec["action"] = "Unlocks wave %d" % data.unlock_wave
 		spec["price"] = ""
-		return _offer(spec, "equip", data.id, true, carried)
-	var open_slot := player.loadout.find("") >= 0
-	var can_pay := owned or (data.shop_price > 0 and player.coins >= data.shop_price)
-	if data.shop_price <= 0 and not owned:
-		spec["state"] = "owned"
-		spec["action"] = "Starter"
-		spec["price"] = ""
-		return _offer(spec, "weapon", data.id, false)
-	if open_slot or not can_pay:
-		return _offer(spec, "equip" if owned else "weapon", data.id, true)
 	var block := VBoxContainer.new()
 	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	block.add_theme_constant_override("separation", 6)
-	block.add_child(_offer(spec, "equip" if owned else "weapon", data.id, false))
-	block.add_child(_replace_row(player, data, owned, narrow))
+	var card := _offer(spec, "equip" if owned else "weapon", data.id, false)
+	block.add_child(card)
+	var buyable := str(spec.get("state", "")) == "buy"
+	if buyable and card is ShopCard:
+		var picked := data.id
+		var kind := "equip" if owned else "weapon"
+		(card as ShopCard).chosen.connect(func() -> void:
+			_choose_offer(player, picked, kind)
+		)
+	if buyable and _replace_weapon_id == data.id and not _has_open_slot(player):
+		block.add_child(_replace_row(player, data, owned))
 	return block
 
 
-func _replace_row(player: PlayerState, data: WeaponData, owned: bool, narrow: bool = false) -> VBoxContainer:
+func _choose_offer(player: PlayerState, weapon_id: String, kind: String) -> void:
+	if _has_open_slot(player):
+		_replace_weapon_id = ""
+		_emit(kind, weapon_id, true, -1)
+		return
+	if _replace_weapon_id == weapon_id:
+		_close_replace()
+		return
+	_replace_weapon_id = weapon_id
+	_replace_needs_focus = true
+	_key = ""
+	refresh(_sim, _local_id)
+
+
+func _replace_row(player: PlayerState, data: WeaponData, owned: bool) -> VBoxContainer:
 	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 2 if narrow else 4)
+	column.name = "ReplacePrompt"
+	column.mouse_filter = Control.MOUSE_FILTER_STOP
+	column.add_theme_constant_override("separation", 6)
+	column.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			column.accept_event()
+	)
+	column.add_child(_label("Replace which gun?", 22, Color("2A1C16")))
 	var row := HBoxContainer.new()
+	row.name = "ReplaceRow"
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 6 if narrow else 8)
-	if narrow:
-		column.add_child(_label("Replace which gun?", 15, Color("2A1C16")))
-	else:
-		row.add_child(_label("Replace which gun?", 18, Color("2A1C16")))
+	row.add_theme_constant_override("separation", 8)
+	var kind := "equip" if owned else "weapon"
+	var picked := data.id
 	for i in 2:
 		var slot_index := i
-		var picked := data.id
-		var kind := "equip" if owned else "weapon"
-		var button := Button.new()
-		button.text = _weapon_name(_loadout_id(player, i))
-		button.focus_mode = Control.FOCUS_NONE
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size = Vector2(0, 32 if narrow else 36)
-		button.add_theme_font_size_override("font_size", 14 if narrow else 16)
-		button.add_theme_color_override("font_color", Color("2A1C16"))
-		button.add_theme_color_override("font_hover_color", Color("2A1C16"))
-		button.add_theme_stylebox_override("normal", _slot_style(Color("E7D3A1"), Color("8A4E16")))
-		button.add_theme_stylebox_override("hover", _slot_style(Color("FFF1D0"), Color("C47A32")))
-		button.add_theme_stylebox_override("pressed", _slot_style(Color("D9C08A"), Color("8A4E16")))
+		var button := _replace_button(_weapon_name(_loadout_id(player, i)))
+		button.name = "ReplaceSlot%d" % i
 		button.pressed.connect(func() -> void:
 			_emit(kind, picked, true, slot_index)
 		)
 		row.add_child(button)
+	var cancel := _replace_button("Cancel")
+	cancel.name = "ReplaceCancel"
+	cancel.pressed.connect(func() -> void:
+		_close_replace()
+	)
+	row.add_child(cancel)
 	column.add_child(row)
 	return column
+
+
+func _replace_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_ALL
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size = Vector2(0, 52)
+	button.add_theme_font_size_override("font_size", 22)
+	button.add_theme_color_override("font_color", Color("2A1C16"))
+	button.add_theme_color_override("font_hover_color", Color("2A1C16"))
+	button.add_theme_color_override("font_focus_color", Color("2A1C16"))
+	button.add_theme_color_override("font_pressed_color", Color("2A1C16"))
+	button.add_theme_stylebox_override("normal", _slot_style(Color("E7D3A1"), Color("8A4E16")))
+	button.add_theme_stylebox_override("hover", _slot_style(Color("FFF1D0"), Color("C47A32")))
+	button.add_theme_stylebox_override("pressed", _slot_style(Color("D9C08A"), Color("8A4E16")))
+	button.add_theme_stylebox_override("focus", _slot_style(Color("FFF1D0"), Color("C47A32")))
+	return button
+
+
+func _gun_spec(player: PlayerState, data: WeaponData) -> Dictionary:
+	var spec: Dictionary = _Offers.gun(_sim, player, data)
+	spec["min_size"] = Vector2(500, 0)
+	spec["compact"] = true
+	spec["title_size"] = 22
+	spec["summary_size"] = 18
+	spec["action_size"] = 20
+	return spec
+
+
+func _has_open_slot(player: PlayerState) -> bool:
+	return player.loadout.find("") >= 0
+
+
+func _holding(player: PlayerState, weapon_id: String) -> bool:
+	for i in mini(player.loadout.size(), 2):
+		if str(player.loadout[i]) == weapon_id:
+			return true
+	return false
+
+
+func _keep_replace(player: PlayerState) -> void:
+	if _replace_weapon_id == "":
+		return
+	if _has_open_slot(player) or not player.gun_offers.has(_replace_weapon_id) or _holding(player, _replace_weapon_id):
+		_replace_weapon_id = ""
+		_replace_needs_focus = false
+
+
+func _close_replace() -> void:
+	if _replace_weapon_id == "":
+		return
+	_replace_weapon_id = ""
+	_replace_needs_focus = false
+	_key = ""
+	refresh(_sim, _local_id)
+
+
+func _on_blank_click(event: InputEvent) -> void:
+	if _replace_weapon_id == "":
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		_close_replace()
+
+
+func _grab_replace_focus() -> void:
+	var button := _find_named(_guns, "ReplaceSlot0") as Control
+	if button != null and button.is_inside_tree():
+		button.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if _replace_weapon_id != "" and event.is_action_pressed("ui_cancel"):
+		_close_replace()
+		get_viewport().set_input_as_handled()
+		return
+	# Accept on a gun card opens the replace prompt or draws the holster.
+	# Space stays the swap; this is the gamepad accept button.
+	if not event.is_action_pressed("ui_accept"):
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is ShopCard and _guns != null and _guns.is_ancestor_of(focus) and str((focus as ShopCard).state) == "buy":
+		(focus as ShopCard).chosen.emit()
+		get_viewport().set_input_as_handled()
 
 
 func _loadout_id(player: PlayerState, index: int) -> String:
@@ -550,16 +678,59 @@ func _offer_row(left: Control, right: Control) -> HBoxContainer:
 
 
 func _wire_focus(root: Node) -> void:
-	var cards: Array = []
-	_collect_cards(root, cards)
-	if cards.size() < 2:
+	var items: Array = []
+	_collect_focus(root, items)
+	if items.size() < 2:
 		return
-	for i in cards.size():
-		var card: Control = cards[i]
-		var prev: Control = cards[(i - 1 + cards.size()) % cards.size()]
-		var nxt: Control = cards[(i + 1) % cards.size()]
-		card.focus_neighbor_top = card.get_path_to(prev)
-		card.focus_neighbor_bottom = card.get_path_to(nxt)
+	for i in items.size():
+		var item: Control = items[i]
+		var prev: Control = items[(i - 1 + items.size()) % items.size()]
+		var nxt: Control = items[(i + 1) % items.size()]
+		item.focus_neighbor_top = item.get_path_to(prev)
+		item.focus_neighbor_bottom = item.get_path_to(nxt)
+
+
+func _collect_focus(node: Node, items: Array) -> void:
+	if node == null or node.is_queued_for_deletion():
+		return
+	if is_instance_of(node, _Card):
+		items.append(node)
+		return
+	if node is BaseButton and (node as BaseButton).focus_mode != Control.FOCUS_NONE and not (node as BaseButton).disabled:
+		items.append(node)
+		return
+	for child in node.get_children():
+		_collect_focus(child, items)
+
+
+func _wire_replace_neighbors(root: Node) -> void:
+	var row := _find_named(root, "ReplaceRow")
+	if row == null:
+		return
+	var buttons: Array[Control] = []
+	for child in row.get_children():
+		if child is BaseButton:
+			buttons.append(child)
+	if buttons.size() < 2:
+		return
+	for i in buttons.size():
+		var button: Control = buttons[i]
+		var prev: Control = buttons[(i - 1 + buttons.size()) % buttons.size()]
+		var nxt: Control = buttons[(i + 1) % buttons.size()]
+		button.focus_neighbor_left = button.get_path_to(prev)
+		button.focus_neighbor_right = button.get_path_to(nxt)
+
+
+func _find_named(node: Node, node_name: String) -> Node:
+	if node == null or node.is_queued_for_deletion():
+		return null
+	if str(node.name) == node_name:
+		return node
+	for child in node.get_children():
+		var found := _find_named(child, node_name)
+		if found != null:
+			return found
+	return null
 
 
 func _collect_cards(node: Node, cards: Array) -> void:
@@ -607,8 +778,15 @@ func _find_card(node: Node, title: String):
 
 
 func _emit(action: String, id: String, full: bool, slot: int = -1) -> void:
+	var closing := _replace_weapon_id != ""
+	_replace_weapon_id = ""
+	_replace_needs_focus = false
+	if closing:
+		_key = ""
 	if on_action.is_valid():
 		on_action.call(action, id, full, slot)
+	if closing and _sim != null:
+		refresh(_sim, _local_id)
 
 
 func _player() -> PlayerState:
