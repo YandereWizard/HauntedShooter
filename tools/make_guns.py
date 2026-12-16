@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Replace the painted pistol with a rifle or an SMG on the defender frames.
 
-The body, coat, and boots stay on the same pixels. The canvas grows by the
-same amount on the left and the right so the feet and the sprite center do
-not shift. Gun pixels are hard-edged, then bled, so the filter does not fringe.
+The body is drawn by tools/make_defender.py. The coat, boots, and gloves stay
+on the same pixels. The canvas grows by the same amount on the left and the
+right so the feet and the sprite center do not shift. Gun pixels are
+hard-edged, then bled, so the filter does not fringe.
 """
 from collections import deque
 from pathlib import Path

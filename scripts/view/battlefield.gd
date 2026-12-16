@@ -158,6 +158,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_batch1_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "warden" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_warden_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -2506,6 +2510,63 @@ func _shot_crop(name: String, rect: Rect2i) -> void:
 	var path := "res://docs/screenshots/%s.png" % name
 	var err := crop.save_png(ProjectSettings.globalize_path(path))
 	print("shot ", name, " ", crop.get_width(), "x", crop.get_height(), " err=", err)
+
+
+func _run_warden_capture() -> void:
+	# Quiet roof, Testing off, so the defender reads without the aim cone.
+	Net.set_testing(false)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_stage_warden(1)
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("warden_roof")
+	_stage_warden(4)
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("warden_coats")
+	print("WARDEN_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _stage_warden(count: int) -> void:
+	sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, 3, count, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
+	_shots.sim = sim
+	if _tesla != null:
+		_tesla.sim = sim
+	if _batch != null:
+		_batch.sim = sim
+	if _fx != null:
+		_fx.sim = sim
+	if _survivors != null:
+		_survivors.sim = sim
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.pending_level_ups = 0
+	sim.spawn_queue.clear()
+	sim.spawn_timer = 30.0
+	sim.wave_index = 0
+	sim.house_hp = sim.house_max()
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.kills = 0
+	var names: Array[String] = ["Host", "Ada", "Bo", "Cy"]
+	for i in sim.players.size():
+		var player := sim.players[i]
+		player.display_name = names[i]
+		player.coat = i
+		player.active = true
+		player.choosing = false
+		player.weapon_id = "starter_pistol"
+		player.owned_weapons = ["starter_pistol"]
+		player.loadout = ["starter_pistol", ""]
+		player.active_slot = 0
+		player.ammo = 8
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.cooldown = 0.0
+		player.swap_left = 0.0
+		player.x = sim._spread_x(i, sim.players.size())
+		player.goal_x = player.x
 
 
 func _run_testing_capture() -> void:

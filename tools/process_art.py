@@ -15,9 +15,7 @@ JOBS = [
     ("moon.jpg", ART / "moon.png", 512, False),
     ("tree_dead.jpg", ART / "tree_dead.png", 800, False),
     ("tree_pine.jpg", ART / "tree_pine.png", 800, False),
-    ("player_walk_a.jpg", ART / "characters" / "player_walk_a.png", 512, False),
-    ("player_walk_b-2.jpg", ART / "characters" / "player_walk_b.png", 512, False),
-    ("player_shoot.jpg", ART / "characters" / "player_shoot.png", 512, False),
+    # Defender frames are drawn by tools/make_defender.py so the hunter stays reproducible.
     ("zombie_walk_a.jpg", ART / "characters" / "zombie_walk_a.png", 512, False),
     ("zombie_walk_b.jpg", ART / "characters" / "zombie_walk_b.png", 512, False),
     ("zombie_attack.jpg", ART / "characters" / "zombie_attack.png", 512, False),
