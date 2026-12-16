@@ -87,8 +87,16 @@ func _run() -> int:
 	_reached_ten = 0
 	_late_losses = 0
 	_reached_twenty = 0
-	_gun_buys = {}
-	_gun_damage = {}
+	_gun_buys = {
+		"starter_pistol": 0, "rifle": 0, "smg": 0, "tesla": 0,
+		"censer": 0, "pumpkin": 0, "organ": 0,
+		"shotgun": 0, "revolver": 0, "blunderbuss": 0, "crossbow": 0,
+	}
+	_gun_damage = {
+		"starter_pistol": 0.0, "rifle": 0.0, "smg": 0.0, "tesla": 0.0,
+		"censer": 0.0, "pumpkin": 0.0, "organ": 0.0,
+		"shotgun": 0.0, "revolver": 0.0, "blunderbuss": 0.0, "crossbow": 0.0,
+	}
 	for seed_value in SEEDS:
 		var message := _play_seed(db, seed_value)
 		if message != "":
@@ -268,14 +276,28 @@ var _gun_damage := {
 	"censer": 0.0,
 	"pumpkin": 0.0,
 	"organ": 0.0,
+	"shotgun": 0.0,
+	"revolver": 0.0,
+	"blunderbuss": 0.0,
+	"crossbow": 0.0,
 }
-var _gun_buys := {"censer": 0, "pumpkin": 0, "organ": 0, "tesla": 0}
+var _gun_buys := {
+	"starter_pistol": 0,
+	"rifle": 0,
+	"smg": 0,
+	"tesla": 0,
+	"censer": 0,
+	"pumpkin": 0,
+	"organ": 0,
+	"shotgun": 0,
+	"revolver": 0,
+	"blunderbuss": 0,
+	"crossbow": 0,
+}
 var _reached_mid := 0
 var _reached_ten := 0
 var _late_losses := 0
 var _reached_twenty := 0
-var _gun_buys := {}
-var _gun_damage := {}
 
 func _check_content(db: ContentDB) -> String:
 	if db.config == null:
@@ -3199,8 +3221,8 @@ func _check_match_stats(db: ContentDB) -> String:
 		return "favourite gun became %s after one pistol kill" % player.favourite_weapon_id()
 	return ""
 func _note_gun_use(sim: GameSimulation) -> void:
-	for id in _gun_damage.keys():
-		_gun_damage[id] = float(_gun_damage[id]) + float(sim.damage_by_weapon.get(id, 0.0))
+	# Buys for the guns this seed actually took. Damage is recorded once in
+	# _note_gun_share, from the per-player totals.
 	for line in sim.purchase_log:
 		if not str(line).begins_with("buy "):
 			continue
@@ -3214,7 +3236,7 @@ func _print_gun_use() -> void:
 	for id in _gun_damage.keys():
 		total += float(_gun_damage[id])
 	var parts: PackedStringArray = PackedStringArray()
-	for id in ["starter_pistol", "rifle", "smg", "tesla", "censer", "pumpkin", "organ"]:
+	for id in ["starter_pistol", "rifle", "smg", "tesla", "censer", "pumpkin", "organ", "shotgun", "revolver", "blunderbuss", "crossbow"]:
 		var dealt := float(_gun_damage[id])
 		var share := 0.0 if total <= 0.0 else dealt / total * 100.0
 		var buys := int(_gun_buys.get(id, 0))
@@ -3788,12 +3810,6 @@ func _tesla_near(got: float, want: float) -> bool:
 
 
 func _note_gun_share(sim: GameSimulation) -> void:
-	for entry in sim.purchase_log:
-		if not str(entry).begins_with("buy "):
-			continue
-		var id := str(entry).substr(4)
-		if id == "shotgun" or id == "revolver" or id == "blunderbuss" or id == "crossbow" or id == "rifle" or id == "smg" or id == "tesla":
-			_gun_buys[id] = int(_gun_buys.get(id, 0)) + 1
 	for player in sim.players:
 		for weapon_id in player.stat_weapon_damage.keys():
 			_gun_damage[str(weapon_id)] = float(_gun_damage.get(weapon_id, 0.0)) + float(player.stat_weapon_damage[weapon_id])
@@ -3803,7 +3819,7 @@ func _print_gun_share() -> void:
 	var total := 0.0
 	for weapon_id in _gun_damage.keys():
 		total += float(_gun_damage[weapon_id])
-	var ids: Array[String] = ["starter_pistol", "rifle", "smg", "tesla", "shotgun", "revolver", "blunderbuss", "crossbow"]
+	var ids: Array[String] = ["starter_pistol", "rifle", "smg", "tesla", "censer", "pumpkin", "organ", "shotgun", "revolver", "blunderbuss", "crossbow"]
 	var parts: PackedStringArray = PackedStringArray()
 	for id in ids:
 		var bought := int(_gun_buys.get(id, 0))
@@ -3811,9 +3827,6 @@ func _print_gun_share() -> void:
 		var share := 0.0
 		if total > 0.0:
 			share = 100.0 * dealt / total
-		if bought == 0 and dealt <= 0.0 and id != "shotgun" and id != "revolver" and id != "blunderbuss" and id != "crossbow":
-			if dealt <= 0.0 and id != "starter_pistol" and id != "rifle" and id != "smg" and id != "tesla":
-				continue
 		parts.append("%s buys=%d dmg=%.0f (%.1f%%)" % [id, bought, dealt, share])
 	print("GUN SHARE ", " | ".join(parts))
 
