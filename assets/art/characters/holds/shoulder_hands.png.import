@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b5uy71p88kn1p"
-path="res://.godot/imported/pumpkin.png-2e48e7312112ff508a1bfcabc33a28f8.ctex"
+uid="uid://1cn71shajijn"
+path="res://.godot/imported/shoulder_hands.png-060caac4d0412a139325dd4b02c0c4ed.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/characters/holds/pumpkin.png"
-dest_files=["res://.godot/imported/pumpkin.png-2e48e7312112ff508a1bfcabc33a28f8.ctex"]
+source_file="res://assets/art/characters/holds/shoulder_hands.png"
+dest_files=["res://.godot/imported/shoulder_hands.png-060caac4d0412a139325dd4b02c0c4ed.ctex"]
 
 [params]
 

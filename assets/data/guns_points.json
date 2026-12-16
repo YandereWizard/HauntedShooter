@@ -1,0 +1,608 @@
+{
+ "notes": {
+  "units": "pixels; y grows downward; angles in degrees, clockwise positive (Godot rotation_degrees)",
+  "guns": "Guns are drawn at in-hand scale: attach at scale 1. Place the gun so its grip pixel sits on the hold frame grip point, then rotate by angle_deg around the grip.",
+  "hold_frames": "grip/far_hand are inside each 400x500 frame. Frame i starts at x = i*400. Ground line y = 470.",
+  "layering": "Draw hold_* sheet, then the gun, then hold_*_hands_overlay (same frame) so her hands wrap the grip. hold_shoulder_hands_overlay also contains her head, so shoulder weapons sit behind it.",
+  "censer": "Censer sprite has the chain along +x from the handle; hold_censer angle_deg already includes that.",
+  "muzzle_flash": "Flash origin (attach point) is (20, 64) in every 128x128 frame, pointing right.",
+  "suggested_holds": {
+   "hold_pistol": [
+    "pistol",
+    "silver_revolver"
+   ],
+   "hold_smg": [
+    "smg",
+    "coffin_shotgun",
+    "salt_blunderbuss",
+    "tesla_coil",
+    "rifle",
+    "stake_crossbow"
+   ],
+   "hold_shoulder": [
+    "pumpkin_launcher",
+    "pipe_organ_cannon"
+   ],
+   "hold_censer": [
+    "censer_flamer"
+   ]
+  }
+ },
+ "guns_sheet": {
+  "file": "guns.svg",
+  "cell": [
+   256,
+   128
+  ],
+  "grid": [
+   4,
+   3
+  ],
+  "guns": {
+   "pistol": {
+    "cell": [
+     0,
+     0
+    ],
+    "cell_origin": [
+     0,
+     0
+    ],
+    "grip": [
+     106,
+     69
+    ],
+    "muzzle": [
+     162.3,
+     48.3
+    ],
+    "grip_in_cell": [
+     106,
+     69
+    ],
+    "muzzle_in_cell": [
+     162.3,
+     48.3
+    ]
+   },
+   "smg": {
+    "cell": [
+     1,
+     0
+    ],
+    "cell_origin": [
+     256,
+     0
+    ],
+    "grip": [
+     374,
+     52
+    ],
+    "muzzle": [
+     458.2,
+     31.3
+    ],
+    "grip_in_cell": [
+     118,
+     52
+    ],
+    "muzzle_in_cell": [
+     202.2,
+     31.3
+    ],
+    "grip2": [
+     422.8,
+     47.1
+    ]
+   },
+   "pumpkin_launcher": {
+    "cell": [
+     2,
+     0
+    ],
+    "cell_origin": [
+     512,
+     0
+    ],
+    "grip": [
+     634,
+     92
+    ],
+    "muzzle": [
+     700.0,
+     58.0
+    ],
+    "grip_in_cell": [
+     122,
+     92
+    ],
+    "muzzle_in_cell": [
+     188.0,
+     58.0
+    ],
+    "grip2": [
+     674.0,
+     88.0
+    ],
+    "shoulder_rest": [
+     606.0,
+     78.0
+    ]
+   },
+   "censer_flamer": {
+    "cell": [
+     3,
+     0
+    ],
+    "cell_origin": [
+     768,
+     0
+    ],
+    "grip": [
+     838,
+     64
+    ],
+    "muzzle": [
+     959.0,
+     64.0
+    ],
+    "grip_in_cell": [
+     70,
+     64
+    ],
+    "muzzle_in_cell": [
+     191.0,
+     64.0
+    ]
+   },
+   "rifle": {
+    "cell": [
+     0,
+     1
+    ],
+    "cell_origin": [
+     0,
+     128
+    ],
+    "grip": [
+     108,
+     198
+    ],
+    "muzzle": [
+     218.1,
+     184.2
+    ],
+    "grip_in_cell": [
+     108,
+     70
+    ],
+    "muzzle_in_cell": [
+     218.1,
+     56.2
+    ],
+    "grip2": [
+     151.0,
+     190.3
+    ],
+    "butt": [
+     39.2,
+     192.8
+    ]
+   },
+   "coffin_shotgun": {
+    "cell": [
+     1,
+     1
+    ],
+    "cell_origin": [
+     256,
+     128
+    ],
+    "grip": [
+     358,
+     198
+    ],
+    "muzzle": [
+     478.0,
+     179.0
+    ],
+    "grip_in_cell": [
+     102,
+     70
+    ],
+    "muzzle_in_cell": [
+     222.0,
+     51.0
+    ],
+    "grip2": [
+     424.0,
+     190.0
+    ]
+   },
+   "silver_revolver": {
+    "cell": [
+     2,
+     1
+    ],
+    "cell_origin": [
+     512,
+     128
+    ],
+    "grip": [
+     600,
+     196
+    ],
+    "muzzle": [
+     691.0,
+     182.0
+    ],
+    "grip_in_cell": [
+     88,
+     68
+    ],
+    "muzzle_in_cell": [
+     179.0,
+     54.0
+    ]
+   },
+   "salt_blunderbuss": {
+    "cell": [
+     3,
+     1
+    ],
+    "cell_origin": [
+     768,
+     128
+    ],
+    "grip": [
+     873,
+     204
+    ],
+    "muzzle": [
+     980.4,
+     187.8
+    ],
+    "grip_in_cell": [
+     105,
+     76
+    ],
+    "muzzle_in_cell": [
+     212.4,
+     59.8
+    ],
+    "grip2": [
+     922.4,
+     196.4
+    ]
+   },
+   "stake_crossbow": {
+    "cell": [
+     0,
+     2
+    ],
+    "cell_origin": [
+     0,
+     256
+    ],
+    "grip": [
+     123,
+     336
+    ],
+    "muzzle": [
+     209.0,
+     311.0
+    ],
+    "grip_in_cell": [
+     123,
+     80
+    ],
+    "muzzle_in_cell": [
+     209.0,
+     55.0
+    ],
+    "grip2": [
+     161.0,
+     330.0
+    ],
+    "butt": [
+     49.0,
+     330.0
+    ]
+   },
+   "tesla_coil": {
+    "cell": [
+     1,
+     2
+    ],
+    "cell_origin": [
+     256,
+     256
+    ],
+    "grip": [
+     360,
+     338
+    ],
+    "muzzle": [
+     462.9,
+     319.1
+    ],
+    "grip_in_cell": [
+     104,
+     82
+    ],
+    "muzzle_in_cell": [
+     206.9,
+     63.1
+    ],
+    "grip2": [
+     407.2,
+     335.9
+    ]
+   },
+   "pipe_organ_cannon": {
+    "cell": [
+     2,
+     2
+    ],
+    "cell_origin": [
+     512,
+     256
+    ],
+    "grip": [
+     632,
+     358
+    ],
+    "muzzle": [
+     720.0,
+     321.0
+    ],
+    "grip_in_cell": [
+     120,
+     102
+    ],
+    "muzzle_in_cell": [
+     208.0,
+     65.0
+    ],
+    "grip2": [
+     652.0,
+     354.0
+    ],
+    "shoulder_rest": [
+     604.0,
+     344.0
+    ]
+   }
+  }
+ },
+ "hold_sheets": {
+  "hold_pistol": [
+   {
+    "grip": [
+     211.7,
+     260.0
+    ],
+    "angle_deg": 52,
+    "far_hand": [
+     227.7,
+     272.8
+    ],
+    "frame": 0,
+    "name": "idle"
+   },
+   {
+    "grip": [
+     276.5,
+     305.7
+    ],
+    "angle_deg": 14,
+    "far_hand": [
+     266.9,
+     351.2
+    ],
+    "frame": 1,
+    "name": "crouch_aim"
+   },
+   {
+    "grip": [
+     265.4,
+     297.5
+    ],
+    "angle_deg": -4,
+    "far_hand": [
+     267.3,
+     351.3
+    ],
+    "frame": 2,
+    "name": "crouch_fire"
+   },
+   {
+    "grip": [
+     238.5,
+     319.7
+    ],
+    "angle_deg": -32,
+    "far_hand": [
+     256.3,
+     354.7
+    ],
+    "frame": 3,
+    "name": "crouch_reload"
+   }
+  ],
+  "hold_smg": [
+   {
+    "grip": [
+     209.7,
+     268.0
+    ],
+    "angle_deg": 8,
+    "far_hand": [
+     258.7,
+     270.0
+    ],
+    "frame": 0,
+    "name": "idle"
+   },
+   {
+    "grip": [
+     212.5,
+     343.7
+    ],
+    "angle_deg": 10,
+    "far_hand": [
+     261.4,
+     347.4
+    ],
+    "frame": 1,
+    "name": "crouch_aim"
+   },
+   {
+    "grip": [
+     203.1,
+     341.5
+    ],
+    "angle_deg": 3,
+    "far_hand": [
+     252.1,
+     339.2
+    ],
+    "frame": 2,
+    "name": "crouch_fire"
+   },
+   {
+    "grip": [
+     216.5,
+     333.7
+    ],
+    "angle_deg": -20,
+    "far_hand": [
+     257.5,
+     378.5
+    ],
+    "frame": 3,
+    "name": "crouch_reload"
+   }
+  ],
+  "hold_shoulder": [
+   {
+    "grip": [
+     250.7,
+     193.5
+    ],
+    "angle_deg": -18,
+    "far_hand": [
+     287.5,
+     177.3
+    ],
+    "frame": 0,
+    "name": "idle"
+   },
+   {
+    "grip": [
+     255.9,
+     300.8
+    ],
+    "angle_deg": 7,
+    "far_hand": [
+     296.1,
+     301.7
+    ],
+    "frame": 1,
+    "name": "crouch_aim"
+   },
+   {
+    "grip": [
+     246.8,
+     291.7
+    ],
+    "angle_deg": -3,
+    "far_hand": [
+     286.5,
+     285.6
+    ],
+    "frame": 2,
+    "name": "crouch_fire"
+   },
+   {
+    "grip": [
+     220.5,
+     325.7
+    ],
+    "angle_deg": 24,
+    "far_hand": [
+     291.1,
+     344.0
+    ],
+    "frame": 3,
+    "name": "crouch_reload"
+   }
+  ],
+  "hold_censer": [
+   {
+    "grip": [
+     207.7,
+     266.0
+    ],
+    "angle_deg": 98,
+    "far_hand": [
+     227.7,
+     272.8
+    ],
+    "frame": 0,
+    "name": "idle"
+   },
+   {
+    "grip": [
+     252.5,
+     305.7
+    ],
+    "angle_deg": 118,
+    "far_hand": [
+     266.9,
+     351.2
+    ],
+    "frame": 1,
+    "name": "crouch_aim"
+   },
+   {
+    "grip": [
+     249.2,
+     298.4
+    ],
+    "angle_deg": 28,
+    "far_hand": [
+     266.4,
+     351.1
+    ],
+    "frame": 2,
+    "name": "crouch_fire"
+   },
+   {
+    "grip": [
+     234.5,
+     293.7
+    ],
+    "angle_deg": 90,
+    "far_hand": [
+     200.5,
+     349.7
+    ],
+    "frame": 3,
+    "name": "crouch_reload"
+   }
+  ]
+ },
+ "muzzle_flash": {
+  "file": "muzzle_flash.svg",
+  "frame": [
+   128,
+   128
+  ],
+  "frames": 3,
+  "origin": [
+   20,
+   64
+  ]
+ }
+}

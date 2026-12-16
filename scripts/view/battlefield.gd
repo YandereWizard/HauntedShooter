@@ -2873,7 +2873,7 @@ func _run_holds_capture() -> void:
 	foe.hp = 400.0
 	foe.attacking = true
 	foe.attack_timer = 30.0
-	var guns := ["starter_pistol", "smg", "pumpkin", "censer"]
+	var guns := ["starter_pistol", "revolver", "smg", "rifle", "shotgun", "blunderbuss", "crossbow", "tesla", "pumpkin", "organ", "censer"]
 	for weapon_id in guns:
 		sim.enemies.clear()
 		sim.projectiles.clear()

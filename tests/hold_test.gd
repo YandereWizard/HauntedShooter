@@ -16,11 +16,28 @@ func _start() -> void:
 	for hold_id in ["pistol", "smg", "shoulder", "censer"]:
 		var hold: Dictionary = holds.get(hold_id, {})
 		var pose := load(str(hold.get("sheet", ""))) as Texture2D
-		if pose == null or pose.get_width() != 3200 or pose.get_height() != 1000:
+		var hands := load(str(hold.get("overlay", ""))) as Texture2D
+		if pose == null or hands == null or pose.get_width() != 3200 or pose.get_height() != 1000:
 			push_error("hold sheet %s is missing or the wrong size" % hold_id)
 			quit(1)
 			return
-	for fx_id in ["pistol", "smg", "pumpkin", "censer"]:
+		var poses: Array = hold.get("frames", [])
+		if poses.size() != 4:
+			push_error("hold %s is missing a frame pose" % hold_id)
+			quit(1)
+			return
+	var guns := load(str(doc.get("gun_sheet", ""))) as Texture2D
+	if guns == null or guns.get_width() != 2048 or guns.get_height() != 768:
+		push_error("gun sheet is missing or the wrong size")
+		quit(1)
+		return
+	var flash := HoldBank.flash_texture()
+	if flash == null or flash.get_width() != 768 or flash.get_height() != 256:
+		push_error("muzzle flash strip is missing or the wrong size")
+		quit(1)
+		return
+	var fx_map: Dictionary = doc.get("fx", {})
+	for fx_id in fx_map.keys():
 		var spec: Dictionary = HoldBank.fx_spec(fx_id)
 		var tex := HoldBank.fx_texture(fx_id)
 		var cell := int(spec.get("cell", 0))

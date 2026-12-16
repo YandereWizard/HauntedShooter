@@ -353,7 +353,7 @@ func _hold_impact(at: Vector2, weapon_id: String) -> bool:
 			"t": 0.0,
 			"life": float(HoldBank.fx_spec(fx).get("impact_life", 0.9)),
 			"fx": fx,
-			"tint": HoldBank.tint_of(row),
+			"tint": Color.WHITE,
 			"scale": float(HoldBank.fx_spec(fx).get("impact_scale", 0.36)),
 		})
 		return true
@@ -365,7 +365,7 @@ func _hold_impact(at: Vector2, weapon_id: String) -> bool:
 		"t": 0.0,
 		"life": float(spec.get("impact_life", 0.22)),
 		"fx": fx,
-		"tint": HoldBank.tint_of(row),
+		"tint": Color.WHITE,
 		"scale": float(row.get("impact_scale", spec.get("impact_scale", 0.34))),
 		"frames": spec.get("impact_frames", []),
 	})

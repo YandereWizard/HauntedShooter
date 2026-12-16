@@ -7,6 +7,7 @@ extends Node2D
 const LAYER_Z := 3000
 
 var sim: GameSimulation
+var _spread_drawn: Dictionary = {}
 
 func _init() -> void:
 	z_index = LAYER_Z
@@ -17,6 +18,7 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if sim == null:
 		return
+	_spread_drawn.clear()
 	for shot in sim.projectiles:
 		if _draw_hold_shot(shot):
 			continue
@@ -104,9 +106,16 @@ func _draw_hold_shot(shot) -> bool:
 	var frames: Array = spec.get("projectile_frames", [])
 	if frames.is_empty() or HoldBank.fx_texture(fx) == null:
 		return false
+	# A spread shares one cluster sprite. The other pellets stay invisible.
+	if HoldBank.impact_mode(weapon_id) == "one":
+		var owner := int(shot.owner_id)
+		var key := "%s:%s" % [weapon_id, owner]
+		if _spread_drawn.has(key):
+			return true
+		_spread_drawn[key] = true
 	var vel := Vector2(shot.vx, shot.vy)
 	var rot := vel.angle() if vel.length_squared() > 1.0 else 0.0
-	var tint := HoldBank.tint_of(row)
+	var tint := Color.WHITE
 	if bool(shot.spectral):
 		tint = tint.lerp(Color(0.62, 0.92, 1.0), 0.45)
 	var frame := int(frames[int(shot.age * 12.0) % frames.size()])

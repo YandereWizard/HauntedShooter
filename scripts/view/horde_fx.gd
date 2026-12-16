@@ -62,7 +62,7 @@ func _stream(row: Dictionary) -> void:
 		var across := sin(dist * 0.11 + float(i)) * half_w * 0.42
 		var at := origin + dir * dist + side * across
 		var frame := int(Time.get_ticks_msec() / 90 + i) % 2
-		var scale := lerpf(0.16, 0.24, u)
+		var scale := lerpf(0.1, 0.14, u)
 		var tint := Color(1, 1, 1, lerpf(1.0, 0.72, u))
 		HoldBank.draw_fx(self, "censer", frame, at, dir.angle(), scale, tint, true)
 
@@ -85,7 +85,9 @@ func _burst(row: Dictionary, at: Vector2) -> void:
 		return
 	var frame := int(frames[int(t * frames.size())])
 	var giant := bool(row.get("giant", false))
-	var scale := 0.78 if giant else float(HoldBank.fx_spec("pumpkin").get("impact_scale", 0.58))
+	var scale := float(HoldBank.fx_spec("pumpkin").get("impact_scale", 0.22))
+	if giant:
+		scale *= 1.3
 	var alpha := 1.0 if t < 0.78 else clampf((1.0 - t) / 0.22, 0.0, 1.0)
 	HoldBank.draw_fx(self, "pumpkin", frame, at, 0.0, scale, Color(1, 1, 1, alpha), false)
 
@@ -124,8 +126,10 @@ func _waves(row: Dictionary, at: Vector2, kind: String) -> void:
 		draw_polyline(pts, ink, (3.5 if loud else 2.6), true)
 		if (loud and i % 2 == 0) or (not loud and i == 1):
 			_note(center - dir * (bow + 8.0) + side * span * 0.42, ink)
-	var organ := HoldBank.weapon("organ")
-	HoldBank.draw_fx(self, "pumpkin", 2, tip, 0.0, 0.34, HoldBank.tint_of(organ), false)
+	var spec := HoldBank.fx_spec("organ")
+	var organ_frames: Array = spec.get("impact_frames", [2])
+	var organ_frame := int(organ_frames[0]) if not organ_frames.is_empty() else 2
+	HoldBank.draw_fx(self, "organ", organ_frame, tip, 0.0, float(spec.get("impact_scale", 0.16)), Color.WHITE, false)
 
 
 func _note(at: Vector2, ink: Color) -> void:
@@ -145,7 +149,9 @@ func _pumpkin_flight(row: Dictionary) -> void:
 	var rot := delta.angle() if delta.length_squared() > 4.0 else PI * 0.5
 	var frame := int(age / 0.09) % 2
 	var giant := bool(row.get("giant", false))
-	var scale := 0.36 if giant else float(HoldBank.fx_spec("pumpkin").get("projectile_scale", 0.26))
+	var scale := float(HoldBank.fx_spec("pumpkin").get("projectile_scale", 0.13))
+	if giant:
+		scale *= 1.35
 	HoldBank.draw_fx(self, "pumpkin", frame, at, rot, scale, Color.WHITE, false)
 
 

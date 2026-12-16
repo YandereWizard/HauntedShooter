@@ -10,6 +10,7 @@ var _hands: Sprite2D
 var _rig: Node2D
 var _guns: Array[Sprite2D] = []
 var _mags: Array[Sprite2D] = []
+var _flash: Sprite2D
 var _idle: Array = []
 var _walk: Array = []
 var _attack: Array = []
@@ -63,7 +64,9 @@ func setup(id: int, art: Dictionary) -> void:
 	_rig.z_as_relative = true
 	add_child(_rig)
 	_sprite = _make_layer(1)
-	_hands = _make_layer(4)
+	_hands = _make_layer(5)
+	_flash = _make_layer(6)
+	_flash.visible = false
 	for slot in 2:
 		_guns.append(_make_layer(2))
 		_mags.append(_make_layer(3))
@@ -218,6 +221,7 @@ func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain:
 	_sprite.region_rect = rect
 	_sprite.centered = true
 	_sprite.offset = Vector2(0.0, -cell_h * 0.5)
+	_hide_hold_flash()
 	_hands.texture = _skin.sheet
 	_hands.region_enabled = true
 	_hands.region_rect = Rect2(index * cell_w, cell_h, cell_w, cell_h)
@@ -251,7 +255,8 @@ func _hold_kind(player: PlayerState, traveling: bool, has_target: bool, remain: 
 func _pose_hold(kind: String, moving: bool, player: PlayerState) -> bool:
 	var hold := HoldBank.hold_id(_weapon_id)
 	var tex := HoldBank.pose_texture(hold)
-	if tex == null:
+	var gun := HoldBank.gun_spec(_weapon_id)
+	if tex == null or gun.is_empty():
 		return false
 	var cell := HoldBank.cell()
 	var index := HoldBank.clip_index(kind)
@@ -259,15 +264,26 @@ func _pose_hold(kind: String, moving: bool, player: PlayerState) -> bool:
 	var feet_y := float(HoldBank.doc().get("feet_y", cell.y))
 	var stand_top := float(HoldBank.doc().get("stand_top", 0.0))
 	var body := maxf(feet_y - stand_top, 1.0)
+	var anchor := HoldBank.anchor_x(hold, index)
+	var shift := Vector2(cell.x * 0.5 - anchor, cell.y * 0.5 - feet_y)
 	_sprite.texture = tex
 	_sprite.region_enabled = true
 	_sprite.region_rect = rect
 	_sprite.centered = true
-	_sprite.offset = Vector2(cell.x * 0.5 - HoldBank.anchor_x(index), cell.y * 0.5 - feet_y)
-	_hands.visible = false
+	_sprite.offset = shift
+	var overlay := HoldBank.overlay_texture(hold)
+	_hands.texture = overlay if overlay != null else tex
+	_hands.region_enabled = true
+	_hands.region_rect = rect
+	_hands.centered = true
+	_hands.offset = shift
+	_hands.visible = overlay != null
+	_hands.rotation = 0.0
+	_hands.position = Vector2.ZERO
 	for slot in 2:
 		_guns[slot].visible = false
 		_mags[slot].visible = false
+	_place_hold_gun(hold, index, anchor, feet_y, kind)
 	var fitted := _height / body
 	var bob := 0.0
 	if kind == "idle" and moving:
@@ -277,6 +293,58 @@ func _pose_hold(kind: String, moving: bool, player: PlayerState) -> bool:
 	_rig.rotation = 0.0
 	_frame = index
 	return true
+
+
+func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kind: String) -> void:
+	var spec := HoldBank.gun_spec(_weapon_id)
+	var pose := HoldBank.frame_pose(hold, index)
+	var sheet := HoldBank.gun_texture()
+	if spec.is_empty() or pose.is_empty() or sheet == null:
+		_hide_hold_flash()
+		return
+	var cell := HoldBank.gun_cell()
+	var origin: Array = spec.get("origin", [0, 0])
+	var grip := Vector2(float(spec["grip"][0]), float(spec["grip"][1]))
+	var muzzle := Vector2(float(spec["muzzle"][0]), float(spec["muzzle"][1]))
+	var aim: Array = pose.get("grip", [0, 0])
+	var angle := deg_to_rad(float(pose.get("angle", 0.0)))
+	var at := Vector2(float(aim[0]) - anchor, float(aim[1]) - feet_y)
+	var barrel := (muzzle - grip).rotated(angle)
+	var kick := HoldBank.recoil_px(kind)
+	if kick > 0.0 and barrel.length_squared() > 1.0:
+		at -= barrel.normalized() * kick
+	var gun := _guns[0]
+	gun.texture = sheet
+	gun.region_enabled = true
+	gun.region_rect = Rect2(float(origin[0]), float(origin[1]), cell.x, cell.y)
+	gun.centered = false
+	gun.offset = -grip
+	gun.position = at
+	gun.rotation = angle
+	gun.visible = true
+	var flash_tex := HoldBank.flash_texture()
+	var flash := HoldBank.flash_spec()
+	if kind != "fire" or flash_tex == null or flash.is_empty() or _flash == null:
+		_hide_hold_flash()
+		return
+	var attach: Array = flash.get("origin", [0, 0])
+	var flash_cell := float(flash.get("cell", 256))
+	var frames := maxi(int(flash.get("frames", 1)), 1)
+	var frame := int(Time.get_ticks_msec() / 45) % frames
+	var muzzle_at := at + barrel
+	_flash.texture = flash_tex
+	_flash.region_enabled = true
+	_flash.region_rect = Rect2(frame * flash_cell, 0.0, flash_cell, flash_cell)
+	_flash.centered = false
+	_flash.offset = -Vector2(float(attach[0]), float(attach[1]))
+	_flash.position = muzzle_at
+	_flash.rotation = angle
+	_flash.visible = true
+
+
+func _hide_hold_flash() -> void:
+	if _flash != null:
+		_flash.visible = false
 
 
 func _clip_frame(player: PlayerState, traveling: bool, has_target: bool, remain: float) -> int:
@@ -342,6 +410,7 @@ func _place_guns(frame: Dictionary, cell_w: float, cell_h: float) -> void:
 		if not show:
 			continue
 		_guns[slot].texture = tex
+		_guns[slot].region_enabled = false
 		_guns[slot].centered = false
 		_guns[slot].offset = -pivot
 		_guns[slot].position = anchors[slot]
@@ -356,6 +425,7 @@ func _place_guns(frame: Dictionary, cell_w: float, cell_h: float) -> void:
 
 
 func _pose_legacy(traveling: bool, has_target: bool, moving: bool) -> void:
+	_hide_hold_flash()
 	for slot in 2:
 		_guns[slot].visible = false
 		_mags[slot].visible = false
@@ -533,5 +603,7 @@ func _set_layer_material(material: Material) -> void:
 		_hands.material = material
 	for gun in _guns:
 		gun.material = material
+	if _flash != null:
+		_flash.material = material
 	for mag in _mags:
 		mag.material = material
