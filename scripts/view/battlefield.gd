@@ -543,6 +543,7 @@ func _sync_views() -> void:
 		var avatar: PlayerView = _player_views.get(player.id)
 		if avatar == null:
 			avatar = PlayerView.new()
+			avatar.mag_seated.connect(_on_defender_mag_in)
 			avatar.setup(player.id, _art.get_frames("player"))
 			avatar.bind_weapons({
 				"starter_pistol": _art.get_frames("player"),
@@ -594,7 +595,9 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					var zap := str(event.get("sound", "zap"))
 					_sfx.play(zap if zap != "" else "zap", randf_range(0.96, 1.04))
 			"reload_started":
-				if audio:
+				# Survivors click as the reload starts. Defenders click when the
+				# view crosses the mag-in mark, so the sound matches the sheet.
+				if audio and int(event.get("player_id", -1)) < 0:
 					_sfx.play("reload_click", 1.0)
 			"reload_finished":
 				if audio:
@@ -2512,6 +2515,11 @@ func _shot_crop(name: String, rect: Rect2i) -> void:
 	print("shot ", name, " ", crop.get_width(), "x", crop.get_height(), " err=", err)
 
 
+func _on_defender_mag_in(_player_id: int) -> void:
+	if _sfx != null:
+		_sfx.play("reload_click", 1.0)
+
+
 func _run_warden_capture() -> void:
 	# Quiet roof, Testing off, so the defender reads without the aim cone.
 	Net.set_testing(false)
@@ -2521,6 +2529,17 @@ func _run_warden_capture() -> void:
 	_sync_views()
 	_hud.refresh(sim)
 	await _shot("warden_roof")
+	_stage_warden(2)
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("duo_roof")
+	for player in sim.players:
+		player.reload_duration = 2.0
+		# Ratio 0.40 sits on the mag-out frame of the shared reload clip.
+		player.reload_left = 1.2
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("duo_reload")
 	_stage_warden(4)
 	_sync_views()
 	_hud.refresh(sim)

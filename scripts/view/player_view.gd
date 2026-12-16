@@ -1,8 +1,15 @@
 extends Node2D
 class_name PlayerView
 
+## Fired once when a defender's reload crosses the shared mag-in mark.
+signal mag_seated(player_id: int)
+
 var player_id: int = 0
 var _sprite: Sprite2D
+var _hands: Sprite2D
+var _rig: Node2D
+var _guns: Array[Sprite2D] = []
+var _mags: Array[Sprite2D] = []
 var _idle: Array = []
 var _walk: Array = []
 var _attack: Array = []
@@ -13,6 +20,7 @@ var _last_x: float = 0.0
 var _height: float = 110.0
 var _reloading: bool = false
 var _reload_ratio: float = 0.0
+var _reload_seen := -1.0
 var _aim_raise: float = 0.0
 var _aim_target := Vector2.ZERO
 var _show_aim := false
@@ -21,7 +29,6 @@ var _reticle_radius := 8.0
 var _reticle_heat := 0.0
 var _muzzle_forward := 0.0
 var _muzzle_frac := 0.34
-var _coat_mat: ShaderMaterial
 var _grey_mat: ShaderMaterial
 var _coat_applied := -1
 var _active := true
@@ -29,6 +36,14 @@ var _show_tags := false
 var _tag_name := ""
 var _tag_color := Color.WHITE
 var _tag_status := ""
+var _skin: DefenderSkin
+var _catalog: DefenderCatalog
+var _anim: Dictionary = {}
+var _gun_defs: Dictionary = {}
+var _frame := -1
+
+static var _shared_anim: Dictionary = {}
+static var _shared_guns: Dictionary = {}
 
 const COAT_COLORS: Array[Color] = [
 	Color("F08A24"),
@@ -43,13 +58,42 @@ func setup(id: int, art: Dictionary) -> void:
 	player_id = id
 	_sets["starter_pistol"] = art
 	_apply_art(art)
-	_sprite = Sprite2D.new()
-	_sprite.centered = true
-	_sprite.z_as_relative = true
-	_sprite.z_index = 1
-	add_child(_sprite)
+	_load_shared()
+	_rig = Node2D.new()
+	_rig.z_as_relative = true
+	add_child(_rig)
+	_sprite = _make_layer(1)
+	_hands = _make_layer(4)
+	for slot in 2:
+		_guns.append(_make_layer(2))
+		_mags.append(_make_layer(3))
 	z_as_relative = false
 	z_index = 2000 + id
+
+
+func _make_layer(order: int) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.centered = order == 1 or order == 4
+	sprite.z_as_relative = true
+	sprite.z_index = order
+	_rig.add_child(sprite)
+	return sprite
+
+
+func _load_shared() -> void:
+	if _shared_anim.is_empty():
+		var anim_text := FileAccess.get_file_as_string("res://assets/data/defender_anims.json")
+		var parsed = JSON.parse_string(anim_text)
+		if parsed is Dictionary:
+			_shared_anim = parsed
+		var gun_text := FileAccess.get_file_as_string("res://assets/data/defender_weapons.json")
+		var guns = JSON.parse_string(gun_text)
+		if guns is Dictionary:
+			_shared_guns = guns
+	_anim = _shared_anim
+	_gun_defs = _shared_guns
+	if _catalog == null:
+		_catalog = load("res://assets/data/defender_catalog.tres") as DefenderCatalog
 
 
 func bind_weapons(sets: Dictionary) -> void:
@@ -95,15 +139,17 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	position = Vector2(player.x, sim.config.player_feet_y)
 	_height = sim.config.player_height
 	var target := sim.current_target(player) if player.active and sim.phase == GameSimulation.Phase.COMBAT else null
+	var shot_remain := 0.0
 	var destination := player.goal_x
 	var traveling := player.active and absf(player.x - destination) > 8.0
 	_reloading = player.active and player.reload_duration > 0.0 and player.reload_left > 0.0
 	if _reloading:
 		_reload_ratio = clampf(1.0 - player.reload_left / player.reload_duration, 0.0, 1.0)
+		_cue_mag()
 	else:
 		_reload_ratio = 0.0
-	# A reload leans the whole pose around the soles, so the pistol stays in the hand
-	# and the boots stay on the deck.
+		_reload_seen = -1.0
+	# Feet stay on the deck. The sheet's aim pose carries the gun angle.
 	_show_aim = false
 	_show_reticle = false
 	_aim_raise = 0.0
@@ -129,39 +175,166 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 			var full := 0.36
 			if weapon != null:
 				full = 1.0 / maxf(sim.aimed_shots_per_second(player, weapon, target), 0.01)
-			var remain := clampf(player.cooldown / full, 0.0, 1.0)
-			# The muzzle climbs as the next shot gets close, and the climb is longer
-			# when the target is far. Close shots barely lift.
-			_aim_raise = (1.0 - aim_scale) * (1.0 - remain)
+			shot_remain = clampf(player.cooldown / full, 0.0, 1.0)
+			# Kept so the reticle heat still tracks a shot that is about to fire.
+			_aim_raise = (1.0 - aim_scale) * (1.0 - shot_remain)
 			_show_aim = _aim_raise > 0.03
-	# Far targets sit further down the hill. Tip the pistol toward them as the
-	# next shot comes due. Close shots stay in the braced pose.
-	_sprite.rotation = -0.18 if _reloading else 0.75 * _aim_raise
-	var braced := player.active and target != null and not _reloading and not traveling and not _attack.is_empty()
+	if not _pose_sheet(player, traveling, target != null, shot_remain, moving):
+		_pose_legacy(traveling, target != null, moving)
+	queue_redraw()
+
+
+func _cue_mag() -> void:
+	var mark := 0.62
+	var clip: Dictionary = _anim.get("clips", {}).get("reload", {})
+	if clip.has("mag_in_mark"):
+		mark = float(clip["mag_in_mark"])
+	var prev := _reload_seen
+	_reload_seen = _reload_ratio
+	# A catch-up that jumps across the mark is not a live reload beat.
+	if prev >= 0.0 and prev < mark and _reload_ratio >= mark and _reload_ratio - prev < 0.4:
+		mag_seated.emit(player_id)
+
+
+func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain: float, moving: bool) -> bool:
+	if _skin == null or _skin.sheet == null or _anim.is_empty():
+		return false
+	var cell: Array = _anim.get("cell", [])
+	var frames: Array = _anim.get("frames", [])
+	if cell.size() < 2 or frames.is_empty():
+		return false
+	var cell_w := float(cell[0])
+	var cell_h := float(cell[1])
+	var index := _clip_frame(player, traveling, has_target, remain)
+	index = clampi(index, 0, frames.size() - 1)
+	var rect := Rect2(index * cell_w, 0.0, cell_w, cell_h)
+	_sprite.texture = _skin.sheet
+	_sprite.region_enabled = true
+	_sprite.region_rect = rect
+	_sprite.centered = true
+	_sprite.offset = Vector2(0.0, -cell_h * 0.5)
+	_hands.texture = _skin.sheet
+	_hands.region_enabled = true
+	_hands.region_rect = Rect2(index * cell_w, cell_h, cell_w, cell_h)
+	_hands.centered = true
+	_hands.offset = _sprite.offset
+	_hands.visible = true
+	var fitted := _height / cell_h
+	var bob := -absf(sin(player.x * 0.09)) * 0.8 if moving else 0.0
+	_rig.scale = Vector2(fitted, fitted)
+	_rig.position = Vector2(0.0, bob)
+	_rig.rotation = 0.0
+	_place_guns(frames[index], cell_w, cell_h)
+	_frame = index
+	return true
+
+
+func _clip_frame(player: PlayerState, traveling: bool, has_target: bool, remain: float) -> int:
+	var clips: Dictionary = _anim.get("clips", {})
+	if _reloading:
+		return _marked_frame(clips.get("reload", {}), _reload_ratio)
+	if traveling:
+		var walk: Dictionary = clips.get("walk", {})
+		var walk_frames: Array = walk.get("frames", [1, 2])
+		var stride := float(walk.get("stride", 34.0))
+		if walk_frames.is_empty():
+			return 0
+		return int(walk_frames[int(absf(player.x) / maxf(stride, 1.0)) % walk_frames.size()])
+	var braced := has_target and player.active and not traveling
+	if braced and remain > float(clips.get("shoot", {}).get("above", 0.72)):
+		var shoot_frames: Array = clips.get("shoot", {}).get("frames", [4])
+		return int(shoot_frames[0]) if not shoot_frames.is_empty() else 4
+	if braced:
+		var aim_frames: Array = clips.get("aim", {}).get("frames", [3])
+		return int(aim_frames[0]) if not aim_frames.is_empty() else 3
+	var idle_frames: Array = clips.get("idle", {}).get("frames", [0])
+	return int(idle_frames[0]) if not idle_frames.is_empty() else 0
+
+
+func _marked_frame(clip: Dictionary, ratio: float) -> int:
+	var frames: Array = clip.get("frames", [])
+	var marks: Array = clip.get("marks", [])
+	if frames.is_empty():
+		return 5
+	var chosen := 0
+	for i in mini(frames.size(), marks.size()):
+		if ratio + 0.0001 >= float(marks[i]):
+			chosen = i
+	return int(frames[chosen])
+
+
+func _place_guns(frame: Dictionary, cell_w: float, cell_h: float) -> void:
+	var gun: Dictionary = _gun_defs.get(_weapon_id, {})
+	if gun.is_empty() or not frame.has("origin"):
+		for slot in 2:
+			_guns[slot].visible = false
+			_mags[slot].visible = false
+		return
+	var origin: Array = frame["origin"]
+	var angle := deg_to_rad(float(frame.get("angle", 0.0)))
+	var sep := float(frame.get("mag_sep", 0.0))
+	var grip := Vector2(float(origin[0]) - cell_w * 0.5, float(origin[1]) - cell_h)
+	var tex := load(str(gun.get("texture", ""))) as Texture2D
+	var mag_tex := load(str(gun.get("mag_texture", ""))) as Texture2D
+	var pivot := Vector2(float(gun["grip"][0]), float(gun["grip"][1]))
+	var mag_local := Vector2(float(gun["mag"][0]), float(gun["mag"][1]))
+	var mag_origin := Vector2(float(gun["mag_origin"][0]), float(gun["mag_origin"][1]))
+	var drop_scale: Array = _anim.get("mag_drop", [-0.22, 1.0])
+	var dual: Array = _anim.get("dual", [16, -50])
+	var second := _skin.dual_pistols and _weapon_id == "starter_pistol"
+	var anchors: Array[Vector2] = [grip]
+	if second:
+		anchors.append(grip + Vector2(float(dual[0]), float(dual[1])).rotated(angle))
+	for slot in 2:
+		var show := slot < anchors.size() and tex != null
+		_guns[slot].visible = show
+		_mags[slot].visible = show and mag_tex != null
+		if not show:
+			continue
+		_guns[slot].texture = tex
+		_guns[slot].centered = false
+		_guns[slot].offset = -pivot
+		_guns[slot].position = anchors[slot]
+		_guns[slot].rotation = angle
+		var well := anchors[slot] + mag_local.rotated(angle)
+		var drop := Vector2(float(drop_scale[0]) * sep, float(drop_scale[1]) * sep)
+		_mags[slot].texture = mag_tex
+		_mags[slot].centered = false
+		_mags[slot].offset = -mag_origin
+		_mags[slot].position = well + drop
+		_mags[slot].rotation = angle
+
+
+func _pose_legacy(traveling: bool, has_target: bool, moving: bool) -> void:
+	for slot in 2:
+		_guns[slot].visible = false
+		_mags[slot].visible = false
+	_hands.visible = false
+	var braced := has_target and not _reloading and not traveling and not _attack.is_empty()
 	var tex: Texture2D = null
 	if braced:
 		tex = _attack[0]
 	elif traveling and not _walk.is_empty():
-		var index := int(absf(player.x) / 34.0) % _walk.size()
-		tex = _walk[index]
+		tex = _walk[int(absf(_last_x) / 34.0) % _walk.size()]
 	elif not _idle.is_empty():
 		tex = _idle[0]
 	elif not _walk.is_empty():
 		tex = _walk[0]
 	if tex == null:
-		queue_redraw()
 		return
+	_sprite.region_enabled = false
 	_sprite.texture = tex
+	_sprite.centered = true
 	var reference_h := float(_walk[0].get_height()) if not _walk.is_empty() else float(tex.get_height())
 	var fitted := _height / reference_h
 	if braced:
 		fitted *= _attack_scale
-	_sprite.scale = Vector2(fitted, fitted)
+	_rig.scale = Vector2(fitted, fitted)
 	_sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
-	# Only lift. A downward bob would drop the soles under the bottom rail.
-	var bob := -absf(sin(player.x * 0.09)) * 0.8 if moving else 0.0
-	_sprite.position = Vector2(0.0, bob)
-	queue_redraw()
+	var bob := -absf(sin(_last_x * 0.09)) * 0.8 if moving else 0.0
+	_rig.position = Vector2(0.0, bob)
+	_rig.rotation = 0.0
+
 
 func _draw() -> void:
 	# Contact shadow on the planks behind the boots. The front railing draws later
@@ -287,19 +460,28 @@ func _apply_inactive() -> void:
 		_grey_mat = ShaderMaterial.new()
 		_grey_mat.shader = preload("res://shaders/inactive.gdshader")
 		_grey_mat.set_shader_parameter("fade", 0.55)
-	_sprite.material = _grey_mat
+	_set_layer_material(_grey_mat)
 
 func _apply_coat(index: int) -> void:
-	var coat := posmod(index, 4)
-	if coat == _coat_applied:
+	# The four sheets are already the four players. The coat shader would
+	# repaint the rust coat, so it stays off. Name tags still use the coat hue.
+	var slot := posmod(index, 4)
+	if slot == _coat_applied and _skin != null:
 		return
-	_coat_applied = coat
-	if coat == 0:
-		_sprite.material = null
-		return
-	if _coat_mat == null:
-		_coat_mat = ShaderMaterial.new()
-		_coat_mat.shader = preload("res://shaders/coat.gdshader")
-	_coat_mat.set_shader_parameter("target", COAT_COLORS[coat])
-	_coat_mat.set_shader_parameter("amount", 1.0)
-	_sprite.material = _coat_mat
+	_coat_applied = slot
+	_set_layer_material(null)
+	if _catalog != null and slot < _catalog.slots.size():
+		_skin = _catalog.slots[slot]
+	if _skin == null or _skin.sheet == null:
+		push_warning("defender skin %d did not load" % slot)
+
+
+func _set_layer_material(material: Material) -> void:
+	if _sprite != null:
+		_sprite.material = material
+	if _hands != null:
+		_hands.material = material
+	for gun in _guns:
+		gun.material = material
+	for mag in _mags:
+		mag.material = material

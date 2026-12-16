@@ -678,12 +678,10 @@ def rebuild_guns() -> None:
 
 
 def main() -> None:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    frames = build_base()
-    preview(frames, Path("/tmp/warden_preview.png"))
-    if "--guns" in sys.argv:
-        rebuild_guns()
-    print("defender ok")
+    # The duo sheets replaced the single warden body. Running this file
+    # rebuilds those sheets instead of painting the old coat again.
+    import runpy
+    runpy.run_path(str(Path(__file__).resolve().with_name("make_duo.py")), run_name="__main__")
 
 
 if __name__ == "__main__":
