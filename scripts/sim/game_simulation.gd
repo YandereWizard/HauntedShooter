@@ -24,6 +24,19 @@ const BANSHEE_SLOW_TIME := 2.0
 const COFFIN_SKELETONS := 3
 ## World pixels the banshee's hem sits above her shadow, before depth scale.
 const BANSHEE_LIFT := 34.0
+## Muzzle-to-body distance where the shot is already there, so the defender
+## plants instead of chasing the body along the roof. A zombie on the attack
+## line sits about 370px below the muzzle. This covers that porch and a short
+## step to either side. A body still climbing the hill, or across the deck,
+## is far enough that the defender keeps walking into the shot.
+const PLANT_RANGE := 440.0
+## Extra distance kept once the feet are already planted. A body that drifts
+## a step past the line does not restart the walk.
+const PLANT_HOLD := 80.0
+## Horizontal slack. Inside this, the body is already in front of the barrel
+## or the defender has reached the firing slot, so the rest is pacing.
+const PLANT_ALIGN := 72.0
+const PLANT_ALIGN_HOLD := 56.0
 
 var config: MatchConfig
 var enemy_defs: Dictionary = {}
@@ -1762,7 +1775,40 @@ func _destinations(targets: Dictionary, allow_fire: bool) -> Dictionary:
 				desired[moving[i].id] = left + gap
 		for walker in moving:
 			desired[walker.id] = clampf(float(desired[walker.id]), config.walk_x_min, config.walk_x_max)
+	# Movement stays automatic. A click only marks a priority target; nothing
+	# in the fight is a move order. A threat on the far side of the roof still
+	# draws the defender across. Once that body is in front of the barrel, or
+	# the defender has reached the firing slot, hold the deck instead of
+	# pacing onto the body's x.
+	for player in players:
+		if not player.active or not allow_fire:
+			player.planted = false
+			continue
+		if _refresh_plant(player, float(desired[player.id])):
+			desired[player.id] = player.x
 	return desired
+
+
+func _refresh_plant(player: PlayerState, slot_x: float) -> bool:
+	var limit := PLANT_RANGE
+	var align := PLANT_ALIGN
+	if player.planted:
+		limit += PLANT_HOLD
+		align += PLANT_ALIGN_HOLD
+	var muzzle := muzzle_position(player)
+	var near := INF
+	var in_front := false
+	for enemy in enemies:
+		if enemy.hp <= 0.0 or is_untargetable(enemy) or not _engageable(enemy):
+			continue
+		var dist := muzzle.distance_to(_body_center(enemy))
+		if dist < near:
+			near = dist
+		if dist <= limit and absf(enemy.x - player.x) <= align:
+			in_front = true
+	var lined_up := absf(player.x - slot_x) <= align
+	player.planted = near <= limit and (in_front or lined_up)
+	return player.planted
 
 func _clear_priority(enemy_id: int) -> void:
 	for player in players:

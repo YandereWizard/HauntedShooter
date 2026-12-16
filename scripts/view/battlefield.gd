@@ -162,6 +162,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_groundskeeper_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "survivor_motion" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_survivor_motion_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "holds" and not _online:
 		_capturing = true
 		_frame_window()
@@ -2755,6 +2759,21 @@ func _stage_clear() -> void:
 	_enemy_views.clear()
 
 
+func _stage_now() -> void:
+	# free() so the next screenshot cannot still show the previous body.
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.enemies.clear()
+	sim.spawn_queue.clear()
+	sim.projectiles.clear()
+	sim.pending_level_ups = 0
+	_fx.clear()
+	for id in _enemy_views.keys():
+		var gone: Node = _enemy_views[id]
+		if is_instance_valid(gone):
+			gone.free()
+	_enemy_views.clear()
+
+
 func _stage_enemy(id: int, type_id: String, x: float, y: float, attacking: bool) -> EnemyState:
 	var foe := EnemyState.new()
 	foe.id = id
@@ -2855,6 +2874,130 @@ func _stage_victory() -> void:
 	player.stat_best_streak = 18
 	player.stat_weapon_kills = {"smg": 420, "tesla": 260, "rifle": 132}
 	_sync_views()
+
+
+func _run_survivor_motion_capture() -> void:
+	# Real targets, not aim_override. The cone would hide the barrel.
+	ShotStyle.enabled = false
+	Net.play_survivor = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_stage_clear()
+	var player := sim.players[0]
+	player.x = sim.config.walk_center() - 40.0
+	player.ammo = 30
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.swap_left = 0.0
+	player.weapon_id = "starter_pistol"
+	var avatar: PlayerView = _player_views.get(player.id)
+	if avatar == null:
+		_sync_views()
+		avatar = _player_views.get(player.id)
+	var close_y := sim.config.attack_line_y + 24.0
+	var mid_y := (sim.config.attack_line_y + sim.config.spawn_y) * 0.5
+	# Walk frames aim at a porch zombie off to the right. goal_x stays ahead
+	# so the view plays the cycle even though a live fight would have planted.
+	for frame in 6:
+		_stage_now()
+		player.x = sim.config.walk_center() - 40.0
+		player.goal_x = player.x + 280.0
+		player.cooldown = 0.0
+		var foe := _stage_enemy(1, "regular_zombie", player.x + 90.0, close_y, true)
+		foe.hp = 400.0
+		avatar = _player_views.get(player.id)
+		avatar.pose_override = ""
+		avatar.aim_override = NAN
+		avatar.walk_frame = frame
+		_sync_views()
+		await RenderingServer.frame_post_draw
+		var rig: SurvivorRig = avatar._survivor
+		print("WALK_AIM frame=", frame, " shown=", rig.shown_walk if rig != null else -1, " crouch=", rig.shown_crouched if rig != null else false, " deg=", rad_to_deg(rig.shown_aim) if rig != null else 0.0, " face=", avatar._face)
+		_crop_pair("survivor_walk_aim_%d" % frame, player.x, foe)
+	_stage_now()
+	player.x = sim.config.walk_center() + 80.0
+	player.goal_x = player.x + 220.0
+	var left := _stage_enemy(2, "regular_zombie", player.x - 170.0, close_y, true)
+	left.hp = 400.0
+	avatar = _player_views.get(player.id)
+	avatar.pose_override = ""
+	avatar.aim_override = NAN
+	avatar.walk_frame = 2
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	print("WALK_AIM_LEFT deg=", rad_to_deg(avatar._survivor.shown_aim), " face=", avatar._face, " walk=", avatar._survivor.shown_walk)
+	_crop_pair("survivor_walk_aim_left", player.x, left)
+	# Stopped: goal matches the feet, so he kneels and the barrel tracks.
+	var stops := [
+		["close", player.x + 36.0, close_y],
+		["mid", player.x + 210.0, mid_y],
+		["far", player.x + 460.0, sim.config.spawn_y - 30.0],
+		["left", player.x - 150.0, close_y + 16.0],
+		["up", player.x + 110.0, 72.0],
+		["level", player.x + 620.0, sim.config.attack_line_y + 70.0],
+	]
+	for row in stops:
+		_stage_now()
+		player.goal_x = player.x
+		player.cooldown = 0.0
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		var foe := _stage_enemy(3, "regular_zombie", float(row[1]), float(row[2]), true)
+		foe.hp = 400.0
+		avatar = _player_views.get(player.id)
+		avatar.pose_override = ""
+		avatar.aim_override = NAN
+		avatar.walk_frame = -1
+		_sync_views()
+		await RenderingServer.frame_post_draw
+		var rig: SurvivorRig = avatar._survivor
+		print("CROUCH_", row[0], " deg=", rad_to_deg(rig.shown_aim), " crouch=", rig.shown_crouched, " walk=", rig.shown_walk, " face=", avatar._face, " neutral=", rig.shown_neutral)
+		_crop_pair("survivor_crouch_%s" % row[0], player.x, foe)
+	# A live tick: a porch zombie plants him, a spawn-line zombie does not.
+	_stage_now()
+	player.x = sim.config.walk_center() - 160.0
+	player.goal_x = player.x + 300.0
+	player.cooldown = 30.0
+	player.planted = false
+	var porch := _stage_enemy(4, "regular_zombie", player.x + 48.0, sim.config.attack_line_y, true)
+	porch.hp = 4000.0
+	porch.attack_timer = 30.0
+	var before := player.x
+	for _i in 30:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	print("PLANT x ", before, " -> ", player.x, " goal=", player.goal_x, " planted=", player.planted, " crouch=", avatar._survivor.shown_crouched, " deg=", rad_to_deg(avatar._survivor.shown_aim))
+	_crop_pair("survivor_plant_close", player.x, porch)
+	_stage_now()
+	player.x = sim.config.walk_x_min + 8.0
+	player.goal_x = player.x
+	player.cooldown = 30.0
+	player.planted = false
+	var distant := _stage_enemy(5, "regular_zombie", sim.config.walk_x_max - 16.0, sim.config.spawn_y - 16.0, true)
+	distant.hp = 4000.0
+	distant.attack_timer = 30.0
+	before = player.x
+	for _i in 36:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	print("CHASE x ", before, " -> ", player.x, " goal=", player.goal_x, " planted=", player.planted, " walk=", avatar._survivor.shown_walk, " deg=", rad_to_deg(avatar._survivor.shown_aim))
+	_crop_pair("survivor_chase_far", player.x, distant)
+	avatar.pose_override = ""
+	avatar.aim_override = NAN
+	avatar.walk_frame = -1
+	get_tree().quit()
+
+
+func _crop_pair(name: String, player_x: float, enemy: EnemyState) -> void:
+	var left := int(minf(player_x, enemy.x)) - 180
+	var right := int(maxf(player_x, enemy.x)) + 180
+	var bottom := int(maxf(sim.config.player_feet_y + 170.0, enemy.y + 56.0))
+	_crop_player(name, Rect2i(left, 0, right - left, bottom))
 
 
 func _run_groundskeeper_capture() -> void:

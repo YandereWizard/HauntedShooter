@@ -57,7 +57,7 @@ func _start() -> void:
 	var rig := SurvivorRig.new()
 	host.add_child(rig)
 	var guns := ["starter_pistol", "revolver", "smg", "rifle", "shotgun", "blunderbuss", "crossbow", "tesla", "pumpkin", "organ", "censer"]
-	var aims := [deg_to_rad(-45.0), 0.0, deg_to_rad(60.0)]
+	var aims := [SurvivorRig.AIM_MIN, 0.0, deg_to_rad(60.0), SurvivorRig.AIM_MAX]
 	for weapon_id in guns:
 		for crouched in [false, true]:
 			for aim in aims:
@@ -86,6 +86,35 @@ func _start() -> void:
 		push_error("walk frame is not a nearest-filtered 256 cell")
 		quit(1)
 		return
+	for frame in SurvivorRig.WALK_FRAMES:
+		for aim in [SurvivorRig.AIM_MIN, 0.0, SurvivorRig.AIM_MAX]:
+			rig.pose(false, frame, aim, false, "starter_pistol", false, 1.0, 112.0)
+			if rig.hand_error > 0.35 or rig.shown_walk != frame or rig.shown_crouched or rig.shown_neutral:
+				push_error("walk aim frame %s failed hand=%s walk=%s" % [frame, rig.hand_error, rig.shown_walk])
+				quit(1)
+				return
+	# A steep downhill shot used to rotate the whole rest pose and park the gun on the hip.
+	rig.pose(true, -1, deg_to_rad(80.0), false, "starter_pistol", false, 1.0, 112.0)
+	if rig._front_lower.position.x < rig._front_upper.position.x - 8.0:
+		push_error("crouch aim folded the elbow behind the shoulder")
+		quit(1)
+		return
+	var forearm := rig._front_lower.rotation + deg_to_rad(-15.5)
+	if absf(wrapf(forearm - deg_to_rad(80.0), -PI, PI)) > deg_to_rad(2.0):
+		push_error("crouch forearm left the barrel, at %s" % rad_to_deg(forearm))
+		quit(1)
+		return
+	var db := ContentDB.load_default()
+	var motion := _check_survivor_motion(db)
+	if motion != "":
+		push_error(motion)
+		quit(1)
+		return
+	var plant := _check_plant(db)
+	if plant != "":
+		push_error(plant)
+		quit(1)
+		return
 	var net := root.get_node_or_null("Net")
 	if net != null and bool(net.get("play_survivor")):
 		push_error("survivor must stay off unless the setting says so")
@@ -93,3 +122,238 @@ func _start() -> void:
 		return
 	print("SURVIVOR_TEST_OK")
 	quit(0)
+
+
+func _check_survivor_motion(db: ContentDB) -> String:
+	var goth := PlayerView.new()
+	var anim = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/defender_anims.json"))
+	if not (anim is Dictionary):
+		return "defender anims did not parse"
+	goth._anim = anim
+	goth._reloading = false
+	var body := PlayerState.new()
+	body.active = true
+	if goth._hold_kind(body, true, true, 0.0) != "aim":
+		return "goth hold sheet no longer plants the crouch while she is stepping"
+	if goth._hold_kind(body, true, true, 0.9) != "fire":
+		return "goth fire pose dropped while she is stepping"
+	if goth._hold_kind(body, true, false, 0.0) != "walk":
+		return "goth walk cycle dropped when she has no target"
+	goth._reloading = true
+	if goth._hold_kind(body, true, true, 0.0) != "reload":
+		return "goth reload dropped"
+	var idle := load("res://assets/art/characters/player_idle.png") as Texture2D
+	var shoot := load("res://assets/art/characters/player_shoot.png") as Texture2D
+	if idle == null or shoot == null:
+		return "survivor motion check is missing the defender sprites"
+	var view := PlayerView.new()
+	view.setup(0, {"idle": [idle], "walk": [idle], "attack": [shoot]})
+	view.play_survivor = true
+	root.add_child(view)
+	var sim := _combat_sim(db)
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	var down := _foe(sim, 1, player.x + 70.0, sim.config.attack_line_y)
+	sim.enemies = [down]
+	player.goal_x = player.x + 240.0
+	view.sync(player, sim)
+	var rig: SurvivorRig = view._survivor
+	if rig == null or rig.shown_walk < 0 or rig.shown_crouched or rig.shown_neutral:
+		return "traveling with a target slid the crouch (walk=%s crouched=%s neutral=%s)" % [rig.shown_walk if rig != null else -2, rig.shown_crouched if rig != null else false, rig.shown_neutral if rig != null else true]
+	var walked := rig.shown_aim
+	if walked < deg_to_rad(20.0):
+		return "walk aim did not drop toward the porch (%.1f°)" % rad_to_deg(walked)
+	var miss := _barrel_miss(view, sim._body_center(down))
+	if miss > 2.5:
+		return "walk barrel missed a down-right target by %.1f°" % miss
+	var frame_a := rig.shown_walk
+	player.x += SurvivorRig.STRIDE
+	player.goal_x = player.x + 240.0
+	view.sync(player, sim)
+	if rig.shown_walk == frame_a or rig.shown_crouched:
+		return "the walk cycle did not advance while aiming"
+	# Last steps inside the 8px band still count as moving, or the kneel slides.
+	view._last_x = player.x - 3.0
+	player.goal_x = player.x + 5.0
+	view.sync(player, sim)
+	if rig.shown_walk < 0 or rig.shown_crouched:
+		return "the last steps inside the arrival band froze the crouch"
+	player.goal_x = player.x
+	view._last_x = player.x
+	view.sync(player, sim)
+	if not rig.shown_crouched or rig.shown_walk >= 0 or rig.shown_neutral:
+		return "a planted defender did not kneel and aim"
+	miss = _barrel_miss(view, sim._body_center(down))
+	if miss > 2.5:
+		return "crouched barrel missed a close target by %.1f° (aim %.1f°)" % [miss, rad_to_deg(rig.shown_aim)]
+	var steep := rig.shown_aim
+	var level_foe := _foe(sim, 2, player.x + 640.0, sim.config.attack_line_y + 80.0)
+	sim.enemies = [level_foe]
+	view.sync(player, sim)
+	if not rig.shown_crouched or rig.shown_aim > steep - deg_to_rad(12.0):
+		return "a wide target did not lift the barrel (close %.1f° wide %.1f°)" % [rad_to_deg(steep), rad_to_deg(rig.shown_aim)]
+	miss = _barrel_miss(view, sim._body_center(level_foe))
+	if miss > 2.5:
+		return "barrel missed a lateral target by %.1f°" % miss
+	var above := _foe(sim, 3, player.x + 180.0, 36.0)
+	sim.enemies = [above]
+	view.sync(player, sim)
+	if rig.shown_aim > deg_to_rad(-8.0):
+		return "a body above the shoulder did not raise the gun (%.1f°)" % rad_to_deg(rig.shown_aim)
+	miss = _barrel_miss(view, sim._body_center(above))
+	if miss > 2.5:
+		return "barrel missed an upward target by %.1f°" % miss
+	var left := _foe(sim, 4, player.x - 160.0, sim.config.attack_line_y + 40.0)
+	sim.enemies = [left]
+	view.sync(player, sim)
+	if view._face > 0.0 or not rig.shown_crouched:
+		return "a target on the left did not turn the survivor"
+	miss = _barrel_miss(view, sim._body_center(left))
+	if miss > 2.5:
+		return "barrel missed a left target by %.1f°" % miss
+	player.reload_duration = 2.0
+	player.reload_left = 1.0
+	player.goal_x = player.x + 200.0
+	view.sync(player, sim)
+	if rig.shown_walk < 0 or rig.shown_crouched:
+		return "a reload while walking dropped him into the crouch"
+	player.goal_x = player.x
+	view._last_x = player.x
+	view.sync(player, sim)
+	if not rig.shown_crouched:
+		return "a reload while planted did not kneel"
+	view.queue_free()
+	return ""
+
+
+func _check_plant(db: ContentDB) -> String:
+	var sim := _combat_sim(db)
+	var player := sim.players[0]
+	player.cooldown = 30.0
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x + 220.0
+	player.planted = false
+	var porch := _foe(sim, 11, player.x + 40.0, sim.config.attack_line_y)
+	sim.enemies = [porch]
+	var start := player.x
+	for _i in 40:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	if absf(player.x - start) > 1.0 or absf(player.goal_x - player.x) > 1.0 or not player.planted:
+		return "a porch zombie in front did not plant the defender (x %.1f goal %.1f planted %s)" % [player.x, player.goal_x, player.planted]
+	# A porch body on the other side of the roof is a shot worth walking to.
+	# He closes, then plants short of the body's x instead of pacing onto it.
+	porch.x = start + 180.0
+	player.x = start
+	player.goal_x = start + 220.0
+	player.planted = false
+	for _i in 50:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	var closed := player.x - start
+	if not player.planted or closed < 60.0 or closed > 160.0 or absf(player.x - porch.x) < 20.0:
+		return "a side porch zombie did not stop him short (moved %.1f gap %.1f planted %s)" % [closed, absf(player.x - porch.x), player.planted]
+	player.x = start
+	porch.x = start + 40.0
+	player.planted = false
+	player.goal_x = start
+	for _i in 8:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	var far := _foe(sim, 12, sim.config.walk_x_max - 10.0, sim.config.spawn_y - 20.0)
+	sim.enemies = [porch, far]
+	sim.command_priority(player.id, far.id)
+	var held := player.x
+	for _i in 20:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	if absf(player.x - held) > 1.0:
+		return "a focus click walked him off a close threat"
+	if sim.current_target(player) != far:
+		return "a focus click did not keep the far target"
+	player.priority_time = 0.0
+	player.priority_enemy_id = -1
+	var muzzle := sim.muzzle_position(player)
+	var y := sim.config.attack_line_y
+	var band := false
+	while y < sim.config.spawn_y:
+		porch.y = y
+		var dist := muzzle.distance_to(sim._body_center(porch))
+		if dist > GameSimulation.PLANT_RANGE + 15.0 and dist < GameSimulation.PLANT_RANGE + GameSimulation.PLANT_HOLD - 10.0:
+			band = true
+			break
+		y += 6.0
+	if not band:
+		return "could not place a body in the plant hold band"
+	sim.enemies = [porch]
+	for _i in 8:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	if absf(player.x - held) > 1.5 or not player.planted:
+		return "the hold band let a planted defender step"
+	porch.y = sim.config.spawn_y
+	porch.x = sim.config.walk_x_max - 20.0
+	var before := player.x
+	for _i in 30:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	if player.planted or player.x < before + 20.0:
+		return "a far threat did not start the walk again (moved %.1f planted %s)" % [player.x - before, player.planted]
+	# Off the bottom of the frame, so the hill is empty of threats without
+	# clearing the wave and opening the next prep.
+	porch.y = sim.config.spawn_y + 420.0
+	porch.x = sim.config.walk_center()
+	sim.enemies = [porch]
+	player.x = sim.config.walk_x_min
+	player.goal_x = player.x
+	player.planted = true
+	var left := player.x
+	for _i in 20:
+		sim.tick(1.0 / 60.0)
+		sim.consume_events()
+	if player.planted or player.x < left + 20.0:
+		return "an empty hill left him planted"
+	player.planted = true
+	var snap := sim.snapshot()
+	var again := GameSimulation.new()
+	again.setup(db.config, db.enemies, db.weapons, db.waves, 4, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	again.apply_snapshot(snap)
+	if again.players.is_empty() or not again.players[0].planted:
+		return "snapshot dropped the plant"
+	return ""
+
+
+func _combat_sim(db: ContentDB) -> GameSimulation:
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, 4, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	return sim
+
+
+func _foe(sim: GameSimulation, id: int, x: float, y: float) -> EnemyState:
+	var foe := EnemyState.new()
+	foe.id = id
+	foe.type_id = "regular_zombie"
+	foe.x = x
+	foe.y = y
+	foe.hp = 9000.0
+	foe.slot_x = clampf(x, sim.config.house_front_x_min, sim.config.house_front_x_max)
+	foe.attacking = true
+	foe.attack_timer = 30.0
+	return foe
+
+
+func _barrel_miss(view: PlayerView, target: Vector2) -> float:
+	var gun: Sprite2D = view._survivor._gun
+	gun.force_update_transform()
+	var spec: Dictionary = HoldBank.gun_spec(view._weapon_id)
+	var along := Vector2(float(spec["muzzle"][0]) - float(spec["grip"][0]), float(spec["muzzle"][1]) - float(spec["grip"][1]))
+	var barrel: Vector2 = gun.global_transform.basis_xform(along)
+	var want := target - gun.global_position
+	return absf(rad_to_deg(wrapf(want.angle() - barrel.angle(), -PI, PI)))
