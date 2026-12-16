@@ -8,4 +8,5 @@ enemy_ids = PackedStringArray("regular_zombie", "heavy_zombie", "fast_skeleton")
 enemy_counts = PackedInt32Array(10, 3, 5)
 spawn_interval = 0.72
 health_scale = 1.00
+speed_scale = 1.00
 lead_with = "heavy_zombie"

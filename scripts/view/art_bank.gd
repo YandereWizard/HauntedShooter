@@ -12,6 +12,8 @@ const ATTACK_SCALE := {
 	"regular_zombie": 1.05,
 	"heavy_zombie": 1.08,
 	"fast_skeleton": 1.22,
+	"banshee": 1.0,
+	"coffin_bearer": 1.0,
 }
 
 const _FILES := {
@@ -68,6 +70,24 @@ const _FILES := {
 		],
 		"attack": ["res://assets/art/characters/skeleton_attack.png"],
 	},
+	"banshee": {
+		"walk": [
+			"res://assets/art/characters/banshee_walk_a.png",
+			"res://assets/art/characters/banshee_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/banshee_attack.png"],
+		"hurt": ["res://assets/art/characters/banshee_hurt.png"],
+		"death": ["res://assets/art/characters/banshee_death.png"],
+	},
+	"coffin_bearer": {
+		"walk": [
+			"res://assets/art/characters/coffin_walk_a.png",
+			"res://assets/art/characters/coffin_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/coffin_attack.png"],
+		"hurt": ["res://assets/art/characters/coffin_hurt.png"],
+		"death": ["res://assets/art/characters/coffin_death.png"],
+	},
 }
 
 var frames: Dictionary = {}
@@ -80,11 +100,13 @@ func load_all() -> void:
 			"idle": _load_list(entry.get("idle", [])),
 			"walk": _load_list(entry["walk"]),
 			"attack": _load_list(entry["attack"]),
+			"hurt": _load_list(entry.get("hurt", [])),
+			"death": _load_list(entry.get("death", [])),
 			"attack_scale": float(ATTACK_SCALE.get(id, 1.0)),
 		}
 
 func get_frames(id: String) -> Dictionary:
-	return frames.get(id, {"idle": [], "walk": [], "attack": [], "attack_scale": 1.0})
+	return frames.get(id, {"idle": [], "walk": [], "attack": [], "hurt": [], "death": [], "attack_scale": 1.0})
 
 func _load_list(paths: Array) -> Array:
 	var out: Array = []

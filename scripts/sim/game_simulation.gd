@@ -15,6 +15,15 @@ enum Phase { PREP, COMBAT, WON, LOST, LEVEL_UP, SHOP, PICK }
 const STEP_HINT := 1.0 / 60.0
 ## Twenty-one sim steps. A swap cannot fire until this elapses.
 const SWAP_LOCK := 21.0 / 60.0
+## Shops open after these cleared waves. Wave 30 is the win, so it does not.
+const SHOP_CLEARS: Array[int] = [5, 10, 15, 20, 25]
+const BANSHEE_PHASE := 0.8
+const BANSHEE_PHASE_GAP := 4.4
+const BANSHEE_SLOW := 0.25
+const BANSHEE_SLOW_TIME := 2.0
+const COFFIN_SKELETONS := 3
+## World pixels the banshee's hem sits above her shadow, before depth scale.
+const BANSHEE_LIFT := 34.0
 
 var config: MatchConfig
 var enemy_defs: Dictionary = {}
@@ -66,6 +75,8 @@ var next_projectile_id: int = 1
 var players: Array[PlayerState] = []
 var enemies: Array[EnemyState] = []
 var projectiles: Array[ProjectileState] = []
+## Coffin bearers who died this tick and have not released their skeletons yet.
+var _pending_coffins: Array = []
 ## Shared window neighbours. Empty slots stay in the array so the shop and
 ## the snapshot always have one row per upper window.
 var survivors: Array[SurvivorState] = []
@@ -129,6 +140,7 @@ func setup(
 	players = []
 	enemies = []
 	projectiles = []
+	_pending_coffins = []
 	_reset_survivors()
 	events = []
 	level = 1
@@ -258,6 +270,7 @@ func tick(delta: float) -> void:
 		return
 	phase_time += delta
 	_spawn(delta)
+	_tick_banshees(delta)
 	AbilityRules.tick_status(self, delta)
 	_move_enemies(delta)
 	_tick_players(delta, true)
@@ -265,6 +278,7 @@ func tick(delta: float) -> void:
 	_tick_projectiles(delta)
 	AbilityRules.tick_effects(self, delta)
 	TeslaGun.tick_world(self, delta)
+	_flush_coffins()
 	_remove_dead()
 	_enemy_attacks(delta)
 	if house_hp <= 0.0:
@@ -291,6 +305,8 @@ func command_priority(player_id: int, enemy_id: int) -> void:
 	var enemy := enemy_by_id(enemy_id)
 	if player == null or not player.active or enemy == null or enemy.hp <= 0.0:
 		return
+	if is_untargetable(enemy):
+		return
 	player.priority_enemy_id = enemy_id
 	player.priority_time = config.priority_seconds
 
@@ -309,17 +325,18 @@ func enemy_by_id(enemy_id: int) -> EnemyState:
 func target_for(player: PlayerState) -> EnemyState:
 	if player.priority_time > 0.0:
 		var pinned := enemy_by_id(player.priority_enemy_id)
-		if pinned != null and pinned.hp > 0.0:
+		if pinned != null and pinned.hp > 0.0 and not is_untargetable(pinned):
 			return pinned
-		player.priority_time = 0.0
-		player.priority_enemy_id = -1
+		if pinned == null or pinned.hp <= 0.0:
+			player.priority_time = 0.0
+			player.priority_enemy_id = -1
 	return nearest_enemy(player)
 
 ## Read-only target query for views. Does not change priority timers.
 func current_target(player: PlayerState) -> EnemyState:
 	if player.priority_time > 0.0:
 		var pinned := enemy_by_id(player.priority_enemy_id)
-		if pinned != null and pinned.hp > 0.0:
+		if pinned != null and pinned.hp > 0.0 and not is_untargetable(pinned):
 			return pinned
 	return nearest_enemy(player)
 
@@ -328,7 +345,7 @@ func nearest_enemy(player: PlayerState) -> EnemyState:
 	var best_d := INF
 	var origin := Vector2(player.x, config.player_feet_y)
 	for enemy in enemies:
-		if enemy.hp <= 0.0 or not _engageable(enemy):
+		if enemy.hp <= 0.0 or is_untargetable(enemy) or not _engageable(enemy):
 			continue
 		var distance := origin.distance_squared_to(_body_center(enemy))
 		if distance < best_d:
@@ -351,7 +368,10 @@ func aimed_shots_per_second(player: PlayerState, weapon: WeaponData, target: Ene
 		return 0.05
 	var stacks := 1.0 + _stat_sum(player, UpgradeData.Stat.FIRE_RATE)
 	stacks += Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.FIRE_RATE, weapon_upgrades)
-	return Gunfire.aimed_rate(weapon, stacks, aim_distance_t(player, target))
+	var rate := Gunfire.aimed_rate(weapon, stacks, aim_distance_t(player, target))
+	if player.fire_slow_left > 0.0:
+		rate *= 1.0 - clampf(player.fire_slow_amount, 0.0, 0.8)
+	return rate
 
 func aim_rate_scale(player: PlayerState, target: EnemyState) -> float:
 	return _aim_blend(player, target, AIM_FAR_SCALE)
@@ -414,6 +434,25 @@ func muzzle_position(player: PlayerState) -> Vector2:
 		player.x + config.muzzle_x + forward,
 		config.player_feet_y - config.player_height * frac
 	)
+
+## How far the hem sits above the shadow. Zero for anyone who walks.
+func float_lift_of(enemy: EnemyState) -> float:
+	var data: EnemyData = enemy_defs.get(enemy.type_id) if enemy != null else null
+	if data == null or not data.floats:
+		return 0.0
+	return BANSHEE_LIFT * config.depth_scale(enemy.y)
+
+
+## True for a banshee who has phased out. Shots, clicks, and chains miss her.
+func is_untargetable(enemy: EnemyState) -> bool:
+	return enemy != null and enemy.phase_left > 0.0
+
+
+## The silver revolver (and anything else that cares) reads this.
+func enemy_is_spirit(enemy: EnemyState) -> bool:
+	var data: EnemyData = enemy_defs.get(enemy.type_id) if enemy != null else null
+	return data != null and data.is_spirit
+
 
 func body_height_of(enemy: EnemyState) -> float:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
@@ -606,7 +645,7 @@ func _spawn(delta: float) -> void:
 	var wave: WaveData = waves[wave_index]
 	spawn_timer -= delta
 	var guard := 0
-	var cap := maxi(config.max_live_enemies, 1)
+	var cap := live_cap()
 	while spawn_timer <= 0.0 and not spawn_queue.is_empty() and guard < 6:
 		if _live_enemy_count() >= cap:
 			# The interval already elapsed. Hold the next body until a slot
@@ -639,6 +678,7 @@ func _spawn_one(type_id: String) -> void:
 	enemy.y = spot.y
 	enemy.hp = data.max_health * _health_multiplier() * _wave_health_scale()
 	enemy.slot_x = _pick_slot_x()
+	_arm_special(enemy)
 	enemies.append(enemy)
 	events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": type_id})
 
@@ -697,7 +737,7 @@ func _move_enemies(delta: float) -> void:
 		var goal := _attack_goal(enemy, data)
 		var y_left := enemy.y - goal.y
 		var x_left := goal.x - enemy.x
-		var step := data.move_speed * AbilityRules.move_scale(enemy) * delta
+		var step := data.move_speed * _wave_speed_scale() * AbilityRules.move_scale(enemy) * delta
 		# Climb at full move_speed. Close the slot sideways over the same
 		# climb so reaching the house does not add a long detour, and so they
 		# are spread across the front when they get there.
@@ -733,16 +773,18 @@ func _enemy_attacks(delta: float) -> void:
 		var follow := clampf(data.attack_interval * 0.4, 0.16, 0.32)
 		enemy.attack_timer = data.attack_interval
 		enemy.swing = maxf(enemy.swing, follow)
+		if enemy.type_id == "banshee":
+			_scream(enemy)
 		if gate_up:
 			# Every bite this frame lands on the gate. A hit that breaks it
 			# does not also reach the house; the crowd starts walking next tick.
 			if _gate_up():
-				_hurt_defense("gate", data.attack_damage, _gate_impact(enemy))
+				_hurt_defense("gate", data.attack_damage, _gate_impact(enemy), enemy.type_id)
 			continue
 		var left := data.attack_damage
 		if _boards_up():
 			var soaked := minf(defense_hp("boards"), left)
-			_hurt_defense("boards", soaked, _impact_point(enemy, data))
+			_hurt_defense("boards", soaked, _impact_point(enemy, data), enemy.type_id)
 			left -= soaked
 		if left <= 0.0:
 			continue
@@ -766,6 +808,10 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			continue
 		player.cooldown = maxf(player.cooldown - delta, 0.0)
 		player.swap_left = maxf(player.swap_left - delta, 0.0)
+		if player.fire_slow_left > 0.0:
+			player.fire_slow_left = maxf(player.fire_slow_left - delta, 0.0)
+			if player.fire_slow_left <= 0.0:
+				player.fire_slow_amount = 0.0
 		if player.priority_time > 0.0:
 			player.priority_time = maxf(player.priority_time - delta, 0.0)
 		targets[player.id] = target_for(player) if allow_fire else null
@@ -982,17 +1028,18 @@ func _approach_velocity(enemy: EnemyState) -> Vector2:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	if data == null or data.move_speed <= 0.0:
 		return Vector2.ZERO
+	var speed := data.move_speed * _wave_speed_scale()
 	var goal := _attack_goal(enemy, data)
 	var y_left := enemy.y - goal.y
 	var x_left := goal.x - enemy.x
 	if y_left <= 0.5:
 		if absf(x_left) <= 0.5:
 			return Vector2.ZERO
-		return Vector2(signf(x_left) * data.move_speed, 0.0)
+		return Vector2(signf(x_left) * speed, 0.0)
 	# Full speed up the slope, and inward only as fast as that climb needs.
 	# The cap keeps a nearly-arrived flanker from darting sideways along the wall.
-	var vx := clampf(x_left / y_left * data.move_speed, -data.move_speed * 1.75, data.move_speed * 1.75)
-	return Vector2(vx, -data.move_speed)
+	var vx := clampf(x_left / y_left * speed, -speed * 1.75, speed * 1.75)
+	return Vector2(vx, -speed)
 
 func _aim_velocity(muzzle: Vector2, enemy: EnemyState, speed: float) -> Vector2:
 	var center := _body_center(enemy)
@@ -1046,7 +1093,7 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 	var best: EnemyState = null
 	var best_d := INF
 	for enemy in enemies:
-		if enemy.hp <= 0.0 or shot.hit_ids.has(enemy.id):
+		if enemy.hp <= 0.0 or is_untargetable(enemy) or shot.hit_ids.has(enemy.id):
 			continue
 		var distance := _swept_distance(previous, current, enemy)
 		var limit := config.projectile_hit_radius + body_radius_of(enemy) * 0.85
@@ -1069,7 +1116,7 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 		best = null
 		best_d = INF
 		for enemy in enemies:
-			if enemy.hp <= 0.0 or shot.hit_ids.has(enemy.id):
+			if enemy.hp <= 0.0 or is_untargetable(enemy) or shot.hit_ids.has(enemy.id):
 				continue
 			var distance := _swept_distance(previous, current, enemy)
 			var limit := config.projectile_hit_radius + body_radius_of(enemy) * 0.85
@@ -1086,8 +1133,9 @@ func _swept_distance(start: Vector2, finish: Vector2, enemy: EnemyState) -> floa
 	return best
 
 func _distance_to_body(point: Vector2, enemy: EnemyState) -> float:
-	var feet := Vector2(enemy.x, enemy.y)
-	var head := Vector2(enemy.x, enemy.y - body_height_of(enemy))
+	var feet_y := enemy.y - float_lift_of(enemy)
+	var feet := Vector2(enemy.x, feet_y)
+	var head := Vector2(enemy.x, feet_y - body_height_of(enemy))
 	var span := head - feet
 	var length_sq := span.length_squared()
 	var t := 0.0
@@ -1096,7 +1144,7 @@ func _distance_to_body(point: Vector2, enemy: EnemyState) -> float:
 	return point.distance_to(feet + span * t)
 
 func _body_center(enemy: EnemyState) -> Vector2:
-	return Vector2(enemy.x, enemy.y - body_height_of(enemy) * 0.45)
+	return Vector2(enemy.x, enemy.y - float_lift_of(enemy) - body_height_of(enemy) * 0.45)
 
 func _remove_dead() -> void:
 	var keep: Array[EnemyState] = []
@@ -1108,7 +1156,7 @@ func _remove_dead() -> void:
 ## Credits the kill immediately. The HUD may draw the bar behind the real total
 ## while soul wisps are still in flight; that delay is presentation only.
 func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "") -> void:
-	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0:
+	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0 or is_untargetable(enemy):
 		return
 	amount *= TeslaGun.taken_multiplier(self, enemy)
 	if amount <= 0.0:
@@ -1160,6 +1208,12 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "") -> voi
 		"owner_id": shown,
 	})
 	TeslaGun.on_kill(self, enemy, owner_id)
+	if enemy.type_id == "coffin_bearer":
+		_pending_coffins.append({
+			"x": enemy.x,
+			"y": enemy.y,
+			"slot_x": enemy.slot_x,
+		})
 
 
 func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
@@ -1177,6 +1231,10 @@ func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
 			player.stat_kills_heavy += 1
 		"fast_skeleton":
 			player.stat_kills_skeleton += 1
+		"banshee":
+			player.stat_kills_banshee += 1
+		"coffin_bearer":
+			player.stat_kills_coffin += 1
 	if weapon_id != "":
 		player.stat_weapon_kills[weapon_id] = int(player.stat_weapon_kills.get(weapon_id, 0)) + 1
 	player.stat_streak += 1
@@ -1489,6 +1547,103 @@ func _health_multiplier() -> float:
 	var extra := maxi(players.size() - 1, 0)
 	return 1.0 + float(extra) * config.health_scale_per_extra_player
 
+func live_cap() -> int:
+	var cap := config.max_live_enemies
+	if wave_index >= 0 and wave_index < waves.size():
+		var wave: WaveData = waves[wave_index]
+		if wave.live_cap > 0:
+			cap = wave.live_cap
+	return maxi(cap, 1)
+
+
+func _wave_speed_scale() -> float:
+	if wave_index < 0 or wave_index >= waves.size():
+		return 1.0
+	var wave: WaveData = waves[wave_index]
+	if wave.speed_scale <= 0.0:
+		return 1.0
+	return wave.speed_scale
+
+
+func _arm_special(enemy: EnemyState) -> void:
+	if enemy.type_id != "banshee":
+		return
+	# Stagger the first phase so a pack does not vanish on the same tick.
+	enemy.phase_left = 0.0
+	enemy.phase_gap = 1.5 + float(posmod(enemy.id, 5)) * 0.55
+
+
+func _tick_banshees(delta: float) -> void:
+	for enemy in enemies:
+		if enemy.hp <= 0.0 or enemy.type_id != "banshee":
+			continue
+		if enemy.phase_left > 0.0:
+			enemy.phase_left = maxf(enemy.phase_left - delta, 0.0)
+			if enemy.phase_left <= 0.0:
+				enemy.phase_gap = BANSHEE_PHASE_GAP
+			continue
+		if enemy.phase_gap <= 0.0:
+			continue
+		enemy.phase_gap = maxf(enemy.phase_gap - delta, 0.0)
+		if enemy.phase_gap <= 0.0:
+			enemy.phase_left = BANSHEE_PHASE
+			events.append({"kind": "phased", "enemy_id": enemy.id})
+
+
+func _scream(enemy: EnemyState) -> void:
+	for player in players:
+		player.fire_slow_amount = BANSHEE_SLOW
+		player.fire_slow_left = BANSHEE_SLOW_TIME
+	var mouth_y := enemy.y - float_lift_of(enemy) - body_height_of(enemy) * 0.62
+	events.append({
+		"kind": "scream",
+		"enemy_id": enemy.id,
+		"pos": Vector2(enemy.x, mouth_y),
+		"radius": 220.0,
+	})
+
+
+func _flush_coffins() -> void:
+	if _pending_coffins.is_empty():
+		return
+	var pending: Array = _pending_coffins.duplicate()
+	_pending_coffins.clear()
+	for row in pending:
+		_release_skeletons(float(row["x"]), float(row["y"]), float(row["slot_x"]))
+
+
+func _release_skeletons(origin_x: float, origin_y: float, slot_x: float) -> void:
+	var data: EnemyData = enemy_defs.get("fast_skeleton")
+	if data == null:
+		return
+	events.append({
+		"kind": "coffin_burst",
+		"pos": Vector2(origin_x, origin_y - body_height_of_id("coffin_bearer", origin_y) * 0.55),
+	})
+	var offsets: Array[float] = [-34.0, 0.0, 34.0]
+	for i in COFFIN_SKELETONS:
+		var enemy := EnemyState.new()
+		enemy.id = next_enemy_id
+		next_enemy_id += 1
+		enemy.type_id = "fast_skeleton"
+		var side := offsets[i] if i < offsets.size() else 0.0
+		enemy.x = origin_x + side
+		enemy.y = origin_y + float(i - 1) * 8.0
+		enemy.hp = data.max_health * _health_multiplier() * _wave_health_scale()
+		var slot := slot_x + side
+		enemy.slot_x = clampf(slot, config.house_front_x_min, config.house_front_x_max)
+		enemies.append(enemy)
+		wave_size += 1
+		events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": "fast_skeleton"})
+
+
+func body_height_of_id(type_id: String, y: float) -> float:
+	var data: EnemyData = enemy_defs.get(type_id)
+	if data == null:
+		return 100.0
+	return data.body_height * config.depth_scale(y)
+
+
 func _wave_health_scale() -> float:
 	if wave_index < 0 or wave_index >= waves.size():
 		return 1.0
@@ -1568,7 +1723,10 @@ func _clear_priority(enemy_id: int) -> void:
 
 
 func _engageable(enemy: EnemyState) -> bool:
-	return SpawnLanes.engageable(enemy, body_radius_of(enemy), body_height_of(enemy))
+	# The lift is part of the silhouette, so a floating head counts once it
+	# clears the bottom of the frame.
+	var height := body_height_of(enemy) + float_lift_of(enemy)
+	return SpawnLanes.engageable(enemy, body_radius_of(enemy), height)
 
 
 func _rate_bonus(player: PlayerState, weapon: WeaponData) -> float:
@@ -1607,7 +1765,7 @@ func _boards_up() -> bool:
 	return defense_owned("boards") and defense_hp("boards") > 0.0
 
 
-func _hurt_defense(id: String, amount: float, at: Vector2) -> void:
+func _hurt_defense(id: String, amount: float, at: Vector2, type_id: String = "") -> void:
 	if amount <= 0.0 or not defense_state.has(id):
 		return
 	var row: Dictionary = defense_state[id]
@@ -1620,6 +1778,7 @@ func _hurt_defense(id: String, amount: float, at: Vector2) -> void:
 		"damage": amount,
 		"pos": at,
 		"broken": broke,
+		"type_id": type_id,
 	})
 
 
@@ -1659,7 +1818,7 @@ func _advance_after_clear() -> void:
 		return
 	var cleared := wave_index + 1
 	# phase is still SHOP while the shop is closing, so this does not reopen it.
-	if phase != Phase.SHOP and (cleared == 5 or cleared == 10 or cleared == 15):
+	if phase != Phase.SHOP and SHOP_CLEARS.has(cleared):
 		_open_shop(cleared)
 		return
 	wave_index += 1

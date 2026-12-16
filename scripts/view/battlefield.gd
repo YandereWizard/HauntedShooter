@@ -134,6 +134,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_smg_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "finale" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_finale_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -541,10 +545,15 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				var dying: EnemyView = _enemy_views.get(event["enemy_id"])
 				var tex: Texture2D = null
 				var fitted := 0.2
-				if dying != null and dying._sprite != null and dying._sprite.texture != null:
-					tex = dying._sprite.texture
-					fitted = dying._sprite.scale.y
+				if dying != null:
+					tex = dying.death_texture()
+					if dying._sprite != null:
+						fitted = dying._sprite.scale.y
 				_fx.death(tex, event["pos"], fitted, 80.0)
+			"scream":
+				_fx.scream(event["pos"], float(event.get("radius", 220.0)))
+			"coffin_burst":
+				_fx.coffin_burst(event["pos"])
 				if wisps:
 					var feet: Vector2 = event["pos"]
 					var height := float(event.get("height", 90.0))
@@ -586,9 +595,9 @@ func _enemy_at(point: Vector2) -> int:
 	var best := -1
 	var best_d := 96.0
 	for enemy in sim.enemies:
-		if enemy.hp <= 0.0:
+		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
 			continue
-		var center := Vector2(enemy.x, enemy.y - sim.body_height_of(enemy) * 0.45)
+		var center := sim._body_center(enemy)
 		var reach := maxf(42.0, sim.body_radius_of(enemy) * 1.6)
 		var distance := point.distance_to(center)
 		if distance <= reach and distance < best_d:
@@ -1993,6 +2002,136 @@ func _shot_crop(name: String, rect: Rect2i) -> void:
 	var path := "res://docs/screenshots/%s.png" % name
 	var err := crop.save_png(ProjectSettings.globalize_path(path))
 	print("shot ", name, " ", crop.get_width(), "x", crop.get_height(), " err=", err)
+
+
+func _run_finale_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_stage_banshee_scream()
+	await _shot("banshee")
+	_stage_coffin()
+	await _shot("coffin_bearer")
+	_stage_wave30()
+	await _shot("wave30")
+	_stage_victory()
+	await _shot("stats_wave30")
+	print("FINALE_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _stage_clear() -> void:
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.enemies.clear()
+	sim.spawn_queue.clear()
+	sim.projectiles.clear()
+	sim.pending_level_ups = 0
+	_fx.clear()
+	for id in _enemy_views.keys():
+		var gone: Node = _enemy_views[id]
+		gone.queue_free()
+	_enemy_views.clear()
+
+
+func _stage_enemy(id: int, type_id: String, x: float, y: float, attacking: bool) -> EnemyState:
+	var foe := EnemyState.new()
+	foe.id = id
+	foe.type_id = type_id
+	foe.x = x
+	foe.y = y
+	foe.hp = 80.0
+	foe.slot_x = x
+	foe.attacking = attacking
+	foe.swing = 0.42 if attacking else 0.0
+	if type_id == "banshee":
+		foe.phase_gap = 3.0
+	sim.enemies.append(foe)
+	return foe
+
+
+func _stage_banshee_scream() -> void:
+	_stage_clear()
+	sim.wave_index = 9
+	var home := sim.config.attack_line_y + 150.0
+	var screamer := _stage_enemy(1, "banshee", 980.0, home, true)
+	screamer.swing = 0.55
+	var phased := _stage_enemy(2, "banshee", 760.0, home + 180.0, false)
+	phased.phase_left = 0.8
+	_sync_views()
+	var lift := sim.float_lift_of(screamer)
+	var mouth := Vector2(screamer.x, screamer.y - lift - sim.body_height_of(screamer) * 0.62)
+	_fx.hold_scream(mouth, 220.0)
+
+
+func _stage_coffin() -> void:
+	_stage_clear()
+	sim.wave_index = 17
+	var walker := _stage_enemy(3, "coffin_bearer", 860.0, sim.config.attack_line_y + 250.0, false)
+	walker.hp = 200.0
+	var burst_y := sim.config.attack_line_y + 90.0
+	for i in 3:
+		var skel := _stage_enemy(10 + i, "fast_skeleton", 1120.0 + float(i - 1) * 46.0, burst_y + float(i) * 14.0, false)
+		skel.hp = 30.0
+	_sync_views()
+	var art := _art.get_frames("coffin_bearer")
+	var death_frames: Array = art.get("death", [])
+	if not death_frames.is_empty():
+		var tex: Texture2D = death_frames[0]
+		var shown := 156.0 * sim.config.depth_scale(burst_y)
+		_fx.hold_death(tex, Vector2(1140.0, burst_y), shown / float(tex.get_height()))
+		_fx.coffin_burst(Vector2(1140.0, burst_y - 80.0))
+
+
+func _stage_wave30() -> void:
+	_stage_clear()
+	sim.wave_index = sim.waves.size() - 1
+	sim.wave_size = 62
+	sim.wave_killed = 18
+	var roster: Array[String] = [
+		"coffin_bearer", "heavy_zombie", "banshee", "fast_skeleton", "regular_zombie",
+		"coffin_bearer", "banshee", "heavy_zombie", "fast_skeleton", "regular_zombie",
+		"banshee", "coffin_bearer", "fast_skeleton", "regular_zombie", "heavy_zombie",
+		"banshee", "fast_skeleton", "regular_zombie", "coffin_bearer", "fast_skeleton",
+	]
+	var left := sim.config.house_front_x_min - 40.0
+	var right := sim.config.house_front_x_max + 80.0
+	for i in roster.size():
+		var x := lerpf(left, right, float(i % 10) / 9.0)
+		var row := int(i / 10)
+		var y := sim.config.attack_line_y + 70.0 + float(row) * 150.0 + float(i % 3) * 18.0
+		var attacking := row == 0 and i % 2 == 0
+		var foe := _stage_enemy(200 + i, roster[i], x, y, attacking)
+		foe.hp = 140.0 if roster[i] == "coffin_bearer" else 60.0
+		if roster[i] == "banshee" and i % 5 == 0:
+			foe.phase_left = 0.6
+			foe.attacking = false
+	_sync_views()
+
+
+func _stage_victory() -> void:
+	_stage_clear()
+	sim.phase = GameSimulation.Phase.WON
+	sim.wave_index = sim.waves.size() - 1
+	sim.house_hp = 96.0
+	sim.kills = 812
+	sim.damage_to_house = 484.0
+	sim.match_time = 964.0
+	var player := sim.players[0]
+	player.stat_kills = 812
+	player.stat_kills_regular = 248
+	player.stat_kills_heavy = 166
+	player.stat_kills_skeleton = 252
+	player.stat_kills_banshee = 94
+	player.stat_kills_coffin = 52
+	player.stat_shots = 1460
+	player.stat_hits = 980
+	player.stat_damage = 24800.0
+	player.stat_coins_earned = 1640
+	player.stat_coins_spent = 1510
+	player.coins = 130
+	player.stat_abilities = 11
+	player.stat_best_streak = 18
+	player.stat_weapon_kills = {"smg": 420, "tesla": 260, "rifle": 132}
+	_sync_views()
 
 
 func _shot(name: String) -> void:

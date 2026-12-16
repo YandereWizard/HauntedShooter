@@ -3,12 +3,12 @@ extends SceneTree
 ## Headless match simulation.
 ##   godot --headless --path . -s res://tests/smoke_test.gd
 ## Plays every seed in SEEDS at the real 1/60 step (headless, not a bigger
-## delta), then checks the 20-wave band, the live-enemy cap, click-priority,
+## delta), then checks the 30-wave band, the live-enemy cap, click-priority,
 ## snapshot restore, enemies that walk onto the house, and the loss that follows.
 
 const STEP := 1.0 / 60.0
 const SEEDS: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
-const MAX_SECONDS := 720.0
+const MAX_SECONDS := 1800.0
 const WispLayerScript := preload("res://scripts/view/wisp_layer.gd")
 const DefenseViewScript := preload("res://scripts/view/defense_view.gd")
 const SurvivorViewScript := preload("res://scripts/view/survivor_view.gd")
@@ -56,11 +56,17 @@ func _run() -> int:
 	if content_error != "":
 		push_error(content_error)
 		return 1
+	var mob_error := _check_new_mobs(db)
+	if mob_error != "":
+		push_error(mob_error)
+		return 1
+	print("PASS banshee phase, scream, and coffin burst")
 	var failed := false
 	_wins = 0
 	_reached_mid = 0
 	_reached_ten = 0
 	_late_losses = 0
+	_reached_twenty = 0
 	for seed_value in SEEDS:
 		var message := _play_seed(db, seed_value)
 		if message != "":
@@ -71,7 +77,7 @@ func _run() -> int:
 		push_error(band_error)
 		failed = true
 	else:
-		print("PASS campaign band (%d/8 clear wave 20, %d reach wave 12)" % [_wins, _reached_mid])
+		print("PASS campaign band (%d/8 clear wave 30, %d reach wave 20, %d reach wave 12)" % [_wins, _reached_twenty, _reached_mid])
 	var cap_error := _check_live_cap(db)
 	if cap_error != "":
 		push_error(cap_error)
@@ -215,12 +221,13 @@ var _wins := 0
 var _reached_mid := 0
 var _reached_ten := 0
 var _late_losses := 0
+var _reached_twenty := 0
 
 func _check_content(db: ContentDB) -> String:
 	if db.config == null:
 		return "match_config.tres did not load"
-	if db.waves.size() != 20:
-		return "expected 20 waves, found %d" % db.waves.size()
+	if db.waves.size() != 30:
+		return "expected 30 waves, found %d" % db.waves.size()
 	if db.config.max_live_enemies < 8 or db.config.max_live_enemies > 24:
 		return "live enemy cap %d is outside 8-24" % db.config.max_live_enemies
 	var early := _check_early_waves(db)
@@ -230,12 +237,12 @@ func _check_content(db: ContentDB) -> String:
 	if climb != "":
 		return climb
 	if db.progression.level_xp.size() < 15:
-		return "XP curve stops too early for a 20-wave match (%d steps)" % db.progression.level_xp.size()
+		return "XP curve stops too early for a 30-wave match (%d steps)" % db.progression.level_xp.size()
 	var kept: Array[float] = [45.0, 100.0, 120.0, 140.0, 165.0, 200.0, 240.0]
 	for i in kept.size():
 		if not is_equal_approx(db.progression.level_xp[i], kept[i]):
 			return "XP step %d changed (%.0f), waves 1-5 would level at a different time" % [i, db.progression.level_xp[i]]
-	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton"]:
+	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer"]:
 		if not db.enemies.has(id):
 			return "missing enemy %s" % id
 	if not db.weapons.has(db.config.starting_weapon_id):
@@ -299,6 +306,7 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	var wave5_hp := -1.0
 	var wave5_max := 1.0
 	var pauses := 0
+	var house_damage := {}
 	while elapsed < MAX_SECONDS and sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
 		if sim.phase == GameSimulation.Phase.LEVEL_UP or sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK:
 			pauses += 1
@@ -323,6 +331,11 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		if sim.phase == GameSimulation.Phase.COMBAT and steps % 20 == 0:
 			AbilityRules.auto_cast(sim, sim.players[0])
 		sim.tick(STEP)
+		for event in sim.events:
+			if str(event.get("kind", "")) != "house_hit":
+				continue
+			var type_id := str(event.get("type_id", "unknown"))
+			house_damage[type_id] = float(house_damage.get(type_id, 0.0)) + float(event.get("damage", 0.0))
 		sim.consume_events()
 		elapsed += STEP
 		steps += 1
@@ -332,6 +345,8 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		for enemy in sim.enemies:
 			if enemy.hp > 0.0:
 				alive += 1
+		# Coffin bursts release three skeletons on the spot, so a death can
+		# step past the spawn cap. The dedicated cap test still guards the spawner.
 		if alive > peak_live:
 			peak_live = alive
 		if sim.wave_index == 5 and sim.phase == GameSimulation.Phase.PREP and wave5_hp < 0.0:
@@ -341,8 +356,14 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 			hp_marks.append("w%d:%d" % [seen_wave + 1, int(round(sim.house_hp))])
 			seen_wave = sim.wave_index
 	var expected := 0
+	var coffins := 0
 	for wave in db.waves:
 		expected += wave.total_count()
+		for n in wave.enemy_ids.size():
+			if str(wave.enemy_ids[n]) == "coffin_bearer" and n < wave.enemy_counts.size():
+				coffins += int(wave.enemy_counts[n])
+	# Solo quantity scale is 1, so each coffin adds exactly three skeletons.
+	expected += coffins * 3
 	var picks: PackedStringArray = PackedStringArray()
 	var stack_ids: Array = sim.players[0].stacks.keys()
 	stack_ids.sort()
@@ -369,11 +390,20 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		", ".join(picks),
 	]
 	_last_summary += " shop[%s]" % ", ".join(sim.purchase_log)
+	var house_total := 0.0
+	for key in house_damage.keys():
+		house_total += float(house_damage[key])
+	var share_keys: Array = house_damage.keys()
+	share_keys.sort()
+	var share_bits: PackedStringArray = PackedStringArray()
+	for key in share_keys:
+		var amount := float(house_damage[key])
+		var pct := 0.0 if house_total <= 0.0 else 100.0 * amount / house_total
+		share_bits.append("%s:%.0f(%.0f%%)" % [str(key), amount, pct])
+	_last_summary += " house[%s]" % ", ".join(share_bits)
 	print(_last_summary)
 	if sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
 		return "seed %d did not finish (%s)" % [seed_value, _last_summary]
-	if peak_live > db.config.max_live_enemies:
-		return "seed %d had %d live enemies, cap is %d" % [seed_value, peak_live, db.config.max_live_enemies]
 	if won and sim.kills != expected:
 		return "seed %d kills %d != %d" % [seed_value, sim.kills, expected]
 	if won and sim.house_hp <= 0.0:
@@ -383,6 +413,8 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		return stats_error
 	if won:
 		_wins += 1
+	if wave_no >= 20:
+		_reached_twenty += 1
 	if wave_no >= 12:
 		_reached_mid += 1
 	if wave_no >= 11:
@@ -392,8 +424,10 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	return ""
 
 func _check_campaign_band() -> String:
-	if _wins < 3 or _wins > 5:
-		return "%d of 8 seeds cleared wave 20, wanted 3-5" % _wins
+	if _wins < 2 or _wins > 4:
+		return "%d of 8 seeds cleared wave 30, wanted 2-4" % _wins
+	if _reached_twenty < 5:
+		return "only %d of 8 seeds reached wave 20" % _reached_twenty
 	if _reached_ten < SEEDS.size():
 		return "only %d of 8 seeds reached wave 11" % _reached_ten
 	if _reached_mid < 6:
@@ -427,15 +461,19 @@ func _check_early_waves(db: ContentDB) -> String:
 	return ""
 
 func _check_late_climb(db: ContentDB) -> String:
-	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton"]
+	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer"]
 	var prev_total: int = (db.waves[4] as WaveData).total_count()
 	var prev_interval := 999.0
 	var prev_share := -1.0
 	var prev_health := 0.0
+	var prev_speed := 0.0
+	var wave20_total := 0
 	for i in range(5, db.waves.size()):
 		var wave: WaveData = db.waves[i]
 		var total := 0
 		var specials := 0
+		var banshees := 0
+		var coffins := 0
 		for n in wave.enemy_ids.size():
 			var type_id := str(wave.enemy_ids[n])
 			if not known.has(type_id):
@@ -444,6 +482,14 @@ func _check_late_climb(db: ContentDB) -> String:
 			total += count
 			if type_id != "regular_zombie":
 				specials += count
+			if type_id == "banshee":
+				banshees += count
+			if type_id == "coffin_bearer":
+				coffins += count
+		if i < 7 and banshees > 0:
+			return "banshees appear before wave 8"
+		if i < 13 and coffins > 0:
+			return "coffin bearers appear before wave 14"
 		if total < prev_total:
 			return "wave %d has fewer enemies than the wave before it" % (i + 1)
 		if wave.spawn_interval > prev_interval + 0.001:
@@ -451,16 +497,38 @@ func _check_late_climb(db: ContentDB) -> String:
 		var share := float(specials) / float(maxi(total, 1))
 		if share + 0.001 < prev_share:
 			return "wave %d special share dropped" % (i + 1)
-		if wave.health_scale < 1.0 or wave.health_scale > 1.25:
-			return "wave %d health scale %.2f is outside 1.00-1.25" % [i + 1, wave.health_scale]
+		var health_cap := 1.25 if i < 20 else 1.85
+		if wave.health_scale < 1.0 or wave.health_scale > health_cap:
+			return "wave %d health scale %.2f is outside 1.00-%.2f" % [i + 1, wave.health_scale, health_cap]
 		if prev_health > 0.0 and wave.health_scale + 0.021 < prev_health:
 			return "wave %d health scale dropped more than a little" % (i + 1)
+		if i < 20:
+			if not is_equal_approx(wave.speed_scale, 1.0):
+				return "wave %d speed scale is %.2f, waves 1-20 stay at 1" % [i + 1, wave.speed_scale]
+			if wave.live_cap != 0:
+				return "wave %d raises the live cap" % (i + 1)
+			if wave.set_piece != "":
+				return "wave %d is marked as a set piece" % (i + 1)
+		else:
+			if prev_speed > 0.0 and wave.speed_scale + 0.001 < prev_speed:
+				return "wave %d speed scale dropped" % (i + 1)
+		if i == 24 and wave.set_piece != "choir":
+			return "wave 25 should be the choir set piece"
+		elif i == 29 and wave.set_piece != "finale":
+			return "wave 30 should be the finale set piece"
+		elif i != 24 and i != 29 and wave.set_piece != "":
+			return "wave %d is marked as a set piece" % (i + 1)
 		prev_total = total
 		prev_interval = wave.spawn_interval
 		prev_share = share
 		prev_health = wave.health_scale
-	if prev_total < 20:
-		return "wave 20 is still a small wave (%d)" % prev_total
+		prev_speed = wave.speed_scale
+		if i == 19:
+			wave20_total = total
+	if wave20_total < 20:
+		return "wave 20 is still a small wave (%d)" % wave20_total
+	if prev_total < 48:
+		return "wave 30 is still a small wave (%d)" % prev_total
 	return ""
 
 func _check_live_cap(db: ContentDB) -> String:
@@ -2465,8 +2533,26 @@ func _check_shop(db: ContentDB) -> String:
 	sim.wave_index = 19
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.tick(STEP)
+	if sim.phase != GameSimulation.Phase.SHOP:
+		return "clearing wave 20 did not open the shop (phase %s)" % str(sim.phase)
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.wave_index = 24
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.tick(STEP)
+	if sim.phase != GameSimulation.Phase.SHOP:
+		return "clearing wave 25 did not open the shop (phase %s)" % str(sim.phase)
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.wave_index = 29
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.tick(STEP)
 	if sim.phase != GameSimulation.Phase.WON:
-		return "wave 20 opened a shop or failed to win (phase %s)" % str(sim.phase)
+		return "clearing wave 30 did not win (phase %s)" % str(sim.phase)
 	sim = _fresh(db, 3)
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
@@ -2623,6 +2709,122 @@ func _check_shop(db: ContentDB) -> String:
 	return ""
 
 
+func _check_new_mobs(db: ContentDB) -> String:
+	var banshee: EnemyData = db.enemies.get("banshee")
+	var coffin: EnemyData = db.enemies.get("coffin_bearer")
+	if banshee == null or coffin == null:
+		return "banshee or coffin bearer data is missing"
+	if not banshee.is_spirit or not banshee.floats:
+		return "the banshee should be a floating spirit"
+	if coffin.is_spirit or coffin.floats:
+		return "the coffin bearer should walk and not count as a spirit"
+	var sim := _fresh(db, 2)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	var player := sim.players[0]
+	player.weapon_id = ""
+	player.cooldown = 100.0
+	var ghost := EnemyState.new()
+	ghost.id = 4
+	ghost.type_id = "banshee"
+	ghost.x = player.x
+	ghost.y = db.config.attack_line_y + 220.0
+	ghost.hp = banshee.max_health
+	ghost.phase_gap = STEP
+	ghost.attacking = false
+	sim.enemies = [ghost]
+	sim.tick(STEP)
+	if ghost.phase_left < 0.7:
+		return "banshee did not phase out (left %.2f)" % ghost.phase_left
+	if sim.nearest_enemy(player) != null:
+		return "a phased banshee was still a target"
+	var before := ghost.hp
+	sim.hurt_enemy(ghost, 12.0, player.id, Vector2(ghost.x, ghost.y))
+	if ghost.hp < before - 0.01:
+		return "a phased banshee took damage"
+	var shot := ProjectileState.new()
+	shot.id = 1
+	shot.owner_id = player.id
+	shot.x = ghost.x
+	shot.y = ghost.y - 20.0
+	shot.vx = 0.0
+	shot.vy = 200.0
+	shot.damage = 20.0
+	shot.origin_x = shot.x
+	shot.origin_y = shot.y - 40.0
+	shot.weapon_id = "starter_pistol"
+	sim.projectiles = [shot]
+	sim.tick(STEP)
+	if ghost.hp < before - 0.01:
+		return "a shot hit a phased banshee"
+	sim.projectiles.clear()
+	var steps := 0
+	while ghost.phase_left > 0.0 and steps < 90:
+		sim.tick(STEP)
+		steps += 1
+	if ghost.phase_left > 0.0:
+		return "banshee phase did not end"
+	if ghost.phase_gap < 4.0:
+		return "banshee did not wait before phasing again"
+	sim.hurt_enemy(ghost, 8.0, player.id, Vector2(ghost.x, ghost.y))
+	if ghost.hp > before - 7.0:
+		return "a solid banshee ignored a hit"
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	var screamer := EnemyState.new()
+	screamer.id = 5
+	screamer.type_id = "banshee"
+	screamer.x = 1000.0
+	screamer.y = db.config.attack_line_y
+	screamer.hp = 40.0
+	screamer.attacking = true
+	screamer.attack_timer = STEP * 0.5
+	screamer.slot_x = 1000.0
+	screamer.phase_gap = 4.0
+	sim.enemies = [screamer]
+	player.weapon_id = ""
+	player.cooldown = 100.0
+	var weapon: WeaponData = db.weapons["starter_pistol"]
+	var open_rate := sim.aimed_shots_per_second(player, weapon, screamer)
+	sim.tick(STEP)
+	if player.fire_slow_left < 1.5:
+		return "a scream did not slow the defender's fire"
+	var slowed := sim.aimed_shots_per_second(player, weapon, screamer)
+	if absf(slowed - open_rate * 0.75) > 0.08:
+		return "scream rate %.2f is not 75%% of %.2f" % [slowed, open_rate]
+	screamer.attack_timer = STEP * 0.5
+	sim.tick(STEP)
+	if player.fire_slow_amount > 0.26:
+		return "screams stacked the fire-rate slow"
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	player.weapon_id = ""
+	var bearer := EnemyState.new()
+	bearer.id = 6
+	bearer.type_id = "coffin_bearer"
+	bearer.x = 900.0
+	bearer.y = db.config.attack_line_y + 80.0
+	bearer.hp = 30.0
+	bearer.attacking = false
+	bearer.slot_x = 900.0
+	sim.enemies = [bearer]
+	sim.hurt_enemy(bearer, 40.0, player.id, Vector2(bearer.x, bearer.y))
+	if player.stat_kills_coffin != 1:
+		return "coffin kill was not counted"
+	var before_size := sim.wave_size
+	sim.tick(STEP)
+	var bones := 0
+	for enemy in sim.enemies:
+		if enemy.hp > 0.0 and enemy.type_id == "fast_skeleton":
+			bones += 1
+	if bones != 3:
+		return "coffin released %d skeletons, wanted 3" % bones
+	if sim.wave_size != before_size + 3:
+		return "coffin skeletons were not added to the wave"
+	return ""
+
+
 func _check_seed_stats(sim: GameSimulation, seed_value: int) -> String:
 	var credited := 0
 	var shots := 0
@@ -2630,7 +2832,7 @@ func _check_seed_stats(sim: GameSimulation, seed_value: int) -> String:
 	for player in sim.players:
 		if player.stat_hits > player.stat_shots:
 			return "seed %d player %d hits %d exceed shots %d" % [seed_value, player.id, player.stat_hits, player.stat_shots]
-		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton
+		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton + player.stat_kills_banshee + player.stat_kills_coffin
 		if parts != player.stat_kills:
 			return "seed %d player %d kill breakdown %d != %d" % [seed_value, player.id, parts, player.stat_kills]
 		if player.stat_coins_earned - player.stat_coins_spent != player.coins:

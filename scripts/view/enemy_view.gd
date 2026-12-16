@@ -10,6 +10,8 @@ var show_target: bool = false
 var _sprite: Sprite2D
 var _walk: Array = []
 var _attack: Array = []
+var _hurt: Array = []
+var _death: Array = []
 var _attack_scale: float = 1.0
 var _shown_height: float = 80.0
 var _travel: float = 0.0
@@ -26,9 +28,13 @@ func setup(kind: String, art: Dictionary) -> void:
 	type_id = kind
 	_walk = art.get("walk", [])
 	_attack = art.get("attack", [])
+	_hurt = art.get("hurt", [])
+	_death = art.get("death", [])
 	_attack_scale = float(art.get("attack_scale", 1.0))
 	_sprite = Sprite2D.new()
 	_sprite.centered = true
+	if kind == "banshee" or kind == "coffin_bearer":
+		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_sprite)
 
 func punch() -> void:
@@ -50,7 +56,10 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_shown_height = height
 	var tex: Texture2D = null
 	var striking := enemy.attacking and enemy.swing > 0.02 and not _attack.is_empty()
-	if striking:
+	if flash > 0.0 and not _hurt.is_empty():
+		tex = _hurt[0]
+		striking = false
+	elif striking:
 		var frame := 0
 		if _attack.size() > 1:
 			frame = int(enemy.swing * 8.0) % _attack.size()
@@ -74,11 +83,16 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 		fitted *= _attack_scale
 	_sprite.scale = Vector2(fitted, fitted)
 	# Canvas art has empty pixels under the shoe. Drop the frame so the planted
-	# sole, not the canvas edge, sits on this node (the ground).
+	# sole, not the canvas edge, sits on this node (the ground). A banshee's
+	# hem is that sole, then lifted so she floats above a separate shadow.
 	var sole := _sole_texel(tex)
 	var tex_h := float(tex.get_height())
 	var tex_w := float(tex.get_width())
-	_sprite.offset = Vector2(0.0, tex_h * 0.5 - sole.y)
+	var lift := 0.0
+	if type_id == "banshee":
+		var bob := sin(float(enemy.id) * 1.7 + Time.get_ticks_msec() * 0.004) * 10.0
+		lift = sim.float_lift_of(enemy) + bob * sim.config.depth_scale(enemy.y)
+	_sprite.offset = Vector2(0.0, tex_h * 0.5 - sole.y - lift / maxf(fitted, 0.001))
 	_sprite.position = Vector2.ZERO
 	_foot = Vector2((sole.x - tex_w * 0.5) * fitted, 0.0)
 	var tint := Color.WHITE
@@ -91,8 +105,12 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 		tint = Color(1.45, 1.2, 0.5)
 	elif enemy.slow_left > 0.0:
 		tint = Color(0.7, 0.86, 1.2)
-	if flash > 0.0:
+	if flash > 0.0 and _hurt.is_empty():
 		tint = Color(2.4, 2.4, 2.4)
+	elif flash > 0.0:
+		tint = Color(1.55, 1.3, 1.3)
+	if enemy.phase_left > 0.0:
+		tint = Color(0.78, 0.86, 1.0, 0.38)
 	_sprite.modulate = tint
 	queue_redraw()
 
@@ -109,6 +127,10 @@ func _step_pixels() -> float:
 	match type_id:
 		"heavy_zombie":
 			return 36.0
+		"coffin_bearer":
+			return 40.0
+		"banshee":
+			return 22.0
 		"fast_skeleton":
 			return 16.0
 		_:
@@ -149,13 +171,25 @@ func _sole_texel(tex: Texture2D) -> Vector2:
 	_sole_cache[key] = sole
 	return sole
 
+func death_texture() -> Texture2D:
+	if not _death.is_empty():
+		return _death[0]
+	if _sprite != null:
+		return _sprite.texture
+	return null
+
+
 func _draw() -> void:
 	var radius := clampf(_shown_height * 0.22, 10.0, 36.0)
 	var ry := radius * 0.38
 	# Center the ellipse on the planted sole so that shoe sits in the top half
-	# of the blob instead of above it.
+	# of the blob instead of above it. The banshee's shadow stays on the
+	# ground under the float, fainter and wider than a walker's.
 	var center := Vector2(_foot.x, _foot.y + ry * 0.05)
-	DrawUtil.ellipse(self, center, radius, ry, Color(0, 0, 0, 0.35))
+	if type_id == "banshee":
+		DrawUtil.ellipse(self, Vector2(_foot.x, 3.0), radius * 0.95, ry * 0.72, Color(0, 0, 0, 0.22))
+	else:
+		DrawUtil.ellipse(self, center, radius, ry, Color(0, 0, 0, 0.35))
 	if _sprite.texture == null:
 		var body := Rect2(-radius, -_shown_height, radius * 2.0, _shown_height)
 		draw_rect(body, Color("6B8F4E"), true)

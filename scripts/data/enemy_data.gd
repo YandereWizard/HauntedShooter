@@ -22,3 +22,7 @@ class_name EnemyData
 @export var xp_reward: float = 8.0
 ## Coins paid to the defender whose bullet landed the kill.
 @export var coin_reward: int = 1
+## Ghosts and other spirits. The silver revolver reads this for bonus damage.
+@export var is_spirit: bool = false
+## The body is drawn above its shadow. The shadow stays on the hill.
+@export var floats: bool = false

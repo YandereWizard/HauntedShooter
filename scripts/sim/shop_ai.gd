@@ -44,16 +44,23 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 	if not prefer_smg and (rifle_slot >= 0 or tesla_slot >= 0 or smg_slot >= 0):
 		var alive := 0
 		var heavies := 0
+		var banshees := 0
 		for enemy in sim.enemies:
-			if enemy.hp <= 0.0:
+			if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
 				continue
 			alive += 1
 			if enemy.type_id == "heavy_zombie":
 				heavies += 1
+			elif enemy.type_id == "coffin_bearer":
+				# One coffin is the threat a pair of heavies used to be.
+				heavies += 2
+			elif enemy.type_id == "banshee":
+				banshees += 1
 		# The coil is the crowd gun once it is in a slot. A thinner hill stays on the SMG.
-		if tesla_slot >= 0 and (heavies >= 2 or alive >= 5):
+		# A banshee's scream taxes fire rate, so two of them bring the heavier gun out.
+		if tesla_slot >= 0 and (heavies >= 2 or alive >= 5 or banshees >= 2):
 			want = "tesla"
-		elif rifle_slot >= 0 and (heavies >= 2 or alive >= 4):
+		elif rifle_slot >= 0 and (heavies >= 2 or alive >= 4 or banshees >= 2):
 			want = "rifle"
 		elif smg_slot >= 0 and heavies == 0 and alive <= 2:
 			want = "smg"
@@ -158,10 +165,11 @@ static func _buy_ability(sim: GameSimulation, player: PlayerState) -> bool:
 	var have := int(player.ability_ranks.get(data.id, 0))
 	if have >= data.max_stacks:
 		return false
-	# One tier per shop, and not the last tier, so the track stays a slow spend.
+	# One tier per shop. The third rank waits for the shop after wave 20,
+	# so the wave-10 and wave-15 visits still stop at two.
 	if sim.wave_index < 14 and have >= 1:
 		return false
-	if have >= 2:
+	if have >= 2 and sim.wave_index < 19:
 		return false
 	var cost := AbilityRules.price(data, have)
 	if cost <= 0 or player.coins < cost + 18:
