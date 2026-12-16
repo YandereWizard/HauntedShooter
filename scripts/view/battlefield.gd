@@ -19,6 +19,7 @@ var _players_root: Node2D
 var _shots
 var _tesla
 var _horde
+var _batch
 var _fx
 var _wisps
 var _coins
@@ -66,6 +67,8 @@ func _ready() -> void:
 		_tesla.sim = sim
 	if _horde != null:
 		_horde.sim = sim
+	if _batch != null:
+		_batch.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -149,6 +152,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_batch2_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "batch1" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_batch1_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -287,6 +294,9 @@ func _build_tree() -> void:
 	_horde.name = "Horde"
 	_horde.z_index = 3200
 	_world.add_child(_horde)
+	_batch = preload("res://scripts/view/batch_fx.gd").new()
+	_batch.name = "BatchFX"
+	_world.add_child(_batch)
 	ground.sim = null
 	air.sim = null
 	_ability_ground = ground
@@ -466,6 +476,8 @@ func _on_match_restarted() -> void:
 		_tesla.sim = sim
 	if _horde != null:
 		_horde.sim = sim
+	if _batch != null:
+		_batch.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -532,6 +544,10 @@ func _sync_views() -> void:
 				"censer": _art.get_frames("censer"),
 				"pumpkin": _art.get_frames("pumpkin"),
 				"organ": _art.get_frames("organ"),
+				"shotgun": _art.get_frames("shotgun"),
+				"revolver": _art.get_frames("revolver"),
+				"blunderbuss": _art.get_frames("blunderbuss"),
+				"crossbow": _art.get_frames("crossbow"),
 			})
 			_players_root.add_child(avatar)
 			_player_views[player.id] = avatar
@@ -542,6 +558,8 @@ func _sync_views() -> void:
 			_wisps.defender_pos = Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.68)
 	if _horde != null:
 		_horde.queue_redraw()
+	if _batch != null:
+		_batch.queue_redraw()
 
 
 func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
@@ -573,8 +591,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 			"reload_finished":
 				if audio:
 					_sfx.play("reload_clack", 1.0)
+			"batch_fx":
+				if _batch != null:
+					_batch.burst(event)
 			"hit":
-				_fx.hit(event["pos"])
+				_fx.hit(event["pos"], str(event.get("style", "")))
 				_fx.number(event["pos"], float(event.get("amount", 0.0)))
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
 				if view != null:
@@ -1866,6 +1887,115 @@ func _run_smg_capture() -> void:
 		image_size = "%dx%d" % [image.get_width(), image.get_height()]
 	print("SMG_CAPTURE_DONE ", image_size)
 	get_tree().quit(0)
+
+
+func _run_batch1_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.coins = 400
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	sim.pending_level_ups = 0
+	var guns: Array[String] = ["shotgun", "revolver", "blunderbuss", "crossbow"]
+	for id in guns:
+		if not player.owned_weapons.has(id):
+			player.owned_weapons.append(id)
+	var cells: Array[Image] = []
+	for id in guns:
+		player.loadout = ["starter_pistol", id]
+		player.ammo_by_gun[id] = 6
+		sim.command_equip(player.id, id)
+		player.swap_left = 0.0
+		player.cooldown = 30.0
+		player.x = sim.config.walk_center()
+		player.goal_x = player.x
+		var image := await _grab()
+		var bounds := Rect2i(0, 0, image.get_width(), image.get_height())
+		var crop := image.get_region(_player_crop(player).intersection(bounds))
+		crop.resize(960, 540, Image.INTERPOLATE_NEAREST)
+		cells.append(crop)
+	var sheet := Image.create(1920, 1080, false, Image.FORMAT_RGBA8)
+	sheet.blit_rect(cells[0], Rect2i(0, 0, 960, 540), Vector2i(0, 0))
+	sheet.blit_rect(cells[1], Rect2i(0, 0, 960, 540), Vector2i(960, 0))
+	sheet.blit_rect(cells[2], Rect2i(0, 0, 960, 540), Vector2i(0, 540))
+	sheet.blit_rect(cells[3], Rect2i(0, 0, 960, 540), Vector2i(960, 540))
+	var hold_path := ProjectSettings.globalize_path("res://docs/screenshots/guns_batch1_hold.png")
+	print("shot guns_batch1_hold err=", sheet.save_png(hold_path))
+	_fx.pin_muzzles = true
+	var names := {
+		"shotgun": "shotgun_fire",
+		"revolver": "revolver_fire",
+		"blunderbuss": "blunderbuss_fire",
+		"crossbow": "crossbow_fire",
+	}
+	for id in guns:
+		sim.command_equip(player.id, id)
+		var weapon: WeaponData = sim.weapons[id]
+		player.swap_left = 0.0
+		player.cooldown = 0.0
+		player.reload_left = 0.0
+		player.ammo = weapon.magazine_size
+		player.bloom = 0.0
+		player.x = sim.config.walk_center()
+		player.goal_x = player.x
+		sim.projectiles.clear()
+		if _batch != null:
+			_batch.clear()
+		var muzzle := sim.muzzle_position(player)
+		sim.enemies = _batch_foes(muzzle, 3)
+		sim.tick(STEP)
+		_apply_events(sim.consume_events(), false)
+		if _batch != null:
+			for ring in _batch._rings:
+				ring["life"] = 4.0
+				ring["t"] = 0.02
+		player.cooldown = 30.0
+		await _shot(str(names[id]))
+	player.weapon_id = "starter_pistol"
+	player.loadout = ["starter_pistol", ""]
+	player.owned_weapons = ["starter_pistol"]
+	player.active_slot = 0
+	player.gun_offers = ["shotgun", "revolver", "blunderbuss", "crossbow"]
+	player.shop_ready = false
+	player.coins = 220
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 12.0
+	sim.wave_index = 5
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "guns"
+		_hud.shop_panel.pin_stats("Coffin Shotgun")
+	await _shot("armory_batch1")
+	print("BATCH1_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _grab() -> Image:
+	_sync_views()
+	_hud.refresh(sim)
+	await get_tree().process_frame
+	_hud.refresh(sim)
+	await RenderingServer.frame_post_draw
+	return get_viewport().get_texture().get_image()
+
+
+func _batch_foes(muzzle: Vector2, count: int) -> Array[EnemyState]:
+	var foes: Array[EnemyState] = []
+	for i in count:
+		var foe := EnemyState.new()
+		foe.id = 40 + i
+		foe.type_id = "regular_zombie"
+		foe.x = muzzle.x + float(i - 1) * 42.0
+		foe.y = sim.config.attack_line_y + 28.0
+		foe.hp = 200.0
+		foe.slot_x = foe.x
+		foes.append(foe)
+	return foes
 
 
 func _lawn_shot_count() -> int:

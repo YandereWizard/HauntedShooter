@@ -85,6 +85,8 @@ var survivors: Array[SurvivorState] = []
 var tesla_state: Dictionary = {}
 ## Censer, pumpkin, and organ runtime. Owned by HordeGuns.
 var horde_state: Dictionary = {}
+## Shotgun bats, salt, stakes, gravestones, and revolver timers. Owned by BatchGuns.
+var batch_state: Dictionary = {}
 ## Damage actually applied, by weapon id. The smoke report reads this.
 var damage_by_weapon: Dictionary = {}
 
@@ -161,6 +163,7 @@ func setup(
 	next_effect_id = 1
 	TeslaGun.reset(self)
 	HordeGuns.reset(self)
+	BatchGuns.reset(self)
 	damage_by_weapon = {}
 	defense_state = {}
 	for defense_id in defense_defs.keys():
@@ -285,6 +288,7 @@ func tick(delta: float) -> void:
 	AbilityRules.tick_effects(self, delta)
 	TeslaGun.tick_world(self, delta)
 	HordeGuns.tick_world(self, delta)
+	BatchGuns.tick_world(self, delta)
 	_flush_coffins()
 	_remove_dead()
 	_enemy_attacks(delta)
@@ -519,6 +523,7 @@ func snapshot() -> Dictionary:
 		"survivors": _survivor_rows(),
 		"tesla": TeslaGun.snapshot(self),
 		"horde": HordeGuns.snapshot(self),
+		"batch": BatchGuns.snapshot(self),
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -581,6 +586,7 @@ func apply_snapshot(data: Dictionary) -> void:
 		projectiles.append(ProjectileState.from_dict(row))
 	TeslaGun.apply(self, data.get("tesla", {}))
 	HordeGuns.apply(self, data.get("horde", {}))
+	BatchGuns.apply(self, data.get("batch", {}))
 	events.clear()
 
 func waves_cleared() -> int:
@@ -740,6 +746,8 @@ func _move_enemies(delta: float) -> void:
 			continue
 		if enemy.attacking:
 			continue
+		if BatchGuns.impede(self, enemy, delta):
+			continue
 		var data: EnemyData = enemy_defs.get(enemy.type_id)
 		if data == null or data.move_speed <= 0.0:
 			continue
@@ -865,7 +873,15 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			continue
 		if not allow_fire or target == null or player.cooldown > 0.0 or player.swap_left > 0.0:
 			continue
-		var rate := aimed_shots_per_second(player, weapon, target)
+		var rate := aimed_shots_per_second(player, weapon, target) * BatchGuns.rate_scale(self, player, weapon)
+		if BatchGuns.handles(weapon):
+			var fired: Dictionary = BatchGuns.fire(self, player, target, weapon)
+			player.cooldown = 1.0 / maxf(rate, 0.01) + float(fired.get("pause", 0.0))
+			if not ghost and mag > 0:
+				player.ammo -= int(fired.get("ammo", 1))
+				if player.ammo <= 0:
+					_begin_reload(player, weapon)
+			continue
 		_fire(player, target, weapon)
 		player.cooldown = 1.0 / maxf(rate, 0.01)
 		if not ghost and mag > 0:
@@ -929,7 +945,7 @@ func _fire_survivor(survivor: SurvivorState, target: EnemyState, weapon: WeaponD
 	shot.origin_y = muzzle.y
 	shot.vx = velocity.x
 	shot.vy = velocity.y
-	shot.damage = weapon.damage
+	shot.damage = weapon.damage * BatchGuns.survivor_mult(self, target)
 	shot.pierce = weapon.base_pierce
 	shot.max_range = weapon.max_range
 	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
@@ -1085,17 +1101,23 @@ func _aim_velocity(muzzle: Vector2, enemy: EnemyState, speed: float) -> Vector2:
 func _tick_projectiles(delta: float) -> void:
 	var keep: Array[ProjectileState] = []
 	for shot in projectiles:
+		BatchGuns.steer(self, shot, delta)
 		var previous := Vector2(shot.x, shot.y)
 		shot.x += shot.vx * delta
 		shot.y += shot.vy * delta
 		shot.age += delta
 		var hit := _projectile_hit(shot, previous)
-		var leave := shot.age > 1.6 or shot.y > SpawnLanes.FEET_Y + 80.0 or shot.y < -120.0
+		var life_cap := 1.6
+		if float(shot.extra.get("homing", 0.0)) > 0.0 or str(shot.extra.get("role", "")) == "stake":
+			life_cap = 3.4
+		var leave := shot.age > life_cap or shot.y > SpawnLanes.FEET_Y + 80.0 or shot.y < -120.0
 		leave = leave or shot.x < -220.0 or shot.x > 2140.0
 		if shot.max_range > 0.0:
 			var traveled := Vector2(shot.x - shot.origin_x, shot.y - shot.origin_y).length()
 			if traveled >= shot.max_range:
 				leave = true
+		if leave and not hit:
+			BatchGuns.on_expire(self, shot)
 		if not hit and not leave:
 			keep.append(shot)
 	projectiles = keep
@@ -1121,7 +1143,12 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 		shot.hit_ids.append(best.id)
 		if first_contact:
 			_note_shot_hit(shot)
-		hurt_enemy(best, shot.damage, shot.owner_id, current, shot.weapon_id)
+		var hp_before := best.hp
+		var style := str(shot.extra.get("style", ""))
+		hurt_enemy(best, BatchGuns.outgoing_damage(self, shot, best), shot.owner_id, current, shot.weapon_id, style)
+		BatchGuns.on_struck(self, shot, best, current)
+		if hp_before > 0.0 and best.hp <= 0.0:
+			BatchGuns.on_killed(self, shot, best, current)
 		if shot.pierce <= 0:
 			return true
 		shot.pierce -= 1
@@ -1167,7 +1194,7 @@ func _remove_dead() -> void:
 
 ## Credits the kill immediately. The HUD may draw the bar behind the real total
 ## while soul wisps are still in flight; that delay is presentation only.
-func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "") -> void:
+func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "", style: String = "") -> void:
 	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0 or is_untargetable(enemy):
 		return
 	amount *= TeslaGun.taken_multiplier(self, enemy)
@@ -1178,6 +1205,8 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	var shooter := player_by_id(owner_id)
 	if shooter != null:
 		shooter.stat_damage += applied
+		if weapon_id != "":
+			shooter.stat_weapon_damage[weapon_id] = float(shooter.stat_weapon_damage.get(weapon_id, 0.0)) + applied
 	if weapon_id != "":
 		damage_by_weapon[weapon_id] = float(damage_by_weapon.get(weapon_id, 0.0)) + applied
 	var killed := enemy.hp <= 0.0
@@ -1187,6 +1216,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 		"pos": at,
 		"amount": amount,
 		"killed": killed,
+		"style": style,
 	})
 	if killed:
 		_note_kill(enemy, owner_id, weapon_id)
@@ -1513,14 +1543,14 @@ func _magazine_size(player: PlayerState, weapon: WeaponData) -> int:
 		weapon,
 		_stat_sum(player, UpgradeData.Stat.MAGAZINE),
 		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.MAGAZINE, weapon_upgrades)
-	)
+	) + BatchGuns.magazine_bonus(self, player, weapon)
 
 func _reload_seconds(player: PlayerState, weapon: WeaponData) -> float:
 	return Gunfire.reload_seconds(
 		weapon,
 		_stat_sum(player, UpgradeData.Stat.RELOAD_SPEED),
 		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.RELOAD, weapon_upgrades)
-	)
+	) * BatchGuns.reload_scale(self, player, weapon)
 
 func _begin_reload(player: PlayerState, weapon: WeaponData) -> void:
 	if player.reload_left > 0.0 or _magazine_size(player, weapon) <= 0:
@@ -1540,6 +1570,7 @@ func _finish_reload(player: PlayerState, weapon: WeaponData) -> void:
 	player.no_target_time = 0.0
 	events.append({"kind": "reload_finished", "player_id": player.id})
 	TeslaGun.on_recharged(self, player, weapon)
+	BatchGuns.on_reload(self, player, weapon)
 
 func _stat_sum(player: PlayerState, stat: UpgradeData.Stat) -> float:
 	var total := 0.0
@@ -2016,12 +2047,56 @@ func _roll_gun_offers(player: PlayerState) -> void:
 		picked.append(pool[index])
 		pool.remove_at(index)
 		weights.remove_at(index)
+	# The pistol cannot hold the hill. The first shop shows the rifle whenever
+	# the defender owns no core gun, including when the SMG is already offered.
+	if not player.owned_weapons.has("rifle") and not player.owned_weapons.has("smg") and not picked.is_empty():
+		if not picked.has("rifle") and weapons.has("rifle") and _gun_offerable(player, weapons["rifle"]) and not held.has("rifle"):
+			picked[_specialty_offer_slot(picked)] = "rifle"
+		elif not picked.has("smg") and weapons.has("smg") and _gun_offerable(player, weapons["smg"]) and not held.has("smg"):
+			picked[picked.size() - 1] = "smg"
+	# Odd seeds each meet a different specialty from the wave-10 shop on, so the
+	# four new guns are on a counter instead of losing the roll to the SMG.
+	var featured := _featured_special()
+	if wave_index >= 9 and featured != "" and not picked.is_empty():
+		var holds_core := player.owned_weapons.has("rifle") or player.owned_weapons.has("smg")
+		var holds_special := false
+		for sid in ["shotgun", "revolver", "blunderbuss", "crossbow"]:
+			if player.owned_weapons.has(sid) or held.has(sid):
+				holds_special = true
+				break
+		if holds_core and not holds_special and not picked.has(featured):
+			var data: WeaponData = weapons.get(featured)
+			if data != null and _gun_offerable(player, data) and not held.has(featured):
+				var slot := _specialty_offer_slot(picked)
+				var kicking := str(picked[slot])
+				if kicking != "rifle" and kicking != "smg" and kicking != "tesla":
+					picked[slot] = featured
 	player.gun_offers = picked
+
+
+## Last offer that is not a core gun. Core guns stay on the counter.
+func _specialty_offer_slot(picked: Array[String]) -> int:
+	for i in range(picked.size() - 1, -1, -1):
+		var id := str(picked[i])
+		if id != "rifle" and id != "smg" and id != "tesla":
+			return i
+	return picked.size() - 1
+
+
+## Seeds 1, 3, 5 and 7. Empty for even seeds, which keep the rifle and the SMG.
+func _featured_special() -> String:
+	var seed := int(rng.seed)
+	if seed % 2 == 0:
+		return ""
+	var order: Array[String] = ["shotgun", "revolver", "blunderbuss", "crossbow"]
+	return order[int((seed - 1) / 2) % order.size()]
 
 
 func _gun_offerable(player: PlayerState, data: WeaponData) -> bool:
 	if player.owned_weapons.has(data.id):
 		return true
+	if data.unlock_wave > 0 and not weapon_unlocked(data):
+		return false
 	if data.shop_price > 0:
 		return weapon_unlocked(data)
 	return config != null and data.id == config.starting_weapon_id
@@ -2032,6 +2107,7 @@ func _open_shop(cleared: int) -> void:
 	shop_time = 0.0
 	projectiles.clear()
 	AbilityRules.clear_effects(self)
+	BatchGuns.clear_field(self)
 	for player in players:
 		player.shop_ready = false
 		_roll_gun_offers(player)

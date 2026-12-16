@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "revolver_a2_speed"
+weapon_id = "revolver"
+display_name = "Speedloader"
+effect_text = "Reload -15%"
+max_stacks = 1
+effect = 3
+price = 24
+path_id = "duelist"
+path_name = "Duelist"
+path_rank = 2
+amount = 0.15

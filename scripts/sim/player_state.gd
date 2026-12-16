@@ -83,6 +83,8 @@ var stat_coins_spent: int = 0
 var stat_abilities: int = 0
 ## Weapon id -> kills with that gun. Ability kills are not in here.
 var stat_weapon_kills: Dictionary = {}
+## Weapon id -> damage dealt with that gun.
+var stat_weapon_damage: Dictionary = {}
 ## Kills in a row. Breaks when someone else scores or the wave ends.
 var stat_streak: int = 0
 var stat_best_streak: int = 0
@@ -192,6 +194,8 @@ func to_dict() -> Dictionary:
 		"stat_best_streak": stat_best_streak,
 		"stat_weapon_ids": weapon_kill_ids(),
 		"stat_weapon_counts": weapon_kill_counts(),
+		"stat_weapon_damage_ids": weapon_damage_ids(),
+		"stat_weapon_damage_amounts": weapon_damage_amounts(),
 	}
 
 static func from_dict(data: Dictionary) -> PlayerState:
@@ -284,6 +288,11 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	var kill_counts: Array = data.get("stat_weapon_counts", [])
 	for i in kill_ids.size():
 		state.stat_weapon_kills[str(kill_ids[i])] = int(kill_counts[i])
+	state.stat_weapon_damage = {}
+	var damage_ids: Array = data.get("stat_weapon_damage_ids", [])
+	var damage_amounts: Array = data.get("stat_weapon_damage_amounts", [])
+	for i in damage_ids.size():
+		state.stat_weapon_damage[str(damage_ids[i])] = float(damage_amounts[i])
 	return state
 
 
@@ -300,6 +309,21 @@ func weapon_kill_ids() -> Array:
 		ids.append(str(weapon_id))
 	ids.sort()
 	return ids
+
+
+func weapon_damage_ids() -> Array:
+	var ids: Array = []
+	for weapon_id in stat_weapon_damage.keys():
+		ids.append(str(weapon_id))
+	ids.sort()
+	return ids
+
+
+func weapon_damage_amounts() -> Array:
+	var amounts: Array = []
+	for weapon_id in weapon_damage_ids():
+		amounts.append(float(stat_weapon_damage.get(weapon_id, 0.0)))
+	return amounts
 
 
 func weapon_kill_counts() -> Array:

@@ -20,6 +20,8 @@ var kind: String = "pistol"
 var spectral: bool = false
 ## Gun that fired this round. Empty for anything that is not a gunshot.
 var weapon_id: String = ""
+## Pellet, bat, stake, and moonbeam flags. Empty for a normal bullet.
+var extra: Dictionary = {}
 
 func to_dict() -> Dictionary:
 	return {
@@ -39,6 +41,7 @@ func to_dict() -> Dictionary:
 		"kind": kind,
 		"spectral": spectral,
 		"weapon_id": weapon_id,
+		"extra": extra.duplicate(),
 	}
 
 static func from_dict(data: Dictionary) -> ProjectileState:
@@ -61,4 +64,5 @@ static func from_dict(data: Dictionary) -> ProjectileState:
 	state.kind = str(data.get("kind", "pistol"))
 	state.spectral = bool(data.get("spectral", false))
 	state.weapon_id = str(data.get("weapon_id", ""))
+	state.extra = (data.get("extra", {}) as Dictionary).duplicate()
 	return state

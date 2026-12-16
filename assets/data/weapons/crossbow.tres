@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "crossbow"
+display_name = "Stake Crossbow"
+damage = 80.0
+shots_per_second = 0.6
+far_rate_scale = 1.0
+projectile_speed = 860.0
+max_range = 1600.0
+magazine_size = 1
+reload_seconds = 1.6
+idle_reload_seconds = 1.4
+base_pierce = 2
+spread_degrees = 0.6
+spread_far_degrees = 1.4
+bloom_per_shot = 0.12
+bloom_max = 0.3
+bloom_recover = 2.2
+range_slowdown = false
+shop_price = 70
+offer_weight = 0.4
+slot = 8
+muzzle_forward = 31.9
+muzzle_height_frac = 0.276
+shot_sound = "shot_crossbow"
+flash_style = "crossbow"
+unlock_wave = 6
+respec_price = 20
+tagline = "A vampire hunter crossbow that fires fence-post stakes. Slow, heavy, and it flies straight."

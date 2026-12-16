@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "blunderbuss"
+display_name = "Salt Blunderbuss"
+damage = 40.0
+shots_per_second = 0.7
+far_rate_scale = 1.0
+projectile_speed = 0.0
+max_range = 320.0
+magazine_size = 1
+reload_seconds = 2.4
+idle_reload_seconds = 2.0
+base_pierce = 0
+spread_degrees = 14.0
+spread_far_degrees = 14.0
+bloom_per_shot = 0.0
+bloom_max = 0.0
+bloom_recover = 0.0
+range_slowdown = false
+shop_price = 65
+offer_weight = 0.4
+slot = 7
+muzzle_forward = 28.4
+muzzle_height_frac = 0.289
+shot_sound = "shot_blunder"
+flash_style = "blunderbuss"
+unlock_wave = 5
+respec_price = 20
+tagline = "A flared old musket packed with rock salt from the kitchen. Short cone, staggers 0.3s."

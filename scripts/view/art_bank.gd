@@ -12,6 +12,10 @@ const ATTACK_SCALE := {
 	"censer": 1.0,
 	"pumpkin": 1.0,
 	"organ": 1.0,
+	"shotgun": 1.0,
+	"revolver": 1.0,
+	"blunderbuss": 1.0,
+	"crossbow": 1.0,
 	"regular_zombie": 1.05,
 	"heavy_zombie": 1.08,
 	"fast_skeleton": 1.22,
@@ -75,6 +79,38 @@ const _FILES := {
 			"res://assets/art/characters/organ_walk_b.png",
 		],
 		"attack": ["res://assets/art/characters/organ_shoot.png"],
+	},
+	"shotgun": {
+		"idle": ["res://assets/art/characters/shotgun_idle.png"],
+		"walk": [
+			"res://assets/art/characters/shotgun_walk_a.png",
+			"res://assets/art/characters/shotgun_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/shotgun_shoot.png"],
+	},
+	"revolver": {
+		"idle": ["res://assets/art/characters/revolver_idle.png"],
+		"walk": [
+			"res://assets/art/characters/revolver_walk_a.png",
+			"res://assets/art/characters/revolver_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/revolver_shoot.png"],
+	},
+	"blunderbuss": {
+		"idle": ["res://assets/art/characters/blunderbuss_idle.png"],
+		"walk": [
+			"res://assets/art/characters/blunderbuss_walk_a.png",
+			"res://assets/art/characters/blunderbuss_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/blunderbuss_shoot.png"],
+	},
+	"crossbow": {
+		"idle": ["res://assets/art/characters/crossbow_idle.png"],
+		"walk": [
+			"res://assets/art/characters/crossbow_walk_a.png",
+			"res://assets/art/characters/crossbow_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/crossbow_shoot.png"],
 	},
 	"regular_zombie": {
 		"walk": [

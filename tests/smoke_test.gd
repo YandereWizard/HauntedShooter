@@ -57,6 +57,16 @@ func _start() -> void:
 		print("HORDE CHECK PASS")
 		quit(0)
 		return
+	if OS.get_environment("HAUNTED_BATCH_ONLY") == "1":
+		var batch_db := ContentDB.load_default()
+		var batch_message := _check_batch_guns(batch_db)
+		if batch_message != "":
+			push_error(batch_message)
+			quit(1)
+			return
+		print("BATCH CHECK PASS")
+		quit(0)
+		return
 	var code := _run()
 	quit(code)
 
@@ -77,6 +87,8 @@ func _run() -> int:
 	_reached_ten = 0
 	_late_losses = 0
 	_reached_twenty = 0
+	_gun_buys = {}
+	_gun_damage = {}
 	for seed_value in SEEDS:
 		var message := _play_seed(db, seed_value)
 		if message != "":
@@ -89,6 +101,7 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS campaign band (%d/8 clear wave 30, %d reach wave 20, %d reach wave 12)" % [_wins, _reached_twenty, _reached_mid])
+	_print_gun_share()
 	var cap_error := _check_live_cap(db)
 	if cap_error != "":
 		push_error(cap_error)
@@ -221,6 +234,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS censer, pumpkin, and organ")
+	var batch_error := _check_batch_guns(db)
+	if batch_error != "":
+		push_error(batch_error)
+		failed = true
+	else:
+		print("PASS coffin shotgun, silver revolver, salt blunderbuss, and stake crossbow")
 	var speed_error := _check_double_speed(db)
 	if speed_error != "":
 		push_error(speed_error)
@@ -255,6 +274,8 @@ var _reached_mid := 0
 var _reached_ten := 0
 var _late_losses := 0
 var _reached_twenty := 0
+var _gun_buys := {}
+var _gun_damage := {}
 
 func _check_content(db: ContentDB) -> String:
 	if db.config == null:
@@ -445,6 +466,7 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	var stats_error := _check_seed_stats(sim, seed_value)
 	if stats_error != "":
 		return stats_error
+	_note_gun_share(sim)
 	if won:
 		_wins += 1
 	if wave_no >= 20:
@@ -2394,11 +2416,11 @@ func _check_gun_offers(db: ContentDB) -> String:
 	if sim.phase != GameSimulation.Phase.SHOP:
 		return "clearing wave 5 did not open the shop for offers"
 	var player := sim.players[0]
-	if player.gun_offers.size() != 2:
-		return "shop offered %d guns, wanted rifle and smg (%s)" % [player.gun_offers.size(), ",".join(player.gun_offers)]
-	if not player.gun_offers.has("rifle") or not player.gun_offers.has("smg"):
+	if player.gun_offers.size() != 3:
+		return "shop offered %d guns, wanted 3 (%s)" % [player.gun_offers.size(), ",".join(player.gun_offers)]
+	if not player.gun_offers.has("rifle"):
 		return "wave 5 offers were %s" % ",".join(player.gun_offers)
-	for locked in ["censer", "pumpkin", "organ", "tesla"]:
+	for locked in ["crossbow", "censer", "pumpkin", "organ", "tesla"]:
 		if player.gun_offers.has(locked):
 			return "wave 5 offered locked %s" % locked
 	if player.gun_offers.has("starter_pistol"):
@@ -2444,11 +2466,14 @@ func _check_gun_offers(db: ContentDB) -> String:
 	holder.weapon_id = "starter_pistol"
 	holder.active_slot = 0
 	thin._roll_gun_offers(holder)
-	if holder.gun_offers.size() != 1 or not holder.gun_offers.has("smg"):
-		return "two held guns left %s, wanted the smg" % ",".join(holder.gun_offers)
+	if holder.gun_offers.size() != 3:
+		return "two held guns left %d offers (%s)" % [holder.gun_offers.size(), ",".join(holder.gun_offers)]
 	if holder.gun_offers.has("starter_pistol") or holder.gun_offers.has("rifle"):
 		return "offers included a gun that was already held"
-	var coop := _open_shop_at(db, 11, 2, 9)
+	for locked_id in ["crossbow", "censer", "pumpkin", "organ", "tesla"]:
+		if holder.gun_offers.has(locked_id):
+			return "wave 5 shop offered a locked gun (%s)" % ",".join(holder.gun_offers)
+	var coop := _open_shop_at(db, 11, 2, 4)
 	if coop.players.size() < 2:
 		return "co-op shop did not seat two defenders"
 	var left: Array[String] = coop.players[0].gun_offers
@@ -2725,6 +2750,10 @@ func _check_shop(db: ContentDB) -> String:
 	sim.set_menu_hold(false)
 	var buyer := sim.players[0]
 	buyer.coins = 400
+	if not buyer.gun_offers.has("rifle"):
+		buyer.gun_offers.append("rifle")
+	if not buyer.gun_offers.has("smg"):
+		buyer.gun_offers.append("smg")
 	if not sim.command_buy_weapon(buyer.id, "rifle") or buyer.weapon_id != "rifle":
 		return "buying the rifle did not equip it"
 	if buyer.loadout.size() < 2 or buyer.loadout[1] != "rifle" or buyer.loadout[0] != "starter_pistol":
@@ -3756,3 +3785,264 @@ func _tesla_event(sim: GameSimulation, kind: String) -> Dictionary:
 
 func _tesla_near(got: float, want: float) -> bool:
 	return absf(got - want) < 0.2
+
+
+func _note_gun_share(sim: GameSimulation) -> void:
+	for entry in sim.purchase_log:
+		if not str(entry).begins_with("buy "):
+			continue
+		var id := str(entry).substr(4)
+		if id == "shotgun" or id == "revolver" or id == "blunderbuss" or id == "crossbow" or id == "rifle" or id == "smg" or id == "tesla":
+			_gun_buys[id] = int(_gun_buys.get(id, 0)) + 1
+	for player in sim.players:
+		for weapon_id in player.stat_weapon_damage.keys():
+			_gun_damage[str(weapon_id)] = float(_gun_damage.get(weapon_id, 0.0)) + float(player.stat_weapon_damage[weapon_id])
+
+
+func _print_gun_share() -> void:
+	var total := 0.0
+	for weapon_id in _gun_damage.keys():
+		total += float(_gun_damage[weapon_id])
+	var ids: Array[String] = ["starter_pistol", "rifle", "smg", "tesla", "shotgun", "revolver", "blunderbuss", "crossbow"]
+	var parts: PackedStringArray = PackedStringArray()
+	for id in ids:
+		var bought := int(_gun_buys.get(id, 0))
+		var dealt := float(_gun_damage.get(id, 0.0))
+		var share := 0.0
+		if total > 0.0:
+			share = 100.0 * dealt / total
+		if bought == 0 and dealt <= 0.0 and id != "shotgun" and id != "revolver" and id != "blunderbuss" and id != "crossbow":
+			if dealt <= 0.0 and id != "starter_pistol" and id != "rifle" and id != "smg" and id != "tesla":
+				continue
+		parts.append("%s buys=%d dmg=%.0f (%.1f%%)" % [id, bought, dealt, share])
+	print("GUN SHARE ", " | ".join(parts))
+
+
+func _check_batch_guns(db: ContentDB) -> String:
+	var shotgun: WeaponData = db.weapons.get("shotgun")
+	var revolver: WeaponData = db.weapons.get("revolver")
+	var blunder: WeaponData = db.weapons.get("blunderbuss")
+	var crossbow: WeaponData = db.weapons.get("crossbow")
+	if shotgun == null or revolver == null or blunder == null or crossbow == null:
+		return "a batch gun resource did not load"
+	if shotgun.shop_price != 55 or shotgun.unlock_wave != 3 or shotgun.magazine_size != 2 or shotgun.respec_price != 20:
+		return "shotgun price, unlock, magazine, or respec drifted"
+	if not is_equal_approx(shotgun.damage, 9.0) or not is_equal_approx(shotgun.shots_per_second, 0.9):
+		return "shotgun damage or rate drifted"
+	if not is_equal_approx(shotgun.spread_degrees, 8.0) or not is_equal_approx(shotgun.spread_far_degrees, 12.0):
+		return "shotgun cone drifted"
+	if shotgun.range_slowdown:
+		return "shotgun should not slow down at range"
+	if revolver.shop_price != 60 or revolver.unlock_wave != 4 or revolver.magazine_size != 6:
+		return "revolver price, unlock, or cylinder drifted"
+	if not is_equal_approx(revolver.damage, 45.0) or not is_equal_approx(revolver.shots_per_second, 1.6):
+		return "revolver damage or rate drifted"
+	if not is_equal_approx(revolver.reload_seconds, 2.6) or not is_equal_approx(revolver.far_rate_scale, 0.8125):
+		return "revolver reload or far rate drifted"
+	if blunder.shop_price != 65 or blunder.unlock_wave != 5 or blunder.magazine_size != 1:
+		return "blunderbuss price, unlock, or shell drifted"
+	if not is_equal_approx(blunder.damage, 40.0) or not is_equal_approx(blunder.shots_per_second, 0.7):
+		return "blunderbuss damage or rate drifted"
+	if not is_equal_approx(blunder.max_range, 320.0) or not is_equal_approx(blunder.spread_degrees, 14.0):
+		return "blunderbuss reach or cone drifted"
+	if crossbow.shop_price != 70 or crossbow.unlock_wave != 6 or crossbow.magazine_size != 1 or crossbow.base_pierce != 2:
+		return "crossbow price, unlock, magazine, or pierce drifted"
+	if not is_equal_approx(crossbow.damage, 80.0) or not is_equal_approx(crossbow.shots_per_second, 0.6) or not is_equal_approx(crossbow.reload_seconds, 1.6):
+		return "crossbow damage, rate, or reload drifted"
+	for weapon_id in ["shotgun", "revolver", "blunderbuss", "crossbow"]:
+		var paths := {}
+		var count := 0
+		for upgrade in db.weapon_upgrades.values():
+			var data: WeaponUpgradeData = upgrade
+			if data.weapon_id != weapon_id:
+				continue
+			count += 1
+			paths[data.path_id] = int(paths.get(data.path_id, 0)) + 1
+		if count != 8:
+			return "%s has %d upgrades, wanted 8" % [weapon_id, count]
+		if paths.size() != 2:
+			return "%s has %d paths, wanted 2" % [weapon_id, paths.size()]
+		for ranks in paths.values():
+			if int(ranks) != 4:
+				return "%s path is not 4 ranks" % weapon_id
+	var gate := _fresh(db, 1)
+	var buyer := gate.players[0]
+	gate.wave_index = 1
+	if gate._gun_offerable(buyer, shotgun):
+		return "shotgun was offered before wave 3"
+	gate.wave_index = 2
+	if not gate._gun_offerable(buyer, shotgun):
+		return "shotgun stayed locked on its unlock wave"
+	gate.wave_index = 4
+	if gate._gun_offerable(buyer, crossbow) or gate._gun_offerable(buyer, db.weapons["tesla"]):
+		return "a locked gun was offerable at the wave 5 shop"
+	var shop := _fresh(db, 4)
+	shop.phase = GameSimulation.Phase.SHOP
+	shop.wave_index = 4
+	var owner := shop.players[0]
+	owner.coins = 400
+	owner.gun_offers = ["shotgun", "revolver", "blunderbuss", "crossbow"]
+	if not shop.command_buy_weapon(owner.id, "shotgun", 0):
+		return "could not buy the shotgun"
+	if not shop.command_buy_upgrade(owner.id, "shotgun_a1_buck"):
+		return "could not buy Heavy Buck"
+	if shop.command_buy_upgrade(owner.id, "shotgun_b1_roost"):
+		return "Bat Colony sold after Breacher locked the path"
+	if not shop.command_respec(owner.id, "shotgun"):
+		return "shotgun respec failed"
+	if WeaponPaths.locked_path(owner, "shotgun", shop.weapon_upgrades) != "":
+		return "respec left the shotgun path locked"
+	if not shop.command_buy_upgrade(owner.id, "shotgun_b1_roost"):
+		return "Roosting Shells would not buy after respec"
+	var sim := _fresh(db, 8)
+	sim.phase = GameSimulation.Phase.COMBAT
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.owned_weapons = ["starter_pistol", "shotgun"]
+	player.loadout = ["starter_pistol", "shotgun"]
+	if not sim.command_equip(player.id, "shotgun"):
+		return "could not equip the shotgun"
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.ammo = 2
+	var muzzle := sim.muzzle_position(player)
+	sim.enemies = _batch_line(muzzle, 1, 200.0)
+	sim.tick(STEP)
+	if _count_kind(sim, "shotgun") != 7:
+		return "shotgun fired %d pellets, wanted 7" % _count_kind(sim, "shotgun")
+	if player.stat_shots != 7:
+		return "shotgun counted %d shots, wanted 7 pellets" % player.stat_shots
+	var snap := sim.snapshot()
+	sim.projectiles.clear()
+	sim.apply_snapshot(snap)
+	if _count_kind(sim, "shotgun") != 7:
+		return "snapshot dropped shotgun pellets"
+	player = sim.players[0]
+	player.gun_ranks["shotgun_a1_buck"] = 1
+	player.cooldown = 0.0
+	player.ammo = 2
+	sim.projectiles.clear()
+	sim.tick(STEP)
+	if _count_kind(sim, "shotgun") != 8:
+		return "Heavy Buck fired %d pellets, wanted 8" % _count_kind(sim, "shotgun")
+	player.owned_weapons.append("revolver")
+	player.loadout = ["revolver", "shotgun"]
+	player.gun_ranks["revolver_a4_sixth"] = 1
+	if not sim.command_equip(player.id, "revolver"):
+		return "could not equip the revolver"
+	player = sim.players[0]
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.ammo = 1
+	sim.projectiles.clear()
+	sim.enemies = _batch_line(sim.muzzle_position(player), 1, 500.0)
+	sim.enemies[0].type_id = "banshee"
+	sim.tick(STEP)
+	if sim.projectiles.is_empty():
+		return "revolver did not fire the last round"
+	var round_damage := sim.projectiles[0].damage
+	if absf(round_damage - 90.0) > 0.5:
+		return "sixth shot damage %.1f, wanted 90" % round_damage
+	var spirit := sim.enemies[0]
+	for _i in 90:
+		if spirit.hp < 500.0:
+			break
+		sim.tick(STEP)
+	var dealt := 500.0 - spirit.hp
+	if absf(dealt - 112.5) > 1.0:
+		return "silver round dealt %.1f to a banshee, wanted 112.5" % dealt
+	player.owned_weapons.append("blunderbuss")
+	player.loadout = ["blunderbuss", "shotgun"]
+	if not sim.command_equip(player.id, "blunderbuss"):
+		return "could not equip the blunderbuss"
+	player = sim.players[0]
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.ammo = 1
+	player.stat_shots = 0
+	player.stat_hits = 0
+	sim.projectiles.clear()
+	var blast := sim.muzzle_position(player)
+	var near := _batch_line(blast, 2, 80.0)
+	for foe in near:
+		foe.y = sim.config.attack_line_y + 30.0
+		foe.hp = 80.0
+	var far := EnemyState.new()
+	far.id = 90
+	far.type_id = "regular_zombie"
+	far.x = blast.x
+	far.y = sim.config.spawn_y - 20.0
+	far.hp = 80.0
+	far.slot_x = far.x
+	near.append(far)
+	sim.enemies = near
+	sim.tick(STEP)
+	var stunned := 0
+	for foe in sim.enemies:
+		if foe.id == 90:
+			if foe.stun_left > 0.0 or foe.hp < 80.0:
+				return "the salt blast reached the bottom of the hill"
+			continue
+		if foe.stun_left > 0.0 and foe.hp < 80.0:
+			stunned += 1
+	if stunned != 2:
+		return "salt blast staggered %d enemies, wanted 2" % stunned
+	if player.stat_shots != 1 or player.stat_hits != 1:
+		return "salt blast counted shots=%d hits=%d" % [player.stat_shots, player.stat_hits]
+	player.owned_weapons.append("crossbow")
+	player.loadout = ["crossbow", "shotgun"]
+	player.gun_ranks["crossbow_b1_splinter"] = 1
+	if not sim.command_equip(player.id, "crossbow"):
+		return "could not equip the crossbow"
+	player = sim.players[0]
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.ammo = 1
+	sim.projectiles.clear()
+	sim.enemies = _batch_line(sim.muzzle_position(player), 1, 200.0)
+	sim.tick(STEP)
+	if _count_kind(sim, "crossbow") != 1:
+		return "crossbow did not loose a stake"
+	sim.enemies[0].x += 600.0
+	for _i in 120:
+		if sim.projectiles.is_empty():
+			break
+		sim.tick(STEP)
+	var stakes: Array = sim.batch_state.get("stakes", [])
+	if stakes.is_empty():
+		return "a missed stake did not stick"
+	var stuck: Dictionary = stakes[0]
+	var walker := EnemyState.new()
+	walker.id = 91
+	walker.type_id = "regular_zombie"
+	walker.x = float(stuck["x"])
+	walker.y = float(stuck["y"])
+	walker.hp = 44.0
+	walker.slot_x = walker.x
+	sim.enemies = [walker]
+	sim.tick(STEP)
+	if walker.stun_left <= 0.0 or walker.hp > 24.0:
+		return "the stuck stake did not trip the next enemy"
+	return ""
+
+
+func _batch_line(muzzle: Vector2, count: int, hp: float) -> Array[EnemyState]:
+	var foes: Array[EnemyState] = []
+	for i in count:
+		var foe := EnemyState.new()
+		foe.id = 70 + i
+		foe.type_id = "regular_zombie"
+		foe.x = muzzle.x
+		foe.y = 700.0
+		foe.hp = hp
+		foe.slot_x = foe.x
+		foes.append(foe)
+	return foes
+
+
+func _count_kind(sim: GameSimulation, weapon_id: String) -> int:
+	var count := 0
+	for shot in sim.projectiles:
+		if shot.weapon_id == weapon_id:
+			count += 1
+	return count

@@ -26,6 +26,7 @@ func _draw() -> void:
 
 
 ## Loud streak for one round. Testing on draws this as-is. Testing off shortens it.
+## Pellet, bat, and buck stay short dashes so a volley does not smear.
 func _look(shot) -> Dictionary:
 	var length := 22.0
 	var width := 4.0
@@ -43,6 +44,31 @@ func _look(shot) -> Dictionary:
 		color = Color("F4F7FF")
 		tip = Color("FFFFFF")
 		trail = 112.0
+	elif shot.kind == "pellet":
+		length = 16.0
+		width = 3.5
+		color = Color("E8C070")
+		tip = Color("FFF0C0")
+	elif shot.kind == "bat":
+		length = 18.0
+		width = 5.0
+		color = Color("3A2A44")
+		tip = Color("C8B0D8")
+	elif shot.kind == "silver":
+		length = 28.0
+		width = 3.5
+		color = Color("E8EEF4")
+		tip = Color("FFFFFF")
+	elif shot.kind == "moon":
+		length = 48.0
+		width = 6.0
+		color = Color("D8E4FF")
+		tip = Color("FFF8E0")
+	elif shot.kind == "stake":
+		length = 42.0
+		width = 5.0
+		color = Color("C4A574")
+		tip = Color("6A4020")
 	if shot.spectral:
 		length += 52.0
 		width += 5.0

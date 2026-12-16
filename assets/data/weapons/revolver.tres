@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "revolver"
+display_name = "Silver Revolver"
+damage = 45.0
+shots_per_second = 1.6
+far_rate_scale = 0.8125
+projectile_speed = 900.0
+max_range = 1500.0
+magazine_size = 6
+reload_seconds = 2.6
+idle_reload_seconds = 2.0
+base_pierce = 0
+spread_degrees = 1.2
+spread_far_degrees = 2.6
+bloom_per_shot = 0.22
+bloom_max = 0.55
+bloom_recover = 2.6
+range_slowdown = true
+shop_price = 60
+offer_weight = 0.4
+slot = 6
+muzzle_forward = 31.5
+muzzle_height_frac = 0.278
+shot_sound = "shot_revolver"
+flash_style = "revolver"
+unlock_wave = 4
+respec_price = 20
+tagline = "Six silver rounds blessed by the parish priest. +25% damage against spirits."

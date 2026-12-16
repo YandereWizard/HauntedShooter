@@ -20,6 +20,10 @@ const _GUN_SUMMARY := {
 	"censer": "A priest's swinging censer that breathes holy fire",
 	"pumpkin": "Lobs lit jack-o'-lanterns that burst on the hillside",
 	"organ": "A shoulder-mounted church organ that fires booming sound waves",
+	"shotgun": "A close blast of crypt buckshot",
+	"revolver": "Silver rounds that bite spirits",
+	"blunderbuss": "A salt blast that staggers a crowd",
+	"crossbow": "Heavy stakes that pierce a line",
 }
 const _UPGRADE_SUMMARY := {
 	"pistol_damage": "Pistol hits harder",
@@ -527,6 +531,16 @@ static func _gun_lines(sim: GameSimulation, player: PlayerState, data: WeaponDat
 	else:
 		lines.append("Close cone %s%s%s" % [_pm(), _fmt(close_cone, 2, false), _deg()])
 		lines.append("Far cone %s%s%s" % [_pm(), _fmt(far_cone, 2, false), _deg()])
+	if data.id == "shotgun":
+		lines.append("Pellets 7")
+		lines.append("Fades past mid-lane")
+	elif data.id == "revolver":
+		lines.append("Spirit bonus +25%")
+	elif data.id == "blunderbuss":
+		lines.append("Cone blast, stagger 0.3s")
+		lines.append("Reaches a short way past the steps")
+	elif data.id == "crossbow":
+		lines.append("Stake flies straight")
 	return lines
 
 
@@ -837,6 +851,14 @@ static func _gun_accent(weapon_id: String) -> Color:
 			return Color("E06A14")
 		"organ":
 			return Color("6E3A8C")
+		"shotgun":
+			return Color("6B3A22")
+		"revolver":
+			return Color("8A8F98")
+		"blunderbuss":
+			return Color("C4B49A")
+		"crossbow":
+			return Color("5C4030")
 		_:
 			return Color("C47A32")
 

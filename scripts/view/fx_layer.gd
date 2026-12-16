@@ -46,6 +46,18 @@ func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pis
 	elif style == "smg":
 		life = 0.045
 		scale = 0.72
+	elif style == "shotgun":
+		life = 0.09
+		scale = 1.9
+	elif style == "revolver":
+		life = 0.06
+		scale = 1.05
+	elif style == "blunderbuss":
+		life = 0.12
+		scale = 2.3
+	elif style == "crossbow":
+		life = 0.08
+		scale = 0.9
 	_flashes.append({"pos": at, "dir": dir.normalized(), "t": 0.0, "life": life, "scale": scale, "style": style})
 
 func splinters(at: Vector2) -> void:
@@ -91,7 +103,16 @@ func splinters(at: Vector2) -> void:
 			"chip": false,
 		})
 
-func hit(at: Vector2) -> void:
+func hit(at: Vector2, style: String = "") -> void:
+	var color := Color("FFE7A0")
+	if style == "bat":
+		color = Color("C8B0D8")
+	elif style == "salt":
+		color = Color("F4F2E8")
+	elif style == "stake":
+		color = Color("C4A574")
+	elif style == "moon" or style == "silver":
+		color = Color("E8EEF8")
 	if ShotStyle.testing():
 		for i in 4:
 			var angle := randf() * TAU
@@ -101,21 +122,21 @@ func hit(at: Vector2) -> void:
 				"vel": Vector2(cos(angle), sin(angle)) * speed,
 				"t": 0.0,
 				"life": randf_range(0.12, 0.22),
-				"color": Color("FFE7A0"),
+				"color": color,
 				"r": randf_range(2.0, 4.0),
 			})
 		return
 	for i in 2:
 		var angle := randf() * TAU
 		var speed := randf_range(22.0, 64.0)
-		var color := Color("FFE7A0")
-		color.a = 0.5
+		var quiet := color
+		quiet.a = 0.5
 		_bits.append({
 			"pos": at,
 			"vel": Vector2(cos(angle), sin(angle)) * speed,
 			"t": 0.0,
 			"life": randf_range(0.08, 0.14),
-			"color": color,
+			"color": quiet,
 			"r": randf_range(0.7, 1.45),
 		})
 
@@ -318,6 +339,14 @@ func _draw_muzzle(flash: Dictionary) -> void:
 		color = Color(1.0, 0.55, 0.16, alpha)
 	elif str(flash.get("style", "")) == "smg":
 		color = Color(1.0, 0.96, 0.82, alpha)
+	elif str(flash.get("style", "")) == "shotgun":
+		color = Color(1.0, 0.62, 0.22, alpha)
+	elif str(flash.get("style", "")) == "revolver":
+		color = Color(0.9, 0.94, 1.0, alpha)
+	elif str(flash.get("style", "")) == "blunderbuss":
+		color = Color(0.96, 0.95, 0.88, alpha)
+	elif str(flash.get("style", "")) == "crossbow":
+		color = Color(0.82, 0.64, 0.36, alpha)
 	draw_colored_polygon(quad, color)
 	draw_circle(pos, bloom, Color(1.0, 0.96, 0.75, alpha))
 	draw_circle(pos, hot, Color(1.0, 1.0, 1.0, alpha))

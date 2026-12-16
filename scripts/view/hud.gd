@@ -569,6 +569,9 @@ func _player_column(sim: GameSimulation, player: PlayerState, fonts: Dictionary)
 	box.add_child(_stat_row("Coins spent", str(player.stat_coins_spent), body, ink, ink))
 	box.add_child(_stat_row("Abilities", str(player.stat_abilities), body, ink, ink))
 	box.add_child(_stat_row("Favourite", _weapon_name(sim, player.favourite_weapon_id()), body, ink, ink))
+	var tally := _weapon_tally(sim, player)
+	if tally != "":
+		box.add_child(_stat_row("Guns", tally, dim, muted, muted))
 	box.add_child(_stat_row("Best streak", str(player.stat_best_streak), body, ink, ink))
 	return card
 
@@ -588,6 +591,24 @@ func _accuracy_text(player: PlayerState) -> String:
 		return "—"
 	var pct := int(round(100.0 * float(player.stat_hits) / float(player.stat_shots)))
 	return "%d%%" % pct
+
+
+func _weapon_tally(sim: GameSimulation, player: PlayerState) -> String:
+	var rows: Array = []
+	for weapon_id in player.stat_weapon_kills.keys():
+		var count := int(player.stat_weapon_kills[weapon_id])
+		if count <= 0:
+			continue
+		rows.append({"id": str(weapon_id), "n": count})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["n"]) == int(b["n"]):
+			return str(a["id"]) < str(b["id"])
+		return int(a["n"]) > int(b["n"])
+	)
+	var parts: PackedStringArray = PackedStringArray()
+	for row in rows:
+		parts.append("%s %d" % [_weapon_name(sim, str(row["id"])), int(row["n"])])
+	return ", ".join(parts)
 
 
 func _weapon_name(sim: GameSimulation, weapon_id: String) -> String:
