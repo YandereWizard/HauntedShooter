@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "revolver_b3_ricochet"
+weapon_id = "revolver"
+display_name = "Howling Ricochet"
+effect_text = "Killing shots bounce to 1 nearby enemy for 50%"
+max_stacks = 1
+effect = 7
+price = 38
+path_id = "moonlit"
+path_name = "Moonlit Cylinder"
+path_rank = 3
+behavior = "ricochet"

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "shotgun_b1_roost"
+weapon_id = "shotgun"
+display_name = "Roosting Shells"
+effect_text = "2 of 7 pellets are bats that home in"
+max_stacks = 1
+effect = 7
+price = 20
+path_id = "colony"
+path_name = "Bat Colony"
+path_rank = 1
+behavior = "roosting"

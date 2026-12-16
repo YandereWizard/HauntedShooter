@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "blunder_b3_pickled"
+weapon_id = "blunderbuss"
+display_name = "Pickled"
+effect_text = "Slowed or staggered enemies take +20% from salt"
+max_stacks = 1
+effect = 7
+price = 38
+path_id = "seasoned"
+path_name = "Seasoned"
+path_rank = 3
+behavior = "pickled"

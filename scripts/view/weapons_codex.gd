@@ -80,11 +80,17 @@ func _build() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 18)
 	column.add_child(body)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(380, 0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.custom_minimum_size = Vector2(360, 0)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_list.add_theme_constant_override("separation", 10)
-	body.add_child(_list)
+	scroll.add_child(_list)
 	_detail = VBoxContainer.new()
 	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -177,7 +183,10 @@ func _fill_detail() -> void:
 	_pair(grid, "Magazine", "%d" % data.magazine_size)
 	_pair(grid, "Reload", "%.2fs" % data.reload_seconds)
 	_pair(grid, "Pierce", "%d" % data.base_pierce)
-	_pair(grid, "Range", "%.0f" % data.max_range)
+	if data.id == "blunderbuss":
+		_pair(grid, "Range", "Steps, wall, and the rank behind")
+	else:
+		_pair(grid, "Range", "%.0f" % data.max_range)
 	if data.id == "censer":
 		_pair(grid, "Hill reach", "%.0f px past the porch" % data.max_range)
 		_pair(grid, "Burn", "4/s for 2s")

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "shotgun"
+display_name = "Coffin Shotgun"
+damage = 20.0
+shots_per_second = 0.9
+far_rate_scale = 1.0
+projectile_speed = 640.0
+max_range = 920.0
+magazine_size = 2
+reload_seconds = 2.6
+idle_reload_seconds = 2.0
+base_pierce = 0
+spread_degrees = 8.0
+spread_far_degrees = 12.0
+bloom_per_shot = 0.35
+bloom_max = 1.0
+bloom_recover = 2.2
+range_slowdown = false
+shop_price = 55
+offer_weight = 0.4
+slot = 5
+muzzle_forward = 29.9
+muzzle_height_frac = 0.283
+shot_sound = "shot_shotgun"
+flash_style = "shotgun"
+unlock_wave = 3
+respec_price = 20
+tagline = "A sawn-off that used to guard the family crypt. 7 pellets of 20, close burst, fades past mid-lane."

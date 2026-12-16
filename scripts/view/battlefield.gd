@@ -19,6 +19,7 @@ var _players_root: Node2D
 var _shots
 var _tesla
 var _horde
+var _batch
 var _fx
 var _wisps
 var _coins
@@ -66,6 +67,10 @@ func _ready() -> void:
 		_tesla.sim = sim
 	if _horde != null:
 		_horde.sim = sim
+	if _batch != null:
+		_batch.sim = sim
+	if _fx != null:
+		_fx.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -149,6 +154,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_batch2_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "batch1" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_batch1_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -287,6 +296,9 @@ func _build_tree() -> void:
 	_horde.name = "Horde"
 	_horde.z_index = 3200
 	_world.add_child(_horde)
+	_batch = preload("res://scripts/view/batch_fx.gd").new()
+	_batch.name = "BatchFX"
+	_world.add_child(_batch)
 	ground.sim = null
 	air.sim = null
 	_ability_ground = ground
@@ -466,6 +478,10 @@ func _on_match_restarted() -> void:
 		_tesla.sim = sim
 	if _horde != null:
 		_horde.sim = sim
+	if _batch != null:
+		_batch.sim = sim
+	if _fx != null:
+		_fx.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -532,6 +548,10 @@ func _sync_views() -> void:
 				"censer": _art.get_frames("censer"),
 				"pumpkin": _art.get_frames("pumpkin"),
 				"organ": _art.get_frames("organ"),
+				"shotgun": _art.get_frames("shotgun"),
+				"revolver": _art.get_frames("revolver"),
+				"blunderbuss": _art.get_frames("blunderbuss"),
+				"crossbow": _art.get_frames("crossbow"),
 			})
 			_players_root.add_child(avatar)
 			_player_views[player.id] = avatar
@@ -542,6 +562,8 @@ func _sync_views() -> void:
 			_wisps.defender_pos = Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.68)
 	if _horde != null:
 		_horde.queue_redraw()
+	if _batch != null:
+		_batch.queue_redraw()
 
 
 func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
@@ -549,7 +571,7 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 		var kind := str(event.get("kind", ""))
 		match kind:
 			"shot":
-				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")))
+				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), int(event.get("player_id", -1)))
 				if audio:
 					var sound := str(event.get("sound", "shot"))
 					_sfx.play(sound if sound != "" else "shot", randf_range(0.94, 1.06))
@@ -573,8 +595,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 			"reload_finished":
 				if audio:
 					_sfx.play("reload_clack", 1.0)
+			"batch_fx":
+				if _batch != null:
+					_batch.burst(event)
 			"hit":
-				_fx.hit(event["pos"])
+				_fx.hit(event["pos"], str(event.get("style", "")))
 				_fx.number(event["pos"], float(event.get("amount", 0.0)))
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
 				if view != null:
@@ -1868,6 +1893,286 @@ func _run_smg_capture() -> void:
 	get_tree().quit(0)
 
 
+func _run_batch1_capture() -> void:
+	# Fire frames are the quiet coat look. set_testing persists, so force it
+	# even when user://settings.cfg was left on.
+	Net.set_testing(false)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.coins = 400
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.enemies.clear()
+	sim.pending_level_ups = 0
+	var guns: Array[String] = ["shotgun", "revolver", "blunderbuss", "crossbow"]
+	for id in guns:
+		if not player.owned_weapons.has(id):
+			player.owned_weapons.append(id)
+	var cells: Array[Image] = []
+	for id in guns:
+		player.loadout = ["starter_pistol", id]
+		player.ammo_by_gun[id] = 6
+		sim.command_equip(player.id, id)
+		player.swap_left = 0.0
+		player.cooldown = 30.0
+		player.x = sim.config.walk_center()
+		player.goal_x = player.x
+		var image := await _grab()
+		var bounds := Rect2i(0, 0, image.get_width(), image.get_height())
+		var crop := image.get_region(_player_crop(player).intersection(bounds))
+		crop.resize(960, 540, Image.INTERPOLATE_NEAREST)
+		cells.append(crop)
+	var sheet := Image.create(1920, 1080, false, Image.FORMAT_RGBA8)
+	sheet.blit_rect(cells[0], Rect2i(0, 0, 960, 540), Vector2i(0, 0))
+	sheet.blit_rect(cells[1], Rect2i(0, 0, 960, 540), Vector2i(960, 0))
+	sheet.blit_rect(cells[2], Rect2i(0, 0, 960, 540), Vector2i(0, 540))
+	sheet.blit_rect(cells[3], Rect2i(0, 0, 960, 540), Vector2i(960, 540))
+	var hold_path := ProjectSettings.globalize_path("res://docs/screenshots/guns_batch1_hold.png")
+	print("shot guns_batch1_hold err=", sheet.save_png(hold_path))
+	_fx.pin_muzzles = true
+	var names := {
+		"shotgun": "shotgun_fire",
+		"revolver": "revolver_fire",
+		"blunderbuss": "blunderbuss_fire",
+		"crossbow": "crossbow_fire",
+	}
+	for id in guns:
+		var weapon: WeaponData = sim.weapons[id]
+		# Both slots stay full after the hold sheet, and equip refuses a gun
+		# that is not already in hand unless a slot is named. Put it in hand first.
+		player.loadout = ["starter_pistol", id]
+		player.ammo_by_gun[id] = weapon.magazine_size
+		if not sim.command_equip(player.id, id):
+			push_error("capture could not equip %s" % id)
+		player.swap_left = 0.0
+		player.cooldown = 0.0
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.ammo = weapon.magazine_size
+		player.bloom = 0.0
+		player.x = sim.config.walk_center()
+		player.goal_x = player.x
+		sim.projectiles.clear()
+		if _batch != null:
+			_batch.clear()
+		var muzzle := sim.muzzle_position(player)
+		if id == "crossbow":
+			sim.enemies = _stake_line(muzzle)
+		elif id == "revolver":
+			sim.enemies = _revolver_mark(muzzle)
+			# The sixth cylinder is the moonbeam, aimed at the banshee.
+			player.gun_ranks["revolver_b2_moon"] = 1
+			BatchGuns._state(sim)["shots"]["%d:revolver" % player.id] = 5
+		elif id == "blunderbuss":
+			sim.enemies = _batch_foes(muzzle, 4)
+			for foe in sim.enemies:
+				foe.attack_timer = 99.0
+				foe.swing = 0.0
+		else:
+			sim.enemies = _batch_foes(muzzle, 3)
+			for foe in sim.enemies:
+				foe.attacking = true
+				foe.attack_timer = 99.0
+				foe.swing = 0.0
+		sim.tick(STEP)
+		if id == "crossbow":
+			_hold_stake()
+		elif id == "shotgun":
+			_hold_pellets()
+		elif id == "revolver":
+			_hold_round()
+		_apply_events(sim.consume_events(), false)
+		if _batch != null:
+			for ring in _batch._rings:
+				ring["life"] = 4.0
+				ring["t"] = 0.02
+		# A spent shell starts a reload and drops the firing pose. Hold the pose.
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.ammo = 1
+		player.cooldown = 0.05
+		# The ticks above can nick the house. Drop that red flash before the grab.
+		sim.house_hp = sim.house_max()
+		_calm_house()
+		print("shot ", id, " equipped=", player.weapon_id, " foes=", sim.enemies.size(), " shots=", sim.projectiles.size(), " testing=", ShotStyle.testing())
+		await _shot(str(names[id]))
+		player.gun_ranks.erase("revolver_b2_moon")
+	# One loud frame so the salt cone can be compared with Testing on.
+	Net.set_testing(true)
+	var loud: WeaponData = sim.weapons["blunderbuss"]
+	player.loadout = ["starter_pistol", "blunderbuss"]
+	player.ammo_by_gun["blunderbuss"] = loud.magazine_size
+	sim.command_equip(player.id, "blunderbuss")
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.ammo = loud.magazine_size
+	player.bloom = 0.0
+	sim.projectiles.clear()
+	if _batch != null:
+		_batch.clear()
+	sim.enemies = _batch_foes(sim.muzzle_position(player), 4)
+	for foe in sim.enemies:
+		foe.attack_timer = 99.0
+		foe.swing = 0.0
+	sim.tick(STEP)
+	_apply_events(sim.consume_events(), false)
+	if _batch != null:
+		for ring in _batch._rings:
+			ring["life"] = 4.0
+			ring["t"] = 0.02
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.ammo = 1
+	player.cooldown = 0.05
+	sim.house_hp = sim.house_max()
+	_calm_house()
+	print("shot guns_batch1_testing equipped=", player.weapon_id, " testing=", ShotStyle.testing())
+	await _shot("guns_batch1_testing")
+	Net.set_testing(false)
+	player.weapon_id = "starter_pistol"
+	player.loadout = ["starter_pistol", ""]
+	player.owned_weapons = ["starter_pistol"]
+	player.active_slot = 0
+	player.gun_offers = ["shotgun", "revolver", "blunderbuss", "crossbow"]
+	player.shop_ready = false
+	player.coins = 220
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 12.0
+	sim.wave_index = 5
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "guns"
+		_hud.shop_panel.pin_stats("Coffin Shotgun")
+	await _shot("armory_batch1")
+	print("BATCH1_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _grab() -> Image:
+	_sync_views()
+	_hud.refresh(sim)
+	await get_tree().process_frame
+	_hud.refresh(sim)
+	await RenderingServer.frame_post_draw
+	return get_viewport().get_texture().get_image()
+
+
+func _batch_foes(muzzle: Vector2, count: int) -> Array[EnemyState]:
+	var foes: Array[EnemyState] = []
+	for i in count:
+		var foe := EnemyState.new()
+		foe.id = 40 + i
+		foe.type_id = "regular_zombie"
+		# A tight bunch on the steps, inside the salt cone, one rank deep.
+		var col := i % 2
+		var row := i / 2
+		foe.x = muzzle.x + float(col * 2 - 1) * 28.0
+		foe.y = sim.config.attack_line_y + 24.0 + float(row) * 70.0
+		foe.hp = 200.0
+		foe.slot_x = foe.x
+		foe.attacking = true
+		foes.append(foe)
+	return foes
+
+
+## Two bodies on the hill in front of the foundation, close enough that a
+## 32px quiet stake still crosses both chests. Feet stay at or below the
+## attack line. The sim never walks anyone up the wall.
+func _stake_line(muzzle: Vector2) -> Array[EnemyState]:
+	var foes: Array[EnemyState] = []
+	for i in 2:
+		var foe := EnemyState.new()
+		foe.id = 50 + i
+		foe.type_id = "regular_zombie"
+		foe.x = muzzle.x + (-6.0 if i == 0 else 6.0)
+		foe.y = sim.config.attack_line_y + 28.0 + float(i) * 16.0
+		foe.hp = 800.0
+		foe.slot_x = foe.x
+		# Planted. A long swing timer keeps them from biting the house.
+		foe.attacking = true
+		foe.attack_timer = 99.0
+		foes.append(foe)
+	return foes
+
+
+## A banshee on the grass, off the right of the wall, so the moonbeam crosses the sky.
+func _revolver_mark(muzzle: Vector2) -> Array[EnemyState]:
+	var foes: Array[EnemyState] = []
+	var foe := EnemyState.new()
+	foe.id = 70
+	foe.type_id = "banshee"
+	# Off the right of the wall, so the round crosses the night sky
+	# instead of disappearing into a lit window.
+	foe.x = muzzle.x + 220.0
+	foe.y = sim.config.attack_line_y + 150.0
+	foe.hp = 800.0
+	foe.slot_x = foe.x
+	foe.attacking = true
+	foe.attack_timer = 99.0
+	foes.append(foe)
+	return foes
+
+
+func _hold_stake() -> void:
+	var guard := 0
+	while guard < 60 and not sim.projectiles.is_empty():
+		guard += 1
+		var stake: ProjectileState = sim.projectiles[0]
+		var second: EnemyState = sim.enemies[1]
+		# Head in the lower chest. The quiet stake then reaches the upper one.
+		var chest := second.y - sim.body_height_of(second) * 0.42
+		if stake.y >= chest:
+			print("stake y=", snapped(stake.y, 0.1), " x=", snapped(stake.x, 0.1), " foes=", snapped(sim.enemies[0].y, 0.1), ",", snapped(second.y, 0.1))
+			break
+		sim.tick(STEP)
+
+
+func _hold_pellets() -> void:
+	var guard := 0
+	while guard < 25 and not sim.projectiles.is_empty():
+		guard += 1
+		var lead := 0.0
+		for shot in sim.projectiles:
+			lead = maxf(lead, shot.y)
+		var chest := sim.enemies[0].y
+		for foe in sim.enemies:
+			chest = minf(chest, foe.y - sim.body_height_of(foe) * 0.55)
+		if lead >= chest - 48.0:
+			print("pellets=", sim.projectiles.size(), " lead=", snapped(lead, 0.1), " chest=", snapped(chest, 0.1))
+			break
+		sim.tick(STEP)
+
+
+func _hold_round() -> void:
+	var guard := 0
+	var mark: EnemyState = sim.enemies[0]
+	while guard < 40 and not sim.projectiles.is_empty():
+		guard += 1
+		var round: ProjectileState = sim.projectiles[0]
+		var center := sim._body_center(mark)
+		# Out over the open sky beside the house, still short of the banshee.
+		if round.x >= mark.x - 120.0:
+			print("round kind=", round.kind, " y=", snapped(round.y, 0.1), " center=", snapped(center.y, 0.1), " foe_y=", snapped(mark.y, 0.1))
+			break
+		sim.tick(STEP)
+
+
+func _calm_house() -> void:
+	_shake = 0.0
+	if _world != null:
+		_world.position = Vector2.ZERO
+	if _environment != null:
+		_environment.flash = 0.0
+		if _environment.mansion != null:
+			_environment.mansion.modulate = Color.WHITE
+
+
 func _lawn_shot_count() -> int:
 	var count := 0
 	for shot in sim.projectiles:
@@ -2233,6 +2538,10 @@ func _stage_testing_fight() -> void:
 	_shots.sim = sim
 	if _tesla != null:
 		_tesla.sim = sim
+	if _batch != null:
+		_batch.sim = sim
+	if _fx != null:
+		_fx.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:

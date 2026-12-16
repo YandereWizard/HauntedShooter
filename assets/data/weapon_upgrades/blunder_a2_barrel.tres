@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "blunder_a2_barrel"
+weapon_id = "blunderbuss"
+display_name = "Long Barrel"
+effect_text = "Reach +60px"
+max_stacks = 1
+effect = 7
+price = 24
+path_id = "charge"
+path_name = "Heavy Charge"
+path_rank = 2
+behavior = "long_barrel"

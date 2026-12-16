@@ -108,6 +108,8 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 		tint = Color(1.15, 0.85, 1.35)
 	elif HordeGuns.burn_left(sim, enemy) > 0.0:
 		tint = Color(1.45, 0.62, 0.28)
+	elif BatchGuns.gleam_left(sim, enemy) > 0.0:
+		tint = Color(1.45, 1.5, 1.7)
 	elif enemy.stun_left > 0.0:
 		tint = Color(1.45, 1.2, 0.5)
 	elif enemy.slow_left > 0.0:

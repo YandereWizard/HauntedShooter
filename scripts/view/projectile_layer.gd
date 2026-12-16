@@ -21,11 +21,16 @@ func _draw() -> void:
 		var look := _look(shot)
 		if ShotStyle.testing():
 			_draw_testing(shot, look)
+		elif _solid_quiet(str(shot.kind)):
+			# The shared fade leaves a single round as a speck. These stay a
+			# short coat-tinted streak so a stake or a silver round still reads.
+			_draw_quiet_solid(shot, look)
 		else:
 			ShotStyle.draw_quiet(self, shot, look, sim)
 
 
 ## Loud streak for one round. Testing on draws this as-is. Testing off shortens it.
+## Pellet, bat, and buck stay short dashes so a volley does not smear.
 func _look(shot) -> Dictionary:
 	var length := 22.0
 	var width := 4.0
@@ -43,6 +48,31 @@ func _look(shot) -> Dictionary:
 		color = Color("F4F7FF")
 		tip = Color("FFFFFF")
 		trail = 112.0
+	elif shot.kind == "pellet":
+		length = 16.0
+		width = 3.5
+		color = Color("E8C070")
+		tip = Color("FFF0C0")
+	elif shot.kind == "bat":
+		length = 18.0
+		width = 5.0
+		color = Color("3A2A44")
+		tip = Color("C8B0D8")
+	elif shot.kind == "silver":
+		length = 28.0
+		width = 3.5
+		color = Color("E8EEF4")
+		tip = Color("FFFFFF")
+	elif shot.kind == "moon":
+		length = 48.0
+		width = 6.0
+		color = Color("D8E4FF")
+		tip = Color("FFF8E0")
+	elif shot.kind == "stake":
+		length = 96.0
+		width = 7.0
+		color = Color("C4A574")
+		tip = Color("6A4020")
 	if shot.spectral:
 		length += 52.0
 		width += 5.0
@@ -75,3 +105,23 @@ func _draw_testing(shot, look: Dictionary) -> void:
 		draw_line(tail, pos, Color(0.45, 0.75, 0.95, 0.45), width + 6.0, true)
 	draw_line(tail, pos, look["color"], width, true)
 	draw_circle(pos, width, look["tip"])
+
+
+func _solid_quiet(kind: String) -> bool:
+	return kind == "stake" or kind == "silver" or kind == "moon"
+
+
+## Same coat tint and length cap as the other quiet streaks, without the tail fade.
+func _draw_quiet_solid(shot, look: Dictionary) -> void:
+	var metrics := ShotStyle.quiet_metrics(look, str(shot.kind), bool(shot.spectral), int(shot.owner_id), sim)
+	var pos := Vector2(shot.x, shot.y)
+	var vel := Vector2(shot.vx, shot.vy)
+	var dir := Vector2.DOWN
+	if vel.length_squared() > 1.0:
+		dir = vel.normalized()
+	var length := float(metrics["length"])
+	var tail := pos - dir * length
+	var body: Color = metrics["color"]
+	body.a = 0.92
+	draw_line(tail, pos, body, float(metrics["width"]) + 0.8, true)
+	draw_circle(pos, float(metrics["head"]) + 0.6, metrics["tip"])
