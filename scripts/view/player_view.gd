@@ -199,6 +199,11 @@ func _cue_mag() -> void:
 func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain: float, moving: bool) -> bool:
 	if _skin == null or _skin.sheet == null or _anim.is_empty():
 		return false
+	# Crouch sheets cover idle, aim, fire, and reload. A step with no target
+	# still plays the skin's walk cycle.
+	var kind := _hold_kind(player, traveling, has_target, remain)
+	if kind != "walk" and _pose_hold(kind, moving, player):
+		return true
 	var cell: Array = _anim.get("cell", [])
 	var frames: Array = _anim.get("frames", [])
 	if cell.size() < 2 or frames.is_empty():
@@ -225,6 +230,51 @@ func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain:
 	_rig.position = Vector2(0.0, bob)
 	_rig.rotation = 0.0
 	_place_guns(frames[index], cell_w, cell_h)
+	_frame = index
+	return true
+
+
+func _hold_kind(player: PlayerState, traveling: bool, has_target: bool, remain: float) -> String:
+	if _reloading:
+		return "reload"
+	# Shooting plants the crouch even while the feet are still stepping.
+	if has_target and player.active:
+		var above := float(_anim.get("clips", {}).get("shoot", {}).get("above", 0.72))
+		if remain > above:
+			return "fire"
+		return "aim"
+	if traveling:
+		return "walk"
+	return "idle"
+
+
+func _pose_hold(kind: String, moving: bool, player: PlayerState) -> bool:
+	var hold := HoldBank.hold_id(_weapon_id)
+	var tex := HoldBank.pose_texture(hold)
+	if tex == null:
+		return false
+	var cell := HoldBank.cell()
+	var index := HoldBank.clip_index(kind)
+	var rect := Rect2(index * cell.x, 0.0, cell.x, cell.y)
+	var feet_y := float(HoldBank.doc().get("feet_y", cell.y))
+	var stand_top := float(HoldBank.doc().get("stand_top", 0.0))
+	var body := maxf(feet_y - stand_top, 1.0)
+	_sprite.texture = tex
+	_sprite.region_enabled = true
+	_sprite.region_rect = rect
+	_sprite.centered = true
+	_sprite.offset = Vector2(cell.x * 0.5 - HoldBank.anchor_x(index), cell.y * 0.5 - feet_y)
+	_hands.visible = false
+	for slot in 2:
+		_guns[slot].visible = false
+		_mags[slot].visible = false
+	var fitted := _height / body
+	var bob := 0.0
+	if kind == "idle" and moving:
+		bob = -absf(sin(player.x * 0.09)) * 0.8
+	_rig.scale = Vector2(fitted, fitted)
+	_rig.position = Vector2(0.0, bob)
+	_rig.rotation = 0.0
 	_frame = index
 	return true
 

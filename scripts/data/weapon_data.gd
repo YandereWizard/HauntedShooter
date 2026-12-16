@@ -4,6 +4,8 @@ class_name WeaponData
 ## Fixed stats for one gun. Firing is automatic; there is no manual trigger.
 
 @export var id: String = ""
+## Pose family. The sheets, grips, and the full list live in hold_types.json.
+@export var hold_type: String = ""
 @export var display_name: String = ""
 @export var damage: float = 10.0
 ## Close-range fire rate. Far targets use [member far_rate_scale].

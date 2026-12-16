@@ -1,0 +1,166 @@
+{
+  "cell": [800, 1000],
+  "feet_y": 944,
+  "stand_top": 88,
+  "anchors_x": [403, 430, 426, 425],
+  "clips": {
+    "idle": 0,
+    "aim": 1,
+    "fire": 2,
+    "reload": 3
+  },
+  "notes": "Four hold types. Sheets are 2x renders of the source SVGs (fishnet pattern fills survive rsvg; Godot's SVG import does not). Frames: standing idle, one-knee aim, crouched fire, crouched reload. Feet sit on y=944 in every frame, and anchors_x is the hip so standing and crouch share a screen point. Walk still uses the skin sheet in defender_anims.json. Guns are baked into the sheets. The old weapon sprites are chunky pixel art with an orange fringe, so they are not overlaid; every gun in a hold type shows that type's reference gun. Projectiles and impacts use assets/art/fx. A spread (shotgun pellets, blunderbuss cone, tesla chain) spawns one impact, not one per pellet.",
+  "types": {
+    "pistol": {
+      "sheet": "res://assets/art/characters/holds/pistol.png",
+      "label": "One-handed sidearm, arm extended.",
+      "reference": "starter_pistol"
+    },
+    "smg": {
+      "sheet": "res://assets/art/characters/holds/smg.png",
+      "label": "Two-handed gun at the chest. Rifle, shotgun, blunderbuss, coil, and stake crossbow use this pose.",
+      "reference": "smg"
+    },
+    "shoulder": {
+      "sheet": "res://assets/art/characters/holds/pumpkin.png",
+      "label": "Both hands on a weapon braced at the shoulder.",
+      "reference": "pumpkin"
+    },
+    "censer": {
+      "sheet": "res://assets/art/characters/holds/censer.png",
+      "label": "Swinging chain, censer low in front.",
+      "reference": "censer"
+    }
+  },
+  "fx": {
+    "pistol": {
+      "texture": "res://assets/art/fx/fx_pistol.png",
+      "cell": 256,
+      "frames": 4,
+      "projectile_frames": [0],
+      "impact_frames": [1, 2, 3],
+      "nose_x": 217,
+      "projectile_scale": 0.18,
+      "impact_scale": 0.4,
+      "impact_life": 0.26
+    },
+    "smg": {
+      "texture": "res://assets/art/fx/fx_smg.png",
+      "cell": 256,
+      "frames": 3,
+      "projectile_frames": [0],
+      "impact_frames": [1, 2],
+      "nose_x": 212,
+      "projectile_scale": 0.14,
+      "impact_scale": 0.32,
+      "impact_life": 0.18
+    },
+    "pumpkin": {
+      "texture": "res://assets/art/fx/fx_pumpkin.png",
+      "cell": 256,
+      "frames": 6,
+      "projectile_frames": [0, 1],
+      "impact_frames": [2, 3, 4, 5],
+      "nose_x": 128,
+      "projectile_scale": 0.26,
+      "impact_scale": 0.58,
+      "impact_life": 0.45
+    },
+    "censer": {
+      "texture": "res://assets/art/fx/fx_censer.png",
+      "cell": 256,
+      "frames": 5,
+      "projectile_frames": [0, 1],
+      "splash_frame": 2,
+      "ground_frames": [3, 4],
+      "nose_x": 210,
+      "projectile_scale": 0.22,
+      "impact_scale": 0.36,
+      "impact_life": 0.9
+    }
+  },
+  "weapons": {
+    "starter_pistol": {
+      "hold": "pistol",
+      "fx": "pistol",
+      "tint": [1, 1, 1],
+      "projectile": true,
+      "impact": "each"
+    },
+    "revolver": {
+      "hold": "pistol",
+      "fx": "pistol",
+      "tint": [0.78, 0.88, 1],
+      "projectile": true,
+      "impact": "each"
+    },
+    "smg": {
+      "hold": "smg",
+      "fx": "smg",
+      "tint": [1, 1, 1],
+      "projectile": true,
+      "impact": "each"
+    },
+    "rifle": {
+      "hold": "smg",
+      "fx": "smg",
+      "tint": [1, 0.78, 0.52],
+      "projectile": true,
+      "impact": "each",
+      "projectile_scale": 0.17
+    },
+    "shotgun": {
+      "hold": "smg",
+      "fx": "smg",
+      "tint": [1, 0.84, 0.58],
+      "projectile": true,
+      "impact": "one",
+      "projectile_scale": 0.09
+    },
+    "blunderbuss": {
+      "hold": "smg",
+      "fx": "smg",
+      "tint": [0.96, 0.95, 0.88],
+      "projectile": false,
+      "impact": "one"
+    },
+    "tesla": {
+      "hold": "smg",
+      "fx": "smg",
+      "tint": [0.62, 0.9, 1],
+      "projectile": false,
+      "impact": "one"
+    },
+    "crossbow": {
+      "hold": "smg",
+      "fx": "smg",
+      "tint": [0.9, 0.7, 0.46],
+      "projectile": true,
+      "impact": "each",
+      "projectile_scale": 0.2,
+      "why": "A stake crossbow is a long two-handed gun, same pose family as the rifle. It is not a one-handed sidearm. The round uses the SMG sheet, wood-tinted and a little larger."
+    },
+    "pumpkin": {
+      "hold": "shoulder",
+      "fx": "pumpkin",
+      "tint": [1, 1, 1],
+      "projectile": false,
+      "impact": "burst"
+    },
+    "organ": {
+      "hold": "shoulder",
+      "fx": "pumpkin",
+      "tint": [1, 0.94, 0.8],
+      "projectile": false,
+      "impact": "flash",
+      "why": "Shoulder pose with the launcher. The sound wave stays the organ's arcs. The hit is the pumpkin flash frame, tinted pale, not a tumbling gourd."
+    },
+    "censer": {
+      "hold": "censer",
+      "fx": "censer",
+      "tint": [1, 1, 1],
+      "projectile": false,
+      "impact": "ground"
+    }
+  }
+}

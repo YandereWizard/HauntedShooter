@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_weapon")
 id = "censer"
+hold_type = "censer"
 display_name = "Censer Flamer"
 damage = 12.0
 shots_per_second = 5

@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_weapon")
 id = "organ"
+hold_type = "shoulder"
 display_name = "Pipe Organ Cannon"
 damage = 55.0
 shots_per_second = 1.0

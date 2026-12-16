@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_weapon")
 id = "pumpkin"
+hold_type = "shoulder"
 display_name = "Pumpkin Launcher"
 damage = 150.0
 shots_per_second = 0.8

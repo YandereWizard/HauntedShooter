@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_weapon")
 id = "tesla"
+hold_type = "smg"
 display_name = "Tesla Coil"
 damage = 52.0
 shots_per_second = 2.0

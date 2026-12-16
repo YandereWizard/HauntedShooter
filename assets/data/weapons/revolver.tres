@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_weapon")
 id = "revolver"
+hold_type = "pistol"
 display_name = "Silver Revolver"
 damage = 54.0
 shots_per_second = 1.6

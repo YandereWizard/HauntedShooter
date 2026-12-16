@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_weapon")
 id = "shotgun"
+hold_type = "smg"
 display_name = "Coffin Shotgun"
 damage = 20.0
 shots_per_second = 0.9
