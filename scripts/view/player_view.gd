@@ -309,8 +309,19 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 	var aim: Array = pose.get("grip", [0, 0])
 	var angle := deg_to_rad(float(pose.get("angle", 0.0)))
 	var at := Vector2(float(aim[0]) - anchor, float(aim[1]) - feet_y)
+	if _weapon_id == "crossbow" and index > 0:
+		# The bolt sits above the grip, so the SMG angle leaves it cocked up
+		# across her body. Match the rifle's aim and keep the butt on the shoulder.
+		var fitted := _crossbow_on_rifle_aim(angle, grip, muzzle, at, spec)
+		angle = fitted.x
+		at = Vector2(fitted.y, fitted.z)
+	elif _weapon_id == "censer":
+		# The chain has to stay in the fist. A kick pulls it off the hand, and the
+		# crouch thrust at the authored angle drops the bowl behind the rail.
+		if kind == "fire":
+			angle = deg_to_rad(4.0)
 	var barrel := (muzzle - grip).rotated(angle)
-	var kick := HoldBank.recoil_px(kind)
+	var kick := 0.0 if _weapon_id == "censer" else HoldBank.recoil_px(kind)
 	if kick > 0.0 and barrel.length_squared() > 1.0:
 		at -= barrel.normalized() * kick
 	var gun := _guns[0]
@@ -340,6 +351,21 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 	_flash.position = muzzle_at
 	_flash.rotation = angle
 	_flash.visible = true
+
+
+func _crossbow_on_rifle_aim(pose_angle: float, grip: Vector2, muzzle: Vector2, hand: Vector2, spec: Dictionary) -> Vector3:
+	var rifle := HoldBank.gun_spec("rifle")
+	if rifle.is_empty() or not spec.has("butt") or not rifle.has("butt"):
+		return Vector3(pose_angle, hand.x, hand.y)
+	var rifle_grip := Vector2(float(rifle["grip"][0]), float(rifle["grip"][1]))
+	var rifle_muzzle := Vector2(float(rifle["muzzle"][0]), float(rifle["muzzle"][1]))
+	var rifle_butt := Vector2(float(rifle["butt"][0]), float(rifle["butt"][1]))
+	var butt := Vector2(float(spec["butt"][0]), float(spec["butt"][1]))
+	var aim := (rifle_muzzle - rifle_grip).angle() + pose_angle
+	var rotation := aim - (muzzle - grip).angle()
+	var shoulder := (rifle_butt - rifle_grip).rotated(pose_angle)
+	var placed := hand + shoulder - (butt - grip).rotated(rotation)
+	return Vector3(rotation, placed.x, placed.y)
 
 
 func _hide_hold_flash() -> void:
