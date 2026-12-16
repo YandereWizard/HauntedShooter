@@ -2831,9 +2831,9 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 		return "tesla price, unlock, or respec drifted"
 	if weapon.range_slowdown:
 		return "tesla should keep its close fire rate at range"
-	if not is_equal_approx(weapon.damage, 22.0) or not is_equal_approx(weapon.shots_per_second, 2.0):
+	if not is_equal_approx(weapon.damage, 52.0) or not is_equal_approx(weapon.shots_per_second, 2.0):
 		return "tesla damage or fire rate drifted"
-	if weapon.magazine_size != 40 or not is_equal_approx(weapon.reload_seconds, 2.2):
+	if weapon.magazine_size != 5 or not is_equal_approx(weapon.reload_seconds, 3.5) or not is_equal_approx(weapon.idle_reload_seconds, 3.2):
 		return "tesla magazine or recharge drifted"
 	if weapon.slot != 4:
 		return "tesla should sort after the SMG"
@@ -2970,12 +2970,13 @@ func _check_tesla_arcs(db: ContentDB, weapon: WeaponData) -> String:
 	if player.ammo != ammo - 1:
 		return "an arc did not spend 1 charge"
 	var hits := _tesla_hits(sim)
-	if not _tesla_near(float(hits.get(1, -1.0)), 22.0):
-		return "first target took %.2f, wanted 22" % float(hits.get(1, -1.0))
-	if not _tesla_near(float(hits.get(2, -1.0)), 15.4):
-		return "second chain took %.2f, wanted 15.4" % float(hits.get(2, -1.0))
-	if not _tesla_near(float(hits.get(3, -1.0)), 11.0):
-		return "third chain took %.2f, wanted 11" % float(hits.get(3, -1.0))
+	var base := weapon.damage
+	if not _tesla_near(float(hits.get(1, -1.0)), base * TeslaGun.FALLOFF[0]):
+		return "first target took %.2f, wanted %.1f" % [float(hits.get(1, -1.0)), base]
+	if not _tesla_near(float(hits.get(2, -1.0)), base * TeslaGun.FALLOFF[1]):
+		return "second chain took %.2f, wanted %.1f" % [float(hits.get(2, -1.0)), base * TeslaGun.FALLOFF[1]]
+	if not _tesla_near(float(hits.get(3, -1.0)), base * TeslaGun.FALLOFF[2]):
+		return "third chain took %.2f, wanted %.1f" % [float(hits.get(3, -1.0)), base * TeslaGun.FALLOFF[2]]
 	if hits.has(4) or hits.has(5) or spare.hp < 99.0:
 		return "a far body or a friendly took a chain hit"
 	var arc_event := _tesla_event(sim, "tesla_arc")
@@ -2995,15 +2996,15 @@ func _check_tesla_arcs(db: ContentDB, weapon: WeaponData) -> String:
 	sim.enemies.append(fourth)
 	TeslaGun._fire_arc(sim, player, weapon, foes[0], 0.0, false)
 	hits = _tesla_hits(sim)
-	if not hits.has(6) or not _tesla_near(float(hits.get(6, -1.0)), 8.8):
+	if not hits.has(6) or not _tesla_near(float(hits.get(6, -1.0)), weapon.damage * TeslaGun.FALLOFF[3]):
 		return "Arc Welder did not add the fourth hop (%.2f)" % float(hits.get(6, -1.0))
 	_tesla_clean(sim, player)
 	sim.enemies = [_tesla_foe(1, muzzle.x, 760.0, "regular_zombie", 100.0)]
 	player.gun_ranks["tesla_a3_fork_conductive"] = 1
 	TeslaGun._fire_arc(sim, player, weapon, sim.enemies[0], 0.0, false)
 	hits = _tesla_hits(sim)
-	if not _tesla_near(float(hits.get(1, -1.0)), 26.4):
-		return "conductive zap took %.2f, wanted 26.4" % float(hits.get(1, -1.0))
+	if not _tesla_near(float(hits.get(1, -1.0)), weapon.damage * (1.0 + TeslaGun.CONDUCT_BONUS)):
+		return "conductive zap took %.2f, wanted %.1f" % [float(hits.get(1, -1.0)), weapon.damage * (1.0 + TeslaGun.CONDUCT_BONUS)]
 	var marked: EnemyState = sim.enemies[0]
 	var before_hp := marked.hp
 	sim.hurt_enemy(marked, 10.0, player.id, sim._body_center(marked))
@@ -3029,14 +3030,15 @@ func _check_tesla_arcs(db: ContentDB, weapon: WeaponData) -> String:
 	var outside := _tesla_foe(3, muzzle.x, 1100.0, "regular_zombie", 200.0)
 	sim.enemies = [dumped, close, outside]
 	player.gun_ranks["tesla_a2_capacitor"] = 1
-	player.ammo = 40
+	player.ammo = weapon.magazine_size
 	TeslaGun._fire_arc(sim, player, weapon, dumped, 1.0, true)
 	hits = _tesla_hits(sim)
-	if not _tesla_near(float(hits.get(1, -1.0)), 55.0):
-		return "dump hit was %.2f, wanted 55" % float(hits.get(1, -1.0))
-	if not _tesla_near(float(hits.get(2, -1.0)), 38.5):
-		return "dump chain was %.2f, wanted 38.5" % float(hits.get(2, -1.0))
-	if hits.has(3) or player.ammo != 35:
+	var dumped_hit := weapon.damage * TeslaGun.DUMP_MULT
+	if not _tesla_near(float(hits.get(1, -1.0)), dumped_hit):
+		return "dump hit was %.2f, wanted %.1f" % [float(hits.get(1, -1.0)), dumped_hit]
+	if not _tesla_near(float(hits.get(2, -1.0)), dumped_hit * TeslaGun.DUMP_HOP):
+		return "dump chain was %.2f, wanted %.1f" % [float(hits.get(2, -1.0)), dumped_hit * TeslaGun.DUMP_HOP]
+	if hits.has(3) or player.ammo != weapon.magazine_size - TeslaGun.DUMP_COST:
 		return "dump hit the outer body or spent the wrong charge"
 	if not bool(_tesla_event(sim, "tesla_arc").get("thick", false)):
 		return "dump bolt was not marked thick"
@@ -3046,26 +3048,26 @@ func _check_tesla_arcs(db: ContentDB, weapon: WeaponData) -> String:
 		crowd.append(_tesla_foe(20 + i, muzzle.x, 700.0 + float(i) * 80.0, "regular_zombie", 80.0))
 	sim.enemies = crowd
 	player.gun_ranks["tesla_a4_super"] = 1
-	TeslaGun.set_arcs(sim, player.id, 9)
+	TeslaGun.set_arcs(sim, player.id, TeslaGun.OVERLOAD_EVERY - 1)
 	TeslaGun._fire_arc(sim, player, weapon, crowd[0], 0.0, false)
-	if int(TeslaGun.snapshot(sim)["arcs"].get(str(player.id), 0)) != 10:
-		return "overload counter did not land on the 10th arc"
+	if int(TeslaGun.snapshot(sim)["arcs"].get(str(player.id), 0)) != TeslaGun.OVERLOAD_EVERY:
+		return "overload counter did not land on arc %d" % TeslaGun.OVERLOAD_EVERY
 	var overloaded: Dictionary = _tesla_event(sim, "tesla_arc")
 	if not bool(overloaded.get("overload", false)) or str(overloaded.get("sound", "")) != "thunder":
-		return "the 10th arc did not overload"
+		return "the overload arc did not overload"
 	hits = _tesla_hits(sim)
 	if hits.size() != 6:
 		return "overload reached %d of 6 clustered enemies" % hits.size()
 	for id in hits.keys():
-		if not _tesla_near(float(hits[id]), 22.0):
+		if not _tesla_near(float(hits[id]), weapon.damage):
 			return "overload falloff still dropped (enemy %s took %.2f)" % [str(id), float(hits[id])]
 	_tesla_clean(sim, player)
 	sim.enemies = [_tesla_foe(1, muzzle.x, 780.0, "regular_zombie", 100.0)]
 	player.gun_ranks["tesla_b2_ball"] = 1
-	TeslaGun.set_arcs(sim, player.id, 7)
+	TeslaGun.set_arcs(sim, player.id, TeslaGun.BALL_EVERY - 1)
 	TeslaGun._fire_arc(sim, player, weapon, sim.enemies[0], 0.0, false)
 	if TeslaGun.balls(sim).size() != 1:
-		return "the 8th arc did not leave ball lightning"
+		return "arc %d did not leave ball lightning" % TeslaGun.BALL_EVERY
 	var snap := TeslaGun.snapshot(sim)
 	var copy := _fresh(db, 1)
 	TeslaGun.apply(copy, snap)
@@ -3108,7 +3110,7 @@ func _check_tesla_arcs(db: ContentDB, weapon: WeaponData) -> String:
 func _tesla_clean(sim: GameSimulation, player: PlayerState) -> void:
 	TeslaGun.reset(sim)
 	player.gun_ranks.clear()
-	player.ammo = 40
+	player.ammo = 5
 	player.cooldown = 0.0
 	sim.events.clear()
 
@@ -3116,12 +3118,12 @@ func _tesla_clean(sim: GameSimulation, player: PlayerState) -> void:
 func _arm_tesla(sim: GameSimulation) -> PlayerState:
 	var player := sim.players[0]
 	player.owned_weapons = ["starter_pistol", "tesla"]
-	player.ammo_by_gun["tesla"] = 40
+	player.ammo_by_gun["tesla"] = 5
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
 	sim.pending_level_ups = 0
 	sim.command_equip(player.id, "tesla")
-	player.ammo = 40
+	player.ammo = 5
 	player.cooldown = 0.0
 	player.reload_left = 0.0
 	player.reload_duration = 0.0

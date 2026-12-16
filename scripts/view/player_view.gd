@@ -172,7 +172,21 @@ func _draw() -> void:
 		_draw_reticle(_muzzle_local(), _aim_target - position)
 	if _reloading and not _show_tags:
 		# Solo has no name tag, so the bar keeps its spot just above the hair.
-		_draw_reload(Rect2(-20.0, -_height - 14.0, 40.0, 6.0))
+		# The coil's recharge is long enough that the word has to be readable.
+		if _weapon_id == "tesla":
+			var caption_top := -_height - 36.0
+			var bar_top := -_height - 18.0
+			# The porch sits against the top of the frame, so a caption drawn
+			# above the hair can leave the screen. Drop both until the word fits.
+			var screen_top := (get_global_transform_with_canvas() * Vector2(0.0, caption_top)).y
+			if screen_top < 3.0:
+				var shift := 3.0 - screen_top
+				caption_top += shift
+				bar_top += shift
+			_draw_reload_caption("RECHARGE", caption_top)
+			_draw_reload(Rect2(-36.0, bar_top, 72.0, 8.0))
+		else:
+			_draw_reload(Rect2(-20.0, -_height - 14.0, 40.0, 6.0))
 	_draw_tags()
 	if _sprite.texture == null:
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
@@ -203,11 +217,20 @@ func _draw_reticle(muzzle: Vector2, aim: Vector2) -> void:
 	draw_circle(aim, 2.4, ink)
 
 
+func _draw_reload_caption(text: String, top: float) -> void:
+	var font := ThemeDB.fallback_font
+	var size := 16
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var baseline := top + font.get_ascent(size)
+	_draw_outlined(font, Vector2(-width * 0.5, baseline), text, size, Color("D6F4FF"))
+
+
 func _draw_reload(bar: Rect2) -> void:
 	draw_rect(bar, Color(0.12, 0.08, 0.06, 0.9), true)
 	var fill := bar
 	fill.size.x = bar.size.x * _reload_ratio
-	draw_rect(fill, Color("F0D48A"), true)
+	var ink := Color("7EE0FF") if _weapon_id == "tesla" else Color("F0D48A")
+	draw_rect(fill, ink, true)
 	draw_rect(bar, Color("E7D3A1"), false, 1.0)
 
 func _draw_tags() -> void:

@@ -374,6 +374,16 @@ func _place_tip() -> void:
 		pos = cleared
 		if side == "right" or side == "left":
 			bubble.pointer_at = clampf(aim.y - pos.y, 20.0, size.y - 20.0)
+		# Parked above the row, so point down at the info mark instead of sideways into the sky.
+		if pos.y + size.y <= card.position.y - 24.0 and (side == "right" or side == "left"):
+			var above_size := Vector2(panel.x, panel.y + pointer)
+			var above_y := clampf(minf(pos.y, card.position.y - gap - above_size.y), view.position.y + margin, maxf(view.position.y + margin, view.end.y - margin - above_size.y))
+			var above := Rect2(Vector2(pos.x, above_y), above_size)
+			if not above.intersects(card.grow(-2.0)) and not _hits_other_card(above):
+				side = "above"
+				pos = above.position
+				size = above_size
+				bubble.pointer_at = clampf(aim.x - pos.x, 20.0, size.x - 20.0)
 	bubble.side = side
 	bubble.size = size
 	_seat_tip_text(bubble, side)
@@ -385,16 +395,40 @@ func _clear_of_cards(rect: Rect2, own: Rect2) -> Vector2:
 	if not _hits_other_card(rect):
 		return rect.position
 	var view := get_viewport().get_visible_rect()
+	var floor_y := view.position.y + 12.0
 	var limit := view.end.y - 12.0 - rect.size.y
-	var y := rect.position.y
-	while y < limit:
-		y += 8.0
+	var best := rect.position
+	var best_score := -1.0e20
+	var y := floor_y
+	while y <= limit:
 		var moved := Rect2(Vector2(rect.position.x, y), rect.size)
-		if moved.intersects(own.grow(-2.0)):
+		if moved.intersects(own.grow(-2.0)) or _hits_other_card(moved):
+			y += 8.0
 			continue
-		if y >= view.position.y + 12.0 and not _hits_other_card(moved):
-			return moved.position
-	return rect.position
+		# Leave room for the line of text that sits just above the next card.
+		# A snug slot would cover "Holster" even though it misses the card.
+		var gap := _space_below(moved)
+		var score := (200000.0 if gap >= 48.0 else 0.0) - absf(y - rect.position.y)
+		if score > best_score:
+			best_score = score
+			best = moved.position
+		y += 8.0
+	return best
+
+
+func _space_below(rect: Rect2) -> float:
+	var nearest := 4000.0
+	var node: Node = get_tree().root
+	var pending: Array[Node] = [node]
+	while not pending.is_empty():
+		var current: Node = pending.pop_back()
+		if current is ShopCard and current != self:
+			var other := (current as Control).get_global_rect()
+			if other.size.x > 2.0 and other.position.y >= rect.end.y - 1.0 and rect.intersects(Rect2(other.position.x, rect.position.y, other.size.x, 4000.0)):
+				nearest = minf(nearest, other.position.y - rect.end.y)
+		for child in current.get_children():
+			pending.append(child)
+	return nearest
 
 
 func _hits_other_card(rect: Rect2) -> bool:

@@ -3,6 +3,9 @@ extends CanvasLayer
 var _house_bar: ProgressBar
 var _house_label: Label
 var _ammo_label: Label
+var _reload_bar: ProgressBar
+var _reload_label: Label
+var _reload_tint := ""
 var _holster_label: Label
 var _shown_weapon := ""
 var _swap_flash := 0.0
@@ -144,12 +147,14 @@ func refresh(sim: GameSimulation) -> void:
 		shooter = sim.players[0]
 	if shooter == null:
 		_ammo_label.text = "0 / ∞"
+		_show_reload(false, 0.0, "")
 		_holster_label.text = ""
 		_coins_label.text = "Coins  0"
 	else:
 		var gun: WeaponData = sim.weapons.get(shooter.weapon_id)
 		var gun_name := gun.display_name if gun != null else "Gun"
-		_ammo_label.text = "%s   %d / ∞" % [gun_name, shooter.ammo]
+		_ammo_label.text = _ammo_line(sim, shooter, gun, gun_name)
+		_show_reload_for(shooter)
 		_holster_label.text = _holster_line(sim, shooter)
 		if shooter.weapon_id != _shown_weapon:
 			if _shown_weapon != "":
@@ -228,9 +233,20 @@ func _build_top_bar() -> void:
 	_house_bar.custom_minimum_size = Vector2(196, 10)
 	_house_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(_house_bar)
-	_ammo_label = _label("8 / ∞", 20)
+	_ammo_label = _label("8 / 8", 20)
 	_ammo_label.add_theme_color_override("font_color", Color("F0D48A"))
 	left.add_child(_ammo_label)
+	_reload_bar = _bar(Color("7EE0FF"))
+	_paint_reload_bar(true)
+	_reload_bar.custom_minimum_size = Vector2(220, 14)
+	_reload_bar.max_value = 100.0
+	_reload_bar.value = 0.0
+	_reload_bar.visible = false
+	_reload_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(_reload_bar)
+	_reload_label = _label("", 18, Color("D6F4FF"))
+	_reload_label.visible = false
+	left.add_child(_reload_label)
 	_holster_label = _label("", 16, Color("B7A88A"))
 	left.add_child(_holster_label)
 	_level_label = _label("Lv 1    0 / 45", 20, Color("F6E7C8"))
@@ -1162,6 +1178,39 @@ func _fit_center(panel: Control) -> void:
 	panel.offset_top = -min_size.y * 0.5
 	panel.offset_bottom = min_size.y * 0.5
 
+func _ammo_line(sim: GameSimulation, shooter: PlayerState, gun: WeaponData, gun_name: String) -> String:
+	var mag := sim.magazine_size(shooter, gun) if gun != null else 0
+	if mag > 0:
+		return "%s   %d / %d" % [gun_name, mini(shooter.ammo, mag), mag]
+	return "%s   %d / ∞" % [gun_name, shooter.ammo]
+
+
+func _show_reload_for(shooter: PlayerState) -> void:
+	var reloading := shooter.reload_duration > 0.0 and shooter.reload_left > 0.0
+	if not reloading:
+		_show_reload(false, 0.0, "")
+		return
+	var ratio := clampf(1.0 - shooter.reload_left / shooter.reload_duration, 0.0, 1.0)
+	var coil := shooter.weapon_id == "tesla"
+	var tint := "tesla" if coil else "gun"
+	if tint != _reload_tint and _reload_bar != null:
+		_reload_tint = tint
+		_paint_reload_bar(coil)
+	var verb := "Recharging" if coil else "Reloading"
+	_show_reload(true, ratio, "%s  %.1fs" % [verb, shooter.reload_left])
+
+
+func _show_reload(showing: bool, ratio: float, caption: String) -> void:
+	if _reload_bar == null or _reload_label == null:
+		return
+	_reload_bar.visible = showing
+	_reload_label.visible = showing
+	if not showing:
+		return
+	_reload_bar.value = ratio * 100.0
+	_reload_label.text = caption
+
+
 func _holster_line(sim: GameSimulation, shooter: PlayerState) -> String:
 	if shooter.loadout.size() < 2:
 		return "Empty"
@@ -1206,11 +1255,17 @@ func _bar(fill: Color) -> ProgressBar:
 	_paint_bar(bar, fill)
 	return bar
 
-func _paint_bar(bar: ProgressBar, fill: Color) -> void:
+func _paint_reload_bar(coil: bool) -> void:
+	# The night sky is the same brown as the house meter's track, so a partial
+	# recharge needs a lighter track or the empty part disappears.
+	_paint_bar(_reload_bar, Color("7EE0FF") if coil else Color("F0D48A"), Color("D5E8F4"), Color("F3E2B8"), 2)
+
+
+func _paint_bar(bar: ProgressBar, fill: Color, track: Color = Color(0.16, 0.12, 0.1, 0.78), border: Color = Color(0.91, 0.83, 0.65, 0.75), border_width: int = 1) -> void:
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.16, 0.12, 0.1, 0.78)
-	back.border_color = Color(0.91, 0.83, 0.65, 0.75)
-	back.set_border_width_all(1)
+	back.bg_color = track
+	back.border_color = border
+	back.set_border_width_all(border_width)
 	back.set_corner_radius_all(7)
 	var front := StyleBoxFlat.new()
 	front.bg_color = fill
