@@ -1,0 +1,131 @@
+{
+ "canvas": [
+  256,
+  256
+ ],
+ "layer_order_back_to_front": [
+  "arm_back_upper",
+  "arm_back_lower",
+  "torso",
+  "head",
+  "gun",
+  "arm_front_upper",
+  "arm_front_lower"
+ ],
+ "poses": {
+  "standing": {
+   "cell_x_offset": 0,
+   "arm_front": {
+    "shoulder_pivot": [
+     116,
+     101
+    ],
+    "elbow_pivot": [
+     121.7,
+     130.4
+    ],
+    "hand_grip": [
+     150,
+     124
+    ],
+    "upper_rest_angle": 79.0,
+    "lower_rest_angle": -12.8
+   },
+   "arm_back": {
+    "shoulder_pivot": [
+     136,
+     102
+    ],
+    "elbow_pivot": [
+     145.6,
+     130.4
+    ],
+    "hand_grip": [
+     173.2,
+     121.7
+    ],
+    "upper_rest_angle": 71.4,
+    "lower_rest_angle": -17.6
+   },
+   "gun": {
+    "name": "smg",
+    "attached_to": "arm_front_lower",
+    "grip": [
+     150,
+     124
+    ],
+    "angle": 0,
+    "foregrip": [
+     173.2,
+     121.7
+    ],
+    "muzzle": [
+     190.0,
+     114.1
+    ],
+    "scale_vs_guns_svg": 0.475
+   },
+   "head_pivot": [
+    131,
+    94
+   ]
+  },
+  "crouched": {
+   "cell_x_offset": 256,
+   "arm_front": {
+    "shoulder_pivot": [
+     122,
+     138
+    ],
+    "elbow_pivot": [
+     126.0,
+     167.7
+    ],
+    "hand_grip": [
+     154,
+     160
+    ],
+    "upper_rest_angle": 82.2,
+    "lower_rest_angle": -15.5
+   },
+   "arm_back": {
+    "shoulder_pivot": [
+     142,
+     140
+    ],
+    "elbow_pivot": [
+     149.9,
+     168.9
+    ],
+    "hand_grip": [
+     177.3,
+     159.3
+    ],
+    "upper_rest_angle": 74.6,
+    "lower_rest_angle": -19.4
+   },
+   "gun": {
+    "name": "smg",
+    "attached_to": "arm_front_lower",
+    "grip": [
+     154,
+     160
+    ],
+    "angle": 4,
+    "foregrip": [
+     177.3,
+     159.3
+    ],
+    "muzzle": [
+     194.6,
+     153.0
+    ],
+    "scale_vs_guns_svg": 0.475
+   },
+   "head_pivot": [
+    138,
+    131
+   ]
+  }
+ }
+}

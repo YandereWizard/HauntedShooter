@@ -42,6 +42,14 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 		Net.show_fps = on
 		Net.save_settings()
 	))
+	box.add_child(_check("Play as the Survivor", Net.play_survivor, func(on: bool) -> void:
+		Net.play_survivor = on
+		Net.save_settings()
+	))
+	var survivor_note := UiKit.label("Draws you as the groundskeeper on this machine. The goth girl stays the default.", 18, Color("CDB892"))
+	survivor_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	survivor_note.custom_minimum_size = Vector2(440, 0)
+	box.add_child(survivor_note)
 	var testing := _check("Testing", Net.testing, func(on: bool) -> void:
 		Net.set_testing(on)
 	)

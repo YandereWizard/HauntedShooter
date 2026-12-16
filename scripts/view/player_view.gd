@@ -42,6 +42,14 @@ var _catalog: DefenderCatalog
 var _anim: Dictionary = {}
 var _gun_defs: Dictionary = {}
 var _frame := -1
+var _survivor: SurvivorRig
+## Local cosmetic. The battlefield sets this for the local defender only.
+var play_survivor := false
+## Capture poses. aim_override is degrees; NAN means aim from the target.
+var aim_override := NAN
+var pose_override := ""
+var walk_frame := -1
+var _face := 1.0
 
 static var _shared_anim: Dictionary = {}
 static var _shared_guns: Dictionary = {}
@@ -136,7 +144,8 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	else:
 		_apply_inactive()
 	_use_weapon(player.weapon_id)
-	var step := absf(player.x - _last_x)
+	var prev_x := _last_x
+	var step := absf(player.x - prev_x)
 	var moving := player.active and step > 0.35 and step < 40.0
 	_last_x = player.x
 	position = Vector2(player.x, sim.config.player_feet_y)
@@ -182,8 +191,14 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 			# Kept so the reticle heat still tracks a shot that is about to fire.
 			_aim_raise = (1.0 - aim_scale) * (1.0 - shot_remain)
 			_show_aim = _aim_raise > 0.03
-	if not _pose_sheet(player, traveling, target != null, shot_remain, moving):
-		_pose_legacy(traveling, target != null, moving)
+	if _survivor_on():
+		_pose_survivor(player, target, traveling, shot_remain, prev_x)
+	else:
+		if _survivor != null:
+			_survivor.visible = false
+		_rig.visible = true
+		if not _pose_sheet(player, traveling, target != null, shot_remain, moving):
+			_pose_legacy(traveling, target != null, moving)
 	queue_redraw()
 
 
@@ -380,6 +395,8 @@ func _clip_frame(player: PlayerState, traveling: bool, has_target: bool, remain:
 	if traveling:
 		var walk: Dictionary = clips.get("walk", {})
 		var walk_frames: Array = walk.get("frames", [1, 2])
+		# Pixels per frame, not a clock. At 304 px/s this is 8.9 frames/s,
+		# down from 11.2 at 380, and the planted foot still covers one stride.
 		var stride := float(walk.get("stride", 34.0))
 		if walk_frames.is_empty():
 			return 0
@@ -461,7 +478,8 @@ func _pose_legacy(traveling: bool, has_target: bool, moving: bool) -> void:
 	if braced:
 		tex = _attack[0]
 	elif traveling and not _walk.is_empty():
-		tex = _walk[int(absf(_last_x) / 34.0) % _walk.size()]
+		var stride := float(_anim.get("clips", {}).get("walk", {}).get("stride", 34.0))
+		tex = _walk[int(absf(_last_x) / maxf(stride, 1.0)) % _walk.size()]
 	elif not _idle.is_empty():
 		tex = _idle[0]
 	elif not _walk.is_empty():
@@ -507,8 +525,60 @@ func _draw() -> void:
 		else:
 			_draw_reload(Rect2(-20.0, -_height - 14.0, 40.0, 6.0))
 	_draw_tags()
-	if _sprite.texture == null:
+	if _sprite.texture == null and (_survivor == null or not _survivor.visible):
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
+
+
+func _survivor_on() -> bool:
+	if OS.get_environment("HAUNTED_CHARACTER") == "survivor":
+		return true
+	return play_survivor
+
+
+func _pose_survivor(player: PlayerState, target: EnemyState, traveling: bool, remain: float, prev_x: float) -> void:
+	_rig.visible = false
+	if _survivor == null:
+		_survivor = SurvivorRig.new()
+		_survivor.z_as_relative = true
+		add_child(_survivor)
+	_survivor.visible = true
+	var kind := pose_override
+	if kind == "":
+		kind = _hold_kind(player, traveling, target != null, remain)
+	var crouched := kind == "crouch" or kind == "aim" or kind == "fire" or kind == "reload"
+	var walking := kind == "walk"
+	var firing := kind == "fire"
+	var facing := _face
+	if is_nan(aim_override):
+		if target != null:
+			facing = -1.0 if _aim_target.x < player.x - 4.0 else 1.0
+		elif absf(player.x - prev_x) > 0.35:
+			facing = -1.0 if player.x < prev_x else 1.0
+	_face = facing
+	var neutral := true
+	var aim := 0.0
+	if not is_nan(aim_override):
+		neutral = false
+		aim = clampf(deg_to_rad(aim_override), SurvivorRig.AIM_MIN, SurvivorRig.AIM_MAX)
+	elif target != null and not walking:
+		neutral = false
+		aim = _survivor_aim(facing, crouched)
+	var frame := -1
+	if walking:
+		frame = walk_frame if walk_frame >= 0 else int(absf(player.x) / SurvivorRig.STRIDE) % SurvivorRig.WALK_FRAMES
+	_survivor.pose(crouched, frame, aim, neutral, player.weapon_id, firing, facing, _height)
+	_hide_hold_flash()
+
+
+func _survivor_aim(facing: float, crouched: bool) -> float:
+	var fitted := _height / SurvivorRig.FIT_HEIGHT
+	var anchor := SurvivorRig.CROUCH_ANCHOR if crouched else SurvivorRig.ANCHOR_X
+	var feet := SurvivorRig.CROUCH_FEET if crouched else SurvivorRig.FEET_Y
+	var pivot := SurvivorRig.SHOULDER_CROUCH if crouched else SurvivorRig.SHOULDER_STAND
+	var shoulder := position + Vector2((pivot.x - anchor) * facing * fitted, (pivot.y - feet) * fitted)
+	var world_angle := (_aim_target - shoulder).angle()
+	var local_aim := world_angle if facing > 0.0 else -wrapf(world_angle - PI, -PI, PI)
+	return clampf(local_aim, SurvivorRig.AIM_MIN, SurvivorRig.AIM_MAX)
 
 func _muzzle_local() -> Vector2:
 	return Vector2(38.0 + _muzzle_forward, -_height * _muzzle_frac)

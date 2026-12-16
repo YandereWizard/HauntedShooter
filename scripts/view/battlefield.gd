@@ -158,6 +158,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_batch1_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "survivor" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_groundskeeper_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "holds" and not _online:
 		_capturing = true
 		_frame_window()
@@ -564,6 +568,7 @@ func _sync_views() -> void:
 			})
 			_players_root.add_child(avatar)
 			_player_views[player.id] = avatar
+		avatar.play_survivor = player.id == local_player_id and Net.play_survivor
 		avatar.sync(player, sim)
 		if _defenses != null:
 			_defenses.sync(sim)
@@ -2850,6 +2855,58 @@ func _stage_victory() -> void:
 	player.stat_best_streak = 18
 	player.stat_weapon_kills = {"smg": 420, "tesla": 260, "rifle": 132}
 	_sync_views()
+
+
+func _run_groundskeeper_capture() -> void:
+	# The aim cone would cover him. Don't write either flag back to disk.
+	ShotStyle.enabled = false
+	Net.play_survivor = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	sim.phase = GameSimulation.Phase.COMBAT
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.ammo = 30
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.cooldown = 0.0
+	player.swap_left = 0.0
+	sim.enemies.clear()
+	_sync_views()
+	var avatar: PlayerView = _player_views.get(player.id)
+	var guns := ["starter_pistol", "smg", "rifle"]
+	var aims := [["up", -40.0], ["level", 0.0], ["down", 50.0]]
+	for weapon_id in guns:
+		if not player.owned_weapons.has(weapon_id):
+			player.owned_weapons.append(weapon_id)
+		player.swap_left = 0.0
+		if not sim.command_equip(player.id, weapon_id, 0):
+			player.weapon_id = weapon_id
+			player.loadout = [weapon_id, ""]
+			player.active_slot = 0
+		player.swap_left = 0.0
+		player.cooldown = 0.0
+		var short := str(weapon_id).trim_prefix("starter_")
+		for pose_name in ["stand", "crouch"]:
+			for aim_row in aims:
+				avatar.pose_override = pose_name
+				avatar.aim_override = float(aim_row[1])
+				avatar.walk_frame = -1
+				_sync_views()
+				await RenderingServer.frame_post_draw
+				_crop_player("survivor_%s_%s_%s" % [short, pose_name, aim_row[0]], Rect2i(int(player.x) - 130, 0, 420, 280))
+	avatar.pose_override = "walk"
+	avatar.aim_override = NAN
+	avatar.walk_frame = 0
+	player.weapon_id = "smg"
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	_crop_player("survivor_walk", Rect2i(int(player.x) - 130, 0, 420, 280))
+	avatar.pose_override = ""
+	avatar.aim_override = NAN
+	avatar.walk_frame = -1
+	get_tree().quit()
 
 
 func _run_holds_capture() -> void:
