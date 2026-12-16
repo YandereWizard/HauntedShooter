@@ -39,8 +39,11 @@ RIM = (232, 214, 255, 255)
 
 # Gun-local offsets shared by every skin. +x is the barrel, +y is gun-down.
 # `support` is the fore hand on a two-handed gun. `dual` is the second pistol.
-SUPPORT = (86, 6)
-DUAL = (16, -50)
+# On the compact pistol's slide, and still on a long gun's receiver.
+SUPPORT = (46, -2)
+# Second pistol: left of the primary grip and a little higher, so each
+# arm reaches its own gun instead of crossing the chest.
+DUAL = (-58, -16)
 
 
 def _cos_sin(angle: float) -> tuple[float, float]:
@@ -74,22 +77,22 @@ def _pose(name: str, ox: float, oy: float, angle: float, sep: float, shift: tupl
 
 
 # Reload ends on the exact aim pose so the last frame snaps to ready.
-_AIM = _pose("aim", 78, 286, 18.0, 0, (0, 0), "brace")
+_AIM = _pose("aim", 136, 256, 18.0, 0, (0, 0), "brace")
 POSES = [
-    _pose("idle", 18, 268, 8.0, 0, (0, 0), "idle"),
-    _pose("walk_a", 22, 260, 9.0, 0, (6, -6), "walk_a"),
-    _pose("walk_b", 14, 276, 7.0, 0, (-6, 4), "walk_b"),
+    _pose("idle", 128, 246, 6.0, 0, (0, 0), "idle"),
+    _pose("walk_a", 132, 242, 8.0, 0, (6, -6), "walk_a"),
+    _pose("walk_b", 124, 250, 5.0, 0, (-6, 4), "walk_b"),
     _AIM,
-    _pose("shoot", 62, 278, 12.0, 0, (-2, -2), "brace"),
-    # Tilt down and in, with the mag clear of the gun, and keep the rifle muzzle
-    # above the sole. The last frame is the aim pose, copied below.
-    _pose("reload_0", 62, 290, 24.0, 0, (0, 1), "brace"),
-    _pose("reload_1", 44, 296, 30.0, 10, (0, 2), "brace"),
-    _pose("reload_2", 28, 300, 33.0, 40, (0, 2), "brace"),
-    _pose("reload_3", 18, 298, 34.0, 74, (0, 2), "brace"),
-    _pose("reload_4", 32, 296, 30.0, 26, (0, 1), "brace"),
-    _pose("reload_5", 52, 290, 24.0, 0, (0, 0), "brace"),
-    _pose("reload_6", 66, 288, 20.0, 0, (0, 0), "brace"),
+    _pose("shoot", 122, 248, 12.0, 0, (-2, -2), "brace"),
+    # Guns stay in front of the shoulders while the barrels tip down.
+    # The last frame is the aim pose, copied below.
+    _pose("reload_0", 132, 262, 24.0, 0, (0, 1), "brace"),
+    _pose("reload_1", 126, 268, 30.0, 10, (0, 2), "brace"),
+    _pose("reload_2", 120, 272, 33.0, 40, (0, 2), "brace"),
+    _pose("reload_3", 116, 270, 34.0, 74, (0, 2), "brace"),
+    _pose("reload_4", 124, 266, 30.0, 26, (0, 1), "brace"),
+    _pose("reload_5", 130, 260, 24.0, 0, (0, 0), "brace"),
+    _pose("reload_6", 134, 256, 20.0, 0, (0, 0), "brace"),
     _pose("aim_snap", _AIM["origin"][0] - CX, _AIM["origin"][1], _AIM["angle"], 0, (0, 0), "brace"),
 ]
 
@@ -172,15 +175,17 @@ def _shade(dest: np.ndarray, mask: np.ndarray, base: tuple[int, int, int, int], 
     lit = score / scale
     rgb = np.empty((xs.size, 3), dtype=np.uint8)
     rgb[:] = base[:3]
-    rgb[lit < -0.08] = shadow[:3]
-    rgb[lit > 0.42] = hi[:3]
+    rgb[lit < -0.06] = shadow[:3]
+    deep = tuple(max(0, int(channel * 0.62)) for channel in shadow[:3])
+    rgb[lit < -0.46] = deep
+    rgb[lit > 0.26] = hi[:3]
     dest[ys, xs, 0] = rgb[:, 0]
     dest[ys, xs, 1] = rgb[:, 1]
     dest[ys, xs, 2] = rgb[:, 2]
     dest[ys, xs, 3] = 255
 
 
-def _outline_and_rim(dest: np.ndarray) -> None:
+def _outline_and_rim(dest: np.ndarray, bands: int = 4) -> None:
     alpha = dest[:, :, 3] > 0
     eroded = alpha.copy()
     for _ in range(2):
@@ -197,7 +202,7 @@ def _outline_and_rim(dest: np.ndarray) -> None:
     # Moon rim on the upper-left silhouette. Wide enough to survive the downscale.
     band = alpha.copy()
     core = alpha.copy()
-    for _ in range(3):
+    for _ in range(bands):
         nxt = core.copy()
         nxt[1:, :] &= core[:-1, :]
         nxt[:-1, :] &= core[1:, :]
@@ -206,8 +211,15 @@ def _outline_and_rim(dest: np.ndarray) -> None:
         core = nxt
     band &= ~core
     clear = np.ones_like(alpha)
-    clear[4:, 4:] = ~alpha[:-4, :-4]
+    clear[bands:, bands:] = ~alpha[:-bands, :-bands]
     rim = band & clear
+    # Warm rim on the lower-right, where the porch light hits. Moon rim wins overlaps.
+    warm_clear = np.ones_like(alpha)
+    warm_clear[:-bands, :-bands] = ~alpha[bands:, bands:]
+    warm = band & warm_clear & ~rim
+    dest[warm, 0] = 255
+    dest[warm, 1] = 150
+    dest[warm, 2] = 78
     dest[rim, 0] = RIM[0]
     dest[rim, 1] = RIM[1]
     dest[rim, 2] = RIM[2]
@@ -261,7 +273,8 @@ def _elbow(shoulder: tuple[float, float], hand: tuple[float, float], l1: float, 
     mid = (shoulder[0] + ux * a, shoulder[1] + uy * a)
     e1 = (mid[0] + px * h, mid[1] + py * h)
     e2 = (mid[0] - px * h, mid[1] - py * h)
-    return e1 if e1[1] <= e2[1] else e2
+    # Sag the elbow. The high solution folded both arms across the chest.
+    return e1 if e1[1] >= e2[1] else e2
 
 
 def _wrist(elbow: tuple[float, float], hand: tuple[float, float], pull: float) -> tuple[float, float]:
@@ -287,8 +300,8 @@ def _boot(cx: float, sole: float, height: float) -> list[tuple[float, float]]:
 
 
 def _draw_legs(dest: np.ndarray, palette: dict, pose: dict, hips: tuple[float, float], boot_h: float, thigh: tuple[int, int, int, int] | None) -> None:
-    shift = pose["shift"]
-    hip_y = hips[1] + shift[1]
+    # Callers already place the hips with the pose shift.
+    hip_y = hips[1]
     specs = {
         "idle": ((-34, -8, 0), (30, 6, 0)),
         "brace": ((-46, -16, 0), (36, 18, 0)),
@@ -298,7 +311,7 @@ def _draw_legs(dest: np.ndarray, palette: dict, pose: dict, hips: tuple[float, f
     order = [0, 1] if pose["legs"] != "walk_b" else [1, 0]
     for index in order:
         hip_x, foot_x, lift = specs[index]
-        hip = (hips[0] + shift[0] + hip_x, hip_y)
+        hip = (hips[0] + hip_x, hip_y)
         sole = SOLE - lift
         knee = (hip[0] + foot_x * 0.35, hip_y + 78 - lift * 0.15)
         ankle = (hip[0] + foot_x, sole - 30)
@@ -315,6 +328,12 @@ def _draw_legs(dest: np.ndarray, palette: dict, pose: dict, hips: tuple[float, f
         top = sole - boot_h
         _paint(dest, _poly([(ankle[0] - 16, top), (ankle[0] + 16, top), (ankle[0] + 15, top + 8), (ankle[0] - 15, top + 8)]), palette["boot_h"])
         _paint(dest, _poly([(boot[-4][0], sole - 7), (boot[4][0], sole - 7), (boot[5][0], sole), (boot[6][0], sole)]), palette["boot_s"])
+
+
+def _span(shoulder: tuple[float, float], hand: tuple[float, float]) -> tuple[float, float]:
+    """Bone lengths just past the reach, so the arm stays nearly straight."""
+    dist = math.hypot(hand[0] - shoulder[0], hand[1] - shoulder[1]) or 1.0
+    return (dist * 0.56, dist * 0.50)
 
 
 def _draw_arm(dest: np.ndarray, shoulder: tuple[float, float], hand: tuple[float, float], palette: dict, radius: float, lengths: tuple[float, float]) -> tuple[tuple[float, float], tuple[float, float]]:
@@ -368,24 +387,23 @@ def _face_p1(dest: np.ndarray, c: tuple[float, float], palette: dict) -> None:
 
 
 def _face_p2(dest: np.ndarray, c: tuple[float, float], palette: dict) -> None:
-    # Hair behind and around the skull, then the face is redrawn on top.
-    hair = [
-        (c[0] - 58, c[1] - 20),
-        (c[0] - 46, c[1] - 78),
-        (c[0] + 48, c[1] - 76),
-        (c[0] + 62, c[1] - 10),
-        (c[0] + 48, c[1] + 92),
-        (c[0] + 28, c[1] + 70),
-        (c[0] + 36, c[1] + 8),
-        (c[0] - 34, c[1] + 10),
-        (c[0] - 24, c[1] + 78),
-        (c[0] - 50, c[1] + 96),
-    ]
-    _shade(dest, _poly(hair), palette["hair"], palette["hair_s"], palette["hair_h"])
-    _shade(dest, _ellipse((c[0] - 40, c[1] - 48, c[0] + 42, c[1] + 50)), palette["skin"], palette["skin_s"], palette["skin_h"])
-    # Blunt bangs, a hard horizontal edge.
-    _paint(dest, _poly([(c[0] - 42, c[1] - 46), (c[0] + 44, c[1] - 48), (c[0] + 40, c[1] - 8), (c[0] - 40, c[1] - 6)]), palette["hair"])
-    _paint(dest, _capsule((c[0] - 36, c[1] - 10), (c[0] + 36, c[1] - 12), 2.2), palette["hair_h"])
+    # Face first, then one black mass over it: rounded crown, a straight
+    # blunt fringe, and long side locks. A bright crown was reading as a cap.
+    _shade(dest, _ellipse((c[0] - 40, c[1] - 46, c[0] + 42, c[1] + 50)), palette["skin"], palette["skin_s"], palette["skin_h"])
+    crown = _ellipse((c[0] - 50, c[1] - 84, c[0] + 52, c[1] - 22))
+    bangs = _poly([
+        (c[0] - 44, c[1] - 48), (c[0] + 46, c[1] - 50),
+        (c[0] + 42, c[1] - 18), (c[0] - 42, c[1] - 16),
+    ])
+    left = _poly([
+        (c[0] - 44, c[1] - 28), (c[0] - 18, c[1] - 16), (c[0] - 22, c[1] + 92),
+        (c[0] - 56, c[1] + 100), (c[0] - 62, c[1] - 8),
+    ])
+    right = _poly([
+        (c[0] + 18, c[1] - 16), (c[0] + 44, c[1] - 26), (c[0] + 62, c[1] - 6),
+        (c[0] + 52, c[1] + 98), (c[0] + 24, c[1] + 86),
+    ])
+    _shade(dest, _or_mask(crown, bangs, left, right), palette["hair"], palette["hair_s"], (28, 22, 32, 255))
     # One brow arched, the other lazy. Half-lidded eyes and a smirk.
     _paint(dest, _capsule((c[0] - 32, c[1] - 2), (c[0] - 8, c[1] - 1), 2.6), palette["hair"])
     _paint(dest, _capsule((c[0] + 8, c[1] - 12), (c[0] + 22, c[1] - 4), 2.8), palette["hair"])
@@ -422,12 +440,12 @@ def draw_body(style: str, palette: dict, pose: dict) -> tuple[np.ndarray, np.nda
     off = _hand(origin, angle, off_local)
     if style == "p1":
         _draw_p1(dest, palette, pose, grip, off)
-        _draw_hand(hands, grip, angle, palette, 18, True)
-        _draw_hand(hands, off, angle, palette, 17, True)
+        _draw_hand(hands, grip, angle, palette, 14, True)
+        _draw_hand(hands, off, angle, palette, 13, True)
     else:
         _draw_p2(dest, palette, pose, grip, off)
-        _draw_hand(hands, grip, angle, palette, 15, False)
-        _draw_hand(hands, off, angle, palette, 14, False)
+        _draw_hand(hands, grip, angle, palette, 13, False)
+        _draw_hand(hands, off, angle, palette, 10, False)
     _outline_and_rim(dest)
     _outline_and_rim(hands)
     return dest, hands, grip, off
@@ -465,10 +483,10 @@ def _draw_p1(dest: np.ndarray, palette: dict, pose: dict, grip: tuple[float, flo
     _chain(dest, (hx - 30, 312 + hy), palette)
     shoulder_a = (hx + 48, 188 + hy)
     shoulder_b = (hx - 36, 196 + hy)
-    # The lower hand is the grip. The upper hand is the second pistol.
+    # Far shoulder takes the higher pistol, near shoulder the lower one.
     lower, upper = (grip, off) if grip[1] >= off[1] else (off, grip)
-    _draw_arm(dest, shoulder_b, upper, palette, 16, (70, 64))
-    _draw_arm(dest, shoulder_a, lower, palette, 18, (74, 68))
+    _draw_arm(dest, shoulder_b, upper, palette, 15, _span(shoulder_b, upper))
+    _draw_arm(dest, shoulder_a, lower, palette, 16, _span(shoulder_a, lower))
     # Neck again so the head cannot separate from the tank after the arms.
     _shade(dest, _capsule(neck, (hx, 196 + hy), 14), palette["skin"], palette["skin_s"], palette["skin_h"])
 
@@ -504,8 +522,8 @@ def _draw_p2(dest: np.ndarray, palette: dict, pose: dict, grip: tuple[float, flo
     shoulder_a = (hx + 36, 186 + hy)
     shoulder_b = (hx - 34, 192 + hy)
     lower, upper = (grip, off) if grip[1] >= off[1] else (off, grip)
-    _draw_arm(dest, shoulder_b, upper, palette, 12, (66, 62))
-    elbow, wrist = _draw_arm(dest, shoulder_a, lower, palette, 13, (68, 64))
+    _draw_arm(dest, shoulder_b, upper, palette, 12, _span(shoulder_b, upper))
+    elbow, wrist = _draw_arm(dest, shoulder_a, lower, palette, 13, _span(shoulder_a, lower))
     # Fishnet is a regular crosshatch on the near forearm.
     for t in (0.28, 0.48, 0.68, 0.86):
         point = (elbow[0] + (wrist[0] - elbow[0]) * t, elbow[1] + (wrist[1] - elbow[1]) * t)
@@ -613,7 +631,7 @@ def _raster_weapon(parts: list[tuple[list[tuple[float, float]], tuple, tuple, tu
     for poly, base, shadow, hi in parts:
         mask = _weapon_mask(size, [poly], origin)
         _shade(dest, mask, base, shadow, hi)
-    _outline_and_rim(dest)
+    _outline_and_rim(dest, 2)
     image = _to_image(dest)
     _bleed(image, 2)
     grip = (origin[0], origin[1])  # gun-local (0, 0)
@@ -644,14 +662,19 @@ def _gun_parts(kind: str) -> tuple[list, tuple[float, float], tuple[float, float
     """Polygons, muzzle local, mag-well local."""
     parts: list = []
     if kind == "starter_pistol":
+        # About a forearm long: slide, grip, and a trigger guard. The slide
+        # still reaches the shared support point so the fore hand can rest on it.
+        # Compact: grip, slide, and trigger guard, about a forearm long.
         parts = [
-            (_box(-8, -16, 176, 14), STEEL[0], STEEL[1], STEEL[2]),
-            (_box(150, -22, 176, 18), STEEL[0], STEEL[1], STEEL[2]),
-            (_box(-4, 8, 32, 54), WOOD[0], WOOD[1], WOOD[2]),
-            (_box(8, -24, 28, -14), DARK[0], DARK[1], DARK[2]),
-            (_box(36, -8, 92, 16), STEEL[0], STEEL[1], STEEL[2]),
+            (_box(-8, -14, 58, 4), STEEL[0], STEEL[1], STEEL[2]),
+            (_box(48, -17, 66, 0), STEEL[0], STEEL[1], STEEL[2]),
+            (_box(-14, 2, 12, 50), WOOD[0], WOOD[1], WOOD[2]),
+            (_box(10, 6, 32, 12), DARK[0], DARK[1], DARK[2]),
+            (_box(26, 6, 34, 28), DARK[0], DARK[1], DARK[2]),
+            (_box(10, 22, 34, 28), DARK[0], DARK[1], DARK[2]),
+            (_box(16, 12, 22, 22), STEEL[0], STEEL[1], STEEL[2]),
         ]
-        return parts, (176, -1), (12, 16)
+        return parts, (66, -6), (2, 18)
     parts.extend(_handle())
     if kind == "rifle":
         parts += [
@@ -758,7 +781,7 @@ def build_weapons() -> dict[str, dict]:
     ImageDraw.Draw(mag_image).rectangle((4, 2, 23, 47), fill=255)
     mag = np.zeros((52, 28, 4), dtype=np.uint8)
     _shade(mag, np.asarray(mag_image) >= 128, DARK[0], DARK[1], DARK[2])
-    _outline_and_rim(mag)
+    _outline_and_rim(mag, 2)
     mag_im = _to_image(mag)
     _bleed(mag_im, 2)
     mag_im.save(WEAPONS / "mag.png")
@@ -1030,7 +1053,8 @@ def contact_sheet(p1, p2, weapons: dict) -> Path:
             game = _game_scale(comp)
             gx = 6 + i * sw + max(0, (sw - game.width) // 2)
             gy = top + 20 + sh
-            draw.rectangle((gx, gy + 112, gx + game.width, gy + 116), fill=(120, 78, 48, 255))
+            # The bar overlaps the sole, then the sprite paints over it, so the boots read as planted.
+            draw.rectangle((gx, gy + 108, gx + game.width, gy + 116), fill=(120, 78, 48, 255))
             sheet.alpha_composite(game, (gx, gy))
             draw.text((6 + i * sw, top + sh + 18 + 112), labels[i][:8], fill=(180, 170, 200, 255))
     SHOTS.mkdir(parents=True, exist_ok=True)

@@ -1,17 +1,17 @@
 {
   "cell": [
-    374,
+    414,
     514
   ],
   "columns": 13,
   "hands_row": 1,
   "support": [
-    86,
-    6
+    46,
+    -2
   ],
   "dual": [
-    16,
-    -50
+    -58,
+    -16
   ],
   "mag_drop": [
     -0.22,
@@ -84,35 +84,35 @@
     {
       "name": "idle",
       "origin": [
-        205,
-        268
+        335,
+        246
       ],
-      "angle": 8.0,
+      "angle": 6.0,
       "mag_sep": 0
     },
     {
       "name": "walk_a",
       "origin": [
-        215,
-        254
+        345,
+        236
       ],
-      "angle": 9.0,
+      "angle": 8.0,
       "mag_sep": 0
     },
     {
       "name": "walk_b",
       "origin": [
-        195,
-        280
+        325,
+        254
       ],
-      "angle": 7.0,
+      "angle": 5.0,
       "mag_sep": 0
     },
     {
       "name": "aim",
       "origin": [
-        265,
-        286
+        343,
+        256
       ],
       "angle": 18.0,
       "mag_sep": 0
@@ -120,8 +120,8 @@
     {
       "name": "shoot",
       "origin": [
-        247,
-        276
+        327,
+        246
       ],
       "angle": 12.0,
       "mag_sep": 0
@@ -129,8 +129,8 @@
     {
       "name": "reload_0",
       "origin": [
-        249,
-        291
+        339,
+        263
       ],
       "angle": 24.0,
       "mag_sep": 0
@@ -138,8 +138,8 @@
     {
       "name": "reload_1",
       "origin": [
-        231,
-        298
+        333,
+        270
       ],
       "angle": 30.0,
       "mag_sep": 10
@@ -147,8 +147,8 @@
     {
       "name": "reload_2",
       "origin": [
-        215,
-        302
+        327,
+        274
       ],
       "angle": 33.0,
       "mag_sep": 40
@@ -156,8 +156,8 @@
     {
       "name": "reload_3",
       "origin": [
-        205,
-        300
+        323,
+        272
       ],
       "angle": 34.0,
       "mag_sep": 74
@@ -165,8 +165,8 @@
     {
       "name": "reload_4",
       "origin": [
-        219,
-        297
+        331,
+        267
       ],
       "angle": 30.0,
       "mag_sep": 26
@@ -174,8 +174,8 @@
     {
       "name": "reload_5",
       "origin": [
-        239,
-        290
+        337,
+        260
       ],
       "angle": 24.0,
       "mag_sep": 0
@@ -183,8 +183,8 @@
     {
       "name": "reload_6",
       "origin": [
-        253,
-        288
+        341,
+        256
       ],
       "angle": 20.0,
       "mag_sep": 0
@@ -192,8 +192,8 @@
     {
       "name": "aim_snap",
       "origin": [
-        265,
-        286
+        343,
+        256
       ],
       "angle": 18.0,
       "mag_sep": 0

@@ -2,16 +2,16 @@
   "starter_pistol": {
     "texture": "res://assets/art/weapons/starter_pistol.png",
     "grip": [
-      96,
-      112
+      102,
+      105
     ],
     "muzzle": [
-      272,
-      111
+      168,
+      99
     ],
     "mag": [
-      12,
-      16
+      2,
+      18
     ],
     "mag_texture": "res://assets/art/weapons/mag.png",
     "mag_origin": [
