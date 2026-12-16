@@ -158,6 +158,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_batch1_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "warden" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_warden_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -539,6 +543,7 @@ func _sync_views() -> void:
 		var avatar: PlayerView = _player_views.get(player.id)
 		if avatar == null:
 			avatar = PlayerView.new()
+			avatar.mag_seated.connect(_on_defender_mag_in)
 			avatar.setup(player.id, _art.get_frames("player"))
 			avatar.bind_weapons({
 				"starter_pistol": _art.get_frames("player"),
@@ -574,12 +579,12 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), int(event.get("player_id", -1)))
 				if audio:
 					var sound := str(event.get("sound", "shot"))
-					_sfx.play(sound if sound != "" else "shot", randf_range(0.94, 1.06))
+					_sfx.play_varied(sound if sound != "" else "shot")
 			"horde":
 				if audio:
 					var horde_sound := str(event.get("sound", ""))
 					if horde_sound != "":
-						_sfx.play(horde_sound, randf_range(0.96, 1.04))
+						_sfx.play_varied(horde_sound)
 			"tesla_arc", "tesla_sky":
 				if _tesla != null:
 					if kind == "tesla_sky":
@@ -588,13 +593,15 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						_tesla.arc(event)
 				if audio:
 					var zap := str(event.get("sound", "zap"))
-					_sfx.play(zap if zap != "" else "zap", randf_range(0.96, 1.04))
+					_sfx.play_varied(zap if zap != "" else "zap")
 			"reload_started":
-				if audio:
-					_sfx.play("reload_click", 1.0)
+				# Survivors click as the reload starts. Defenders click when the
+				# view crosses the mag-in mark, so the sound matches the sheet.
+				if audio and int(event.get("player_id", -1)) < 0:
+					_sfx.play_varied("reload_click")
 			"reload_finished":
 				if audio:
-					_sfx.play("reload_clack", 1.0)
+					_sfx.play_varied("reload_clack")
 			"batch_fx":
 				if _batch != null:
 					_batch.burst(event)
@@ -605,7 +612,7 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if view != null:
 					view.punch()
 				if audio:
-					_sfx.play("hit", randf_range(0.92, 1.08))
+					_sfx.play_varied("hit")
 			"died":
 				var dying: EnemyView = _enemy_views.get(event["enemy_id"])
 				var tex: Texture2D = null
@@ -629,23 +636,23 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						var mine := killer == local_player_id or sim.players.size() <= 1
 						_coins.spawn(feet + Vector2(0.0, -height * 0.35), coins, mine, audio and mine)
 				if audio:
-					_sfx.play("death", randf_range(0.9, 1.05))
+					_sfx.play_varied("death")
 			"house_hit":
 				_environment.hurt()
 				_shake = 1.0
 				_fx.splinters(event["pos"])
 				if audio:
-					_sfx.play("house", randf_range(0.94, 1.06))
+					_sfx.play_varied("house")
 			"defense_hit":
 				_fx.splinters(event["pos"])
 				_shake = 0.45
 				if audio:
-					_sfx.play("house", randf_range(1.12, 1.28))
+					_sfx.play_varied("house", 1.2)
 			"ability":
 				if audio:
 					var sound := str(event.get("sound", ""))
 					if sound != "":
-						_sfx.play(sound, randf_range(0.96, 1.04))
+						_sfx.play_varied(sound)
 			"wave_started":
 				if audio:
 					_sfx.play("wave", 1.0)
@@ -2506,6 +2513,79 @@ func _shot_crop(name: String, rect: Rect2i) -> void:
 	var path := "res://docs/screenshots/%s.png" % name
 	var err := crop.save_png(ProjectSettings.globalize_path(path))
 	print("shot ", name, " ", crop.get_width(), "x", crop.get_height(), " err=", err)
+
+
+func _on_defender_mag_in(_player_id: int) -> void:
+	if _sfx != null:
+		_sfx.play_varied("reload_click")
+
+
+func _run_warden_capture() -> void:
+	# Quiet roof, Testing off, so the defender reads without the aim cone.
+	Net.set_testing(false)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_stage_warden(1)
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("warden_roof")
+	_stage_warden(2)
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("duo_roof")
+	for player in sim.players:
+		player.reload_duration = 2.0
+		# Ratio 0.40 sits on the mag-out frame of the shared reload clip.
+		player.reload_left = 1.2
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("duo_reload")
+	_stage_warden(4)
+	_sync_views()
+	_hud.refresh(sim)
+	await _shot("warden_coats")
+	print("WARDEN_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _stage_warden(count: int) -> void:
+	sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, 3, count, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
+	_shots.sim = sim
+	if _tesla != null:
+		_tesla.sim = sim
+	if _batch != null:
+		_batch.sim = sim
+	if _fx != null:
+		_fx.sim = sim
+	if _survivors != null:
+		_survivors.sim = sim
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.pending_level_ups = 0
+	sim.spawn_queue.clear()
+	sim.spawn_timer = 30.0
+	sim.wave_index = 0
+	sim.house_hp = sim.house_max()
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	sim.kills = 0
+	var names: Array[String] = ["Host", "Ada", "Bo", "Cy"]
+	for i in sim.players.size():
+		var player := sim.players[i]
+		player.display_name = names[i]
+		player.coat = i
+		player.active = true
+		player.choosing = false
+		player.weapon_id = "starter_pistol"
+		player.owned_weapons = ["starter_pistol"]
+		player.loadout = ["starter_pistol", ""]
+		player.active_slot = 0
+		player.ammo = 8
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.cooldown = 0.0
+		player.swap_left = 0.0
+		player.x = sim._spread_x(i, sim.players.size())
+		player.goal_x = player.x
 
 
 func _run_testing_capture() -> void:

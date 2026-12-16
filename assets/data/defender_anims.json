@@ -1,0 +1,202 @@
+{
+  "cell": [
+    414,
+    514
+  ],
+  "columns": 13,
+  "hands_row": 1,
+  "support": [
+    46,
+    -2
+  ],
+  "dual": [
+    -58,
+    -16
+  ],
+  "mag_drop": [
+    -0.22,
+    1.0
+  ],
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 1,
+      "loop": true,
+      "advance": "time"
+    },
+    "walk": {
+      "frames": [
+        1,
+        2
+      ],
+      "fps": 8,
+      "loop": true,
+      "advance": "distance",
+      "stride": 34
+    },
+    "aim": {
+      "frames": [
+        3
+      ],
+      "fps": 1,
+      "loop": true,
+      "advance": "time"
+    },
+    "shoot": {
+      "frames": [
+        4
+      ],
+      "fps": 12,
+      "loop": false,
+      "advance": "cooldown",
+      "above": 0.72
+    },
+    "reload": {
+      "frames": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "fps": 8,
+      "loop": false,
+      "advance": "reload",
+      "marks": [
+        0.0,
+        0.1,
+        0.22,
+        0.34,
+        0.48,
+        0.62,
+        0.76,
+        0.9
+      ],
+      "mag_in_mark": 0.62
+    }
+  },
+  "frames": [
+    {
+      "name": "idle",
+      "origin": [
+        335,
+        246
+      ],
+      "angle": 6.0,
+      "mag_sep": 0
+    },
+    {
+      "name": "walk_a",
+      "origin": [
+        345,
+        236
+      ],
+      "angle": 8.0,
+      "mag_sep": 0
+    },
+    {
+      "name": "walk_b",
+      "origin": [
+        325,
+        254
+      ],
+      "angle": 5.0,
+      "mag_sep": 0
+    },
+    {
+      "name": "aim",
+      "origin": [
+        343,
+        256
+      ],
+      "angle": 18.0,
+      "mag_sep": 0
+    },
+    {
+      "name": "shoot",
+      "origin": [
+        327,
+        246
+      ],
+      "angle": 12.0,
+      "mag_sep": 0
+    },
+    {
+      "name": "reload_0",
+      "origin": [
+        339,
+        263
+      ],
+      "angle": 24.0,
+      "mag_sep": 0
+    },
+    {
+      "name": "reload_1",
+      "origin": [
+        333,
+        270
+      ],
+      "angle": 30.0,
+      "mag_sep": 10
+    },
+    {
+      "name": "reload_2",
+      "origin": [
+        327,
+        274
+      ],
+      "angle": 33.0,
+      "mag_sep": 40
+    },
+    {
+      "name": "reload_3",
+      "origin": [
+        323,
+        272
+      ],
+      "angle": 34.0,
+      "mag_sep": 74
+    },
+    {
+      "name": "reload_4",
+      "origin": [
+        331,
+        267
+      ],
+      "angle": 30.0,
+      "mag_sep": 26
+    },
+    {
+      "name": "reload_5",
+      "origin": [
+        337,
+        260
+      ],
+      "angle": 24.0,
+      "mag_sep": 0
+    },
+    {
+      "name": "reload_6",
+      "origin": [
+        341,
+        256
+      ],
+      "angle": 20.0,
+      "mag_sep": 0
+    },
+    {
+      "name": "aim_snap",
+      "origin": [
+        343,
+        256
+      ],
+      "angle": 18.0,
+      "mag_sep": 0
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 extends Node
 
+const BASE_DB := -8.0
+
 var _streams: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
 
@@ -11,11 +13,11 @@ func setup() -> void:
 	for _i in 8:
 		var voice := AudioStreamPlayer.new()
 		voice.bus = "SFX"
-		voice.volume_db = -8.0
+		voice.volume_db = BASE_DB
 		add_child(voice)
 		_voices.append(voice)
 
-func play(name: String, pitch: float = 1.0) -> void:
+func play(name: String, pitch: float = 1.0, volume_db: float = BASE_DB) -> void:
 	if not _streams.has(name):
 		return
 	var voice: AudioStreamPlayer = null
@@ -27,4 +29,10 @@ func play(name: String, pitch: float = 1.0) -> void:
 		voice = _voices[0]
 	voice.stream = _streams[name]
 	voice.pitch_scale = pitch
+	voice.volume_db = volume_db
 	voice.play()
+
+## ±8% pitch and a small loudness wobble, so a sound that fires over and over does not grate.
+## `pitch` is the center. A defense hit stays higher than a house hit.
+func play_varied(name: String, pitch: float = 1.0) -> void:
+	play(name, pitch * randf_range(0.92, 1.08), BASE_DB + randf_range(-1.6, 1.2))

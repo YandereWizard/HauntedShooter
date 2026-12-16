@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="DefenderSkin" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/defender_skin.gd" id="1_skin"]
+[ext_resource type="Texture2D" path="res://assets/art/characters/skins/p3.png" id="2_sheet"]
+
+[resource]
+script = ExtResource("1_skin")
+id = "p3"
+display_name = "Blue Guard"
+sheet = ExtResource("2_sheet")
+dual_pistols = true

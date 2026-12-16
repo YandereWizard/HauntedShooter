@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="DefenderCatalog" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/defender_catalog.gd" id="1_cat"]
+[ext_resource type="Script" path="res://scripts/data/defender_skin.gd" id="1_type"]
+[ext_resource type="Resource" path="res://assets/data/skins/p1_skin.tres" id="2_p1"]
+[ext_resource type="Resource" path="res://assets/data/skins/p2_skin.tres" id="3_p2"]
+[ext_resource type="Resource" path="res://assets/data/skins/p3_skin.tres" id="4_p3"]
+[ext_resource type="Resource" path="res://assets/data/skins/p4_skin.tres" id="5_p4"]
+
+[resource]
+script = ExtResource("1_cat")
+slots = Array[ExtResource("1_type")]([ExtResource("2_p1"), ExtResource("3_p2"), ExtResource("4_p3"), ExtResource("5_p4")])

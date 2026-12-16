@@ -9,6 +9,13 @@ var flash: float = 0.0
 
 var _stars: PackedVector2Array = PackedVector2Array()
 var _star_size: PackedFloat32Array = PackedFloat32Array()
+var _moon: Sprite2D
+var _moon_clock: float = 0.0
+
+# One crossing of the sky, then back. About four minutes each way.
+const _MOON_LEFT := 160.0
+const _MOON_RIGHT := 1760.0
+const _MOON_PASS := 240.0
 
 func build(match_config: MatchConfig) -> void:
 	config = match_config
@@ -37,10 +44,14 @@ func hurt() -> void:
 	flash = 0.22
 
 func _process(delta: float) -> void:
+	var step := delta * Net.presentation_scale
 	if flash > 0.0:
-		flash = maxf(flash - delta * Net.presentation_scale, 0.0)
+		flash = maxf(flash - step, 0.0)
 		if mansion != null:
 			mansion.modulate = Color(1.35, 0.62, 0.5) if flash > 0.0 else Color.WHITE
+	if _moon != null:
+		_moon_clock += step
+		_place_moon()
 	queue_redraw()
 
 func _draw() -> void:
@@ -56,7 +67,8 @@ func _draw() -> void:
 		var y := height * float(i) / float(bands)
 		var band_h := height / float(bands) + 1.0
 		draw_rect(Rect2(0.0, y, width, band_h), color)
-	draw_circle(Vector2(config.moon_x, config.moon_y), config.moon_display_height * 0.85, Color(1, 0.94, 0.75, 0.07))
+	var moon_at := _moon_point()
+	draw_circle(moon_at, config.moon_display_height * 0.85, Color(1, 0.94, 0.75, 0.07))
 	for i in _stars.size():
 		draw_circle(_stars[i], _star_size[i], Color(1, 1, 0.92, 0.9))
 	_draw_hill(width, height)
@@ -99,9 +111,28 @@ func _add_moon() -> void:
 	sprite.centered = true
 	var fitted := config.moon_display_height / float(tex.get_height())
 	sprite.scale = Vector2(fitted, fitted)
-	sprite.position = Vector2(config.moon_x, config.moon_y)
 	sprite.z_index = 0
+	_moon = sprite
+	# Start on the painted spot, then drift. The glow in _draw follows the same point.
+	var span := _MOON_RIGHT - _MOON_LEFT
+	var start := clampf((config.moon_x - _MOON_LEFT) / span, 0.0, 1.0)
+	_moon_clock = start * _MOON_PASS
 	add_child(sprite)
+	_place_moon()
+
+func _moon_point() -> Vector2:
+	var cycle := _MOON_PASS * 2.0
+	var travel := fposmod(_moon_clock, cycle)
+	var along := travel / _MOON_PASS
+	if along > 1.0:
+		along = 2.0 - along
+	var x := lerpf(_MOON_LEFT, _MOON_RIGHT, along)
+	var bob := sin(travel / cycle * TAU) * 14.0
+	return Vector2(x, config.moon_y + bob)
+
+func _place_moon() -> void:
+	if _moon != null:
+		_moon.position = _moon_point()
 
 func _add_trees() -> void:
 	var dead := load("res://assets/art/tree_dead.png") as Texture2D

@@ -1,0 +1,222 @@
+{
+  "starter_pistol": {
+    "texture": "res://assets/art/weapons/starter_pistol.png",
+    "grip": [
+      102,
+      105
+    ],
+    "muzzle": [
+      168,
+      99
+    ],
+    "mag": [
+      2,
+      18
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "rifle": {
+    "texture": "res://assets/art/weapons/rifle.png",
+    "grip": [
+      166,
+      150
+    ],
+    "muzzle": [
+      514,
+      150
+    ],
+    "mag": [
+      28,
+      12
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "smg": {
+    "texture": "res://assets/art/weapons/smg.png",
+    "grip": [
+      116,
+      150
+    ],
+    "muzzle": [
+      346,
+      150
+    ],
+    "mag": [
+      34,
+      14
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "shotgun": {
+    "texture": "res://assets/art/weapons/shotgun.png",
+    "grip": [
+      158,
+      150
+    ],
+    "muzzle": [
+      470,
+      150
+    ],
+    "mag": [
+      48,
+      14
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "revolver": {
+    "texture": "res://assets/art/weapons/revolver.png",
+    "grip": [
+      116,
+      150
+    ],
+    "muzzle": [
+      312,
+      150
+    ],
+    "mag": [
+      52,
+      8
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "blunderbuss": {
+    "texture": "res://assets/art/weapons/blunderbuss.png",
+    "grip": [
+      148,
+      150
+    ],
+    "muzzle": [
+      402,
+      150
+    ],
+    "mag": [
+      40,
+      16
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "crossbow": {
+    "texture": "res://assets/art/weapons/crossbow.png",
+    "grip": [
+      158,
+      150
+    ],
+    "muzzle": [
+      368,
+      150
+    ],
+    "mag": [
+      90,
+      -16
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "tesla": {
+    "texture": "res://assets/art/weapons/tesla.png",
+    "grip": [
+      118,
+      150
+    ],
+    "muzzle": [
+      316,
+      132
+    ],
+    "mag": [
+      36,
+      16
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "censer": {
+    "texture": "res://assets/art/weapons/censer.png",
+    "grip": [
+      116,
+      150
+    ],
+    "muzzle": [
+      312,
+      154
+    ],
+    "mag": [
+      160,
+      8
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "pumpkin": {
+    "texture": "res://assets/art/weapons/pumpkin.png",
+    "grip": [
+      128,
+      150
+    ],
+    "muzzle": [
+      358,
+      150
+    ],
+    "mag": [
+      86,
+      18
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  },
+  "organ": {
+    "texture": "res://assets/art/weapons/organ.png",
+    "grip": [
+      138,
+      176
+    ],
+    "muzzle": [
+      336,
+      96
+    ],
+    "mag": [
+      70,
+      10
+    ],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [
+      14,
+      2
+    ]
+  }
+}
