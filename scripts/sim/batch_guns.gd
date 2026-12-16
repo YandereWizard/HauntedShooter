@@ -461,8 +461,15 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 		"dir": aim,
 		"reach": reach,
 		"half": half,
+		"owner": player.id,
 	})
-	sim.events.append({"kind": "batch_fx", "fx": "salt", "pos": muzzle + aim * minf(reach * 0.55, reach), "dir": aim})
+	sim.events.append({
+		"kind": "batch_fx",
+		"fx": "salt",
+		"pos": muzzle + aim * minf(reach * 0.55, reach),
+		"dir": aim,
+		"owner": player.id,
+	})
 	return {"ammo": 1, "pause": 0.0}
 
 

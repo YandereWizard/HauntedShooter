@@ -32,6 +32,7 @@ func burst(event: Dictionary) -> void:
 			"t": 0.0,
 			"life": 0.18,
 			"salt": true,
+			"owner": int(event.get("owner", -1)),
 		})
 	elif fx == "cone":
 		_rings.append({
@@ -42,6 +43,7 @@ func burst(event: Dictionary) -> void:
 			"t": 0.0,
 			"life": 0.42,
 			"cone": true,
+			"owner": int(event.get("owner", -1)),
 		})
 	queue_redraw()
 
@@ -80,6 +82,7 @@ func _draw() -> void:
 		var t := clampf(float(ring["t"]) / life, 0.0, 1.0)
 		var pos: Vector2 = ring["pos"]
 		var alpha := 1.0 - t
+		var coat := ShotStyle.coat_for(sim, int(ring.get("owner", -1)))
 		if bool(ring.get("cone", false)):
 			var dir: Vector2 = ring.get("dir", Vector2.DOWN)
 			if dir.length_squared() < 0.01:
@@ -88,17 +91,38 @@ func _draw() -> void:
 				dir = dir.normalized()
 			var reach := float(ring.get("reach", 640.0))
 			var half := float(ring.get("half", 0.3))
+			var salt := Color(0.97, 0.98, 0.93, 0.5 * alpha)
+			var edge := Color(1.0, 1.0, 0.96, 0.9 * alpha)
+			var edge_w := 4.0
+			if not ShotStyle.testing():
+				# Still covers the steps. Shorter and warmed with the coat.
+				reach *= 0.82
+				half *= 0.9
+				salt = Color(0.97, 0.98, 0.93).lerp(coat, 0.34)
+				salt.a = 0.28 * alpha
+				edge = Color(1.0, 0.98, 0.94).lerp(coat, 0.4)
+				edge.a = 0.5 * alpha
+				edge_w = 2.0
 			var left := pos + dir.rotated(-half) * reach
 			var right := pos + dir.rotated(half) * reach
-			var salt := Color(0.97, 0.98, 0.93, 0.5 * alpha)
 			draw_colored_polygon(PackedVector2Array([pos, left, right]), salt)
-			var edge := Color(1.0, 1.0, 0.96, 0.9 * alpha)
-			draw_line(pos, left, edge, 4.0, true)
-			draw_line(pos, right, edge, 4.0, true)
-			draw_line(left, right, edge, 3.0, true)
+			draw_line(pos, left, edge, edge_w, true)
+			draw_line(pos, right, edge, edge_w, true)
+			draw_line(left, right, edge, maxf(edge_w - 1.0, 1.2), true)
 		else:
 			var radius := float(ring.get("radius", 36.0)) * lerpf(0.4, 1.0, t)
 			if bool(ring.get("salt", false)):
-				draw_circle(pos, radius, Color(1.0, 0.98, 0.9, 0.45 * alpha))
+				var puff := Color(1.0, 0.98, 0.9, 0.45 * alpha)
+				if not ShotStyle.testing():
+					radius *= 0.62
+					puff = Color(1.0, 0.98, 0.9).lerp(coat, 0.3)
+					puff.a = 0.28 * alpha
+				draw_circle(pos, radius, puff)
 			else:
-				draw_arc(pos, radius, 0.0, TAU, 28, Color(0.95, 0.96, 0.9, alpha), 4.0, true)
+				var ring_color := Color(0.95, 0.96, 0.9, alpha)
+				var ring_w := 4.0
+				if not ShotStyle.testing():
+					radius *= 0.7
+					ring_color.a = alpha * 0.45
+					ring_w = 2.0
+				draw_arc(pos, radius, 0.0, TAU, 28, ring_color, ring_w, true)

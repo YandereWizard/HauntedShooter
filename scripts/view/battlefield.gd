@@ -69,6 +69,8 @@ func _ready() -> void:
 		_horde.sim = sim
 	if _batch != null:
 		_batch.sim = sim
+	if _fx != null:
+		_fx.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -478,6 +480,8 @@ func _on_match_restarted() -> void:
 		_horde.sim = sim
 	if _batch != null:
 		_batch.sim = sim
+	if _fx != null:
+		_fx.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -567,7 +571,7 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 		var kind := str(event.get("kind", ""))
 		match kind:
 			"shot":
-				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")))
+				_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), int(event.get("player_id", -1)))
 				if audio:
 					var sound := str(event.get("sound", "shot"))
 					_sfx.play(sound if sound != "" else "shot", randf_range(0.94, 1.06))
@@ -1890,6 +1894,9 @@ func _run_smg_capture() -> void:
 
 
 func _run_batch1_capture() -> void:
+	# Fire frames are the quiet coat look. set_testing persists, so force it
+	# even when user://settings.cfg was left on.
+	Net.set_testing(false)
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var player := sim.players[0]
@@ -1964,9 +1971,13 @@ func _run_batch1_capture() -> void:
 			while guard < 50 and not sim.projectiles.is_empty():
 				guard += 1
 				var stake: ProjectileState = sim.projectiles[0]
+				var first: EnemyState = sim.enemies[0]
 				var second: EnemyState = sim.enemies[1]
-				# Head at the second body, tail still across the first.
-				if stake.y >= second.y - 6.0:
+				# Head at the lower chest. The 32px quiet stake then reaches the
+				# upper chest and a bit past it.
+				var chest := second.y - sim.body_height_of(second) * 0.36
+				if stake.y >= chest:
+					print("stake y=", snapped(stake.y, 0.1), " foes=", snapped(first.y, 0.1), ",", snapped(second.y, 0.1), " at=", snapped(chest, 0.1))
 					break
 				sim.tick(STEP)
 		_apply_events(sim.consume_events(), false)
@@ -1979,8 +1990,37 @@ func _run_batch1_capture() -> void:
 		player.reload_duration = 0.0
 		player.ammo = 1
 		player.cooldown = 0.05
-		print("shot ", id, " equipped=", player.weapon_id, " foes=", sim.enemies.size(), " shots=", sim.projectiles.size())
+		print("shot ", id, " equipped=", player.weapon_id, " foes=", sim.enemies.size(), " shots=", sim.projectiles.size(), " testing=", ShotStyle.testing())
 		await _shot(str(names[id]))
+	# One loud frame so the salt cone can be compared with Testing on.
+	Net.set_testing(true)
+	var loud: WeaponData = sim.weapons["blunderbuss"]
+	player.loadout = ["starter_pistol", "blunderbuss"]
+	player.ammo_by_gun["blunderbuss"] = loud.magazine_size
+	sim.command_equip(player.id, "blunderbuss")
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.ammo = loud.magazine_size
+	player.bloom = 0.0
+	sim.projectiles.clear()
+	if _batch != null:
+		_batch.clear()
+	sim.enemies = _batch_foes(sim.muzzle_position(player), 4)
+	sim.tick(STEP)
+	_apply_events(sim.consume_events(), false)
+	if _batch != null:
+		for ring in _batch._rings:
+			ring["life"] = 4.0
+			ring["t"] = 0.02
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.ammo = 1
+	player.cooldown = 0.05
+	print("shot guns_batch1_testing equipped=", player.weapon_id, " testing=", ShotStyle.testing())
+	await _shot("guns_batch1_testing")
+	Net.set_testing(false)
 	player.weapon_id = "starter_pistol"
 	player.loadout = ["starter_pistol", ""]
 	player.owned_weapons = ["starter_pistol"]
@@ -2035,8 +2075,10 @@ func _stake_line(muzzle: Vector2) -> Array[EnemyState]:
 		var foe := EnemyState.new()
 		foe.id = 50 + i
 		foe.type_id = "regular_zombie"
-		foe.x = muzzle.x
-		foe.y = muzzle.y + 210.0 + float(i) * 70.0
+		# A small side step so both bodies read, still on the stake.
+		foe.x = muzzle.x + (-4.0 if i == 0 else 4.0)
+		# Quiet stakes cap at 32px, so the two chests sit inside that length.
+		foe.y = muzzle.y + 190.0 + float(i) * 16.0
 		foe.hp = 800.0
 		foe.slot_x = foe.x
 		foe.attacking = true
@@ -2409,6 +2451,10 @@ func _stage_testing_fight() -> void:
 	_shots.sim = sim
 	if _tesla != null:
 		_tesla.sim = sim
+	if _batch != null:
+		_batch.sim = sim
+	if _fx != null:
+		_fx.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:

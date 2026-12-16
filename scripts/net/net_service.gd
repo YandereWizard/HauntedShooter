@@ -58,6 +58,8 @@ func _process(delta: float) -> void:
 func load_settings() -> void:
 	var file := ConfigFile.new()
 	if file.load(SETTINGS_PATH) != OK:
+		# A missing file is the default look. Do not keep a flag set in memory.
+		testing = false
 		_apply_testing_flag()
 		return
 	volume = clampf(float(file.get_value("audio", "master", 1.0)), 0.0, 1.0)

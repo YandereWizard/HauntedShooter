@@ -21,6 +21,10 @@ func _draw() -> void:
 		var look := _look(shot)
 		if ShotStyle.testing():
 			_draw_testing(shot, look)
+		elif str(shot.kind) == "stake":
+			# The shared quiet fade hides all but the tip. A stake has to stay
+			# readable through the bodies it has already passed.
+			_draw_quiet_stake(shot, look)
 		else:
 			ShotStyle.draw_quiet(self, shot, look, sim)
 
@@ -101,3 +105,19 @@ func _draw_testing(shot, look: Dictionary) -> void:
 		draw_line(tail, pos, Color(0.45, 0.75, 0.95, 0.45), width + 6.0, true)
 	draw_line(tail, pos, look["color"], width, true)
 	draw_circle(pos, width, look["tip"])
+
+
+## Same coat tint and 32px cap as the other quiet streaks, without the tail fade.
+func _draw_quiet_stake(shot, look: Dictionary) -> void:
+	var metrics := ShotStyle.quiet_metrics(look, "stake", bool(shot.spectral), int(shot.owner_id), sim)
+	var pos := Vector2(shot.x, shot.y)
+	var vel := Vector2(shot.vx, shot.vy)
+	var dir := Vector2.DOWN
+	if vel.length_squared() > 1.0:
+		dir = vel.normalized()
+	var length := float(metrics["length"])
+	var tail := pos - dir * length
+	var body: Color = metrics["color"]
+	body.a = 0.92
+	draw_line(tail, pos, body, float(metrics["width"]) + 0.8, true)
+	draw_circle(pos, float(metrics["head"]) + 0.6, metrics["tip"])

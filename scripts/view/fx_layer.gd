@@ -7,6 +7,7 @@ const LAYER_Z := 4000
 ## Capture holds the flash on its first frame so a still shows the muzzle.
 var pin_muzzles := false
 
+var sim: GameSimulation
 var _flashes: Array = []
 var _bits: Array = []
 var _fades: Array = []
@@ -34,7 +35,7 @@ func number(at: Vector2, amount: float) -> void:
 		"life": 0.7,
 	})
 
-func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pistol") -> void:
+func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pistol", owner_id: int = -1) -> void:
 	var dir := direction
 	if dir.length_squared() < 0.0001:
 		dir = Vector2.DOWN
@@ -58,7 +59,7 @@ func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pis
 	elif style == "crossbow":
 		life = 0.08
 		scale = 0.9
-	_flashes.append({"pos": at, "dir": dir.normalized(), "t": 0.0, "life": life, "scale": scale, "style": style})
+	_flashes.append({"pos": at, "dir": dir.normalized(), "t": 0.0, "life": life, "scale": scale, "style": style, "owner": owner_id})
 
 func splinters(at: Vector2) -> void:
 	# Chips leave the boards beside the body, not a cloud over the shoes.
@@ -334,19 +335,31 @@ func _draw_muzzle(flash: Dictionary) -> void:
 		tip - side * width * 0.32,
 		base - side * width,
 	])
+	var flash_style := str(flash.get("style", ""))
 	var color := Color(1.0, 0.82, 0.28, alpha)
-	if str(flash.get("style", "")) == "rifle":
+	if flash_style == "rifle":
 		color = Color(1.0, 0.55, 0.16, alpha)
-	elif str(flash.get("style", "")) == "smg":
+	elif flash_style == "smg":
 		color = Color(1.0, 0.96, 0.82, alpha)
-	elif str(flash.get("style", "")) == "shotgun":
+	elif flash_style == "shotgun":
 		color = Color(1.0, 0.62, 0.22, alpha)
-	elif str(flash.get("style", "")) == "revolver":
+	elif flash_style == "revolver":
 		color = Color(0.9, 0.94, 1.0, alpha)
-	elif str(flash.get("style", "")) == "blunderbuss":
+	elif flash_style == "blunderbuss":
 		color = Color(0.96, 0.95, 0.88, alpha)
-	elif str(flash.get("style", "")) == "crossbow":
+	elif flash_style == "crossbow":
 		color = Color(0.82, 0.64, 0.36, alpha)
+	var crypt := flash_style == "shotgun" or flash_style == "revolver" or flash_style == "blunderbuss" or flash_style == "crossbow"
+	var bloom_color := Color(1.0, 0.96, 0.75, alpha)
+	var hot_color := Color(1.0, 1.0, 1.0, alpha)
+	if crypt and not ShotStyle.testing():
+		var coat := ShotStyle.coat_for(sim, int(flash.get("owner", -1)))
+		color = color.lerp(coat, 0.42)
+		color.a = alpha * 0.8
+		bloom_color = bloom_color.lerp(coat, 0.35)
+		bloom_color.a = alpha * 0.55
+		hot_color = hot_color.lerp(coat, 0.25)
+		hot_color.a = alpha * 0.7
 	draw_colored_polygon(quad, color)
-	draw_circle(pos, bloom, Color(1.0, 0.96, 0.75, alpha))
-	draw_circle(pos, hot, Color(1.0, 1.0, 1.0, alpha))
+	draw_circle(pos, bloom, bloom_color)
+	draw_circle(pos, hot, hot_color)
