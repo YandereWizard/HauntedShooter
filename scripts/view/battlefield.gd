@@ -1892,6 +1892,8 @@ func _lawn_shot_span() -> float:
 func _run_batch2_capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
+	# The fire plates are the calm look. One extra plate shows Testing on.
+	Net.set_testing(false)
 	_clear_avatars()
 	var spots := [sim.config.walk_x_min + 30.0, sim.config.walk_center(), sim.config.walk_x_max - 30.0]
 	var guns: Array[String] = ["censer", "pumpkin", "organ"]
@@ -1949,6 +1951,31 @@ func _run_batch2_capture() -> void:
 	solo.goal_x = solo.x
 	_hold_horde()
 	await _shot("organ_fire")
+	_clear_avatars()
+	Net.set_testing(true)
+	var loud_spots := [sim.config.walk_x_min + 30.0, sim.config.walk_center(), sim.config.walk_x_max - 30.0]
+	var loud_guns: Array[String] = ["censer", "pumpkin", "organ"]
+	sim.players = []
+	for i in loud_guns.size():
+		sim.players.append(_batch_defender(i + 1, loud_spots[i], loud_guns[i]))
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.enemies = []
+	for defender in sim.players:
+		var mouth := sim.muzzle_position(defender)
+		sim.enemies.append(_batch_foe(20 + defender.id, mouth.x, sim.config.attack_line_y + 180.0, 800.0))
+	HordeGuns.reset(sim)
+	for _i in 26:
+		sim.tick(STEP)
+		for row in sim.horde_state.get("flashes", []):
+			if str(row.get("kind", "")) == "wave" or str(row.get("kind", "")) == "chord":
+				row["life"] = 0.6
+	sim.consume_events()
+	for defender in sim.players:
+		defender.cooldown = 30.0
+		defender.goal_x = defender.x
+	_hold_horde()
+	await _shot("batch2_testing_on")
+	Net.set_testing(false)
 	_clear_avatars()
 	solo = _batch_defender(1, sim.config.walk_center(), "censer")
 	solo.loadout = ["censer", "pumpkin"]
