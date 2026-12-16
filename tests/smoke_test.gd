@@ -47,6 +47,16 @@ func _start() -> void:
 		print("TESLA CHECK PASS")
 		quit(0)
 		return
+	if OS.get_environment("HAUNTED_HORDE_ONLY") == "1":
+		var horde_db := ContentDB.load_default()
+		var horde_message := _check_batch2(horde_db)
+		if horde_message != "":
+			push_error(horde_message)
+			quit(1)
+			return
+		print("HORDE CHECK PASS")
+		quit(0)
+		return
 	var code := _run()
 	quit(code)
 
@@ -72,6 +82,7 @@ func _run() -> int:
 		if message != "":
 			push_error(message)
 			failed = true
+	_print_gun_use()
 	var band_error := _check_campaign_band()
 	if band_error != "":
 		push_error(band_error)
@@ -204,6 +215,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS tesla chain, path lock, respec, fork, and capstones")
+	var horde_error := _check_batch2(db)
+	if horde_error != "":
+		push_error(horde_error)
+		failed = true
+	else:
+		print("PASS censer, pumpkin, and organ")
 	var speed_error := _check_double_speed(db)
 	if speed_error != "":
 		push_error(speed_error)
@@ -224,6 +241,16 @@ func _run() -> int:
 
 var _last_summary := ""
 var _wins := 0
+var _gun_damage := {
+	"starter_pistol": 0.0,
+	"rifle": 0.0,
+	"smg": 0.0,
+	"tesla": 0.0,
+	"censer": 0.0,
+	"pumpkin": 0.0,
+	"organ": 0.0,
+}
+var _gun_buys := {"censer": 0, "pumpkin": 0, "organ": 0, "tesla": 0}
 var _reached_mid := 0
 var _reached_ten := 0
 var _late_losses := 0
@@ -407,6 +434,7 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		var pct := 0.0 if house_total <= 0.0 else 100.0 * amount / house_total
 		share_bits.append("%s:%.0f(%.0f%%)" % [str(key), amount, pct])
 	_last_summary += " house[%s]" % ", ".join(share_bits)
+	_note_gun_use(sim)
 	print(_last_summary)
 	if sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
 		return "seed %d did not finish (%s)" % [seed_value, _last_summary]
@@ -2366,8 +2394,13 @@ func _check_gun_offers(db: ContentDB) -> String:
 	if sim.phase != GameSimulation.Phase.SHOP:
 		return "clearing wave 5 did not open the shop for offers"
 	var player := sim.players[0]
-	if player.gun_offers.size() != 3:
-		return "shop offered %d guns, wanted 3 (%s)" % [player.gun_offers.size(), ",".join(player.gun_offers)]
+	if player.gun_offers.size() != 2:
+		return "shop offered %d guns, wanted rifle and smg (%s)" % [player.gun_offers.size(), ",".join(player.gun_offers)]
+	if not player.gun_offers.has("rifle") or not player.gun_offers.has("smg"):
+		return "wave 5 offers were %s" % ",".join(player.gun_offers)
+	for locked in ["censer", "pumpkin", "organ", "tesla"]:
+		if player.gun_offers.has(locked):
+			return "wave 5 offered locked %s" % locked
 	if player.gun_offers.has("starter_pistol"):
 		return "today's offers included the pistol in hand"
 	var again := _open_shop_at(db, 3, 1, 4)
@@ -2411,11 +2444,11 @@ func _check_gun_offers(db: ContentDB) -> String:
 	holder.weapon_id = "starter_pistol"
 	holder.active_slot = 0
 	thin._roll_gun_offers(holder)
-	if holder.gun_offers.size() != 2:
-		return "two held guns left %d offers (%s)" % [holder.gun_offers.size(), ",".join(holder.gun_offers)]
+	if holder.gun_offers.size() != 1 or not holder.gun_offers.has("smg"):
+		return "two held guns left %s, wanted the smg" % ",".join(holder.gun_offers)
 	if holder.gun_offers.has("starter_pistol") or holder.gun_offers.has("rifle"):
 		return "offers included a gun that was already held"
-	var coop := _open_shop_at(db, 11, 2, 4)
+	var coop := _open_shop_at(db, 11, 2, 9)
 	if coop.players.size() < 2:
 		return "co-op shop did not seat two defenders"
 	var left: Array[String] = coop.players[0].gun_offers
@@ -3136,6 +3169,246 @@ func _check_match_stats(db: ContentDB) -> String:
 	if player.favourite_weapon_id() != "rifle":
 		return "favourite gun became %s after one pistol kill" % player.favourite_weapon_id()
 	return ""
+func _note_gun_use(sim: GameSimulation) -> void:
+	for id in _gun_damage.keys():
+		_gun_damage[id] = float(_gun_damage[id]) + float(sim.damage_by_weapon.get(id, 0.0))
+	for line in sim.purchase_log:
+		if not str(line).begins_with("buy "):
+			continue
+		var bought := str(line).trim_prefix("buy ")
+		if _gun_buys.has(bought):
+			_gun_buys[bought] = int(_gun_buys[bought]) + 1
+
+
+func _print_gun_use() -> void:
+	var total := 0.0
+	for id in _gun_damage.keys():
+		total += float(_gun_damage[id])
+	var parts: PackedStringArray = PackedStringArray()
+	for id in ["starter_pistol", "rifle", "smg", "tesla", "censer", "pumpkin", "organ"]:
+		var dealt := float(_gun_damage[id])
+		var share := 0.0 if total <= 0.0 else dealt / total * 100.0
+		var buys := int(_gun_buys.get(id, 0))
+		parts.append("%s dmg=%.0f share=%.1f%% buys=%d" % [id, dealt, share, buys])
+	print("GUN USE ", " | ".join(parts))
+
+
+func _check_batch2(db: ContentDB) -> String:
+	var content := _check_batch2_content(db)
+	if content != "":
+		return content
+	var rules := _check_batch2_rules(db)
+	if rules != "":
+		return rules
+	return ""
+
+
+func _check_batch2_content(db: ContentDB) -> String:
+	var expected := {
+		"censer": [12.0, 5.0, 60, 2.0, 80, 8, 5],
+		"pumpkin": [55.0, 0.5, 3, 3.0, 90, 10, 6],
+		"organ": [30.0, 0.8, 5, 2.8, 110, 14, 7],
+	}
+	for id in expected.keys():
+		var data: WeaponData = db.weapons.get(id)
+		if data == null:
+			return "%s weapon missing" % id
+		var row: Array = expected[id]
+		if not is_equal_approx(data.damage, float(row[0])) or not is_equal_approx(data.shots_per_second, float(row[1])):
+			return "%s damage or rate drifted" % id
+		if data.magazine_size != int(row[2]) or not is_equal_approx(data.reload_seconds, float(row[3])):
+			return "%s magazine or reload drifted" % id
+		if data.shop_price != int(row[4]) or data.unlock_wave != int(row[5]) or data.slot != int(row[6]):
+			return "%s price, unlock, or slot drifted" % id
+		if data.respec_price != 25 or data.range_slowdown:
+			return "%s respec or range slowdown drifted" % id
+		if not WeaponPaths.has_paths(db.weapon_upgrades, id):
+			return "%s paths did not load" % id
+		if WeaponPaths.path_ids(db.weapon_upgrades, id).size() != 2:
+			return "%s does not have two paths" % id
+	if not is_equal_approx(db.weapons["censer"].max_range, 260.0):
+		return "censer reach drifted"
+	if not is_equal_approx(db.weapons["pumpkin"].damage, 55.0):
+		return "pumpkin splash drifted"
+	var tesla: WeaponData = db.weapons["tesla"]
+	if tesla.damage != 52.0 or tesla.magazine_size != 5 or not is_equal_approx(tesla.reload_seconds, 3.5):
+		return "tesla comparison stats drifted"
+	return ""
+
+
+func _check_batch2_rules(db: ContentDB) -> String:
+	var sim := _fresh(db, 4)
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.wave_index = 14
+	var player := sim.players[0]
+	player.coins = 800
+	player.gun_offers = ["censer", "pumpkin", "organ", "rifle"]
+	if not sim.command_buy_weapon(player.id, "censer") or player.weapon_id != "censer":
+		return "censer did not unlock into a slot"
+	if not sim.command_buy_upgrade(player.id, "censer_a1_coals"):
+		return "censer path rank did not buy"
+	if sim.command_buy_upgrade(player.id, "censer_b1_haze"):
+		return "censer bought a second path"
+	if not sim.command_respec(player.id, "censer"):
+		return "censer respec failed"
+	if int(player.gun_ranks.get("censer_a1_coals", 0)) != 0:
+		return "censer respec left the path"
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.ammo = 60
+	var muzzle := sim.muzzle_position(player)
+	var near := _foe(1, muzzle.x, sim.config.attack_line_y, 240.0)
+	var far := _foe(2, muzzle.x, sim.config.spawn_y - 8.0, 240.0)
+	if muzzle.distance_to(sim._body_center(near)) > HordeGuns.censer_reach(sim, player):
+		return "the porch is outside the censer"
+	if muzzle.distance_to(sim._body_center(far)) <= HordeGuns.censer_reach(sim, player):
+		return "the spawn line is inside the censer"
+	sim.enemies = [near, far]
+	var fired := false
+	for _i in 40:
+		sim.tick(STEP)
+		if player.stat_shots > 0:
+			fired = true
+			break
+	if not fired or near.hp >= 240.0 or far.hp < 240.0:
+		return "censer hit the wrong body (near %.1f far %.1f shots %d)" % [near.hp, far.hp, player.stat_shots]
+	var burn: Dictionary = sim.horde_state["burn"].get(str(near.id), {})
+	if not is_equal_approx(float(burn.get("dps", 0.0)), 4.0) or float(burn.get("t", 0.0)) < 1.0:
+		return "censer burn was %s" % str(burn)
+	if int(player.stat_weapon_kills.get("censer", 0)) != 0:
+		return "censer credited a kill early"
+	near.hp = 6.0
+	for _i in 20:
+		sim.tick(STEP)
+		if near.hp <= 0.0:
+			break
+	if int(player.stat_weapon_kills.get("censer", 0)) != 1:
+		return "censer kill was not credited"
+	player.gun_ranks["censer_a4_holy"] = 1
+	var holy := _foe(3, muzzle.x, sim.config.attack_line_y, 240.0)
+	sim.enemies = [holy]
+	player.ammo = 60
+	player.reload_left = 0.0
+	player.stat_shots = 0
+	for _i in 40:
+		sim.tick(STEP)
+		if player.stat_shots > 0:
+			break
+	var holy_burn: Dictionary = sim.horde_state["burn"].get(str(holy.id), {})
+	if not is_equal_approx(float(holy_burn.get("dps", 0.0)), HordeGuns.HOLY_DPS) or float(holy_burn.get("t", 0.0)) < 2.5:
+		return "holy fire was %s" % str(holy_burn)
+	player.ammo = 0
+	var before := holy.hp
+	for _i in 60:
+		sim.tick(STEP)
+	var burned := before - holy.hp
+	if burned < 6.0 or burned > 11.0:
+		return "holy fire dealt %.2f over 1s" % burned
+	sim.phase = GameSimulation.Phase.SHOP
+	player.gun_offers = ["pumpkin"]
+	player.coins = 200
+	if not sim.command_buy_weapon(player.id, "pumpkin", 0) or player.weapon_id != "pumpkin":
+		return "pumpkin did not replace a slot"
+	sim.phase = GameSimulation.Phase.COMBAT
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.ammo = 3
+	muzzle = sim.muzzle_position(player)
+	var center := _foe(11, muzzle.x, muzzle.y + 460.0, 200.0)
+	var beside := _foe(12, muzzle.x + 50.0, muzzle.y + 460.0, 200.0)
+	var outside := _foe(13, muzzle.x + 180.0, muzzle.y + 460.0, 200.0)
+	sim.enemies = [center, beside, outside]
+	sim.tick(STEP)
+	sim.tick(STEP)
+	if center.hp < 200.0 or sim.horde_state["pumpkins"].is_empty():
+		return "pumpkin burst before it landed"
+	for _i in 70:
+		sim.tick(STEP)
+		if center.hp < 200.0:
+			break
+	if absf(200.0 - center.hp - 55.0) > 0.2 or absf(200.0 - beside.hp - 55.0) > 0.2 or outside.hp < 200.0:
+		return "pumpkin splash was %.1f / %.1f / %.1f" % [200.0 - center.hp, 200.0 - beside.hp, 200.0 - outside.hp]
+	player.gun_ranks["pumpkin_a1_gourds"] = 1
+	player.cooldown = 0.0
+	player.ammo = 3
+	var bigger := _foe(14, muzzle.x, muzzle.y + 460.0, 200.0)
+	sim.enemies = [bigger]
+	for _i in 80:
+		sim.tick(STEP)
+		if bigger.hp < 200.0:
+			break
+	if absf(200.0 - bigger.hp - 61.6) > 0.2:
+		return "bigger gourds dealt %.2f" % (200.0 - bigger.hp)
+	sim.phase = GameSimulation.Phase.SHOP
+	player.gun_offers = ["organ"]
+	player.coins = 200
+	if not sim.command_buy_weapon(player.id, "organ", 0) or player.weapon_id != "organ":
+		return "organ did not replace a slot"
+	sim.phase = GameSimulation.Phase.COMBAT
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.ammo = 5
+	muzzle = sim.muzzle_position(player)
+	var front := _foe(21, muzzle.x, muzzle.y + 420.0, 200.0)
+	var y0 := front.y
+	var wide := _foe(22, muzzle.x + 220.0, muzzle.y + 420.0, 200.0)
+	sim.enemies = [front, wide]
+	sim.tick(STEP)
+	if absf(200.0 - front.hp - 30.0) > 0.2 or wide.hp < 200.0:
+		return "organ wave was %.1f and the miss was %.1f" % [200.0 - front.hp, 200.0 - wide.hp]
+	if absf(front.y - y0 - 45.0) > 0.6:
+		return "organ push was %.1f" % (front.y - y0)
+	player.gun_ranks["organ_a2_bass"] = 1
+	player.cooldown = 0.0
+	player.ammo = 5
+	var bass := _foe(23, muzzle.x, muzzle.y + 420.0, 200.0)
+	var bass_y := bass.y
+	sim.enemies = [bass]
+	sim.tick(STEP)
+	if absf(bass.y - bass_y - 65.0) > 0.6:
+		return "deep bass push was %.1f" % (bass.y - bass_y)
+	player.gun_ranks["organ_b3_dance"] = 1
+	player.cooldown = 0.0
+	player.ammo = 5
+	var skeleton := _foe(24, muzzle.x, muzzle.y + 420.0, 200.0)
+	skeleton.type_id = "fast_skeleton"
+	sim.enemies = [skeleton]
+	sim.tick(STEP)
+	if skeleton.stun_left < 0.7 or not HordeGuns.dancing(sim, skeleton):
+		return "dancing dead missed the skeleton a coffin releases"
+	var early := _fresh(db, 2)
+	early.wave_index = 4
+	if early._gun_offerable(early.players[0], db.weapons["censer"]):
+		return "censer was offerable before its wave"
+	early.wave_index = 9
+	if not early._gun_offerable(early.players[0], db.weapons["censer"]):
+		return "censer was locked on wave 10"
+	if not early._gun_offerable(early.players[0], db.weapons["pumpkin"]):
+		return "pumpkin was locked on wave 10"
+	if early._gun_offerable(early.players[0], db.weapons["organ"]):
+		return "organ was offerable before wave 14"
+	return ""
+
+
+func _foe(id: int, x: float, y: float, hp: float) -> EnemyState:
+	var foe := EnemyState.new()
+	foe.id = id
+	foe.type_id = "regular_zombie"
+	foe.x = x
+	foe.y = y
+	foe.hp = hp
+	foe.slot_x = x
+	foe.attacking = true
+	foe.attack_timer = 30.0
+	return foe
+
+
 func _check_tesla(db: ContentDB) -> String:
 	if not db.weapons.has("tesla"):
 		return "tesla weapon missing"

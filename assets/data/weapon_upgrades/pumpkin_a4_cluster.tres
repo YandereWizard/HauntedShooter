@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pumpkin_a4_cluster"
+weapon_id = "pumpkin"
+display_name = "Cluster Carving"
+effect_text = "The burst splits into 3 mini pumpkins"
+max_stacks = 1
+effect = 7
+amount = 0
+price = 58
+path_id = "demolition"
+path_name = "Demolition"
+path_rank = 4
+behavior = "cluster"

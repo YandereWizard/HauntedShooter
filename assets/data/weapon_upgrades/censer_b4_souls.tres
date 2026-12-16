@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "censer_b4_souls"
+weapon_id = "censer"
+display_name = "Procession of Souls"
+effect_text = "Every 3rd burning death walks the hill"
+max_stacks = 1
+effect = 7
+amount = 0
+price = 56
+path_id = "spirits"
+path_name = "Restless Spirits"
+path_rank = 4
+behavior = "procession"

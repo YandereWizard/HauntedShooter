@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pumpkin_b1_grin"
+weapon_id = "pumpkin"
+display_name = "Grinning Blast"
+effect_text = "A grin slows enemies 20% for 2s"
+max_stacks = 1
+effect = 7
+amount = 0
+price = 22
+path_id = "harvest"
+path_name = "Haunted Harvest"
+path_rank = 1
+behavior = "grinning"

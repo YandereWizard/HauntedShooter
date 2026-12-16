@@ -15,6 +15,30 @@ const _SUMMARIES := {
 	"tesla_b2_ball": "Every 5th arc drops a ball",
 	"tesla_b3_frank": "Some kills stand back up",
 	"tesla_b4_alive": "Recharge calls a sky bolt",
+	"censer_a1_coals": "Flame hits harder",
+	"censer_a2_chain": "Reaches further down the hill",
+	"censer_a3_thurible": "More fuel in the bowl",
+	"censer_a4_holy": "The burn bites harder",
+	"censer_b1_haze": "Smoke slows the porch",
+	"censer_b2_embers": "A death lights the next one",
+	"censer_b3_swing": "The stream sweeps",
+	"censer_b4_souls": "Ghosts walk the hill",
+	"pumpkin_a1_gourds": "The burst hits harder",
+	"pumpkin_a2_burst": "A wider splash",
+	"pumpkin_a3_rack": "Two more pumpkins",
+	"pumpkin_a4_cluster": "Three mini bursts",
+	"pumpkin_b1_grin": "The grin slows them",
+	"pumpkin_b2_bounce": "One bounce, then the burst",
+	"pumpkin_b3_seeds": "Seeds follow the burst",
+	"pumpkin_b4_great": "Every 4th shot rolls",
+	"organ_a1_pipes": "The wave hits harder",
+	"organ_a2_bass": "The wave shoves harder",
+	"organ_a3_bellows": "Three more notes",
+	"organ_a4_finale": "The wave pierces",
+	"organ_b1_offkey": "Hits stagger sideways",
+	"organ_b2_choir": "Every 3rd note slows",
+	"organ_b3_dance": "Skeletons dance",
+	"organ_b4_toccata": "The last note shoves everyone",
 }
 const _STATS := {
 	"tesla_a1_welder": ["Chain targets 2 → 3", "Jump range 140 → 182"],
@@ -26,7 +50,37 @@ const _STATS := {
 	"tesla_b2_ball": ["Ball damage 0 → 10/s", "Drops every 5 arcs"],
 	"tesla_b3_frank": ["Rising kills 0% → 20%"],
 	"tesla_b4_alive": ["Sky bolt 0 → 60"],
+	"censer_a1_coals": ["Flame damage 12 → 13.2"],
+	"censer_a2_chain": ["Hill reach 260 → 300"],
+	"censer_a3_thurible": ["Fuel 60 → 80"],
+	"censer_a4_holy": ["Burn 4/s for 2s → 8/s for 3s"],
+	"censer_b1_haze": ["Smoke slow 0% → 15%", "Smoke lasts 1.5s"],
+	"censer_b2_embers": ["Ember on a burning death"],
+	"censer_b3_swing": ["Stream sweep 6° → 32°"],
+	"censer_b4_souls": ["Ghost every 3 burning deaths", "Ghost burn 6/s"],
+	"pumpkin_a1_gourds": ["Splash damage 55 → 61.6"],
+	"pumpkin_a2_burst": ["Splash radius 70 → 85"],
+	"pumpkin_a3_rack": ["Pumpkins 3 → 5", "Reload 3.0s → 2.7s"],
+	"pumpkin_a4_cluster": ["Mini pumpkins 0 → 3", "Mini damage 20"],
+	"pumpkin_b1_grin": ["Grin slow 0% → 20%", "Grin lasts 2s"],
+	"pumpkin_b2_bounce": ["Bounces 0 → 1"],
+	"pumpkin_b3_seeds": ["Seeds 0 → 5", "Seed damage 8"],
+	"pumpkin_b4_great": ["Giant every 4 shots", "Squash 30, radius 140"],
+	"organ_a1_pipes": ["Wave damage 30 → 33.6"],
+	"organ_a2_bass": ["Push 45 → 65"],
+	"organ_a3_bellows": ["Notes 5 → 8", "Reload 2.8s → 2.5s"],
+	"organ_a4_finale": ["Pierce 1 body → the whole wave"],
+	"organ_b1_offkey": ["Wobble 0s → 1s"],
+	"organ_b2_choir": ["Choir slow 0% → 30%", "Every 3rd note"],
+	"organ_b3_dance": ["Skeleton dance 0s → 0.8s"],
+	"organ_b4_toccata": ["Screen push 80 px", "Stun 0.6s, cooldown 8s"],
 }
+
+
+static func _path_accent(path_id: String) -> Color:
+	if path_id == "overcharge" or path_id == "consecrated" or path_id == "demolition" or path_id == "fortissimo":
+		return Color("1F7A45")
+	return Color("2E5A86")
 
 
 static func shop_block(player: PlayerState, weapon: WeaponData, catalog: Dictionary, on_action: Callable) -> Control:
@@ -52,7 +106,7 @@ static func _shop_path(player: PlayerState, weapon: WeaponData, catalog: Diction
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 6)
-	var accent := Color("1F7A45") if path_id == "overcharge" else Color("2E5A86")
+	var accent := _path_accent(path_id)
 	column.add_child(_label(WeaponPaths.path_name(catalog, weapon.id, path_id), 20, Color("2A1C16")))
 	var length := WeaponPaths.ranks(catalog, weapon.id, path_id).size()
 	var owned_rank := 0
@@ -184,7 +238,7 @@ static func _path_column(player: PlayerState, weapon: WeaponData, catalog: Dicti
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 6)
 	var title := WeaponPaths.path_name(catalog, weapon.id, path_id)
-	var accent := Color("1F7A45") if path_id == "overcharge" else Color("2E5A86")
+	var accent := _path_accent(path_id)
 	column.add_child(_label(title, 22, Color("2A1C16")))
 	var locked := ""
 	if player != null:

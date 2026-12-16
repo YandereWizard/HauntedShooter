@@ -83,6 +83,10 @@ var survivors: Array[SurvivorState] = []
 ## Coil gun runtime: charge, arc counts, balls, raised pals, and zap marks.
 ## Owned by TeslaGun so a gun swap stays a normal weapon id.
 var tesla_state: Dictionary = {}
+## Censer, pumpkin, and organ runtime. Owned by HordeGuns.
+var horde_state: Dictionary = {}
+## Damage actually applied, by weapon id. The smoke report reads this.
+var damage_by_weapon: Dictionary = {}
 
 var rng := RandomNumberGenerator.new()
 ## Shot deviation only. Kept off [member rng] so a cone roll does not move spawns.
@@ -156,6 +160,8 @@ func setup(
 	splashes = []
 	next_effect_id = 1
 	TeslaGun.reset(self)
+	HordeGuns.reset(self)
+	damage_by_weapon = {}
 	defense_state = {}
 	for defense_id in defense_defs.keys():
 		defense_state[str(defense_id)] = {"owned": false, "hp": 0.0}
@@ -278,6 +284,7 @@ func tick(delta: float) -> void:
 	_tick_projectiles(delta)
 	AbilityRules.tick_effects(self, delta)
 	TeslaGun.tick_world(self, delta)
+	HordeGuns.tick_world(self, delta)
 	_flush_coffins()
 	_remove_dead()
 	_enemy_attacks(delta)
@@ -511,6 +518,7 @@ func snapshot() -> Dictionary:
 		"defenses": _defense_rows(),
 		"survivors": _survivor_rows(),
 		"tesla": TeslaGun.snapshot(self),
+		"horde": HordeGuns.snapshot(self),
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -572,6 +580,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	for row in data["projectiles"]:
 		projectiles.append(ProjectileState.from_dict(row))
 	TeslaGun.apply(self, data.get("tesla", {}))
+	HordeGuns.apply(self, data.get("horde", {}))
 	events.clear()
 
 func waves_cleared() -> int:
@@ -836,6 +845,9 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		var ghost := AbilityRules.spectral_on(player)
 		if TeslaGun.handles(weapon):
 			TeslaGun.tick_holder(self, player, weapon, target, delta, allow_fire)
+			continue
+		if HordeGuns.handles(weapon):
+			HordeGuns.tick_holder(self, player, weapon, target, delta, allow_fire)
 			continue
 		if ghost and player.reload_left > 0.0:
 			_finish_reload(player, weapon)
@@ -1166,6 +1178,8 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	var shooter := player_by_id(owner_id)
 	if shooter != null:
 		shooter.stat_damage += applied
+	if weapon_id != "":
+		damage_by_weapon[weapon_id] = float(damage_by_weapon.get(weapon_id, 0.0)) + applied
 	var killed := enemy.hp <= 0.0
 	events.append({
 		"kind": "hit",
@@ -1208,6 +1222,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "") -> voi
 		"owner_id": shown,
 	})
 	TeslaGun.on_kill(self, enemy, owner_id)
+	HordeGuns.on_kill(self, enemy, owner_id)
 	if enemy.type_id == "coffin_bearer":
 		_pending_coffins.append({
 			"x": enemy.x,
@@ -2008,7 +2023,7 @@ func _gun_offerable(player: PlayerState, data: WeaponData) -> bool:
 	if player.owned_weapons.has(data.id):
 		return true
 	if data.shop_price > 0:
-		return true
+		return weapon_unlocked(data)
 	return config != null and data.id == config.starting_weapon_id
 
 
@@ -2188,6 +2203,7 @@ func _activate_loadout_slot(player: PlayerState, index: int) -> bool:
 	else:
 		player.swap_left = 0.0
 	TeslaGun.clear_charge(self, player.id)
+	HordeGuns.on_swap(self, player.id)
 	events.append({"kind": "weapon_swap", "player_id": player.id, "weapon_id": weapon_id})
 	return true
 

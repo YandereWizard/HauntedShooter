@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "censer_a1_coals"
+weapon_id = "censer"
+display_name = "Hotter Coals"
+effect_text = "Flame damage +10%"
+max_stacks = 1
+effect = 0
+amount = 0.1
+price = 20
+path_id = "consecrated"
+path_name = "Consecrated Flame"
+path_rank = 1
+behavior = "hotter_coals"

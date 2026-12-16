@@ -178,6 +178,13 @@ func _fill_detail() -> void:
 	_pair(grid, "Reload", "%.2fs" % data.reload_seconds)
 	_pair(grid, "Pierce", "%d" % data.base_pierce)
 	_pair(grid, "Range", "%.0f" % data.max_range)
+	if data.id == "censer":
+		_pair(grid, "Hill reach", "%.0f px past the porch" % data.max_range)
+		_pair(grid, "Burn", "4/s for 2s")
+	elif data.id == "pumpkin":
+		_pair(grid, "Splash", "70 px")
+	elif data.id == "organ":
+		_pair(grid, "Push", "45 px down the hill")
 	_pair(grid, "Bullet speed", "Hitscan" if data.projectile_speed <= 0.0 else "%.0f" % data.projectile_speed)
 	var cost := "Starter" if data.shop_price <= 0 else "%d coins" % data.shop_price
 	if data.unlock_wave > 0:

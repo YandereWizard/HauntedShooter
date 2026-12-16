@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "organ_b1_offkey"
+weapon_id = "organ"
+display_name = "Off-Key"
+effect_text = "Hit enemies wobble for 1s"
+max_stacks = 1
+effect = 7
+amount = 0
+price = 22
+path_id = "hymnal"
+path_name = "Haunted Hymnal"
+path_rank = 1
+behavior = "off_key"

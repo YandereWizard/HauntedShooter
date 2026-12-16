@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "censer"
+display_name = "Censer Flamer"
+damage = 12.0
+shots_per_second = 5
+far_rate_scale = 1.0
+projectile_speed = 0.0
+max_range = 260.0
+magazine_size = 60
+reload_seconds = 2.0
+idle_reload_seconds = 2.0
+base_pierce = 0
+spread_degrees = 6
+spread_far_degrees = 6
+bloom_per_shot = 0
+bloom_max = 0
+bloom_recover = 0
+range_slowdown = false
+shop_price = 80
+slot = 5
+muzzle_forward = 23.3
+muzzle_height_frac = 0.336
+shot_sound = "censer"
+flash_style = "censer"
+unlock_wave = 8
+respec_price = 25
+tagline = "A priest's swinging censer that breathes holy fire."

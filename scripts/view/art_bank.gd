@@ -9,6 +9,9 @@ const ATTACK_SCALE := {
 	"rifle": 1.0,
 	"smg": 1.0,
 	"tesla": 1.0,
+	"censer": 1.0,
+	"pumpkin": 1.0,
+	"organ": 1.0,
 	"regular_zombie": 1.05,
 	"heavy_zombie": 1.08,
 	"fast_skeleton": 1.22,
@@ -48,6 +51,30 @@ const _FILES := {
 			"res://assets/art/characters/tesla_walk_b.png",
 		],
 		"attack": ["res://assets/art/characters/tesla_shoot.png"],
+	},
+	"censer": {
+		"idle": ["res://assets/art/characters/censer_idle.png"],
+		"walk": [
+			"res://assets/art/characters/censer_walk_a.png",
+			"res://assets/art/characters/censer_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/censer_shoot.png"],
+	},
+	"pumpkin": {
+		"idle": ["res://assets/art/characters/pumpkin_idle.png"],
+		"walk": [
+			"res://assets/art/characters/pumpkin_walk_a.png",
+			"res://assets/art/characters/pumpkin_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/pumpkin_shoot.png"],
+	},
+	"organ": {
+		"idle": ["res://assets/art/characters/organ_idle.png"],
+		"walk": [
+			"res://assets/art/characters/organ_walk_a.png",
+			"res://assets/art/characters/organ_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/organ_shoot.png"],
 	},
 	"regular_zombie": {
 		"walk": [

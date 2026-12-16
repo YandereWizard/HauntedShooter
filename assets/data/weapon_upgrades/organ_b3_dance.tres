@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "organ_b3_dance"
+weapon_id = "organ"
+display_name = "Dancing Dead"
+effect_text = "Skeletons dance in place for 0.8s"
+max_stacks = 1
+effect = 7
+amount = 0
+price = 40
+path_id = "hymnal"
+path_name = "Haunted Hymnal"
+path_rank = 3
+behavior = "dancing"

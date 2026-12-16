@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "pumpkin"
+display_name = "Pumpkin Launcher"
+damage = 55.0
+shots_per_second = 0.5
+far_rate_scale = 1.0
+projectile_speed = 640.0
+max_range = 1200.0
+magazine_size = 3
+reload_seconds = 3.0
+idle_reload_seconds = 2.6
+base_pierce = 0
+spread_degrees = 1.6
+spread_far_degrees = 2.2
+bloom_per_shot = 0.35
+bloom_max = 1.2
+bloom_recover = 2.0
+range_slowdown = false
+shop_price = 90
+slot = 6
+muzzle_forward = 24.8
+muzzle_height_frac = 0.293
+shot_sound = "pumpkin"
+flash_style = "pumpkin"
+unlock_wave = 10
+respec_price = 25
+tagline = "Lobs lit jack-o'-lanterns that burst on the hillside."

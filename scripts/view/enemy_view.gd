@@ -90,10 +90,13 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	var tex_w := float(tex.get_width())
 	var lift := 0.0
 	if type_id == "banshee":
-		var bob := sin(float(enemy.id) * 1.7 + Time.get_ticks_msec() * 0.004) * 10.0
-		lift = sim.float_lift_of(enemy) + bob * sim.config.depth_scale(enemy.y)
+		var float_bob := sin(float(enemy.id) * 1.7 + Time.get_ticks_msec() * 0.004) * 10.0
+		lift = sim.float_lift_of(enemy) + float_bob * sim.config.depth_scale(enemy.y)
 	_sprite.offset = Vector2(0.0, tex_h * 0.5 - sole.y - lift / maxf(fitted, 0.001))
-	_sprite.position = Vector2.ZERO
+	var dance := 0.0
+	if HordeGuns.dancing(sim, enemy):
+		dance = sin(sim.match_time * 16.0 + float(enemy.id)) * 7.0
+	_sprite.position = Vector2(0.0, dance)
 	_foot = Vector2((sole.x - tex_w * 0.5) * fitted, 0.0)
 	var tint := Color.WHITE
 	var bolt := TeslaGun.sprite_tint(sim, enemy)
@@ -101,6 +104,10 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_stunned = enemy.stun_left > 0.0 and not _frazzled
 	if bolt.a > 0.0:
 		tint = bolt
+	elif HordeGuns.dancing(sim, enemy):
+		tint = Color(1.15, 0.85, 1.35)
+	elif HordeGuns.burn_left(sim, enemy) > 0.0:
+		tint = Color(1.45, 0.62, 0.28)
 	elif enemy.stun_left > 0.0:
 		tint = Color(1.45, 1.2, 0.5)
 	elif enemy.slow_left > 0.0:
