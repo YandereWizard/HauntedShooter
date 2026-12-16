@@ -10,6 +10,9 @@ const STEP := 1.0 / 60.0
 const SEEDS: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
 const MAX_SECONDS := 720.0
 const WispLayerScript := preload("res://scripts/view/wisp_layer.gd")
+const DefenseViewScript := preload("res://scripts/view/defense_view.gd")
+const SurvivorViewScript := preload("res://scripts/view/survivor_view.gd")
+const ProjectileLayerScript := preload("res://scripts/view/projectile_layer.gd")
 ## Unattended runs take the strongest of the three cards and skip the reroll.
 const PICK_ORDER: Array[String] = [
 	"damage", "fire_rate", "reload_speed", "pierce", "rifle_line", "smg_focus", "repair", "max_hp",
@@ -24,6 +27,16 @@ func _init() -> void:
 
 
 func _start() -> void:
+	if OS.get_environment("HAUNTED_BOARDS_ONLY") == "1":
+		var boards_db := ContentDB.load_default()
+		var boards_message := _check_boards_spare_survivors(boards_db)
+		if boards_message != "":
+			push_error(boards_message)
+			quit(1)
+			return
+		print("BOARDS CHECK PASS")
+		quit(0)
+		return
 	if OS.get_environment("HAUNTED_TESLA_ONLY") == "1":
 		var db := ContentDB.load_default()
 		var message := _check_tesla(db)
@@ -161,6 +174,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS window survivors")
+	var boards_error := _check_boards_spare_survivors(db)
+	if boards_error != "":
+		push_error(boards_error)
+		failed = true
+	else:
+		print("PASS boards leave neighbours, flashes, and shots visible")
 	var stats_error := _check_match_stats(db)
 	if stats_error != "":
 		push_error(stats_error)
@@ -1769,6 +1788,168 @@ func _check_survivors(db: ContentDB) -> String:
 	if not again.survivors[0].owned:
 		return "clearing a wave removed the survivor"
 	return ""
+
+
+## Boards stay a defense: empty windows are fully planked, and a neighbour's
+## window is left open. No plank crosses the sprite, the pistol, or the muzzle,
+## and tracers and flashes draw in front of every other board. Board HP is
+## untouched by the purchase.
+func _check_boards_spare_survivors(db: ContentDB) -> String:
+	var config := db.config
+	var defenses = DefenseViewScript.new()
+	defenses.build(config)
+	var boards: Node2D = defenses.get_node("Boards")
+	var shoot := load("res://assets/art/characters/player_shoot.png") as Texture2D
+	var idle := load("res://assets/art/characters/player_idle.png") as Texture2D
+	if shoot == null or idle == null:
+		return "missing the neighbour sprites"
+	var neighbours = SurvivorViewScript.new()
+	neighbours.setup({"idle": [idle], "attack": [shoot]})
+	var shots = ProjectileLayerScript.new()
+	# Loaded here, not as a const: this script is the headless entry point, and a
+	# preload of a view that names the Net autoload compiles before that autoload exists.
+	var flash_script = load("res://scripts/view/fx_layer.gd") as GDScript
+	if flash_script == null:
+		return "muzzle flash layer did not compile"
+	var flashes = flash_script.new()
+	if neighbours.z_index <= boards.z_index or neighbours.z_index != SurvivorViewScript.LAYER_Z:
+		return "a neighbour draws behind the boards"
+	if shots.z_index <= boards.z_index or shots.z_index != ProjectileLayerScript.LAYER_Z:
+		return "shots do not draw in front of the boards"
+	if flashes.z_index <= shots.z_index or flashes.z_index != flash_script.LAYER_Z:
+		return "muzzle flashes do not draw in front of the shots"
+	var sim := _fresh(db, 4)
+	sim.phase = GameSimulation.Phase.SHOP
+	var buyer := sim.players[0]
+	buyer.coins = 500
+	if not sim.command_buy_defense(buyer.id, "boards"):
+		return "could not buy boards while checking the windows"
+	var board_hp := sim.defense_hp("boards")
+	var board_max := sim.defense_max("boards")
+	for _i in SurvivorLayout.slot_count():
+		if not sim.command_buy_survivor(buyer.id):
+			return "could not buy every neighbour beside the boards"
+	if not is_equal_approx(sim.defense_hp("boards"), board_hp) or not is_equal_approx(sim.defense_max("boards"), board_max):
+		return "buying neighbours changed board health"
+	if sim.survivor_count() != SurvivorLayout.slot_count() or not sim.defense_owned("boards"):
+		return "boards and neighbours did not stay owned together"
+	var full: Array = DefenseViewScript.drawn_planks(config, [])
+	if full.size() != DefenseViewScript.WINDOWS.size() * DefenseViewScript.PLANK_COUNT:
+		return "an empty house boarded %d planks" % full.size()
+	for tex in DefenseViewScript.WINDOWS:
+		var screen: Rect2 = DefenseViewScript.window_screen(config, tex)
+		var hits := 0
+		for plank in full:
+			if (plank as Rect2).intersects(screen):
+				hits += 1
+		if hits != DefenseViewScript.PLANK_COUNT:
+			return "an empty window has %d planks" % hits
+	var one: Array = [0]
+	for job in DefenseViewScript.window_jobs(config, one):
+		var count := DefenseViewScript.planks_on(job["screen"], int(job["first"])).size()
+		var slot := int(job["slot"])
+		var expect := 0 if slot == 0 else DefenseViewScript.PLANK_COUNT
+		if count != expect:
+			return "window slot %d has %d planks, wanted %d" % [slot, count, expect]
+	var owned: Array = [0, 1, 2]
+	var planks: Array = DefenseViewScript.drawn_planks(config, owned)
+	var want := (DefenseViewScript.WINDOWS.size() - SurvivorLayout.slot_count()) * DefenseViewScript.PLANK_COUNT
+	if planks.size() != want:
+		return "three neighbours left %d planks, wanted %d" % [planks.size(), want]
+	var shoot_error := _sprite_clear_of_boards(config, shoot, planks, boards.z_index, neighbours.z_index, true)
+	if shoot_error != "":
+		return shoot_error
+	var idle_error := _sprite_clear_of_boards(config, idle, planks, boards.z_index, neighbours.z_index, false)
+	if idle_error != "":
+		return idle_error
+	for job in DefenseViewScript.window_jobs(config, owned):
+		if int(job["slot"]) < 0:
+			continue
+		if int(job["first"]) < DefenseViewScript.PLANK_COUNT:
+			return "window %d is still boarded with a neighbour in it" % int(job["slot"])
+		var glass := SurvivorLayout.glass_world(config, int(job["slot"]))
+		for plank in planks:
+			if (plank as Rect2).grow(DefenseViewScript.PLANK_OUTLINE).intersects(glass):
+				return "a plank crosses the glass of window %d" % int(job["slot"])
+	defenses.free()
+	neighbours.free()
+	shots.free()
+	flashes.free()
+	return ""
+
+
+func _sprite_clear_of_boards(config: MatchConfig, tex: Texture2D, planks: Array, board_z: int, sprite_z: int, firing: bool) -> String:
+	var image := tex.get_image()
+	if image == null:
+		return "could not read a neighbour sprite"
+	var tex_size := Vector2(tex.get_width(), tex.get_height())
+	var pose := "firing" if firing else "idle"
+	for slot in SurvivorLayout.slot_count():
+		var visible := SurvivorLayout.visible_sprite(config, slot, tex_size)
+		var dest := SurvivorLayout.sprite_dest(config, slot, tex_size)
+		var scale := SurvivorLayout.sprite_scale(tex_size.y)
+		if visible.size.x < 1.0 or visible.size.y < 1.0:
+			return "neighbour %d has no visible sprite" % slot
+		var opaque := 0
+		var covered := 0
+		var y := visible.position.y + 0.5
+		while y < visible.end.y:
+			var x := visible.position.x + 0.5
+			while x < visible.end.x:
+				var sx := clampi(int((x - dest.position.x) / scale), 0, image.get_width() - 1)
+				var sy := clampi(int((y - dest.position.y) / scale), 0, image.get_height() - 1)
+				if image.get_pixel(sx, sy).a > 0.25:
+					opaque += 1
+					if _point_on_plank(Vector2(x, y), planks):
+						covered += 1
+				x += 2.0
+			y += 2.0
+		if opaque < 20:
+			return "neighbour %d %s sprite is not in the window" % [slot, pose]
+		if covered > 0:
+			return "boards cover %d pixels of neighbour %d (%s)" % [covered, slot, pose]
+		if sprite_z <= board_z:
+			return "neighbour %d draws behind the boards" % slot
+		if not firing:
+			continue
+		var muzzle := SurvivorLayout.muzzle_position(config, slot)
+		if not visible.grow(2.0).has_point(muzzle):
+			return "neighbour %d muzzle left the window" % slot
+		var gun := 0
+		var gun_hidden := 0
+		var py := muzzle.y - 8.0
+		while py <= muzzle.y + 4.0:
+			var px := muzzle.x - 12.0
+			while px <= muzzle.x + 2.0:
+				var point := Vector2(px, py)
+				if visible.has_point(point):
+					var sx2 := clampi(int((px - dest.position.x) / scale), 0, image.get_width() - 1)
+					var sy2 := clampi(int((py - dest.position.y) / scale), 0, image.get_height() - 1)
+					if image.get_pixel(sx2, sy2).a > 0.25:
+						gun += 1
+						if _point_on_plank(point, planks):
+							gun_hidden += 1
+				px += 1.5
+			py += 1.5
+		if gun < 3:
+			return "neighbour %d gun is not at the muzzle" % slot
+		if gun_hidden > 0:
+			return "boards cover the gun of neighbour %d" % slot
+		var cleared := false
+		for step in 14:
+			if not _point_on_plank(muzzle + Vector2(0, float(step) * 2.0), planks):
+				cleared = true
+				break
+		if not cleared:
+			return "neighbour %d shot stays on a board" % slot
+	return ""
+
+
+func _point_on_plank(point: Vector2, planks: Array) -> bool:
+	for plank in planks:
+		if (plank as Rect2).grow(DefenseViewScript.PLANK_OUTLINE).has_point(point):
+			return true
+	return false
 
 
 func snap_bloom(snap: Dictionary, slot: int) -> float:

@@ -79,7 +79,7 @@ A regular zombie has 44 health, so the rifle kills one in two shots. A heavy has
 
 Both are bought once and then repaired. Repair cost is missing health times `repair_per_hp`. A half repair heals half of what is missing.
 
-- Boards, 140 health, 36 coins, 0.06 per missing point. Planks over the windows. Hits land on the boards first. Leftover damage reaches the house. They show intact, cracked, and broken, and a hit throws splinters.
+- Boards, 140 health, 36 coins, 0.06 per missing point. Planks over the windows. A neighbour's window is left open. Empty windows stay fully boarded. Hits land on the boards first. Leftover damage reaches the house. They show intact, cracked, and broken, and a hit throws splinters.
 - Gate, 160 health, 48 coins, 0.055 per missing point. A fence across the front steps. While it stands, enemies walk to it and bite it instead of the house. The bite that breaks it does not also damage the house. The next attack goes to the wall. It has its own health bar.
 
 ## Spawns

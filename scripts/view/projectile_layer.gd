@@ -1,6 +1,12 @@
 extends Node2D
 
+## Above window boards and the gate, so a tracer leaving a boarded sash stays visible.
+const LAYER_Z := 3000
+
 var sim: GameSimulation
+
+func _init() -> void:
+	z_index = LAYER_Z
 
 func _process(_delta: float) -> void:
 	queue_redraw()
