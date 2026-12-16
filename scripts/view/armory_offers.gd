@@ -479,7 +479,9 @@ static func _horde_lines(sim: GameSimulation, player: PlayerState, data: WeaponD
 	if HordeGuns.has_behavior(sim, subject, data.id, "bellows"):
 		reload *= 0.9
 	lines.append(_now("Reload", reload, "s", 1, false))
-	lines.append("Wave ±%.0f°" % data.spread_degrees)
+	lines.append("Wave ±%.0f°" % HordeGuns.ORGAN_CONE)
+	if HordeGuns.has_behavior(sim, subject, data.id, "grand_finale"):
+		lines.append("Grand Finale ×%.1f, +%.0f push" % [HordeGuns.FINALE_MULT, HordeGuns.FINALE_PUSH])
 	var push := HordeGuns.ORGAN_PUSH
 	if HordeGuns.has_behavior(sim, subject, data.id, "deep_bass"):
 		push += HordeGuns.BASS_PUSH

@@ -1923,8 +1923,15 @@ func _run_batch2_capture() -> void:
 	muzzle = sim.muzzle_position(solo)
 	sim.enemies = [_batch_foe(9, muzzle.x + 40.0, sim.config.attack_line_y + 280.0, 400.0)]
 	HordeGuns.reset(sim)
-	for _i in 14:
+	for _i in 90:
 		sim.tick(STEP)
+		var landed := false
+		for row in sim.horde_state.get("flashes", []):
+			if str(row.get("kind", "")) == "burst":
+				landed = true
+				break
+		if landed and sim.horde_state.get("pumpkins", []).is_empty():
+			break
 	sim.consume_events()
 	solo.cooldown = 30.0
 	solo.goal_x = solo.x

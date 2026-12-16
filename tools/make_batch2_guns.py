@@ -34,11 +34,26 @@ def _front_hand(hands: set[tuple[int, int]], rear: tuple[float, float], axis: tu
     return best
 
 
+def _raised(axis: tuple[float, float]) -> tuple[float, float]:
+    # The roof rail covers everything near the boots. A barrel that follows
+    # the pistol's downhill aim ends up behind that rail. Keep a slight
+    # downward tilt so the gun still points at the hill, with the muzzle
+    # beside the hands instead of down at the shins.
+    dx = abs(axis[0])
+    dy = 0.04
+    norm = math.hypot(dx, dy) or 1.0
+    return (dx / norm, dy / norm)
+
+
 def _paint(im: Image.Image, metal: set[tuple[int, int]], hands: set[tuple[int, int]], kind: str) -> tuple[float, float]:
     rear, axis, reach = guns._axis_from(metal)
     down = (-axis[1], axis[0])
     if down[1] < 0:
         down = (-down[0], -down[1])
+    raised = _raised(axis)
+    raised_down = (-raised[1], raised[0])
+    if raised_down[1] < 0:
+        raised_down = (-raised_down[0], -raised_down[1])
     scale = 3
     layer = Image.new("RGBA", (im.width * scale, im.height * scale), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
@@ -64,13 +79,34 @@ def _paint(im: Image.Image, metal: set[tuple[int, int]], hands: set[tuple[int, i
         return (rear[0] + axis[0] * along + down[0] * across, rear[1] + axis[1] * along + down[1] * across)
 
     front = _front_hand(hands, rear, axis, down)
-    muzzle = at(front + 40.0, seat)
+    mouth = at(front, seat)
+
+    def fat(along: float, across: float) -> tuple[float, float]:
+        return (
+            mouth[0] + raised[0] * along + raised_down[0] * across,
+            mouth[1] + raised[1] * along + raised_down[1] * across,
+        )
+
+    def fput(along: float, across: float, direction: tuple[float, float], length: float, thick: float, fill: tuple[int, int, int, int], outline: tuple[int, int, int, int], edge: int) -> tuple[float, float]:
+        ox, oy = fat(along, across)
+        guns._box(draw, (ox * scale, oy * scale), direction, length * scale, thick * scale, fill, outline, edge * scale)
+        return (ox + direction[0] * length, oy + direction[1] * length)
+
+    def forb(along: float, across: float, radius: float, fill: tuple[int, int, int, int], width: int = 0) -> None:
+        ox, oy = fat(along, across)
+        ox *= scale
+        oy *= scale
+        r = radius * scale
+        outline = ink if width > 0 else fill
+        draw.ellipse((ox - r, oy - r, ox + r, oy + r), fill=fill, outline=outline, width=max(width, 0))
+
+    muzzle = fat(40.0, 0.0)
     if kind == "censer":
-        muzzle = _censer(put, orb, at, draw, scale, axis, down, front, seat, ink, wood, wood_dark)
+        muzzle = _censer(put, fput, forb, fat, draw, scale, axis, down, raised, front, seat, ink, wood, wood_dark)
     elif kind == "pumpkin":
-        muzzle = _pumpkin(put, orb, at, draw, scale, axis, down, front, seat, ink, wood, wood_dark)
+        muzzle = _pumpkin(put, fput, forb, fat, draw, scale, axis, down, raised, front, seat, ink, wood, wood_dark)
     else:
-        muzzle = _organ(put, orb, at, draw, scale, axis, down, front, seat, ink, wood, wood_dark)
+        muzzle = _organ(put, fput, forb, fat, draw, scale, axis, down, raised, front, seat, ink, wood, wood_dark)
     small = layer.resize(im.size, Image.Resampling.BOX)
     sp = small.load()
     dp = im.load()
@@ -84,94 +120,85 @@ def _paint(im: Image.Image, metal: set[tuple[int, int]], hands: set[tuple[int, i
     return muzzle
 
 
-def _censer(put, orb, at, draw, scale, axis, down, front, seat, ink, wood, wood_dark) -> tuple[float, float]:
+def _censer(put, fput, forb, fat, draw, scale, axis, down, raised, front, seat, ink, wood, wood_dark) -> tuple[float, float]:
     brass = (214, 168, 64, 255)
     brass_dark = (120, 78, 28, 255)
     brass_hi = (255, 224, 140, 255)
     flame = (255, 120, 28, 255)
     flame_hot = (255, 236, 150, 255)
-    # Stock sits in both gloves. The chain and bowl run past the front hand,
-    # overlapping so the thurible is one piece.
-    put(-118, seat + 8, axis, 128, 20, wood, ink, 4)
+    # Stock stays in both gloves. The chain runs level from the front hand
+    # so the bowl clears the roof rail.
+    put(-118, seat + 8, axis, max(front + 36.0, 150.0), 22, wood, ink, 4)
     put(-118, seat + 22, axis, 40, 12, wood_dark, ink, 3)
-    put(-8, seat, axis, max(front + 24.0, 110.0), 18, brass_dark, ink, 4)
-    # Links start inside the stock and overlap the bowl, so the chain never breaks.
-    chain_from = 24.0
-    chain_to = max(front, 80.0) + 108.0
-    link = chain_from
+    chain_to = 132.0
+    link = -6.0
     while link < chain_to:
-        orb(link, seat + 2, 13, brass, scale)
-        orb(link, seat + 2, 6, brass_hi, 0)
-        link += 14.0
-    bowl = chain_to - 6.0
-    orb(bowl, seat + 4, 40, brass_dark, scale)
-    orb(bowl, seat + 4, 30, brass, scale)
-    orb(bowl, seat - 2, 14, brass_hi, 0)
-    # Flame climbs out of the bowl along the aim. Each orb overlaps the last.
-    orb(bowl + 8, seat - 8, 18, flame, scale)
-    orb(bowl + 22, seat - 16, 14, flame, scale)
-    orb(bowl + 34, seat - 22, 10, flame_hot, 0)
-    orb(bowl + 18, seat - 10, 7, flame_hot, 0)
-    put(bowl - 18, seat + 16, down, 18, 8, brass_dark, ink, 3)
-    return at(bowl + 40.0, seat - 18.0)
+        forb(link, 0.0, 14, brass, scale)
+        forb(link, -1.0, 6, brass_hi, 0)
+        link += 12.0
+    bowl = chain_to - 4.0
+    forb(bowl, 2.0, 44, brass_dark, scale)
+    forb(bowl, 2.0, 34, brass, scale)
+    forb(bowl, -4.0, 16, brass_hi, 0)
+    forb(bowl + 16, -10.0, 20, flame, scale)
+    forb(bowl + 30, -16.0, 14, flame, scale)
+    forb(bowl + 40, -20.0, 10, flame_hot, 0)
+    forb(bowl + 22, -8.0, 8, flame_hot, 0)
+    fput(bowl - 10, 14.0, down, 16, 8, brass_dark, ink, 3)
+    return fat(bowl + 42.0, -18.0)
 
 
-def _pumpkin(put, orb, at, draw, scale, axis, down, front, seat, ink, wood, wood_dark) -> tuple[float, float]:
+def _pumpkin(put, fput, forb, fat, draw, scale, axis, down, raised, front, seat, ink, wood, wood_dark) -> tuple[float, float]:
     iron = (78, 82, 90, 255)
     iron_hi = (196, 200, 208, 255)
     orange = (232, 112, 24, 255)
     orange_dark = (150, 62, 16, 255)
     leaf = (46, 140, 48, 255)
     flame = (255, 210, 70, 255)
-    put(-120, seat + 10, axis, 130, 22, wood, ink, 4)
+    put(-120, seat + 10, axis, max(front + 20.0, 150.0), 24, wood, ink, 4)
     put(-120, seat + 24, axis, 42, 12, wood_dark, ink, 3)
-    tube = max(front + 78.0, 210.0)
-    put(-6, seat, axis, tube, 26, iron, ink, 4)
-    put(8, seat - 16, axis, tube * 0.55, 6, iron_hi, iron_hi, 0)
-    # A lug under the barrel, overlapping the tube so it is not a floating tab.
-    put(tube * 0.42, seat + 8, down, 28, 14, iron, ink, 3)
-    mouth = tube - 8.0
-    # The gourd overlaps the muzzle so the pumpkin is loaded, not floating.
-    orb(mouth + 18, seat, 46, orange_dark, scale)
-    orb(mouth + 16, seat - 2, 38, orange, scale)
-    # Carved face, chunky enough to read after the downscale.
-    orb(mouth + 2, seat - 10, 7, ink, 0)
-    orb(mouth + 28, seat - 10, 7, ink, 0)
-    put(mouth + 8, seat + 12, axis, 22, 5, ink, ink, 0)
-    orb(mouth + 16, seat - 36, 12, leaf, scale)
-    orb(mouth + 16, seat - 30, 5, flame, 0)
-    return at(mouth + 52.0, seat)
+    tube = 188.0
+    fput(-16, 0, raised, tube, 28, iron, ink, 4)
+    fput(8, -16, raised, tube * 0.5, 6, iron_hi, iron_hi, 0)
+    fput(tube * 0.4, 8, down, 26, 14, iron, ink, 3)
+    mouth = tube - 20.0
+    forb(mouth + 18, 0, 48, orange_dark, scale)
+    forb(mouth + 16, -2, 40, orange, scale)
+    forb(mouth + 2, -10, 8, ink, 0)
+    forb(mouth + 30, -10, 8, ink, 0)
+    fput(mouth + 6, 12, raised, 24, 6, ink, ink, 0)
+    forb(mouth + 16, -38, 13, leaf, scale)
+    forb(mouth + 16, -32, 6, flame, 0)
+    return fat(mouth + 56.0, 0.0)
 
 
-def _organ(put, orb, at, draw, scale, axis, down, front, seat, ink, wood, wood_dark) -> tuple[float, float]:
+def _organ(put, fput, forb, fat, draw, scale, axis, down, raised, front, seat, ink, wood, wood_dark) -> tuple[float, float]:
     brass = (212, 170, 72, 255)
     brass_dark = (112, 74, 28, 255)
     brass_hi = (255, 230, 160, 255)
     pipe = (232, 206, 140, 255)
-    put(-124, seat + 12, axis, 136, 24, wood, ink, 4)
+    put(-124, seat + 12, axis, max(front + 24.0, 160.0), 26, wood, ink, 4)
     put(-124, seat + 26, axis, 46, 14, wood_dark, ink, 3)
-    chest = max(front + 20.0, 120.0)
-    put(-10, seat, axis, chest, 32, brass_dark, ink, 4)
-    put(6, seat - 18, axis, chest * 0.5, 6, brass_hi, brass_hi, 0)
-    # A solid manifold every pipe is planted in, so none of them float.
-    put(chest - 28, seat - 8, axis, 56, 48, brass_dark, ink, 4)
-    # Five pipes, overlapping the chest, fanned a little so the organ reads.
-    spans = (-34, -16, 0, 16, 34)
-    lengths = (150, 176, 198, 170, 142)
-    tip = at(chest, seat)
-    up = (-down[0], -down[1])
+    chest = 108.0
+    fput(-18, 0, raised, chest, 36, brass_dark, ink, 4)
+    fput(4, -18, raised, chest * 0.45, 6, brass_hi, brass_hi, 0)
+    fput(chest - 36, -6, raised, 58, 50, brass_dark, ink, 4)
+    spans = (-36, -18, 0, 18, 36)
+    lengths = (132, 156, 178, 150, 124)
+    tip = fat(chest, 0)
+    up = (raised[1], -raised[0])
     for across, length in zip(spans, lengths):
         direction = (
-            axis[0] * 0.92 + up[0] * (across / 220.0),
-            axis[1] * 0.92 + up[1] * (across / 220.0),
+            raised[0] * 0.94 + up[0] * (across / 260.0),
+            raised[1] * 0.94 + up[1] * (across / 260.0),
         )
         norm = max(math.hypot(direction[0], direction[1]), 0.001)
         direction = (direction[0] / norm, direction[1] / norm)
-        end = put(chest - 18, seat + across * 0.15, direction, length, 13, pipe, ink, 4)
-        put(chest - 12, seat + across * 0.15 - 8, direction, length * 0.45, 4, brass_hi, brass_hi, 0)
+        end = fput(chest - 24, across * 0.35, direction, length, 14, pipe, ink, 4)
+        fput(chest - 16, across * 0.35 - 8, direction, length * 0.4, 4, brass_hi, brass_hi, 0)
         if length == max(lengths):
             tip = end
-        orb(chest + length * 0.15, seat + across * 0.15, 8, brass, scale)
+        forb(chest + length * 0.2, across * 0.35, 8, brass, scale)
     return tip
 
 

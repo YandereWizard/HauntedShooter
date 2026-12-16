@@ -4,11 +4,11 @@ class_name ShopAI
 ## What an unattended defender buys. One purchase per call, then Ready.
 ## Two guns are carried. The pistol starts in slot 1. A new gun is bought only
 ## when it is one of this visit's offers: the SMG first, then the rifle, and
-## the coil once both of those are owned. Some seeds also replace the SMG with
-## one later gun: the censer, the pumpkin launcher, or the organ. The rifle
-## stays. In a fight the rifle comes out for a crowd or a pair of heavies, the
-## coil for a thicker crowd, and a horde gun only for the niche it was bought
-## for. The SMG comes back once the hill thins out. Coins stay on that defender.
+## the coil once both of those are owned. From the shop after wave 10 a seed
+## can replace the SMG with the censer, the pumpkin launcher, or the organ.
+## The rifle stays. In a fight the censer covers the porch, the pumpkin comes
+## out for a clump its splash can cover, and the organ comes out for a crowd.
+## The rifle and the coil handle a thin hill. Coins stay on that defender.
 ## A window survivor is one extra base pistol for the whole team. Guns and
 ## boards come first, then at most one new window per shop.
 
@@ -39,6 +39,9 @@ static func pick_gun(sim: GameSimulation, player: PlayerState) -> void:
 static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bool) -> void:
 	if not prefer_smg and player.swap_left > 0.0:
 		return
+	# Finish a pumpkin reload in hand. Swapping away would throw the shells out.
+	if not prefer_smg and player.weapon_id == "pumpkin" and player.reload_left > 0.0:
+		return
 	var smg_slot := _carried_slot(player, "smg")
 	var rifle_slot := _carried_slot(player, "rifle")
 	var tesla_slot := _carried_slot(player, "tesla")
@@ -61,16 +64,16 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 				heavies += 2
 			elif enemy.type_id == "banshee":
 				banshees += 1
-		var porch := HordeGuns.porch_count(sim, player) if censer_slot >= 0 or organ_slot >= 0 else 0
-		var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
-		# The censer covers the porch. The pumpkin is for a thick hill.
-		# The organ shoves a crowd off a hurt house. The coil stays the
-		# general crowd gun. A banshee's scream brings the heavier gun out.
+		var porch := HordeGuns.porch_count(sim, player) if censer_slot >= 0 else 0
+		var clump := _pumpkin_clump(sim, player) if pumpkin_slot >= 0 else 0
+		# The censer covers the porch. The pumpkin is for a clump the splash
+		# can cover. The organ shoves a crowd and a banshee. A thin hill
+		# stays on the rifle or the coil.
 		if censer_slot >= 0 and porch >= 2:
 			want = "censer"
-		elif pumpkin_slot >= 0 and (alive >= 5 or heavies >= 2):
+		elif pumpkin_slot >= 0 and (clump >= 2 or alive >= 5):
 			want = "pumpkin"
-		elif organ_slot >= 0 and (alive >= 5 or banshees >= 2 or (ratio < 0.5 and alive >= 2)):
+		elif organ_slot >= 0 and (alive >= 4 or banshees >= 1):
 			want = "organ"
 		elif tesla_slot >= 0 and (heavies >= 2 or alive >= 5 or banshees >= 2):
 			want = "tesla"
@@ -298,9 +301,8 @@ static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
 	return sim.command_buy_upgrade(player.id, rank_id)
 
 
-## The wave-20 shop can replace the SMG with the censer, the pumpkin launcher,
-## or the organ. The rifle stays when it is still in hand. A coil bought earlier
-## stays too: it already took the rifle's slot. Rank 1 locks a path.
+## The shop after a gun unlocks can replace the SMG with it. The rifle stays
+## when it is still in hand. Rank 1 locks a path.
 static func _buy_horde(sim: GameSimulation, player: PlayerState) -> bool:
 	if not player.owned_weapons.has("smg") or not player.owned_weapons.has("rifle"):
 		return false
@@ -316,9 +318,9 @@ static func _buy_horde(sim: GameSimulation, player: PlayerState) -> bool:
 	if data == null or not sim.weapon_unlocked(data) or not _offered(player, want):
 		return false
 	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
-	if ratio < 0.32 or ratio >= 0.68:
+	if ratio < 0.15:
 		return false
-	if player.coins < data.shop_price + 12:
+	if player.coins < data.shop_price + 8:
 		return false
 	return sim.command_buy_weapon(player.id, want, smg_slot)
 
@@ -326,7 +328,7 @@ static func _buy_horde(sim: GameSimulation, player: PlayerState) -> bool:
 static func _buy_horde_rank(sim: GameSimulation, player: PlayerState, weapon_id: String) -> bool:
 	if WeaponPaths.locked_path(player, weapon_id, sim.weapon_upgrades) != "":
 		return false
-	if sim.house_hp / maxf(sim.house_max(), 1.0) < 0.32:
+	if sim.house_hp / maxf(sim.house_max(), 1.0) < 0.20:
 		return false
 	var offense := {
 		"censer": "censer_a1_coals",
@@ -349,12 +351,10 @@ static func _buy_horde_rank(sim: GameSimulation, player: PlayerState, weapon_id:
 
 
 static func _horde_pick(sim: GameSimulation, player: PlayerState) -> String:
-	# The wave-20 shop is the first one after the hill has already been reached.
-	# A comfortable house keeps the SMG. A house under a third skips the buy.
-	if sim.wave_index < 19:
-		return ""
-	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
-	if ratio < 0.32 or ratio >= 0.68:
+	# Wave 10's shop is the first visit after the censer and the pumpkin
+	# unlock. The organ joins the offers at the shop after wave 15. The
+	# unlock check on the buy drops a gun that is still locked.
+	if sim.wave_index < 9:
 		return ""
 	var bucket := int(sim.rng.seed) % 3
 	var prefer: Array[String] = ["pumpkin", "organ", "censer"]
@@ -366,6 +366,30 @@ static func _horde_pick(sim: GameSimulation, player: PlayerState) -> String:
 		if _offered(player, id):
 			return id
 	return ""
+
+
+static func _pumpkin_clump(sim: GameSimulation, player: PlayerState) -> int:
+	var muzzle := sim.muzzle_position(player)
+	var anchor: EnemyState = null
+	var best := INF
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
+			continue
+		var dist := muzzle.distance_to(sim._body_center(enemy))
+		if dist < best:
+			best = dist
+			anchor = enemy
+	if anchor == null:
+		return 0
+	var spot := sim._body_center(anchor)
+	var reach := HordeGuns.SPLASH_RADIUS + 24.0
+	var count := 0
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
+			continue
+		if spot.distance_to(sim._body_center(enemy)) <= reach:
+			count += 1
+	return count
 
 
 static func _offered(player: PlayerState, weapon_id: String) -> bool:

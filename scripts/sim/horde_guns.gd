@@ -32,7 +32,7 @@ const GHOST_SPEED := 86.0
 const GHOST_REACH := 34.0
 const SOUL_EVERY := 3
 
-const SPLASH_RADIUS := 70.0
+const SPLASH_RADIUS := 120.0
 const BURST_BONUS := 15.0
 const CLUSTER_DAMAGE := 20.0
 const CLUSTER_RADIUS := 32.0
@@ -48,9 +48,11 @@ const GRIN_TIME := 2.0
 const GRIN_SLOW := 0.20
 const BOUNCE_DROP := 110.0
 
-const ORGAN_CONE := 7.0
+const ORGAN_CONE := 12.0
 const ORGAN_PUSH := 45.0
 const BASS_PUSH := 20.0
+const FINALE_MULT := 1.5
+const FINALE_PUSH := 30.0
 const CHOIR_EVERY := 3
 const CHOIR_SLOW := 0.30
 const CHOIR_TIME := 1.5
@@ -234,6 +236,7 @@ static func _tick_censer(sim: GameSimulation, player: PlayerState, weapon: Weapo
 	var rate := _rate_mult(sim, player, weapon, target)
 	var state := _state(sim)
 	var fuel_key := str(player.id)
+	var end_dist := clampf(muzzle.distance_to(aim["at"]), 36.0, reach)
 	if not ghost:
 		var fuel_acc := float(state["fuel_acc"].get(fuel_key, 0.0)) + delta * rate
 		var whole := int(fuel_acc * FUEL_PER_SEC)
@@ -253,6 +256,7 @@ static func _tick_censer(sim: GameSimulation, player: PlayerState, weapon: Weapo
 		"dx": dir.x,
 		"dy": dir.y,
 		"reach": reach,
+		"end": end_dist,
 		"life": 0.2,
 		"swing": has_behavior(sim, player, CENSER, "swinging"),
 	}
@@ -295,7 +299,13 @@ static func _tick_pumpkin(sim: GameSimulation, player: PlayerState, weapon: Weap
 	if target == null or player.cooldown > 0.0:
 		return
 	var muzzle := sim.muzzle_position(player)
-	var aim := sim._body_center(target)
+	var aim := _clump_aim(sim, target)
+	if not target.attacking:
+		var body: EnemyData = sim.enemy_defs.get(target.type_id)
+		if body != null and body.move_speed > 0.0:
+			var guess := clampf(muzzle.distance_to(aim) / 700.0, 0.38, 0.9)
+			var climb := body.move_speed * sim._wave_speed_scale() * guess * 0.8
+			aim.y = maxf(aim.y - climb, muzzle.y + 48.0)
 	var dir := aim - muzzle
 	if dir.length_squared() < 1.0:
 		dir = Vector2.DOWN
@@ -319,7 +329,7 @@ static func _tick_pumpkin(sim: GameSimulation, player: PlayerState, weapon: Weap
 		"ty": land.y,
 		"age": 0.0,
 		"flight": flight,
-		"h": clampf(dist * 0.22, 70.0, 180.0),
+		"h": clampf(dist * 0.38, 140.0, 260.0),
 		"owner": player.id,
 		"damage": _rolled_damage(sim, player, weapon),
 		"radius": _splash_radius(sim, player),
@@ -356,30 +366,28 @@ static func _tick_organ(sim: GameSimulation, player: PlayerState, weapon: Weapon
 	var notes := int(_state(sim)["shots"].get(str(player.id), 0)) + 1
 	_state(sim)["shots"][str(player.id)] = notes
 	var reach := weapon.max_range if weapon.max_range > 0.0 else 1100.0
-	var pierce := has_behavior(sim, player, ORGAN, "grand_finale")
 	var push := ORGAN_PUSH + (BASS_PUSH if has_behavior(sim, player, ORGAN, "deep_bass") else 0.0)
 	var amount := _rolled_damage(sim, player, weapon)
+	if has_behavior(sim, player, ORGAN, "grand_finale"):
+		amount *= FINALE_MULT
+		push += FINALE_PUSH
 	var choir := has_behavior(sim, player, ORGAN, "choir") and notes % CHOIR_EVERY == 0
 	var last := not ghost and player.ammo <= 1
 	var chord := last and has_behavior(sim, player, ORGAN, "toccata") and _chord_ready(sim, player)
 	var hit := false
-	var best: EnemyState = null
-	var best_along := INF
+	var tip := muzzle + dir * minf(muzzle.distance_to(aim), 640.0)
+	var far := -1.0
 	for enemy in sim.enemies:
 		if not _hostile(sim, enemy):
 			continue
 		if not _in_cone(sim, muzzle, dir, enemy, reach, ORGAN_CONE):
 			continue
-		var along := (sim._body_center(enemy) - muzzle).dot(dir)
-		if pierce:
-			_organ_hit(sim, player, enemy, amount, push, choir)
-			hit = true
-		elif along < best_along:
-			best = enemy
-			best_along = along
-	if best != null:
-		_organ_hit(sim, player, best, amount, push, choir)
+		_organ_hit(sim, player, enemy, amount, push, choir)
 		hit = true
+		var along := (sim._body_center(enemy) - muzzle).dot(dir)
+		if along > far:
+			far = along
+			tip = sim._body_center(enemy)
 	if chord:
 		_play_chord(sim, player)
 	_count_shot(player, hit)
@@ -389,9 +397,6 @@ static func _tick_organ(sim: GameSimulation, player: PlayerState, weapon: Weapon
 		if player.ammo <= 0:
 			_begin_reload(sim, player, weapon)
 	_kick_bloom(sim, player, weapon)
-	var tip := muzzle + dir * minf(reach, 720.0)
-	if best != null:
-		tip = sim._body_center(best)
 	_push_flash(sim, {
 		"kind": "chord" if chord else "wave",
 		"x": muzzle.x,
@@ -481,7 +486,7 @@ static func _explode_pumpkin(sim: GameSimulation, item: Dictionary, land: Vector
 			"seeds": bool(item["seeds"]),
 			"hits": [],
 		})
-		_push_flash(sim, {"kind": "burst", "x": land.x, "y": land.y, "r": 36.0, "life": 0.25, "giant": true})
+		_push_flash(sim, {"kind": "burst", "x": land.x, "y": land.y, "r": 48.0, "life": 0.35, "giant": true, "trail": _arc_trail(item)})
 		return
 	if _splash(sim, owner, land, radius, damage, PUMPKIN):
 		_note_connect(sim, owner)
@@ -491,7 +496,7 @@ static func _explode_pumpkin(sim: GameSimulation, item: Dictionary, land: Vector
 		_cluster(sim, owner, land)
 	if bool(item["seeds"]):
 		_spray_seeds(sim, owner, land)
-	_push_flash(sim, {"kind": "burst", "x": land.x, "y": land.y, "r": radius, "life": 0.32, "giant": false})
+	_push_flash(sim, {"kind": "burst", "x": land.x, "y": land.y, "r": radius, "life": 0.4, "giant": false, "trail": _arc_trail(item)})
 
 
 static func _cluster(sim: GameSimulation, owner: int, land: Vector2) -> void:
@@ -793,6 +798,30 @@ static func _apply_slow(enemy: EnemyState, amount: float, time: float) -> void:
 	enemy.slow_left = maxf(enemy.slow_left, time)
 
 
+static func _clump_aim(sim: GameSimulation, target: EnemyState) -> Vector2:
+	var best_at := sim._body_center(target)
+	var best_count := 0
+	var best_y := best_at.y
+	for enemy in sim.enemies:
+		if not _hostile(sim, enemy):
+			continue
+		var at := sim._body_center(enemy)
+		var count := 0
+		var sum := Vector2.ZERO
+		for other in sim.enemies:
+			if not _hostile(sim, other):
+				continue
+			var other_at := sim._body_center(other)
+			if at.distance_to(other_at) <= SPLASH_RADIUS:
+				count += 1
+				sum += other_at
+		if count > best_count or (count == best_count and at.y < best_y):
+			best_count = count
+			best_y = at.y
+			best_at = sum / float(maxi(count, 1))
+	return best_at
+
+
 static func _splash_radius(sim: GameSimulation, player: PlayerState) -> float:
 	var radius := SPLASH_RADIUS
 	if has_behavior(sim, player, PUMPKIN, "wider_burst"):
@@ -807,6 +836,19 @@ static func _aim_point(sim: GameSimulation, muzzle: Vector2, target: EnemyState,
 	if nearest == null:
 		return {}
 	return {"at": sim._body_center(nearest)}
+
+
+static func _arc_trail(item: Dictionary) -> Array:
+	var trail: Array = []
+	var flight := maxf(float(item.get("flight", 0.4)), 0.05)
+	var steps := 8
+	for i in steps:
+		var sample: Dictionary = item.duplicate()
+		sample["age"] = flight * float(i) / float(steps - 1)
+		var point := arc_point(sample)
+		trail.append(point.x)
+		trail.append(point.y)
+	return trail
 
 
 static func arc_point(row: Dictionary) -> Vector2:

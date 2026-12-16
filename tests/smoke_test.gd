@@ -3206,8 +3206,8 @@ func _check_batch2(db: ContentDB) -> String:
 func _check_batch2_content(db: ContentDB) -> String:
 	var expected := {
 		"censer": [12.0, 5.0, 60, 2.0, 80, 8, 5],
-		"pumpkin": [55.0, 0.5, 3, 3.0, 90, 10, 6],
-		"organ": [30.0, 0.8, 5, 2.8, 110, 14, 7],
+		"pumpkin": [120.0, 0.8, 3, 2.0, 90, 10, 6],
+		"organ": [46.0, 1.0, 5, 2.8, 110, 14, 7],
 	}
 	for id in expected.keys():
 		var data: WeaponData = db.weapons.get(id)
@@ -3228,7 +3228,7 @@ func _check_batch2_content(db: ContentDB) -> String:
 			return "%s does not have two paths" % id
 	if not is_equal_approx(db.weapons["censer"].max_range, 260.0):
 		return "censer reach drifted"
-	if not is_equal_approx(db.weapons["pumpkin"].damage, 55.0):
+	if not is_equal_approx(db.weapons["pumpkin"].damage, 120.0):
 		return "pumpkin splash drifted"
 	var tesla: WeaponData = db.weapons["tesla"]
 	if tesla.damage != 52.0 or tesla.magazine_size != 5 or not is_equal_approx(tesla.reload_seconds, 3.5):
@@ -3331,7 +3331,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 		sim.tick(STEP)
 		if center.hp < 200.0:
 			break
-	if absf(200.0 - center.hp - 55.0) > 0.2 or absf(200.0 - beside.hp - 55.0) > 0.2 or outside.hp < 200.0:
+	if absf(200.0 - center.hp - 120.0) > 0.2 or absf(200.0 - beside.hp - 120.0) > 0.2 or outside.hp < 200.0:
 		return "pumpkin splash was %.1f / %.1f / %.1f" % [200.0 - center.hp, 200.0 - beside.hp, 200.0 - outside.hp]
 	player.gun_ranks["pumpkin_a1_gourds"] = 1
 	player.cooldown = 0.0
@@ -3342,7 +3342,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 		sim.tick(STEP)
 		if bigger.hp < 200.0:
 			break
-	if absf(200.0 - bigger.hp - 61.6) > 0.2:
+	if absf(200.0 - bigger.hp - 134.4) > 0.2:
 		return "bigger gourds dealt %.2f" % (200.0 - bigger.hp)
 	sim.phase = GameSimulation.Phase.SHOP
 	player.gun_offers = ["organ"]
@@ -3360,7 +3360,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 	var wide := _foe(22, muzzle.x + 220.0, muzzle.y + 420.0, 200.0)
 	sim.enemies = [front, wide]
 	sim.tick(STEP)
-	if absf(200.0 - front.hp - 30.0) > 0.2 or wide.hp < 200.0:
+	if absf(200.0 - front.hp - 46.0) > 0.2 or wide.hp < 200.0:
 		return "organ wave was %.1f and the miss was %.1f" % [200.0 - front.hp, 200.0 - wide.hp]
 	if absf(front.y - y0 - 45.0) > 0.6:
 		return "organ push was %.1f" % (front.y - y0)
