@@ -15,7 +15,7 @@ class_name ArmoryOffers
 const _GUN_SUMMARY := {
 	"starter_pistol": "A steady sidearm",
 	"rifle": "Slow shots that punch through",
-	"smg": "A fast spray at any range",
+	"smg": "A close-range spray",
 	"tesla": "Lightning that chains across the hill",
 }
 const _UPGRADE_SUMMARY := {
@@ -453,8 +453,15 @@ static func _gun_lines(sim: GameSimulation, player: PlayerState, data: WeaponDat
 	lines.append(_now("Pierce", float(Gunfire.pierce_count(data, char_pierce, gun_pierce)), "", 0, false))
 	var totals := Gunfire.accuracy_totals(subject, data.id, sim.weapon_upgrades)
 	var tighten := float(totals["tighten"])
-	lines.append("Close cone %s%s%s" % [_pm(), _fmt(Gunfire.cone_degrees(data, char_spread, tighten, 0.0, 0.0), 2, false), _deg()])
-	lines.append("Far cone %s%s%s" % [_pm(), _fmt(Gunfire.cone_degrees(data, char_spread, tighten, 0.0, 1.0), 2, false), _deg()])
+	var close_cone := Gunfire.cone_degrees(data, char_spread, tighten, 0.0, 0.0)
+	var far_cone := Gunfire.cone_degrees(data, char_spread, tighten, 0.0, 1.0)
+	if data.id == "smg":
+		# The card font has no arrow glyph. The same " → " token the other
+		# rows use is drawn as an arrow, so this reads "2° near → 12° far".
+		lines.append("Spread %s%s near → %s%s far" % [_fmt(close_cone, 2, false), _deg(), _fmt(far_cone, 2, false), _deg()])
+	else:
+		lines.append("Close cone %s%s%s" % [_pm(), _fmt(close_cone, 2, false), _deg()])
+		lines.append("Far cone %s%s%s" % [_pm(), _fmt(far_cone, 2, false), _deg()])
 	return lines
 
 

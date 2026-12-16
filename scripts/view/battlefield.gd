@@ -130,6 +130,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_offers_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "smg" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_smg_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -1733,6 +1737,107 @@ func _run_offers_capture() -> void:
 	await _shot("armory_replace_prompt")
 	print("OFFERS_CAPTURE_DONE")
 	get_tree().quit(0)
+
+
+func _run_smg_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	if not player.owned_weapons.has("smg"):
+		player.owned_weapons.append("smg")
+	player.ammo_by_gun["smg"] = 28
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.wave_index = 8
+	if not sim.command_equip(player.id, "smg"):
+		print("SMG_CAPTURE_EQUIP_FAIL")
+		get_tree().quit(1)
+		return
+	player.ammo = 28
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.cooldown = 0.0
+	player.bloom = 0.0
+	player.swap_left = 0.0
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	var spots := [Vector2(-90.0, 1008.0), Vector2(10.0, 1064.0), Vector2(160.0, 1032.0)]
+	var foes: Array[EnemyState] = []
+	for i in spots.size():
+		var foe := EnemyState.new()
+		foe.id = 40 + i
+		foe.type_id = "regular_zombie"
+		foe.x = player.x + spots[i].x
+		foe.y = spots[i].y
+		foe.hp = 9000.0
+		foe.attacking = true
+		foe.attack_timer = 30.0
+		foe.slot_x = foe.x
+		foes.append(foe)
+	sim.enemies = foes
+	var farthest := foes[1]
+	player.priority_enemy_id = farthest.id
+	player.priority_time = 8.0
+	# Keep firing until bloomed rounds have reached the hill, and keep the
+	# frame where those misses are spread widest across the lawn.
+	var best_span := -1.0
+	var best := {}
+	for i in 150:
+		player.priority_time = 8.0
+		if player.ammo < 6:
+			player.ammo = 20
+			player.reload_left = 0.0
+		sim.tick(STEP)
+		_apply_events(sim.consume_events(), false)
+		if i < 45:
+			continue
+		var span := _lawn_shot_span()
+		if _lawn_shot_count() >= 3 and span > best_span:
+			best_span = span
+			best = sim.snapshot()
+	if not best.is_empty():
+		sim.apply_snapshot(best)
+		_fx.clear()
+		player = sim.players[0]
+	player.priority_enemy_id = farthest.id
+	player.priority_time = 8.0
+	player.cooldown = 30.0
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	print("SMG_CAPTURE span=", snapped(maxf(best_span, 0.0), 1.0), " shots=", sim.projectiles.size(), " lawn=", _lawn_shot_count(), " bloom=", snapped(player.bloom, 0.01), " cone=", snapped(sim.cone_degrees(player, farthest), 0.01))
+	await _shot("smg_far_spread")
+	var image_size := "missing"
+	var path := "res://docs/screenshots/smg_far_spread.png"
+	if FileAccess.file_exists(path):
+		var image := Image.new()
+		image.load(ProjectSettings.globalize_path(path))
+		image_size = "%dx%d" % [image.get_width(), image.get_height()]
+	print("SMG_CAPTURE_DONE ", image_size)
+	get_tree().quit(0)
+
+
+func _lawn_shot_count() -> int:
+	var count := 0
+	for shot in sim.projectiles:
+		if shot.y > 640.0:
+			count += 1
+	return count
+
+
+func _lawn_shot_span() -> float:
+	var left := INF
+	var right := -INF
+	for shot in sim.projectiles:
+		if shot.y < 640.0:
+			continue
+		left = minf(left, shot.x)
+		right = maxf(right, shot.x)
+	if right < left:
+		return 0.0
+	return right - left
 
 
 func _run_tesla_capture() -> void:

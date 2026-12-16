@@ -183,8 +183,11 @@ func _fill_detail() -> void:
 	if data.unlock_wave > 0:
 		cost += " · wave %d" % data.unlock_wave
 	_pair(grid, "Cost", cost)
-	_pair(grid, "Close cone", "±%.2f°" % data.spread_degrees)
-	_pair(grid, "Far cone", "±%.2f°" % _far_cone(data))
+	if data.id == "smg":
+		_pair(grid, "Spread", "%.2f° near, %.2f° far" % [data.spread_degrees, _far_cone(data)])
+	else:
+		_pair(grid, "Close cone", "±%.2f°" % data.spread_degrees)
+		_pair(grid, "Far cone", "±%.2f°" % _far_cone(data))
 	_pair(grid, "Bloom", "+%.2f° per shot" % data.bloom_per_shot)
 	_pair(grid, "Bloom cap", "+%.2f°" % data.bloom_max)
 	_pair(grid, "Recovery", "%.2f°/s" % data.bloom_recover)
