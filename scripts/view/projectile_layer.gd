@@ -28,8 +28,8 @@ func _draw() -> void:
 			color = Color("FFB060")
 			tip = Color("FFE0A0")
 		elif shot.kind == "smg":
-			length = 14.0
-			width = 2.6
+			length = 36.0
+			width = 3.0
 			color = Color("F4F7FF")
 			tip = Color("FFFFFF")
 		if shot.spectral:
@@ -39,6 +39,10 @@ func _draw() -> void:
 			tip = Color("F4FEFF")
 		if vel.length_squared() > 1.0:
 			tail = pos - vel.normalized() * length
+			# A longer faint streak so a far SMG burst reads as a fan, not a dot.
+			if shot.kind == "smg":
+				var trail := pos - vel.normalized() * 112.0
+				draw_line(trail, pos, Color(0.78, 0.9, 1.0, 0.42), 2.4, true)
 		if shot.spectral:
 			draw_line(tail, pos, Color(0.45, 0.75, 0.95, 0.45), width + 6.0, true)
 		draw_line(tail, pos, color, width, true)

@@ -168,6 +168,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS cone, bloom, recovery, and per-gun accuracy")
+	var smg_range_error := _check_smg_range(db)
+	if smg_range_error != "":
+		push_error(smg_range_error)
+		failed = true
+	else:
+		print("PASS SMG far spray is much looser than its close spray")
 	var survivor_error := _check_survivors(db)
 	if survivor_error != "":
 		push_error(survivor_error)
@@ -1612,6 +1618,106 @@ func _check_accuracy(db: ContentDB) -> String:
 	if not is_equal_approx(left.vx, right.vx) or not is_equal_approx(left.vy, right.vy):
 		return "the same seed produced different cones"
 	return host_sim_snapshot(db)
+
+
+## One magazine at the house should still land. The same magazine at the
+## spawn line should miss most of its shots. Fire rate stays flat.
+func _check_smg_range(db: ContentDB) -> String:
+	var smg: WeaponData = db.weapons["smg"]
+	if smg.range_slowdown or absf(Gunfire.aimed_rate(smg, 1.0, 0.0) - Gunfire.aimed_rate(smg, 1.0, 1.0)) > 0.001:
+		return "the SMG fire rate changed with range"
+	if absf(smg.shots_per_second - 7.5) > 0.001:
+		return "SMG fire rate drifted from 7.5"
+	if smg.spread_degrees < 1.9 or smg.spread_degrees > 2.4:
+		return "SMG close cone %.2f should stay near today's 2.15°" % smg.spread_degrees
+	if smg.spread_far_degrees < smg.spread_degrees + 6.0:
+		return "SMG far cone %.2f is not wide enough to miss down the hill" % smg.spread_far_degrees
+	if smg.bloom_max <= 0.4 or smg.bloom_max >= (smg.spread_far_degrees - smg.spread_degrees) * 0.45:
+		return "SMG bloom %.2f should stack a little on the distance cone" % smg.bloom_max
+	var previous := 0.0
+	for step in 5:
+		var cone := Gunfire.cone_degrees(smg, 0.0, 0.0, 0.0, float(step) / 4.0)
+		if step > 0 and cone <= previous + 0.35:
+			return "SMG spread did not grow smoothly (t %.2f cone %.2f after %.2f)" % [float(step) / 4.0, cone, previous]
+		previous = cone
+	var stacked := Gunfire.cone_degrees(smg, 0.0, 0.0, smg.bloom_max, 1.0)
+	if stacked < previous + 0.8 or stacked > previous + smg.bloom_max + 0.01:
+		return "bloom did not stack on the far cone (%.2f on %.2f)" % [stacked, previous]
+	var preview := _fresh(db, 1)
+	preview.weapon_upgrades = db.weapon_upgrades
+	var card: Dictionary = ArmoryOffers.gun(preview, null, smg)
+	var summary := str(card.get("summary", ""))
+	if summary == "" or summary.contains("any range") or not summary.to_lower().contains("close"):
+		return "SMG card short line should say it is a close-range gun (%s)" % summary
+	var spread_line := ""
+	for line in card.get("stats", []):
+		if str(line).begins_with("Spread "):
+			spread_line = str(line)
+	if spread_line == "" or not spread_line.contains("near") or not spread_line.contains("far"):
+		return "SMG tooltip is missing the near to far spread line (%s)" % spread_line
+	if smg.tagline == "" or not smg.tagline.to_lower().contains("close"):
+		return "SMG codex tagline should say it is a close-range gun"
+	var near_hits := 0
+	var far_hits := 0
+	var near_shots := 0
+	var far_shots := 0
+	for seed_value in [1, 2, 3, 4, 5, 6, 7, 8]:
+		var near := _smg_magazine(db, seed_value, db.config.attack_line_y)
+		var far := _smg_magazine(db, seed_value, db.config.spawn_y)
+		near_hits += int(near["hits"])
+		far_hits += int(far["hits"])
+		near_shots += int(near["shots"])
+		far_shots += int(far["shots"])
+		if absf(float(near["rate"]) - float(far["rate"])) > 0.02:
+			return "seed %d SMG rate changed from %.2f to %.2f" % [seed_value, float(near["rate"]), float(far["rate"])]
+	if near_shots < 28 * 8 or far_shots < 28 * 8:
+		return "SMG magazine check fired %d near and %d far, wanted 224 each" % [near_shots, far_shots]
+	var near_rate := float(near_hits) / float(near_shots)
+	var far_rate := float(far_hits) / float(far_shots)
+	print("SMG hit rate near %.1f%% (%d/%d) far %.1f%% (%d/%d)" % [
+		near_rate * 100.0, near_hits, near_shots, far_rate * 100.0, far_hits, far_shots
+	])
+	if near_rate < 0.90:
+		return "near SMG should still land (%.1f%%)" % (near_rate * 100.0)
+	if far_rate > 0.32 or far_rate > near_rate - 0.50:
+		return "far SMG hit rate %.1f%% is not clearly below near %.1f%%" % [far_rate * 100.0, near_rate * 100.0]
+	return ""
+
+
+func _smg_magazine(db: ContentDB, seed_value: int, feet_y: float) -> Dictionary:
+	var sim := _fresh(db, seed_value)
+	sim.weapon_upgrades = db.weapon_upgrades
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	var player := sim.players[0]
+	if not player.owned_weapons.has("smg"):
+		player.owned_weapons.append("smg")
+	player.ammo_by_gun["smg"] = 28
+	if not sim.command_equip(player.id, "smg") or player.weapon_id != "smg":
+		return {"hits": 0, "shots": 0, "rate": 0.0}
+	player.ammo = 28
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.cooldown = 0.0
+	player.bloom = 0.0
+	player.stat_shots = 0
+	player.stat_hits = 0
+	var foe := _plant(player.x, feet_y, 8000.0)
+	sim.enemies = [foe]
+	var weapon: WeaponData = db.weapons["smg"]
+	var rate := sim.aimed_shots_per_second(player, weapon, foe)
+	var steps := 0
+	while steps < 900 and player.ammo > 0 and player.reload_left <= 0.0:
+		sim.tick(STEP)
+		sim.consume_events()
+		steps += 1
+	var shots := player.stat_shots
+	player.reload_left = 30.0
+	player.cooldown = 30.0
+	for _i in 160:
+		sim.tick(STEP)
+		sim.consume_events()
+	return {"hits": player.stat_hits, "shots": shots, "rate": rate}
 
 
 func host_sim_snapshot(db: ContentDB) -> String:

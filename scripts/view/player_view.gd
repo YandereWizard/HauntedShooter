@@ -115,7 +115,9 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 		_aim_target = sim._body_center(target)
 		var degrees := sim.cone_degrees(player, target)
 		var reach := sim.muzzle_position(player).distance_to(_aim_target)
-		_reticle_radius = clampf(tan(deg_to_rad(degrees)) * reach, 8.0, 148.0)
+		# Wide enough for the SMG's far cone. A 12° cone at the bottom of the
+		# hill is a few hundred pixels across, and clipping it hid the misses.
+		_reticle_radius = clampf(tan(deg_to_rad(degrees)) * reach, 8.0, 360.0)
 		var cap := 1.0
 		if weapon != null:
 			var totals := Gunfire.accuracy_totals(player, weapon.id, sim.weapon_upgrades)
