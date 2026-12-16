@@ -8,6 +8,9 @@ var id: int = 0
 var x: float = 0.0
 ## Where the defender is walking. The view reads this so the walk cycle matches.
 var goal_x: float = 0.0
+## True while a threat is already close enough to shoot, so the feet stay put.
+## Snapshotted: a restore must not take one extra step.
+var planted: bool = false
 var weapon_id: String = ""
 var cooldown: float = 0.0
 var priority_enemy_id: int = -1
@@ -141,6 +144,7 @@ func to_dict() -> Dictionary:
 		"id": id,
 		"x": x,
 		"goal_x": goal_x,
+		"planted": planted,
 		"weapon_id": weapon_id,
 		"cooldown": cooldown,
 		"priority_enemy_id": priority_enemy_id,
@@ -203,6 +207,7 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.id = int(data["id"])
 	state.x = float(data["x"])
 	state.goal_x = float(data.get("goal_x", state.x))
+	state.planted = bool(data.get("planted", false))
 	state.weapon_id = str(data["weapon_id"])
 	state.cooldown = float(data["cooldown"])
 	state.priority_enemy_id = int(data["priority_enemy_id"])

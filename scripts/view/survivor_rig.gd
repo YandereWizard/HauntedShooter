@@ -20,8 +20,13 @@ const ANCHOR_X := 126.0
 const CROUCH_ANCHOR := 132.0
 const SHOULDER_STAND := Vector2(116, 101)
 const SHOULDER_CROUCH := Vector2(122, 138)
+## Screen +Y is down the hill. A body under the porch is nearly straight down,
+## about 90°. The old 60° cap pinned every lined-up shot on the same angle.
 const AIM_MIN := deg_to_rad(-45.0)
-const AIM_MAX := deg_to_rad(60.0)
+const AIM_MAX := deg_to_rad(95.0)
+## Upper-arm angle, 0 = straight ahead and +90° = straight down. Past this the
+## elbow crosses behind the shoulder and the gun folds into the coat.
+const ELBOW_LIMIT := deg_to_rad(102.0)
 const HEAD_FOLLOW := 0.18
 const HEAD_LIMIT := deg_to_rad(8.0)
 const FIRE_KICK := deg_to_rad(4.0)
@@ -35,6 +40,11 @@ const WALK_FRAMES := 6
 const STRIDE := 38.0
 
 var hand_error := 0.0
+## What the last pose() actually applied. The view reads these after a sync.
+var shown_aim := 0.0
+var shown_neutral := true
+var shown_crouched := false
+var shown_walk := -1
 
 var _doc: Dictionary = {}
 var _frames: Array = []
@@ -114,6 +124,10 @@ func pose(crouched: bool, walk_index: int, barrel_aim: float, neutral: bool, wea
 	var art_key := "standing" if walking else pose_name
 	_show_part(_torso, "walk_torso" if walking else "%s_torso" % pose_name, walking, walk_index, Vector2(anchor, feet), Vector2.ZERO, 0.0)
 	var aim := 0.0 if neutral else clampf(barrel_aim, AIM_MIN, AIM_MAX)
+	shown_aim = aim
+	shown_neutral = neutral
+	shown_crouched = crouched
+	shown_walk = walk_index if walking else -1
 	var head_tilt := 0.0 if neutral else clampf(aim * HEAD_FOLLOW, -HEAD_LIMIT, HEAD_LIMIT)
 	var head_key := "walk_head" if walking else "%s_head" % pose_name
 	_show_part(_head, head_key, walking, walk_index, head_pivot, head_pivot - Vector2(anchor, feet), head_tilt)
@@ -127,16 +141,28 @@ func pose(crouched: bool, walk_index: int, barrel_aim: float, neutral: bool, wea
 		sprite_rot = aim - barrel_rest - kick
 	elif kick > 0.0:
 		sprite_rot = drawn - kick
-	var shoulder_rot := sprite_rot - drawn
 	var elbow_f := _v(front.get("elbow_pivot", [0, 0]))
 	var hand_f := _v(front.get("hand_grip", [0, 0]))
 	var shoulder_at := shoulder_f - Vector2(anchor, feet)
 	var upper := elbow_f - _v(front.get("shoulder_pivot", [0, 0]))
 	var lower := hand_f - elbow_f
-	var elbow_at := shoulder_at + upper.rotated(shoulder_rot)
-	var hand_at := elbow_at + lower.rotated(shoulder_rot)
-	_show_part(_front_upper, "%s_arm_front_upper" % art_key, false, 0, _v(front.get("shoulder_pivot", [0, 0])), shoulder_at, shoulder_rot)
-	_show_part(_front_lower, "%s_arm_front_lower" % art_key, false, 0, elbow_f, elbow_at, shoulder_rot)
+	# The drawn pose hangs the upper arm and points the forearm forward. Rotating
+	# that whole arm by the gun angle swings the elbow through the coat, so a
+	# downhill shot used to leave the pistol on the hip. Keep the wrist on the
+	# barrel and drop the elbow only as far as straight down.
+	var upper_rot := 0.0
+	var lower_rot := 0.0
+	var elbow_at := shoulder_at + upper
+	var hand_at := elbow_at + lower
+	if not neutral and not spec.is_empty():
+		var forearm := aim - kick
+		var upper_angle := clampf(forearm + upper.angle() - lower.angle(), deg_to_rad(-15.0), ELBOW_LIMIT)
+		upper_rot = upper_angle - upper.angle()
+		lower_rot = forearm - lower.angle()
+		elbow_at = shoulder_at + Vector2.from_angle(upper_angle) * upper.length()
+		hand_at = elbow_at + Vector2.from_angle(forearm) * lower.length()
+	_show_part(_front_upper, "%s_arm_front_upper" % art_key, false, 0, _v(front.get("shoulder_pivot", [0, 0])), shoulder_at, upper_rot)
+	_show_part(_front_lower, "%s_arm_front_lower" % art_key, false, 0, elbow_f, elbow_at, lower_rot)
 	_place_gun(spec, hand_at, sprite_rot, firing)
 	var target := hand_at
 	if not spec.is_empty():
@@ -152,6 +178,18 @@ func pose(crouched: bool, walk_index: int, barrel_aim: float, neutral: bool, wea
 	scale = Vector2(facing * fitted, fitted)
 	position = Vector2.ZERO
 	rotation = 0.0
+
+
+## Art-space front shoulder for this pose. Walk frames drop the shoulder a
+## couple of pixels; the aim line has to start there or the barrel leads the arm.
+func front_shoulder(walk_index: int, crouched: bool) -> Vector2:
+	_ensure()
+	if walk_index >= 0 and not crouched and not _frames.is_empty():
+		var frame: Dictionary = _frames[posmod(walk_index, _frames.size())]
+		var at := _v(frame.get("shoulder_front", SHOULDER_STAND))
+		if at != Vector2.ZERO:
+			return at
+	return SHOULDER_CROUCH if crouched else SHOULDER_STAND
 
 
 func _place_back(back: Dictionary, art_key: String, shoulder_at: Vector2, target: Vector2, rest: bool) -> void:

@@ -192,7 +192,7 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 			_aim_raise = (1.0 - aim_scale) * (1.0 - shot_remain)
 			_show_aim = _aim_raise > 0.03
 	if _survivor_on():
-		_pose_survivor(player, target, traveling, shot_remain, prev_x)
+		_pose_survivor(player, target, traveling, shot_remain, prev_x, moving)
 	else:
 		if _survivor != null:
 			_survivor.visible = false
@@ -256,7 +256,10 @@ func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain:
 func _hold_kind(player: PlayerState, traveling: bool, has_target: bool, remain: float) -> String:
 	if _reloading:
 		return "reload"
-	# Shooting plants the crouch even while the feet are still stepping.
+	# Hold-sheet skins (the goth girl) have no walk-and-aim. A target plants
+	# the crouch sheet even while the feet are still closing. The groundskeeper
+	# does not use this branch while he is moving; his rig walks upright and
+	# aims the arms from _pose_survivor.
 	if has_target and player.active:
 		var above := float(_anim.get("clips", {}).get("shoot", {}).get("above", 0.72))
 		if remain > above:
@@ -535,7 +538,7 @@ func _survivor_on() -> bool:
 	return play_survivor
 
 
-func _pose_survivor(player: PlayerState, target: EnemyState, traveling: bool, remain: float, prev_x: float) -> void:
+func _pose_survivor(player: PlayerState, target: EnemyState, traveling: bool, remain: float, prev_x: float, feet_moving: bool) -> void:
 	_rig.visible = false
 	if _survivor == null:
 		_survivor = SurvivorRig.new()
@@ -544,7 +547,12 @@ func _pose_survivor(player: PlayerState, target: EnemyState, traveling: bool, re
 	_survivor.visible = true
 	var kind := pose_override
 	if kind == "":
-		kind = _hold_kind(player, traveling, target != null, remain)
+		# Upright 6-frame walk whenever the feet are actually covering the deck.
+		# A target used to return aim/fire from _hold_kind and slide the crouch.
+		if traveling or feet_moving:
+			kind = "walk"
+		else:
+			kind = _hold_kind(player, false, target != null, remain)
 	var crouched := kind == "crouch" or kind == "aim" or kind == "fire" or kind == "reload"
 	var walking := kind == "walk"
 	var firing := kind == "fire"
@@ -555,30 +563,70 @@ func _pose_survivor(player: PlayerState, target: EnemyState, traveling: bool, re
 		elif absf(player.x - prev_x) > 0.35:
 			facing = -1.0 if player.x < prev_x else 1.0
 	_face = facing
+	var frame := -1
+	if walking:
+		frame = walk_frame if walk_frame >= 0 else int(absf(player.x) / SurvivorRig.STRIDE) % SurvivorRig.WALK_FRAMES
 	var neutral := true
 	var aim := 0.0
 	if not is_nan(aim_override):
 		neutral = false
 		aim = clampf(deg_to_rad(aim_override), SurvivorRig.AIM_MIN, SurvivorRig.AIM_MAX)
-	elif target != null and not walking:
+	elif target != null:
 		neutral = false
-		aim = _survivor_aim(facing, crouched)
-	var frame := -1
-	if walking:
-		frame = walk_frame if walk_frame >= 0 else int(absf(player.x) / SurvivorRig.STRIDE) % SurvivorRig.WALK_FRAMES
-	_survivor.pose(crouched, frame, aim, neutral, player.weapon_id, firing, facing, _height)
+		var shoulder := _survivor.front_shoulder(frame if walking else -1, crouched)
+		aim = _survivor_aim(facing, crouched, shoulder)
+	_apply_survivor_pose(crouched, frame, aim, neutral, player.weapon_id, firing, facing)
+	# The barrel leaves the hand, not the shoulder. One or two corrections
+	# put that line on the body. aim_override stays the exact capture angle.
+	if not neutral and is_nan(aim_override) and not firing:
+		for _step in 2:
+			var delta := _barrel_correction(facing)
+			if absf(delta) < deg_to_rad(0.35):
+				break
+			aim = clampf(aim + delta, SurvivorRig.AIM_MIN, SurvivorRig.AIM_MAX)
+			_apply_survivor_pose(crouched, frame, aim, neutral, player.weapon_id, firing, facing)
 	_hide_hold_flash()
 
 
-func _survivor_aim(facing: float, crouched: bool) -> float:
+func _apply_survivor_pose(crouched: bool, frame: int, aim: float, neutral: bool, weapon_id: String, firing: bool, facing: float) -> void:
+	_survivor.pose(crouched, frame, aim, neutral, weapon_id, firing, facing, _height)
+
+
+func _survivor_aim(facing: float, crouched: bool, shoulder: Vector2) -> float:
 	var fitted := _height / SurvivorRig.FIT_HEIGHT
 	var anchor := SurvivorRig.CROUCH_ANCHOR if crouched else SurvivorRig.ANCHOR_X
 	var feet := SurvivorRig.CROUCH_FEET if crouched else SurvivorRig.FEET_Y
-	var pivot := SurvivorRig.SHOULDER_CROUCH if crouched else SurvivorRig.SHOULDER_STAND
-	var shoulder := position + Vector2((pivot.x - anchor) * facing * fitted, (pivot.y - feet) * fitted)
-	var world_angle := (_aim_target - shoulder).angle()
+	var at := position + Vector2((shoulder.x - anchor) * facing * fitted, (shoulder.y - feet) * fitted)
+	var world_angle := (_aim_target - at).angle()
 	var local_aim := world_angle if facing > 0.0 else -wrapf(world_angle - PI, -PI, PI)
 	return clampf(local_aim, SurvivorRig.AIM_MIN, SurvivorRig.AIM_MAX)
+
+
+## Local-aim delta that turns the barrel onto _aim_target. Facing left mirrors
+## the rig, so a positive local aim moves the world angle the other way.
+func _barrel_correction(facing: float) -> float:
+	var gun := _survivor._gun
+	if gun == null or not gun.visible:
+		return 0.0
+	var spec := HoldBank.gun_spec(_weapon_id)
+	if spec.is_empty() or not spec.has("grip") or not spec.has("muzzle"):
+		return 0.0
+	var along := Vector2(float(spec["muzzle"][0]) - float(spec["grip"][0]), float(spec["muzzle"][1]) - float(spec["grip"][1]))
+	if along.length_squared() < 1.0:
+		return 0.0
+	force_update_transform()
+	_survivor.force_update_transform()
+	gun.force_update_transform()
+	var barrel: Vector2 = gun.global_transform.basis_xform(along)
+	if barrel.length_squared() < 0.0001:
+		return 0.0
+	var want := _aim_target - gun.global_position
+	if want.length_squared() < 16.0:
+		return 0.0
+	var delta := wrapf(want.angle() - barrel.angle(), -PI, PI)
+	if facing < 0.0:
+		delta = -delta
+	return delta
 
 func _muzzle_local() -> Vector2:
 	return Vector2(38.0 + _muzzle_forward, -_height * _muzzle_frac)
