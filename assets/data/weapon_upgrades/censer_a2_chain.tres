@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "censer_a2_chain"
+weapon_id = "censer"
+display_name = "Long Chain"
+effect_text = "Reach +40 px down the hill"
+max_stacks = 1
+effect = 7
+amount = 40
+price = 26
+path_id = "consecrated"
+path_name = "Consecrated Flame"
+path_rank = 2
+behavior = "long_chain"

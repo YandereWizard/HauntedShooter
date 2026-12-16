@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "censer_b3_swing"
+weapon_id = "censer"
+display_name = "Swinging Censer"
+effect_text = "The stream sweeps a wider arc"
+max_stacks = 1
+effect = 7
+amount = 0
+price = 38
+path_id = "spirits"
+path_name = "Restless Spirits"
+path_rank = 3
+behavior = "swinging"

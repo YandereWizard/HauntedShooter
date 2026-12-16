@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "organ"
+display_name = "Pipe Organ Cannon"
+damage = 46.0
+shots_per_second = 1.0
+far_rate_scale = 1.0
+projectile_speed = 0.0
+max_range = 1100.0
+magazine_size = 5
+reload_seconds = 2.8
+idle_reload_seconds = 2.4
+base_pierce = 0
+spread_degrees = 7
+spread_far_degrees = 7
+bloom_per_shot = 0.3
+bloom_max = 1.1
+bloom_recover = 2.2
+range_slowdown = false
+shop_price = 110
+slot = 7
+muzzle_forward = 50.1
+muzzle_height_frac = 0.382
+shot_sound = "organ"
+flash_style = "organ"
+unlock_wave = 14
+respec_price = 25
+tagline = "A shoulder-mounted church organ that fires booming sound waves."

@@ -17,6 +17,9 @@ const _GUN_SUMMARY := {
 	"rifle": "Slow shots that punch through",
 	"smg": "A close-range spray",
 	"tesla": "Five heavy arcs, then a long recharge",
+	"censer": "A priest's swinging censer that breathes holy fire",
+	"pumpkin": "Lobs lit jack-o'-lanterns that burst on the hillside",
+	"organ": "A shoulder-mounted church organ that fires booming sound waves",
 }
 const _UPGRADE_SUMMARY := {
 	"pistol_damage": "Pistol hits harder",
@@ -426,7 +429,69 @@ static func _upgrade_lines(sim: GameSimulation, player: PlayerState, data: Weapo
 	return lines
 
 
+static func _horde_lines(sim: GameSimulation, player: PlayerState, data: WeaponData) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var owned := player != null and player.owned_weapons.has(data.id)
+	var subject := player if owned else null
+	var char_damage := _char_sum(sim, player, UpgradeData.Stat.DAMAGE) if owned else 0.0
+	var char_rate := _char_sum(sim, player, UpgradeData.Stat.FIRE_RATE) if owned else 0.0
+	var char_mag := _char_sum(sim, player, UpgradeData.Stat.MAGAZINE) if owned else 0.0
+	var char_reload := _char_sum(sim, player, UpgradeData.Stat.RELOAD_SPEED) if owned else 0.0
+	var gun_damage := Gunfire.rank_sum(subject, data.id, WeaponUpgradeData.Effect.DAMAGE, sim.weapon_upgrades)
+	var gun_rate := Gunfire.rank_sum(subject, data.id, WeaponUpgradeData.Effect.FIRE_RATE, sim.weapon_upgrades)
+	var gun_mag := Gunfire.rank_sum(subject, data.id, WeaponUpgradeData.Effect.MAGAZINE, sim.weapon_upgrades)
+	var gun_reload := Gunfire.rank_sum(subject, data.id, WeaponUpgradeData.Effect.RELOAD, sim.weapon_upgrades)
+	var damage := data.damage * Gunfire.damage_factor(char_damage, gun_damage)
+	var rate := Gunfire.aimed_rate(data, 1.0 + char_rate + gun_rate, 0.0)
+	var mag := Gunfire.magazine_size(data, char_mag, gun_mag)
+	var reload := Gunfire.reload_seconds(data, char_reload, gun_reload)
+	if data.id == "censer":
+		lines.append(_now("Flame", damage, " per tick", 0, true))
+		lines.append(_now("Ticks", rate, "/s", 1, false))
+		lines.append("Fuel %d" % mag)
+		lines.append(_now("Refuel", reload, "s", 1, false))
+		lines.append("Stream ±%.0f°" % data.spread_degrees)
+		var reach := data.max_range
+		if HordeGuns.has_behavior(sim, subject, data.id, "long_chain"):
+			reach += HordeGuns.CHAIN_BONUS
+		lines.append("Reach %.0f px down the hill" % reach)
+		if HordeGuns.has_behavior(sim, subject, data.id, "holy_fire"):
+			lines.append("Burn %.0f/s for %.0fs" % [HordeGuns.HOLY_DPS, HordeGuns.HOLY_TIME])
+		else:
+			lines.append("Burn %.0f/s for %.0fs" % [HordeGuns.BURN_DPS, HordeGuns.BURN_TIME])
+		return lines
+	if data.id == "pumpkin":
+		lines.append(_now("Splash", damage, "", 0, true))
+		lines.append(_now("Shots", rate, "/s", 2, false))
+		lines.append("Pumpkins %d" % mag)
+		if HordeGuns.has_behavior(sim, subject, data.id, "pumpkin_rack"):
+			reload *= 0.9
+		lines.append(_now("Reload", reload, "s", 1, false))
+		var radius := HordeGuns.SPLASH_RADIUS
+		if HordeGuns.has_behavior(sim, subject, data.id, "wider_burst"):
+			radius += HordeGuns.BURST_BONUS
+		lines.append("Radius %.0f px" % radius)
+		lines.append("Lands where it is aimed")
+		return lines
+	lines.append(_now("Wave", damage, "", 0, true))
+	lines.append(_now("Notes", rate, "/s", 2, false))
+	lines.append("Notes held %d" % mag)
+	if HordeGuns.has_behavior(sim, subject, data.id, "bellows"):
+		reload *= 0.9
+	lines.append(_now("Reload", reload, "s", 1, false))
+	lines.append("Wave ±%.0f°" % HordeGuns.ORGAN_CONE)
+	if HordeGuns.has_behavior(sim, subject, data.id, "grand_finale"):
+		lines.append("Grand Finale ×%.1f, +%.0f push" % [HordeGuns.FINALE_MULT, HordeGuns.FINALE_PUSH])
+	var push := HordeGuns.ORGAN_PUSH
+	if HordeGuns.has_behavior(sim, subject, data.id, "deep_bass"):
+		push += HordeGuns.BASS_PUSH
+	lines.append("Push %.0f px down the hill" % push)
+	return lines
+
+
 static func _gun_lines(sim: GameSimulation, player: PlayerState, data: WeaponData) -> PackedStringArray:
+	if data.id == "censer" or data.id == "pumpkin" or data.id == "organ":
+		return _horde_lines(sim, player, data)
 	var lines := PackedStringArray()
 	var owned := player != null and player.owned_weapons.has(data.id)
 	var subject := player if owned else null
@@ -766,6 +831,12 @@ static func _gun_accent(weapon_id: String) -> Color:
 			return Color("2E5A86")
 		"tesla":
 			return Color("1F8A4C")
+		"censer":
+			return Color("C4922A")
+		"pumpkin":
+			return Color("E06A14")
+		"organ":
+			return Color("6E3A8C")
 		_:
 			return Color("C47A32")
 

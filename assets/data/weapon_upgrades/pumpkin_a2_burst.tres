@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pumpkin_a2_burst"
+weapon_id = "pumpkin"
+display_name = "Wider Burst"
+effect_text = "Splash radius +15 px"
+max_stacks = 1
+effect = 7
+amount = 15
+price = 28
+path_id = "demolition"
+path_name = "Demolition"
+path_rank = 2
+behavior = "wider_burst"

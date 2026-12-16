@@ -18,6 +18,7 @@ var _enemies_root: Node2D
 var _players_root: Node2D
 var _shots
 var _tesla
+var _horde
 var _fx
 var _wisps
 var _coins
@@ -63,6 +64,8 @@ func _ready() -> void:
 	_shots.sim = sim
 	if _tesla != null:
 		_tesla.sim = sim
+	if _horde != null:
+		_horde.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -142,6 +145,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_testing_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "batch2" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_batch2_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -276,6 +283,10 @@ func _build_tree() -> void:
 	_tesla.name = "Tesla"
 	_tesla.setup(_art.get_frames("regular_zombie").get("walk", []))
 	_world.add_child(_tesla)
+	_horde = preload("res://scripts/view/horde_fx.gd").new()
+	_horde.name = "Horde"
+	_horde.z_index = 3200
+	_world.add_child(_horde)
 	ground.sim = null
 	air.sim = null
 	_ability_ground = ground
@@ -453,6 +464,8 @@ func _on_match_restarted() -> void:
 	_shots.sim = sim
 	if _tesla != null:
 		_tesla.sim = sim
+	if _horde != null:
+		_horde.sim = sim
 	if _survivors != null:
 		_survivors.sim = sim
 	if _ability_ground != null:
@@ -516,6 +529,9 @@ func _sync_views() -> void:
 				"rifle": _art.get_frames("rifle"),
 				"smg": _art.get_frames("smg"),
 				"tesla": _art.get_frames("tesla"),
+				"censer": _art.get_frames("censer"),
+				"pumpkin": _art.get_frames("pumpkin"),
+				"organ": _art.get_frames("organ"),
 			})
 			_players_root.add_child(avatar)
 			_player_views[player.id] = avatar
@@ -524,6 +540,10 @@ func _sync_views() -> void:
 			_defenses.sync(sim)
 		if player.id == local_player_id:
 			_wisps.defender_pos = Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.68)
+	if _horde != null:
+		_horde.queue_redraw()
+
+
 func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 	for event in ev:
 		var kind := str(event.get("kind", ""))
@@ -533,6 +553,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if audio:
 					var sound := str(event.get("sound", "shot"))
 					_sfx.play(sound if sound != "" else "shot", randf_range(0.94, 1.06))
+			"horde":
+				if audio:
+					var horde_sound := str(event.get("sound", ""))
+					if horde_sound != "":
+						_sfx.play(horde_sound, randf_range(0.96, 1.04))
 			"tesla_arc", "tesla_sky":
 				if _tesla != null:
 					if kind == "tesla_sky":
@@ -1862,6 +1887,165 @@ func _lawn_shot_span() -> float:
 	if right < left:
 		return 0.0
 	return right - left
+
+
+func _run_batch2_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	# The fire plates are the calm look. One extra plate shows Testing on.
+	Net.set_testing(false)
+	_clear_avatars()
+	var spots := [sim.config.walk_x_min + 30.0, sim.config.walk_center(), sim.config.walk_x_max - 30.0]
+	var guns: Array[String] = ["censer", "pumpkin", "organ"]
+	sim.players = []
+	for i in guns.size():
+		sim.players.append(_batch_defender(i + 1, spots[i], guns[i]))
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	sim.pending_level_ups = 0
+	sim.enemies = [_batch_foe(4, sim.config.walk_center(), sim.config.attack_line_y + 90.0, 800.0)]
+	for defender in sim.players:
+		defender.cooldown = 30.0
+	await _shot("guns_batch2_hold")
+	_clear_avatars()
+	var solo := _batch_defender(1, sim.config.walk_center(), "censer")
+	sim.players = [solo]
+	var muzzle := sim.muzzle_position(solo)
+	sim.enemies = [_batch_foe(8, muzzle.x, sim.config.attack_line_y + 30.0, 400.0)]
+	for _i in 16:
+		sim.tick(STEP)
+	sim.consume_events()
+	solo.cooldown = 30.0
+	solo.goal_x = solo.x
+	_hold_horde()
+	await _shot("censer_fire")
+	_clear_avatars()
+	solo = _batch_defender(1, sim.config.walk_center(), "pumpkin")
+	sim.players = [solo]
+	muzzle = sim.muzzle_position(solo)
+	sim.enemies = [_batch_foe(9, muzzle.x + 40.0, sim.config.attack_line_y + 280.0, 400.0)]
+	HordeGuns.reset(sim)
+	for _i in 90:
+		sim.tick(STEP)
+		var landed := false
+		for row in sim.horde_state.get("flashes", []):
+			if str(row.get("kind", "")) == "burst":
+				landed = true
+				break
+		if landed and sim.horde_state.get("pumpkins", []).is_empty():
+			break
+	sim.consume_events()
+	solo.cooldown = 30.0
+	solo.goal_x = solo.x
+	_hold_horde()
+	await _shot("pumpkin_fire")
+	_clear_avatars()
+	solo = _batch_defender(1, sim.config.walk_center(), "organ")
+	sim.players = [solo]
+	muzzle = sim.muzzle_position(solo)
+	sim.enemies = [_batch_foe(10, muzzle.x, sim.config.attack_line_y + 220.0, 400.0)]
+	HordeGuns.reset(sim)
+	sim.tick(STEP)
+	sim.consume_events()
+	solo.cooldown = 30.0
+	solo.goal_x = solo.x
+	_hold_horde()
+	await _shot("organ_fire")
+	_clear_avatars()
+	Net.set_testing(true)
+	var loud_spots := [sim.config.walk_x_min + 30.0, sim.config.walk_center(), sim.config.walk_x_max - 30.0]
+	var loud_guns: Array[String] = ["censer", "pumpkin", "organ"]
+	sim.players = []
+	for i in loud_guns.size():
+		sim.players.append(_batch_defender(i + 1, loud_spots[i], loud_guns[i]))
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.enemies = []
+	for defender in sim.players:
+		var mouth := sim.muzzle_position(defender)
+		sim.enemies.append(_batch_foe(20 + defender.id, mouth.x, sim.config.attack_line_y + 180.0, 800.0))
+	HordeGuns.reset(sim)
+	for _i in 26:
+		sim.tick(STEP)
+		for row in sim.horde_state.get("flashes", []):
+			if str(row.get("kind", "")) == "wave" or str(row.get("kind", "")) == "chord":
+				row["life"] = 0.6
+	sim.consume_events()
+	for defender in sim.players:
+		defender.cooldown = 30.0
+		defender.goal_x = defender.x
+	_hold_horde()
+	await _shot("batch2_testing_on")
+	Net.set_testing(false)
+	_clear_avatars()
+	solo = _batch_defender(1, sim.config.walk_center(), "censer")
+	solo.loadout = ["censer", "pumpkin"]
+	solo.owned_weapons = ["censer", "pumpkin", "organ"]
+	solo.coins = 400
+	solo.shop_ready = false
+	solo.gun_offers = ["organ"]
+	sim.players = [solo]
+	sim.enemies.clear()
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 8.0
+	sim.wave_index = 14
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "guns"
+		_hud.shop_panel.pin_stats("Censer Flamer")
+	await _shot("armory_batch2")
+	print("BATCH2_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _batch_defender(id: int, x: float, weapon_id: String) -> PlayerState:
+	var player := PlayerState.new()
+	player.id = id
+	player.x = x
+	player.goal_x = x
+	player.coat = id - 1
+	player.display_name = "Defender %d" % id
+	player.active = true
+	player.weapon_id = weapon_id
+	player.owned_weapons = [weapon_id]
+	player.loadout = [weapon_id, ""]
+	player.active_slot = 0
+	var weapon: WeaponData = sim.weapons.get(weapon_id)
+	player.ammo = weapon.magazine_size if weapon != null else 10
+	player.ammo_by_gun[weapon_id] = player.ammo
+	player.cooldown = 0.0
+	player.swap_left = 0.0
+	return player
+
+
+func _batch_foe(id: int, x: float, y: float, hp: float) -> EnemyState:
+	var foe := EnemyState.new()
+	foe.id = id
+	foe.type_id = "regular_zombie"
+	foe.x = x
+	foe.y = y
+	foe.hp = hp
+	foe.slot_x = x
+	foe.attacking = true
+	foe.attack_timer = 30.0
+	return foe
+
+
+func _clear_avatars() -> void:
+	for id in _player_views.keys():
+		var node: Node = _player_views[id]
+		if node.get_parent() != null:
+			node.get_parent().remove_child(node)
+		node.queue_free()
+	_player_views.clear()
+
+
+func _hold_horde() -> void:
+	if sim.horde_state.is_empty():
+		return
+	for row in sim.horde_state.get("flashes", []):
+		row["life"] = 0.9
+	var streams: Dictionary = sim.horde_state.get("stream", {})
+	for id in streams.keys():
+		streams[id]["life"] = 0.9
 
 
 func _run_tesla_capture() -> void:

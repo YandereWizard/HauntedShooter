@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "organ_b2_choir"
+weapon_id = "organ"
+display_name = "Choir"
+effect_text = "Every 3rd note slows by 30% for 1.5s"
+max_stacks = 1
+effect = 7
+amount = 0
+price = 30
+path_id = "hymnal"
+path_name = "Haunted Hymnal"
+path_rank = 2
+behavior = "choir"

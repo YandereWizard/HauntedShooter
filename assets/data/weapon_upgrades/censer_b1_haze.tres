@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "censer_b1_haze"
+weapon_id = "censer"
+display_name = "Incense Haze"
+effect_text = "Smoke lingers 1.5s and slows by 15%"
+max_stacks = 1
+effect = 7
+amount = 0
+price = 22
+path_id = "spirits"
+path_name = "Restless Spirits"
+path_rank = 1
+behavior = "incense_haze"

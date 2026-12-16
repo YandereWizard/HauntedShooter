@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pumpkin_a1_gourds"
+weapon_id = "pumpkin"
+display_name = "Bigger Gourds"
+effect_text = "Splash damage +12%"
+max_stacks = 1
+effect = 0
+amount = 0.12
+price = 22
+path_id = "demolition"
+path_name = "Demolition"
+path_rank = 1
+behavior = "bigger_gourds"

@@ -4,9 +4,11 @@ class_name ShopAI
 ## What an unattended defender buys. One purchase per call, then Ready.
 ## Two guns are carried. The pistol starts in slot 1. A new gun is bought only
 ## when it is one of this visit's offers: the SMG first, then the rifle, and
-## the coil once both of those are owned. In a fight the rifle comes out for
-## a crowd or a pair of heavies, the coil for a thicker crowd, and the SMG
-## comes back once the hill thins out. Coins stay on that defender.
+## the coil once both of those are owned. From the shop after wave 10 a seed
+## can replace the SMG with the censer, the pumpkin launcher, or the organ.
+## The rifle stays. In a fight the censer covers the porch, the pumpkin comes
+## out for a clump its splash can cover, and the organ comes out for a crowd.
+## The rifle and the coil handle a thin hill. Coins stay on that defender.
 ## A window survivor is one extra base pistol for the whole team. Guns and
 ## boards come first, then at most one new window per shop.
 
@@ -37,11 +39,17 @@ static func pick_gun(sim: GameSimulation, player: PlayerState) -> void:
 static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bool) -> void:
 	if not prefer_smg and player.swap_left > 0.0:
 		return
+	# Finish a pumpkin reload in hand. Swapping away would throw the shells out.
+	if not prefer_smg and player.weapon_id == "pumpkin" and player.reload_left > 0.0:
+		return
 	var smg_slot := _carried_slot(player, "smg")
 	var rifle_slot := _carried_slot(player, "rifle")
 	var tesla_slot := _carried_slot(player, "tesla")
+	var censer_slot := _carried_slot(player, "censer")
+	var pumpkin_slot := _carried_slot(player, "pumpkin")
+	var organ_slot := _carried_slot(player, "organ")
 	var want := ""
-	if not prefer_smg and (rifle_slot >= 0 or tesla_slot >= 0 or smg_slot >= 0):
+	if not prefer_smg and (rifle_slot >= 0 or tesla_slot >= 0 or smg_slot >= 0 or censer_slot >= 0 or pumpkin_slot >= 0 or organ_slot >= 0):
 		var alive := 0
 		var heavies := 0
 		var banshees := 0
@@ -56,9 +64,18 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 				heavies += 2
 			elif enemy.type_id == "banshee":
 				banshees += 1
-		# The coil is the crowd gun once it is in a slot. A thinner hill stays on the SMG.
-		# A banshee's scream taxes fire rate, so two of them bring the heavier gun out.
-		if tesla_slot >= 0 and (heavies >= 2 or alive >= 5 or banshees >= 2):
+		var porch := HordeGuns.porch_count(sim, player) if censer_slot >= 0 else 0
+		var clump := _pumpkin_clump(sim, player) if pumpkin_slot >= 0 else 0
+		# The censer covers the porch. The pumpkin is for a clump the splash
+		# can cover. The organ shoves a crowd and a banshee. A thin hill
+		# stays on the rifle or the coil.
+		if censer_slot >= 0 and porch >= 2:
+			want = "censer"
+		elif pumpkin_slot >= 0 and (clump >= 2 or alive >= 5):
+			want = "pumpkin"
+		elif organ_slot >= 0 and (alive >= 4 or banshees >= 1):
+			want = "organ"
+		elif tesla_slot >= 0 and (heavies >= 2 or alive >= 5 or banshees >= 2):
 			want = "tesla"
 		elif rifle_slot >= 0 and (heavies >= 2 or alive >= 4 or banshees >= 2):
 			want = "rifle"
@@ -70,6 +87,10 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 			want = "rifle"
 	if want == "" and smg_slot >= 0:
 		want = "smg"
+	elif want == "" and prefer_smg and (player.weapon_id == "censer" or player.weapon_id == "pumpkin" or player.weapon_id == "organ"):
+		# The gun that just replaced the SMG stays in hand, so a coil bought
+		# later in this visit takes the other slot.
+		return
 	elif want == "" and rifle_slot >= 0:
 		want = "rifle"
 	if want == "" or want == player.weapon_id:
@@ -105,6 +126,8 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 	if _buy_survivor(sim, player):
 		return true
 	if sim.wave_index >= 9 and _buy_ability(sim, player):
+		return true
+	if _horde_pick(sim, player) != "" and _buy_horde(sim, player):
 		return true
 	if _buy_tesla(sim, player):
 		return true
@@ -276,6 +299,97 @@ static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
 	if cost <= 0 or player.coins < cost + 8:
 		return false
 	return sim.command_buy_upgrade(player.id, rank_id)
+
+
+## The shop after a gun unlocks can replace the SMG with it. The rifle stays
+## when it is still in hand. Rank 1 locks a path.
+static func _buy_horde(sim: GameSimulation, player: PlayerState) -> bool:
+	if not player.owned_weapons.has("smg") or not player.owned_weapons.has("rifle"):
+		return false
+	var want := _horde_pick(sim, player)
+	if want == "":
+		return false
+	if player.owned_weapons.has(want):
+		return _buy_horde_rank(sim, player, want)
+	var smg_slot := _carried_slot(player, "smg")
+	if smg_slot < 0:
+		return false
+	var data: WeaponData = sim.weapons.get(want)
+	if data == null or not sim.weapon_unlocked(data) or not _offered(player, want):
+		return false
+	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
+	if ratio < 0.15:
+		return false
+	if player.coins < data.shop_price + 8:
+		return false
+	return sim.command_buy_weapon(player.id, want, smg_slot)
+
+
+static func _buy_horde_rank(sim: GameSimulation, player: PlayerState, weapon_id: String) -> bool:
+	if WeaponPaths.locked_path(player, weapon_id, sim.weapon_upgrades) != "":
+		return false
+	if sim.house_hp / maxf(sim.house_max(), 1.0) < 0.20:
+		return false
+	var offense := {
+		"censer": "censer_a1_coals",
+		"pumpkin": "pumpkin_a1_gourds",
+		"organ": "organ_a1_pipes",
+	}
+	var haunt := {
+		"censer": "censer_b1_haze",
+		"pumpkin": "pumpkin_b1_grin",
+		"organ": "organ_b1_offkey",
+	}
+	var rank_id := str(offense.get(weapon_id, "")) if int(sim.rng.seed) % 2 == 0 else str(haunt.get(weapon_id, ""))
+	var rank: WeaponUpgradeData = sim.weapon_upgrades.get(rank_id)
+	if rank == null:
+		return false
+	var cost := Economy.upgrade_price(rank, 0)
+	if cost <= 0 or player.coins < cost + 20:
+		return false
+	return sim.command_buy_upgrade(player.id, rank_id)
+
+
+static func _horde_pick(sim: GameSimulation, player: PlayerState) -> String:
+	# Wave 10's shop is the first visit after the censer and the pumpkin
+	# unlock. The organ joins the offers at the shop after wave 15. The
+	# unlock check on the buy drops a gun that is still locked.
+	if sim.wave_index < 9:
+		return ""
+	var bucket := int(sim.rng.seed) % 3
+	var prefer: Array[String] = ["pumpkin", "organ", "censer"]
+	if bucket == 1:
+		prefer = ["censer", "pumpkin", "organ"]
+	elif bucket == 2:
+		prefer = ["organ", "censer", "pumpkin"]
+	for id in prefer:
+		if _offered(player, id):
+			return id
+	return ""
+
+
+static func _pumpkin_clump(sim: GameSimulation, player: PlayerState) -> int:
+	var muzzle := sim.muzzle_position(player)
+	var anchor: EnemyState = null
+	var best := INF
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
+			continue
+		var dist := muzzle.distance_to(sim._body_center(enemy))
+		if dist < best:
+			best = dist
+			anchor = enemy
+	if anchor == null:
+		return 0
+	var spot := sim._body_center(anchor)
+	var reach := HordeGuns.SPLASH_RADIUS + 24.0
+	var count := 0
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
+			continue
+		if spot.distance_to(sim._body_center(enemy)) <= reach:
+			count += 1
+	return count
 
 
 static func _offered(player: PlayerState, weapon_id: String) -> bool:
