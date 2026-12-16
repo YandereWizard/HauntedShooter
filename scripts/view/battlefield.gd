@@ -106,6 +106,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_survivor_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "boards" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_boards_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "stats" and not _online:
 		_capturing = true
 		_frame_window()
@@ -250,7 +254,7 @@ func _build_tree() -> void:
 	_world.add_child(air)
 	_shots = preload("res://scripts/view/projectile_layer.gd").new()
 	_shots.name = "Projectiles"
-	_shots.z_index = 3000
+	_shots.z_index = _shots.LAYER_Z
 	_world.add_child(_shots)
 	_tesla = preload("res://scripts/view/tesla_fx.gd").new()
 	_tesla.name = "Tesla"
@@ -262,7 +266,7 @@ func _build_tree() -> void:
 	_ability_air = air
 	_fx = preload("res://scripts/view/fx_layer.gd").new()
 	_fx.name = "FX"
-	_fx.z_index = 4000
+	_fx.z_index = _fx.LAYER_Z
 	_world.add_child(_fx)
 	_wisps = preload("res://scripts/view/wisp_layer.gd").new()
 	_wisps.name = "Wisps"
@@ -1473,6 +1477,69 @@ func _run_survivor_capture() -> void:
 	await _shot("survivors_3")
 	print("SURVIVOR_CAPTURE_DONE windows=", sim.survivor_count(), " shots=", sim.projectiles.size())
 	get_tree().quit(0)
+
+
+func _run_boards_capture() -> void:
+	await get_tree().process_frame
+	_stage_boards_fight()
+	await _shot("boards_survivors")
+	sim.defense_state["boards"]["hp"] = sim.defense_max("boards") * 0.5
+	await _shot("boards_damaged")
+	print("BOARDS_CAPTURE_DONE survivors=", sim.survivor_count(), " shots=", sim.projectiles.size(), " boards=", snapped(sim.defense_hp("boards"), 1))
+	get_tree().quit(0)
+
+
+func _stage_boards_fight() -> void:
+	var player := sim.players[0]
+	player.coins = 500
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.wave_index = 9
+	sim.command_buy_defense(player.id, "boards")
+	for _i in SurvivorLayout.slot_count():
+		sim.command_buy_survivor(player.id)
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.pending_level_ups = 0
+	sim.spawn_queue = ["regular_zombie", "regular_zombie", "heavy_zombie", "fast_skeleton"]
+	sim.spawn_timer = 30.0
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	var row_y := 860.0
+	for slot in SurvivorLayout.slot_count():
+		var foe := EnemyState.new()
+		foe.id = 50 + slot
+		foe.type_id = "regular_zombie"
+		foe.x = SurvivorLayout.feet_position(sim.config, slot).x
+		foe.y = row_y
+		foe.hp = 9000.0
+		foe.slot_x = foe.x
+		sim.enemies.append(foe)
+	for extra in 2:
+		var foe := EnemyState.new()
+		foe.id = 60 + extra
+		foe.type_id = "heavy_zombie" if extra == 0 else "fast_skeleton"
+		foe.x = 760.0 + float(extra) * 380.0
+		foe.y = 980.0
+		foe.hp = 9000.0
+		foe.slot_x = foe.x
+		sim.enemies.append(foe)
+	player.cooldown = 30.0
+	player.ammo = 8
+	player.reload_left = 0.0
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	for survivor in sim.survivors:
+		survivor.cooldown = 0.0
+		survivor.reload_left = 0.0
+		survivor.ammo = 8
+		survivor.bloom = 0.0
+	sim.tick(STEP)
+	var flashed := sim.consume_events()
+	for _i in 14:
+		sim.tick(STEP)
+		sim.consume_events()
+	player.cooldown = 30.0
+	_apply_events(flashed, false, false)
+	_fx.pin_muzzles = true
 
 
 func _run_stats_capture() -> void:

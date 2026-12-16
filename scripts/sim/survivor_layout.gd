@@ -47,6 +47,23 @@ static func glass_world(config: MatchConfig, slot: int) -> Rect2:
 	)
 
 
+static func sprite_scale(tex_height: float) -> float:
+	return BODY_HEIGHT / maxf(tex_height, 1.0)
+
+
+static func sprite_dest(config: MatchConfig, slot: int, tex_size: Vector2) -> Rect2:
+	var feet := feet_position(config, slot)
+	var scale := sprite_scale(tex_size.y)
+	var dest_w := tex_size.x * scale
+	var dest_h := tex_size.y * scale
+	return Rect2(feet.x - dest_w * 0.5, feet.y - dest_h, dest_w, dest_h)
+
+
+## The part of the sprite that is actually painted: clipped to the glass.
+static func visible_sprite(config: MatchConfig, slot: int, tex_size: Vector2) -> Rect2:
+	return sprite_dest(config, slot, tex_size).intersection(glass_world(config, slot))
+
+
 static func feet_position(config: MatchConfig, slot: int) -> Vector2:
 	var glass := glass_world(config, slot)
 	var y := glass.end.y - GUN_ABOVE_SILL + BODY_HEIGHT * config.muzzle_height_frac

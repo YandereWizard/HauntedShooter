@@ -2,10 +2,18 @@ extends Node2D
 
 ## Short-lived juice. Not part of the simulation: a client can rebuild it from events.
 
+## Muzzle flashes sit above the tracers and the window boards.
+const LAYER_Z := 4000
+## Capture holds the flash on its first frame so a still shows the muzzle.
+var pin_muzzles := false
+
 var _flashes: Array = []
 var _bits: Array = []
 var _fades: Array = []
 var _numbers: Array = []
+
+func _init() -> void:
+	z_index = LAYER_Z
 
 func clear() -> void:
 	_flashes.clear()
@@ -116,7 +124,11 @@ func death(tex: Texture2D, at: Vector2, fitted_scale: float, height: float) -> v
 
 func _process(delta: float) -> void:
 	delta *= Net.presentation_scale
-	_advance(_flashes, delta)
+	if pin_muzzles:
+		for flash in _flashes:
+			flash["t"] = 0.0
+	else:
+		_advance(_flashes, delta)
 	_advance(_bits, delta)
 	_advance(_fades, delta)
 	_advance(_numbers, delta)
