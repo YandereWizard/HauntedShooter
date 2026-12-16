@@ -1961,25 +1961,29 @@ func _run_batch1_capture() -> void:
 		var muzzle := sim.muzzle_position(player)
 		if id == "crossbow":
 			sim.enemies = _stake_line(muzzle)
+		elif id == "revolver":
+			sim.enemies = _revolver_mark(muzzle)
+			# The sixth cylinder is the moonbeam, aimed at the banshee.
+			player.gun_ranks["revolver_b2_moon"] = 1
+			BatchGuns._state(sim)["shots"]["%d:revolver" % player.id] = 5
 		elif id == "blunderbuss":
 			sim.enemies = _batch_foes(muzzle, 4)
+			for foe in sim.enemies:
+				foe.attack_timer = 99.0
+				foe.swing = 0.0
 		else:
 			sim.enemies = _batch_foes(muzzle, 3)
+			for foe in sim.enemies:
+				foe.attacking = true
+				foe.attack_timer = 99.0
+				foe.swing = 0.0
 		sim.tick(STEP)
 		if id == "crossbow":
-			var guard := 0
-			while guard < 50 and not sim.projectiles.is_empty():
-				guard += 1
-				var stake: ProjectileState = sim.projectiles[0]
-				var first: EnemyState = sim.enemies[0]
-				var second: EnemyState = sim.enemies[1]
-				# Head at the lower chest. The 32px quiet stake then reaches the
-				# upper chest and a bit past it.
-				var chest := second.y - sim.body_height_of(second) * 0.36
-				if stake.y >= chest:
-					print("stake y=", snapped(stake.y, 0.1), " foes=", snapped(first.y, 0.1), ",", snapped(second.y, 0.1), " at=", snapped(chest, 0.1))
-					break
-				sim.tick(STEP)
+			_hold_stake()
+		elif id == "shotgun":
+			_hold_pellets()
+		elif id == "revolver":
+			_hold_round()
 		_apply_events(sim.consume_events(), false)
 		if _batch != null:
 			for ring in _batch._rings:
@@ -1990,8 +1994,12 @@ func _run_batch1_capture() -> void:
 		player.reload_duration = 0.0
 		player.ammo = 1
 		player.cooldown = 0.05
+		# The ticks above can nick the house. Drop that red flash before the grab.
+		sim.house_hp = sim.house_max()
+		_calm_house()
 		print("shot ", id, " equipped=", player.weapon_id, " foes=", sim.enemies.size(), " shots=", sim.projectiles.size(), " testing=", ShotStyle.testing())
 		await _shot(str(names[id]))
+		player.gun_ranks.erase("revolver_b2_moon")
 	# One loud frame so the salt cone can be compared with Testing on.
 	Net.set_testing(true)
 	var loud: WeaponData = sim.weapons["blunderbuss"]
@@ -2008,6 +2016,9 @@ func _run_batch1_capture() -> void:
 	if _batch != null:
 		_batch.clear()
 	sim.enemies = _batch_foes(sim.muzzle_position(player), 4)
+	for foe in sim.enemies:
+		foe.attack_timer = 99.0
+		foe.swing = 0.0
 	sim.tick(STEP)
 	_apply_events(sim.consume_events(), false)
 	if _batch != null:
@@ -2018,6 +2029,8 @@ func _run_batch1_capture() -> void:
 	player.reload_duration = 0.0
 	player.ammo = 1
 	player.cooldown = 0.05
+	sim.house_hp = sim.house_max()
+	_calm_house()
 	print("shot guns_batch1_testing equipped=", player.weapon_id, " testing=", ShotStyle.testing())
 	await _shot("guns_batch1_testing")
 	Net.set_testing(false)
@@ -2068,22 +2081,96 @@ func _batch_foes(muzzle: Vector2, count: int) -> Array[EnemyState]:
 	return foes
 
 
-## Two bodies on the stake's line, close enough that the post crosses both.
+## Two bodies on the hill in front of the foundation, close enough that a
+## 32px quiet stake still crosses both chests. Feet stay at or below the
+## attack line. The sim never walks anyone up the wall.
 func _stake_line(muzzle: Vector2) -> Array[EnemyState]:
 	var foes: Array[EnemyState] = []
 	for i in 2:
 		var foe := EnemyState.new()
 		foe.id = 50 + i
 		foe.type_id = "regular_zombie"
-		# A small side step so both bodies read, still on the stake.
-		foe.x = muzzle.x + (-4.0 if i == 0 else 4.0)
-		# Quiet stakes cap at 32px, so the two chests sit inside that length.
-		foe.y = muzzle.y + 190.0 + float(i) * 16.0
+		foe.x = muzzle.x + (-6.0 if i == 0 else 6.0)
+		foe.y = sim.config.attack_line_y + 28.0 + float(i) * 16.0
 		foe.hp = 800.0
 		foe.slot_x = foe.x
+		# Planted. A long swing timer keeps them from biting the house.
 		foe.attacking = true
+		foe.attack_timer = 99.0
 		foes.append(foe)
 	return foes
+
+
+## A banshee on the grass, off the right of the wall, so the moonbeam crosses the sky.
+func _revolver_mark(muzzle: Vector2) -> Array[EnemyState]:
+	var foes: Array[EnemyState] = []
+	var foe := EnemyState.new()
+	foe.id = 70
+	foe.type_id = "banshee"
+	# Off the right of the wall, so the round crosses the night sky
+	# instead of disappearing into a lit window.
+	foe.x = muzzle.x + 220.0
+	foe.y = sim.config.attack_line_y + 150.0
+	foe.hp = 800.0
+	foe.slot_x = foe.x
+	foe.attacking = true
+	foe.attack_timer = 99.0
+	foes.append(foe)
+	return foes
+
+
+func _hold_stake() -> void:
+	var guard := 0
+	while guard < 60 and not sim.projectiles.is_empty():
+		guard += 1
+		var stake: ProjectileState = sim.projectiles[0]
+		var second: EnemyState = sim.enemies[1]
+		# Head in the lower chest. The quiet stake then reaches the upper one.
+		var chest := second.y - sim.body_height_of(second) * 0.42
+		if stake.y >= chest:
+			print("stake y=", snapped(stake.y, 0.1), " x=", snapped(stake.x, 0.1), " foes=", snapped(sim.enemies[0].y, 0.1), ",", snapped(second.y, 0.1))
+			break
+		sim.tick(STEP)
+
+
+func _hold_pellets() -> void:
+	var guard := 0
+	while guard < 25 and not sim.projectiles.is_empty():
+		guard += 1
+		var lead := 0.0
+		for shot in sim.projectiles:
+			lead = maxf(lead, shot.y)
+		var chest := sim.enemies[0].y
+		for foe in sim.enemies:
+			chest = minf(chest, foe.y - sim.body_height_of(foe) * 0.55)
+		if lead >= chest - 48.0:
+			print("pellets=", sim.projectiles.size(), " lead=", snapped(lead, 0.1), " chest=", snapped(chest, 0.1))
+			break
+		sim.tick(STEP)
+
+
+func _hold_round() -> void:
+	var guard := 0
+	var mark: EnemyState = sim.enemies[0]
+	while guard < 40 and not sim.projectiles.is_empty():
+		guard += 1
+		var round: ProjectileState = sim.projectiles[0]
+		var center := sim._body_center(mark)
+		# Out over the open sky beside the house, still short of the banshee.
+		if round.x >= mark.x - 120.0:
+			print("round kind=", round.kind, " y=", snapped(round.y, 0.1), " center=", snapped(center.y, 0.1), " foe_y=", snapped(mark.y, 0.1))
+			break
+		sim.tick(STEP)
+
+
+func _calm_house() -> void:
+	_shake = 0.0
+	if _world != null:
+		_world.position = Vector2.ZERO
+	if _environment != null:
+		_environment.flash = 0.0
+		if _environment.mansion != null:
+			_environment.mansion.modulate = Color.WHITE
 
 
 func _lawn_shot_count() -> int:
