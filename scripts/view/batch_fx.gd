@@ -33,6 +33,16 @@ func burst(event: Dictionary) -> void:
 			"life": 0.18,
 			"salt": true,
 		})
+	elif fx == "cone":
+		_rings.append({
+			"pos": event.get("pos", Vector2.ZERO),
+			"dir": event.get("dir", Vector2.DOWN),
+			"reach": float(event.get("reach", 640.0)),
+			"half": float(event.get("half", 0.3)),
+			"t": 0.0,
+			"life": 0.42,
+			"cone": true,
+		})
 	queue_redraw()
 
 
@@ -69,9 +79,26 @@ func _draw() -> void:
 		var life := float(ring["life"])
 		var t := clampf(float(ring["t"]) / life, 0.0, 1.0)
 		var pos: Vector2 = ring["pos"]
-		var radius := float(ring["radius"]) * lerpf(0.4, 1.0, t)
 		var alpha := 1.0 - t
-		if bool(ring.get("salt", false)):
-			draw_circle(pos, radius, Color(1.0, 0.98, 0.9, 0.45 * alpha))
+		if bool(ring.get("cone", false)):
+			var dir: Vector2 = ring.get("dir", Vector2.DOWN)
+			if dir.length_squared() < 0.01:
+				dir = Vector2.DOWN
+			else:
+				dir = dir.normalized()
+			var reach := float(ring.get("reach", 640.0))
+			var half := float(ring.get("half", 0.3))
+			var left := pos + dir.rotated(-half) * reach
+			var right := pos + dir.rotated(half) * reach
+			var salt := Color(0.97, 0.98, 0.93, 0.5 * alpha)
+			draw_colored_polygon(PackedVector2Array([pos, left, right]), salt)
+			var edge := Color(1.0, 1.0, 0.96, 0.9 * alpha)
+			draw_line(pos, left, edge, 4.0, true)
+			draw_line(pos, right, edge, 4.0, true)
+			draw_line(left, right, edge, 3.0, true)
 		else:
-			draw_arc(pos, radius, 0.0, TAU, 28, Color(0.95, 0.96, 0.9, alpha), 4.0, true)
+			var radius := float(ring.get("radius", 36.0)) * lerpf(0.4, 1.0, t)
+			if bool(ring.get("salt", false)):
+				draw_circle(pos, radius, Color(1.0, 0.98, 0.9, 0.45 * alpha))
+			else:
+				draw_arc(pos, radius, 0.0, TAU, 28, Color(0.95, 0.96, 0.9, alpha), 4.0, true)

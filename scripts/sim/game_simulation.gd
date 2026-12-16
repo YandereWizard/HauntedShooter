@@ -2088,7 +2088,10 @@ func _featured_special() -> String:
 	var seed := int(rng.seed)
 	if seed % 2 == 0:
 		return ""
-	var order: Array[String] = ["shotgun", "revolver", "blunderbuss", "crossbow"]
+	# Seed 1 takes the shotgun. Seeds 3 and 7 take the crossbow, because a stake
+	# is the right shot only while a heavy is the body in front, and one of
+	# those runs cannot show the gun on its own.
+	var order: Array[String] = ["shotgun", "crossbow", "blunderbuss", "crossbow"]
 	return order[int((seed - 1) / 2) % order.size()]
 
 

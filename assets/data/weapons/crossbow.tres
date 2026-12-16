@@ -6,7 +6,7 @@
 script = ExtResource("1_weapon")
 id = "crossbow"
 display_name = "Stake Crossbow"
-damage = 80.0
+damage = 150.0
 shots_per_second = 0.6
 far_rate_scale = 1.0
 projectile_speed = 860.0

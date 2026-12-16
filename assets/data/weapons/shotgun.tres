@@ -6,7 +6,7 @@
 script = ExtResource("1_weapon")
 id = "shotgun"
 display_name = "Coffin Shotgun"
-damage = 9.0
+damage = 20.0
 shots_per_second = 0.9
 far_rate_scale = 1.0
 projectile_speed = 640.0
@@ -30,4 +30,4 @@ shot_sound = "shot_shotgun"
 flash_style = "shotgun"
 unlock_wave = 3
 respec_price = 20
-tagline = "A sawn-off that used to guard the family crypt. 7 pellets of 9, close burst, fades past mid-lane."
+tagline = "A sawn-off that used to guard the family crypt. 7 pellets of 20, close burst, fades past mid-lane."

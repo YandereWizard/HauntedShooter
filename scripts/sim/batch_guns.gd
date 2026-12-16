@@ -4,16 +4,17 @@ class_name BatchGuns
 ## Coffin Shotgun, Silver Revolver, Salt Blunderbuss, and Stake Crossbow.
 ## Flat tracks stay in Gunfire. Anything a path rank changes is read from
 ## [member WeaponUpgradeData.behavior] here, the same way the coil does.
-## The roof sits about 370px from an enemy on the steps, so the blunderbuss
-## range is that porch gap plus a short stretch of hill. A raw 320px from the
-## muzzle would never reach the wall.
+## The roof sits about 370px from an enemy on the steps. The left stretch of
+## wall is further, and the next rank stands packed behind the steps. The blast
+## covers that whole bunch. A raw 320px from the muzzle would miss the wall.
 
 const IDS: Array[String] = ["shotgun", "revolver", "blunderbuss", "crossbow"]
 const PELLET_COUNT := 7
-const PELLET_FADE_START := 640.0
-const PELLET_FADE_END := 920.0
+const PELLET_FADE_START := 760.0
+const PELLET_FADE_END := 980.0
 const BAT_TURN := 6.2
-const BLAST_HILL := 150.0
+## Past the steps, the wall, and the rank standing just behind them.
+const BLAST_HILL := 300.0
 const SALT_RADIUS := 78.0
 const SALT_LIFE := 2.0
 const RING_RADIUS := 168.0
@@ -453,7 +454,15 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 	if hit_any:
 		player.stat_hits += 1
 	_muzzle(sim, player, weapon, muzzle, aim * 100.0, bool(crit["crit"]))
-	sim.events.append({"kind": "batch_fx", "fx": "salt", "pos": muzzle + aim * 80.0, "dir": aim})
+	sim.events.append({
+		"kind": "batch_fx",
+		"fx": "cone",
+		"pos": muzzle,
+		"dir": aim,
+		"reach": reach,
+		"half": half,
+	})
+	sim.events.append({"kind": "batch_fx", "fx": "salt", "pos": muzzle + aim * minf(reach * 0.55, reach), "dir": aim})
 	return {"ammo": 1, "pause": 0.0}
 
 

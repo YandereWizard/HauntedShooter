@@ -1933,11 +1933,17 @@ func _run_batch1_capture() -> void:
 		"crossbow": "crossbow_fire",
 	}
 	for id in guns:
-		sim.command_equip(player.id, id)
 		var weapon: WeaponData = sim.weapons[id]
+		# Both slots stay full after the hold sheet, and equip refuses a gun
+		# that is not already in hand unless a slot is named. Put it in hand first.
+		player.loadout = ["starter_pistol", id]
+		player.ammo_by_gun[id] = weapon.magazine_size
+		if not sim.command_equip(player.id, id):
+			push_error("capture could not equip %s" % id)
 		player.swap_left = 0.0
 		player.cooldown = 0.0
 		player.reload_left = 0.0
+		player.reload_duration = 0.0
 		player.ammo = weapon.magazine_size
 		player.bloom = 0.0
 		player.x = sim.config.walk_center()
@@ -1946,14 +1952,34 @@ func _run_batch1_capture() -> void:
 		if _batch != null:
 			_batch.clear()
 		var muzzle := sim.muzzle_position(player)
-		sim.enemies = _batch_foes(muzzle, 3)
+		if id == "crossbow":
+			sim.enemies = _stake_line(muzzle)
+		elif id == "blunderbuss":
+			sim.enemies = _batch_foes(muzzle, 4)
+		else:
+			sim.enemies = _batch_foes(muzzle, 3)
 		sim.tick(STEP)
+		if id == "crossbow":
+			var guard := 0
+			while guard < 50 and not sim.projectiles.is_empty():
+				guard += 1
+				var stake: ProjectileState = sim.projectiles[0]
+				var second: EnemyState = sim.enemies[1]
+				# Head at the second body, tail still across the first.
+				if stake.y >= second.y - 6.0:
+					break
+				sim.tick(STEP)
 		_apply_events(sim.consume_events(), false)
 		if _batch != null:
 			for ring in _batch._rings:
 				ring["life"] = 4.0
 				ring["t"] = 0.02
-		player.cooldown = 30.0
+		# A spent shell starts a reload and drops the firing pose. Hold the pose.
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.ammo = 1
+		player.cooldown = 0.05
+		print("shot ", id, " equipped=", player.weapon_id, " foes=", sim.enemies.size(), " shots=", sim.projectiles.size())
 		await _shot(str(names[id]))
 	player.weapon_id = "starter_pistol"
 	player.loadout = ["starter_pistol", ""]
@@ -1990,10 +2016,30 @@ func _batch_foes(muzzle: Vector2, count: int) -> Array[EnemyState]:
 		var foe := EnemyState.new()
 		foe.id = 40 + i
 		foe.type_id = "regular_zombie"
-		foe.x = muzzle.x + float(i - 1) * 42.0
-		foe.y = sim.config.attack_line_y + 28.0
+		# A tight bunch on the steps, inside the salt cone, one rank deep.
+		var col := i % 2
+		var row := i / 2
+		foe.x = muzzle.x + float(col * 2 - 1) * 28.0
+		foe.y = sim.config.attack_line_y + 24.0 + float(row) * 70.0
 		foe.hp = 200.0
 		foe.slot_x = foe.x
+		foe.attacking = true
+		foes.append(foe)
+	return foes
+
+
+## Two bodies on the stake's line, close enough that the post crosses both.
+func _stake_line(muzzle: Vector2) -> Array[EnemyState]:
+	var foes: Array[EnemyState] = []
+	for i in 2:
+		var foe := EnemyState.new()
+		foe.id = 50 + i
+		foe.type_id = "regular_zombie"
+		foe.x = muzzle.x
+		foe.y = muzzle.y + 210.0 + float(i) * 70.0
+		foe.hp = 800.0
+		foe.slot_x = foe.x
+		foe.attacking = true
 		foes.append(foe)
 	return foes
 

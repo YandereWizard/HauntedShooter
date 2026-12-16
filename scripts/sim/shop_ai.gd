@@ -91,6 +91,8 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 			if BatchGuns.is_heavy(sim, enemy) and enemy.y < heavy_y:
 				heavy_y = enemy.y
 		# Pierce still reaches the heavy when one body is standing in front of it.
+		# More trash than that is a rifle problem; the stake's reload is too long
+		# to hold a swarm.
 		var screening := 0
 		if heavy_y < INF:
 			for enemy in sim.enemies:
@@ -101,8 +103,10 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 		var stake_line := heavies >= 1 and screening <= 1
 		var porch := HordeGuns.porch_count(sim, player) if censer_slot >= 0 else 0
 		var clump := _pumpkin_clump(sim, player) if pumpkin_slot >= 0 else 0
-		# Crypt guns come out for the reach they really have. The censer covers
-		# the porch, the pumpkin a clump, and the organ a crowd.
+		# Cones come out when a bunch is inside the reach they really have.
+		# The revolver stays out until the hill is nearly full. Spirits always
+		# want the silver rounds. The censer covers the porch, the pumpkin a
+		# clump, and the organ a crowd.
 		if shotgun_slot >= 0 and in_shot >= 2:
 			want = "shotgun"
 		elif blunder_slot >= 0 and in_blast >= 2:

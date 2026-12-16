@@ -65,8 +65,8 @@ func _look(shot) -> Dictionary:
 		color = Color("D8E4FF")
 		tip = Color("FFF8E0")
 	elif shot.kind == "stake":
-		length = 42.0
-		width = 5.0
+		length = 96.0
+		width = 7.0
 		color = Color("C4A574")
 		tip = Color("6A4020")
 	if shot.spectral:

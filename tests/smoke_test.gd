@@ -3827,7 +3827,7 @@ func _check_batch_guns(db: ContentDB) -> String:
 		return "a batch gun resource did not load"
 	if shotgun.shop_price != 55 or shotgun.unlock_wave != 3 or shotgun.magazine_size != 2 or shotgun.respec_price != 20:
 		return "shotgun price, unlock, magazine, or respec drifted"
-	if not is_equal_approx(shotgun.damage, 9.0) or not is_equal_approx(shotgun.shots_per_second, 0.9):
+	if not is_equal_approx(shotgun.damage, 20.0) or not is_equal_approx(shotgun.shots_per_second, 0.9):
 		return "shotgun damage or rate drifted"
 	if not is_equal_approx(shotgun.spread_degrees, 8.0) or not is_equal_approx(shotgun.spread_far_degrees, 12.0):
 		return "shotgun cone drifted"
@@ -3841,13 +3841,13 @@ func _check_batch_guns(db: ContentDB) -> String:
 		return "revolver reload or far rate drifted"
 	if blunder.shop_price != 65 or blunder.unlock_wave != 5 or blunder.magazine_size != 1:
 		return "blunderbuss price, unlock, or shell drifted"
-	if not is_equal_approx(blunder.damage, 40.0) or not is_equal_approx(blunder.shots_per_second, 0.7):
+	if not is_equal_approx(blunder.damage, 64.0) or not is_equal_approx(blunder.shots_per_second, 0.7):
 		return "blunderbuss damage or rate drifted"
-	if not is_equal_approx(blunder.max_range, 320.0) or not is_equal_approx(blunder.spread_degrees, 14.0):
-		return "blunderbuss reach or cone drifted"
+	if not is_equal_approx(blunder.max_range, 320.0) or not is_equal_approx(blunder.spread_degrees, 18.0):
+		return "blunderbuss card range or cone drifted"
 	if crossbow.shop_price != 70 or crossbow.unlock_wave != 6 or crossbow.magazine_size != 1 or crossbow.base_pierce != 2:
 		return "crossbow price, unlock, magazine, or pierce drifted"
-	if not is_equal_approx(crossbow.damage, 80.0) or not is_equal_approx(crossbow.shots_per_second, 0.6) or not is_equal_approx(crossbow.reload_seconds, 1.6):
+	if not is_equal_approx(crossbow.damage, 150.0) or not is_equal_approx(crossbow.shots_per_second, 0.6) or not is_equal_approx(crossbow.reload_seconds, 1.6):
 		return "crossbow damage, rate, or reload drifted"
 	for weapon_id in ["shotgun", "revolver", "blunderbuss", "crossbow"]:
 		var paths := {}

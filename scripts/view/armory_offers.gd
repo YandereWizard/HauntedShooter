@@ -538,7 +538,7 @@ static func _gun_lines(sim: GameSimulation, player: PlayerState, data: WeaponDat
 		lines.append("Spirit bonus +25%")
 	elif data.id == "blunderbuss":
 		lines.append("Cone blast, stagger 0.3s")
-		lines.append("Reaches a short way past the steps")
+		lines.append("Covers the steps, the wall, and the rank behind")
 	elif data.id == "crossbow":
 		lines.append("Stake flies straight")
 	return lines
