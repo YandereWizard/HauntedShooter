@@ -138,6 +138,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_finale_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "testing" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_testing_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -193,6 +197,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.keycode == KEY_F2 or key.keycode == KEY_TAB:
 			_toggle_speed()
+			get_viewport().set_input_as_handled()
+			return
+		if key.keycode == KEY_F3:
+			_toggle_testing()
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("ui_cancel"):
@@ -395,6 +403,13 @@ func _set_menu(open: bool) -> void:
 	if _online and _session != null:
 		_session.set_local_pause(open)
 	Net.presentation_scale = 0.0 if _menu_paused() else _match_speed()
+
+func _toggle_testing() -> void:
+	Net.set_testing(not Net.testing)
+	if _hud != null:
+		_hud.flash_testing(Net.testing)
+		_hud.sync_testing_switch()
+
 
 func _toggle_speed() -> void:
 	if _online and _session != null and not _session.is_host:
@@ -2002,6 +2017,128 @@ func _shot_crop(name: String, rect: Rect2i) -> void:
 	var path := "res://docs/screenshots/%s.png" % name
 	var err := crop.save_png(ProjectSettings.globalize_path(path))
 	print("shot ", name, " ", crop.get_width(), "x", crop.get_height(), " err=", err)
+
+
+func _run_testing_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_stage_testing_fight()
+	Net.set_testing(true)
+	_pin_bolts()
+	_fx.pin_muzzles = true
+	_hud.set_match_chrome(false, "", 1)
+	await _shot("testing_on")
+	Net.set_testing(false)
+	_pin_bolts()
+	_hud.set_match_chrome(false, "", 1)
+	await _shot("testing_off")
+	Net.set_testing(true)
+	_set_menu(true)
+	_hud.show_settings_page(false, 1)
+	_hud.set_match_chrome(true, "", 1)
+	await get_tree().process_frame
+	_hud._fit_pause_panel()
+	await _shot("settings_testing")
+	Net.set_testing(false)
+	print("TESTING_CAPTURE_DONE shots=", sim.projectiles.size(), " arcs=", _tesla._arcs.size() if _tesla != null else 0)
+	get_tree().quit(0)
+
+
+func _stage_testing_fight() -> void:
+	sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, 4, 4, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
+	_shots.sim = sim
+	if _tesla != null:
+		_tesla.sim = sim
+	if _survivors != null:
+		_survivors.sim = sim
+	if _ability_ground != null:
+		_ability_ground.sim = sim
+	if _ability_air != null:
+		_ability_air.sim = sim
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.pending_level_ups = 0
+	sim.spawn_queue.clear()
+	sim.spawn_timer = 30.0
+	sim.wave_index = 8
+	sim.house_hp = sim.house_max() * 0.74
+	sim.enemies.clear()
+	sim.projectiles.clear()
+	var guns: Array[String] = ["smg", "rifle", "starter_pistol", "tesla"]
+	var names: Array[String] = ["Ada", "Bo", "Cy", "Dee"]
+	for i in sim.players.size():
+		var player := sim.players[i]
+		player.display_name = names[i]
+		player.coat = i
+		player.ability_id = "flask"
+		player.choosing = false
+		player.active = true
+		var gun := guns[i]
+		if not player.owned_weapons.has(gun):
+			player.owned_weapons.append(gun)
+		var weapon: WeaponData = sim.weapons[gun]
+		player.ammo_by_gun[gun] = weapon.magazine_size
+		if not sim.command_equip(player.id, gun):
+			push_error("testing capture could not equip %s" % gun)
+		player.ammo = weapon.magazine_size
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.cooldown = 0.0
+		player.swap_left = 0.0
+		player.bloom = 0.0
+		player.x = sim._spread_x(i, sim.players.size())
+		player.goal_x = player.x
+	var foes: Array[EnemyState] = []
+	for i in 14:
+		var foe := EnemyState.new()
+		foe.id = 80 + i
+		foe.type_id = "heavy_zombie" if i % 5 == 0 else "regular_zombie"
+		# Far down the hill so the SMG cone opens and rounds stay in the air.
+		foe.x = 620.0 + float(i % 7) * 120.0
+		foe.y = 1008.0 + float(int(i / 7)) * 28.0
+		foe.hp = 9000.0
+		foe.slot_x = foe.x
+		foe.attacking = false
+		foes.append(foe)
+	sim.enemies = foes
+	var best_count := -1
+	var best := {}
+	for n in 140:
+		for player in sim.players:
+			player.priority_time = 4.0
+			if player.ammo < 6:
+				player.ammo = 20
+				player.reload_left = 0.0
+				player.reload_duration = 0.0
+		sim.tick(STEP)
+		sim.consume_events()
+		var flying := 0
+		for shot in sim.projectiles:
+			if shot.y > 420.0:
+				flying += 1
+		if n > 24 and flying > best_count:
+			best_count = flying
+			best = sim.snapshot()
+	if not best.is_empty():
+		sim.apply_snapshot(best)
+	for player in sim.players:
+		player.goal_x = player.x
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.swap_left = 0.0
+		player.cooldown = 0.0
+		player.priority_time = 4.0
+		var weapon: WeaponData = sim.weapons.get(player.weapon_id)
+		if weapon != null:
+			player.ammo = maxi(weapon.magazine_size, 6)
+	_fx.clear()
+	if _tesla != null:
+		_tesla.clear()
+	sim.tick(STEP)
+	_apply_events(sim.consume_events(), false)
+	for player in sim.players:
+		player.cooldown = 30.0
+		player.goal_x = player.x
+	print("TESTING_STAGE shots=", sim.projectiles.size(), " best=", best_count)
 
 
 func _run_finale_capture() -> void:

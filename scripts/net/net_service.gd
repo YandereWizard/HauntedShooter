@@ -15,6 +15,8 @@ var vsync := true
 var screen_shake := true
 var show_damage := false
 var show_fps := false
+## Loud debug look: aim cone, thick tracers, and the F2 hint. Off by default.
+var testing := false
 ## Test playback speed. 1 or 2. Saved with the other settings.
 var test_speed := 1
 ## How fast juice (wisps, flashes, the level-up flourish) should play this frame.
@@ -56,6 +58,7 @@ func _process(delta: float) -> void:
 func load_settings() -> void:
 	var file := ConfigFile.new()
 	if file.load(SETTINGS_PATH) != OK:
+		_apply_testing_flag()
 		return
 	volume = clampf(float(file.get_value("audio", "master", 1.0)), 0.0, 1.0)
 	music_volume = clampf(float(file.get_value("audio", "music", 1.0)), 0.0, 1.0)
@@ -65,12 +68,14 @@ func load_settings() -> void:
 	screen_shake = bool(file.get_value("video", "screen_shake", true))
 	show_damage = bool(file.get_value("video", "damage_numbers", false))
 	show_fps = bool(file.get_value("video", "fps", false))
+	testing = bool(file.get_value("video", "testing", false))
 	test_speed = 2 if int(file.get_value("test", "speed", 1)) >= 2 else 1
 	player_name = str(file.get_value("player", "name", "Defender"))
 	last_port = int(file.get_value("net", "port", CoopSession.DEFAULT_PORT))
 	last_address = str(file.get_value("net", "address", "127.0.0.1:24555"))
 	if last_port < 1 or last_port > 65535:
 		last_port = CoopSession.DEFAULT_PORT
+	_apply_testing_flag()
 
 func save_settings() -> void:
 	var file := ConfigFile.new()
@@ -83,11 +88,22 @@ func save_settings() -> void:
 	file.set_value("video", "screen_shake", screen_shake)
 	file.set_value("video", "damage_numbers", show_damage)
 	file.set_value("video", "fps", show_fps)
+	file.set_value("video", "testing", testing)
 	file.set_value("test", "speed", test_speed)
 	file.set_value("player", "name", player_name)
 	file.set_value("net", "port", last_port)
 	file.set_value("net", "address", last_address)
 	file.save(SETTINGS_PATH)
+
+func set_testing(on: bool) -> void:
+	testing = on
+	_apply_testing_flag()
+	save_settings()
+
+
+func _apply_testing_flag() -> void:
+	ShotStyle.enabled = testing
+
 
 func set_test_speed(scale: int) -> void:
 	test_speed = 2 if scale >= 2 else 1

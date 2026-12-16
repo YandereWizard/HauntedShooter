@@ -92,16 +92,31 @@ func splinters(at: Vector2) -> void:
 		})
 
 func hit(at: Vector2) -> void:
-	for i in 4:
+	if ShotStyle.testing():
+		for i in 4:
+			var angle := randf() * TAU
+			var speed := randf_range(40.0, 140.0)
+			_bits.append({
+				"pos": at,
+				"vel": Vector2(cos(angle), sin(angle)) * speed,
+				"t": 0.0,
+				"life": randf_range(0.12, 0.22),
+				"color": Color("FFE7A0"),
+				"r": randf_range(2.0, 4.0),
+			})
+		return
+	for i in 2:
 		var angle := randf() * TAU
-		var speed := randf_range(40.0, 140.0)
+		var speed := randf_range(22.0, 64.0)
+		var color := Color("FFE7A0")
+		color.a = 0.5
 		_bits.append({
 			"pos": at,
 			"vel": Vector2(cos(angle), sin(angle)) * speed,
 			"t": 0.0,
-			"life": randf_range(0.12, 0.22),
-			"color": Color("FFE7A0"),
-			"r": randf_range(2.0, 4.0),
+			"life": randf_range(0.08, 0.14),
+			"color": color,
+			"r": randf_range(0.7, 1.45),
 		})
 
 func scream(at: Vector2, radius: float = 220.0) -> void:
@@ -281,9 +296,17 @@ func _draw_muzzle(flash: Dictionary) -> void:
 	var side := Vector2(-dir.y, dir.x)
 	var scale := float(flash.get("scale", 1.0))
 	var length := lerpf(20.0, 8.0, t) * scale
+	var width := 3.4 * scale
+	var bloom := lerpf(5.5, 2.4, t)
+	var hot := lerpf(2.6, 1.2, t)
+	if not ShotStyle.testing():
+		alpha *= 0.7
+		length *= 0.58
+		width *= 0.58
+		bloom *= 0.5
+		hot *= 0.62
 	var base := pos - dir * 1.5
 	var tip := pos + dir * length
-	var width := 3.4 * scale
 	var quad := PackedVector2Array([
 		base + side * width,
 		tip + side * width * 0.32,
@@ -296,5 +319,5 @@ func _draw_muzzle(flash: Dictionary) -> void:
 	elif str(flash.get("style", "")) == "smg":
 		color = Color(1.0, 0.96, 0.82, alpha)
 	draw_colored_polygon(quad, color)
-	draw_circle(pos, lerpf(5.5, 2.4, t), Color(1.0, 0.96, 0.75, alpha))
-	draw_circle(pos, lerpf(2.6, 1.2, t), Color(1.0, 1.0, 1.0, alpha))
+	draw_circle(pos, bloom, Color(1.0, 0.96, 0.75, alpha))
+	draw_circle(pos, hot, Color(1.0, 1.0, 1.0, alpha))

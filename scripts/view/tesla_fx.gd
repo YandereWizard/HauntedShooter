@@ -81,8 +81,13 @@ func _draw_arc(bolt: Dictionary) -> void:
 	var alpha := 1.0 - t
 	var index := int(t * float(frames.size())) % frames.size()
 	var links: Array = frames[index]
-	var thick := bool(bolt["thick"])
-	var overload := bool(bolt["overload"])
+	if ShotStyle.testing():
+		_draw_arc_loud(links, bool(bolt["thick"]), bool(bolt["overload"]), alpha, t)
+	else:
+		_draw_arc_quiet(links, bool(bolt["thick"]), bool(bolt["overload"]), alpha, t)
+
+
+func _draw_arc_loud(links: Array, thick: bool, overload: bool, alpha: float, t: float) -> void:
 	var width := 16.0 if thick else 7.0
 	if overload:
 		width = 20.0
@@ -102,6 +107,28 @@ func _draw_arc(bolt: Dictionary) -> void:
 		if overload:
 			var end: Vector2 = pts[pts.size() - 1]
 			draw_circle(end, 28.0 + 18.0 * (1.0 - t), Color(1, 1, 1, 0.35 * alpha))
+
+
+func _draw_arc_quiet(links: Array, thick: bool, overload: bool, alpha: float, t: float) -> void:
+	var width := 5.5 if thick else 3.0
+	if overload:
+		width = 7.0
+	var glow := Color(0.25, 0.95, 0.55, 0.16 * alpha)
+	var blue := Color(0.35, 0.65, 1.0, 0.14 * alpha)
+	var core := Color(0.92, 1.0, 0.9, 0.88 * alpha)
+	if overload:
+		core = Color(1.0, 1.0, 0.96, 0.9 * alpha)
+		glow = Color(0.75, 0.95, 1.0, 0.2 * alpha)
+	for link in links:
+		var pts := _points(link)
+		if pts.size() < 2:
+			continue
+		draw_polyline(pts, blue, width + 2.2, true)
+		draw_polyline(pts, glow, width + 1.1, true)
+		draw_polyline(pts, core, width, true)
+		if overload:
+			var end: Vector2 = pts[pts.size() - 1]
+			draw_circle(end, 8.0 + 5.0 * (1.0 - t), Color(1, 1, 1, 0.16 * alpha))
 
 func _draw_sky(strike: Dictionary) -> void:
 	var life := maxf(float(strike["life"]), 0.001)
@@ -134,7 +161,11 @@ func _draw_charge() -> void:
 		var ratio := TeslaGun.charge_ratio(sim, player.id)
 		if ratio <= 0.02 or player.weapon_id != TeslaGun.WEAPON_ID:
 			continue
-		var muzzle := sim.muzzle_position(player)
+		_draw_charge_at(sim.muzzle_position(player), ratio)
+
+
+func _draw_charge_at(muzzle: Vector2, ratio: float) -> void:
+	if ShotStyle.testing():
 		draw_circle(muzzle, 10.0 + 16.0 * ratio, Color(0.4, 1.0, 0.55, 0.22 + 0.35 * ratio))
 		draw_circle(muzzle, 5.0 + 6.0 * ratio, Color(0.85, 1.0, 0.95, 0.8))
 		var crackle := 4 + int(ratio * 4.0)
@@ -142,6 +173,14 @@ func _draw_charge() -> void:
 			var ang := float(i) / float(crackle) * TAU + ratio * 3.0
 			var tip := muzzle + Vector2(cos(ang), sin(ang)) * (18.0 + float(i % 3) * 6.0 * ratio)
 			draw_line(muzzle, tip, Color(0.7, 1.0, 0.85, 0.75), 2.0, true)
+		return
+	draw_circle(muzzle, (10.0 + 16.0 * ratio) * 0.42, Color(0.4, 1.0, 0.55, (0.22 + 0.35 * ratio) * 0.4))
+	draw_circle(muzzle, (5.0 + 6.0 * ratio) * 0.5, Color(0.85, 1.0, 0.95, 0.45))
+	var sparks := 3 + int(ratio * 2.0)
+	for i in sparks:
+		var ang := float(i) / float(sparks) * TAU + ratio * 3.0
+		var tip := muzzle + Vector2(cos(ang), sin(ang)) * (10.0 + float(i % 3) * 3.0 * ratio)
+		draw_line(muzzle, tip, Color(0.7, 1.0, 0.85, 0.35), 1.1, true)
 
 func _sync_pals() -> void:
 	if sim == null:
