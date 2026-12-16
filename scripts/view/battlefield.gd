@@ -122,6 +122,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_tesla_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "offers" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_offers_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -1145,6 +1149,7 @@ func _run_armory_capture() -> void:
 	await get_tree().process_frame
 	var player := sim.players[0]
 	player.coins = 400
+	player.gun_offers = ["rifle", "smg", "tesla"]
 	sim.phase = GameSimulation.Phase.SHOP
 	sim.shop_time = 4.0
 	sim.wave_index = 4
@@ -1561,6 +1566,7 @@ func _run_loadout_capture() -> void:
 	sim.phase = GameSimulation.Phase.SHOP
 	sim.shop_time = 8.0
 	sim.wave_index = 4
+	player.gun_offers = ["rifle", "smg", "tesla"]
 	sim.command_buy_weapon(player.id, "rifle")
 	player.shop_ready = false
 	if _hud.shop_panel != null:
@@ -1622,6 +1628,43 @@ func _run_loadout_capture() -> void:
 	player.goal_x = player.x
 	await _shot("loadout_swap")
 	print("LOADOUT_CAPTURE_DONE gun=", player.weapon_id, " loadout=", ",".join(player.loadout))
+	get_tree().quit(0)
+
+
+func _run_offers_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var player := sim.players[0]
+	player.coins = 180
+	player.ability_id = "flask"
+	player.ability_charge = 4
+	player.shop_ready = false
+	player.weapon_id = "starter_pistol"
+	player.owned_weapons = ["starter_pistol"]
+	player.loadout = ["starter_pistol", ""]
+	player.active_slot = 0
+	player.gun_offers = ["rifle", "smg", "tesla"]
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.shop_time = 8.0
+	sim.wave_index = 14
+	if _hud.shop_panel != null:
+		_hud.shop_panel.page = "guns"
+		_hud.shop_panel._replace_weapon_id = ""
+	await _shot("armory_offers")
+	player.loadout = ["starter_pistol", "rifle"]
+	player.owned_weapons = ["starter_pistol", "rifle"]
+	player.weapon_id = "starter_pistol"
+	player.active_slot = 0
+	player.ammo_by_gun["rifle"] = 5
+	player.gun_offers = ["smg", "tesla"]
+	player.coins = 180
+	player.shop_ready = false
+	if _hud.shop_panel != null:
+		_hud.shop_panel._replace_weapon_id = "smg"
+		_hud.shop_panel._replace_needs_focus = false
+		_hud.shop_panel._key = ""
+	await _shot("armory_replace_prompt")
+	print("OFFERS_CAPTURE_DONE")
 	get_tree().quit(0)
 
 

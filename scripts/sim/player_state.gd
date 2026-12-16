@@ -51,6 +51,9 @@ var gun_ranks: Dictionary = {}
 var ammo_by_gun: Dictionary = {}
 ## True after they press Ready in the shop.
 var shop_ready: bool = false
+## Gun ids offered to this defender for the current shop visit.
+## Rolled once when the shop opens. Empty until then.
+var gun_offers: Array[String] = []
 ## Equipped active ability. Empty until the pre-wave picker (or a switch).
 var ability_id: String = ""
 ## Kill-points toward the next cast. Heavies add two. Capped at the cost.
@@ -152,6 +155,7 @@ func to_dict() -> Dictionary:
 		"coins": coins,
 		"owned_weapons": owned,
 		"loadout": carried,
+		"gun_offers": _string_list(gun_offers),
 		"active_slot": active_slot,
 		"swap_left": swap_left,
 		"shop_ready": shop_ready,
@@ -223,6 +227,9 @@ static func from_dict(data: Dictionary) -> PlayerState:
 		state.loadout.append("")
 	if state.loadout.size() > 2:
 		state.loadout = [state.loadout[0], state.loadout[1]]
+	state.gun_offers = []
+	for entry in data.get("gun_offers", []):
+		state.gun_offers.append(str(entry))
 	state.active_slot = clampi(int(data.get("active_slot", 0)), 0, 1)
 	state.swap_left = maxf(float(data.get("swap_left", 0.0)), 0.0)
 	if state.loadout[0] == "" and state.loadout[1] == "" and state.weapon_id != "":
@@ -265,6 +272,13 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	for i in kill_ids.size():
 		state.stat_weapon_kills[str(kill_ids[i])] = int(kill_counts[i])
 	return state
+
+
+func _string_list(values: Array) -> Array:
+	var out: Array = []
+	for value in values:
+		out.append(str(value))
+	return out
 
 
 func weapon_kill_ids() -> Array:

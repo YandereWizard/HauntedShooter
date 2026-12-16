@@ -76,6 +76,10 @@ var tesla_state: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 ## Shot deviation only. Kept off [member rng] so a cone roll does not move spawns.
 var aim_rng := RandomNumberGenerator.new()
+## Shop gun offers only. Seeded from the match seed so a visit is deterministic,
+## and kept off [member rng] so drawing three guns does not move later spawns.
+var offer_rng := RandomNumberGenerator.new()
+const GUN_OFFER_COUNT := 3
 var events: Array = []
 
 func setup(
@@ -106,6 +110,7 @@ func setup(
 		push_error("GameSimulation.setup requires at least one wave")
 	rng.seed = seed_value
 	aim_rng.seed = seed_value + 7919
+	offer_rng.seed = seed_value + 40543
 	phase = Phase.PICK if not abilities.is_empty() else Phase.PREP
 	phase_time = 0.0
 	wave_index = 0
@@ -452,6 +457,8 @@ func snapshot() -> Dictionary:
 		"rng_state": rng.state,
 		"aim_rng_seed": aim_rng.seed,
 		"aim_rng_state": aim_rng.state,
+		"offer_rng_seed": offer_rng.seed,
+		"offer_rng_state": offer_rng.state,
 		"level": level,
 		"xp": xp,
 		"pending_level_ups": pending_level_ups,
@@ -493,6 +500,9 @@ func apply_snapshot(data: Dictionary) -> void:
 	if data.has("aim_rng_state"):
 		aim_rng.seed = int(data.get("aim_rng_seed", aim_rng.seed))
 		aim_rng.state = int(data["aim_rng_state"])
+	if data.has("offer_rng_state"):
+		offer_rng.seed = int(data.get("offer_rng_seed", offer_rng.seed))
+		offer_rng.state = int(data["offer_rng_state"])
 	level = int(data.get("level", 1))
 	xp = float(data.get("xp", 0.0))
 	pending_level_ups = int(data.get("pending_level_ups", 0))
@@ -1787,6 +1797,62 @@ func command_ability(player_id: int, action: String, id: String = "") -> bool:
 			return false
 
 
+## Guns this defender is not holding, weighted, up to [constant GUN_OFFER_COUNT].
+## Called once per shop visit. Buying does not roll again.
+func _roll_gun_offers(player: PlayerState) -> void:
+	if player == null:
+		return
+	_ensure_loadout(player)
+	var held := {}
+	for i in mini(player.loadout.size(), 2):
+		var carried := str(player.loadout[i])
+		if carried != "":
+			held[carried] = true
+	var ids: Array = weapons.keys()
+	ids.sort()
+	var pool: Array[String] = []
+	var weights: Array[float] = []
+	for id in ids:
+		var data: WeaponData = weapons[id]
+		if data == null or held.has(str(id)):
+			continue
+		if not _gun_offerable(player, data):
+			continue
+		pool.append(str(id))
+		var weight := data.offer_weight
+		if weight <= 0.0:
+			weight = 1.0
+		weights.append(weight)
+	var picked: Array[String] = []
+	var want := mini(GUN_OFFER_COUNT, pool.size())
+	while picked.size() < want and not pool.is_empty():
+		var total := 0.0
+		for weight in weights:
+			total += weight
+		if total <= 0.0:
+			break
+		var cursor := offer_rng.randf() * total
+		var index := weights.size() - 1
+		var acc := 0.0
+		for i in weights.size():
+			acc += weights[i]
+			if cursor < acc:
+				index = i
+				break
+		picked.append(pool[index])
+		pool.remove_at(index)
+		weights.remove_at(index)
+	player.gun_offers = picked
+
+
+func _gun_offerable(player: PlayerState, data: WeaponData) -> bool:
+	if player.owned_weapons.has(data.id):
+		return true
+	if data.shop_price > 0:
+		return true
+	return config != null and data.id == config.starting_weapon_id
+
+
 func _open_shop(cleared: int) -> void:
 	phase = Phase.SHOP
 	shop_time = 0.0
@@ -1794,6 +1860,7 @@ func _open_shop(cleared: int) -> void:
 	AbilityRules.clear_effects(self)
 	for player in players:
 		player.shop_ready = false
+		_roll_gun_offers(player)
 	_reset_streaks()
 	purchase_log.append("shop after wave %d" % cleared)
 	events.append({
@@ -1872,6 +1939,9 @@ func command_equip(player_id: int, weapon_id: String, replace_slot: int = -1) ->
 	var existing := player.loadout.find(weapon_id)
 	if existing >= 0:
 		return _activate_loadout_slot(player, existing)
+	# A gun that is not in hand comes back only from this visit's offers.
+	if phase == Phase.SHOP and not player.gun_offers.has(weapon_id):
+		return false
 	if player.swap_left > 0.0 and phase != Phase.SHOP:
 		return false
 	var index := player.loadout.find("")
@@ -1969,6 +2039,8 @@ func command_buy_weapon(player_id: int, weapon_id: String, replace_slot: int = -
 	var player := player_by_id(player_id)
 	var data: WeaponData = weapons.get(weapon_id)
 	if player == null or not player.active or data == null:
+		return false
+	if not player.gun_offers.has(weapon_id):
 		return false
 	if player.owned_weapons.has(weapon_id):
 		return command_equip(player_id, weapon_id, replace_slot)
