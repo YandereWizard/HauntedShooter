@@ -1846,20 +1846,26 @@ func _run_tesla_capture() -> void:
 	var player := sim.players[0]
 	player.coins = 500
 	player.owned_weapons = ["starter_pistol", "tesla"]
-	player.ammo_by_gun["tesla"] = 40
+	player.ammo_by_gun["tesla"] = 5
 	player.x = sim.config.walk_center()
 	player.goal_x = player.x
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.command_equip(player.id, "tesla")
-	player.ammo = 40
-	player.reload_left = 0.0
-	player.reload_duration = 0.0
+	player.ammo = 0
 	player.cooldown = 0.0
 	player.bloom = 0.0
 	sim.spawn_queue.clear()
 	sim.pending_level_ups = 0
 	sim.wave_index = 12
 	var weapon: WeaponData = sim.weapons["tesla"]
+	player.reload_duration = weapon.reload_seconds
+	player.reload_left = weapon.reload_seconds * 0.48
+	sim.enemies = _tesla_line(sim.muzzle_position(player), 2, 120.0)
+	await _shot("tesla_hud_reload")
+	player.ammo = weapon.magazine_size
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	sim.enemies.clear()
 	var saved_spread := weapon.spread_degrees
 	var saved_far := weapon.spread_far_degrees
 	weapon.spread_degrees = 0.05
@@ -1878,7 +1884,7 @@ func _run_tesla_capture() -> void:
 	TeslaGun.set_charge(sim, player.id, 0.99)
 	TeslaGun.set_arcs(sim, player.id, 3)
 	player.cooldown = 0.0
-	player.ammo = 40
+	player.ammo = weapon.magazine_size
 	player.x = sim.config.walk_center()
 	player.goal_x = player.x
 	for foe in sim.enemies:
@@ -1929,10 +1935,13 @@ func _run_tesla_capture() -> void:
 	sim.wave_index = 14
 	player.shop_ready = false
 	player.coins = 400
+	player.ammo = weapon.magazine_size
+	player.ammo_by_gun["tesla"] = weapon.magazine_size
+	player.gun_offers = ["rifle", "smg"]
 	player.gun_ranks.clear()
 	if _hud.shop_panel != null:
 		_hud.shop_panel.page = "guns"
-		_hud.shop_panel.pin_stats("Superconductor")
+		_hud.shop_panel.pin_stats("Tesla Coil")
 	await _shot("shop_tesla")
 	_print_card_layout("tesla")
 	print("TESLA_CAPTURE_DONE")

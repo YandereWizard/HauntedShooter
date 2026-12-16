@@ -16,7 +16,7 @@ const _GUN_SUMMARY := {
 	"starter_pistol": "A steady sidearm",
 	"rifle": "Slow shots that punch through",
 	"smg": "A close-range spray",
-	"tesla": "Lightning that chains across the hill",
+	"tesla": "Five heavy arcs, then a long recharge",
 }
 const _UPGRADE_SUMMARY := {
 	"pistol_damage": "Pistol hits harder",

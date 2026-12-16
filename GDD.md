@@ -72,6 +72,7 @@ The cone is `spread_degrees` up close and `spread_far_degrees` at the spawn line
 | Pistol | 2.55 | ~0.92 | 24 | 8 | 2.3s | ±1.50° close, ±3.40° far | +0.72° a shot, cap +1.60°, recover 1.20°/s. Range 1500. Far gap about 1.09s. Steady Grip, 4 ranks, base 14. Quick Trigger +6% rate, Slick Mag −10% reload |
 | Rifle | 1.40 | ~1.19 | 36 | 5 | 2.35s | ±0.40° close, ±1.55° far | +0.45° a shot, cap +0.55°, recover 3.00°/s. Pierce 1, range 1700. Match Sights, 4 ranks, base 16 |
 | SMG | 7.50 | 7.50 | 10 | 28 | 1.8s | ±2.15° close, ±12.00° far | +0.55° a shot, cap +1.70°, recover 2.80°/s. Range 1200. No range slowdown. Most far shots miss. Tighter Bore, 4 ranks, base 16 |
+| Tesla coil | 2.00 | 2.00 | 52 | 5 | 3.5s | ±1.15° close, ±2.60° far | +0.40° a shot, cap +1.10°, recover 2.40°/s. Hitscan, chains 2, range 1500. No range slowdown. 100 coins from wave 12. Idle recharge 3.2s |
 
 A regular zombie has 44 health, so the rifle kills one in two shots. A heavy has 84, so the rifle kills one in three. Reserve ammo does not run out. Reloading is the limit.
 
