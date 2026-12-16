@@ -281,7 +281,7 @@ func _build_top_bar() -> void:
 	wave_head.add_theme_constant_override("separation", 8)
 	wave_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(wave_head)
-	_wave_label = _label("Wave 1 / 20", 24)
+	_wave_label = _label("Wave 1 / 30", 24)
 	_wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wave_head.add_child(_wave_label)
 	_speed_badge = PanelContainer.new()
@@ -520,7 +520,7 @@ func _fill_end(sim: GameSimulation) -> void:
 
 func _end_fonts(count: int) -> Dictionary:
 	if count <= 1:
-		return {"name": 36, "body": 28, "break": 24, "damage": 42}
+		return {"name": 32, "body": 24, "break": 20, "damage": 36}
 	if count == 2:
 		return {"name": 32, "body": 26, "break": 22, "damage": 38}
 	return {"name": 28, "body": 22, "break": 20, "damage": 32}
@@ -557,6 +557,8 @@ func _player_column(sim: GameSimulation, player: PlayerState, fonts: Dictionary)
 	box.add_child(_stat_row("Regular", str(player.stat_kills_regular), dim, muted, muted))
 	box.add_child(_stat_row("Heavy", str(player.stat_kills_heavy), dim, muted, muted))
 	box.add_child(_stat_row("Skeleton", str(player.stat_kills_skeleton), dim, muted, muted))
+	box.add_child(_stat_row("Banshee", str(player.stat_kills_banshee), dim, muted, muted))
+	box.add_child(_stat_row("Coffin", str(player.stat_kills_coffin), dim, muted, muted))
 	box.add_child(_stat_row("Shots", str(player.stat_shots), body, ink, ink))
 	box.add_child(_stat_row("Hits", str(player.stat_hits), body, ink, ink))
 	box.add_child(_stat_row("Accuracy", _accuracy_text(player), body, ink, ink))

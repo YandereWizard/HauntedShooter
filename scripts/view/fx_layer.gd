@@ -11,6 +11,7 @@ var _flashes: Array = []
 var _bits: Array = []
 var _fades: Array = []
 var _numbers: Array = []
+var _rings: Array = []
 
 func _init() -> void:
 	z_index = LAYER_Z
@@ -20,6 +21,7 @@ func clear() -> void:
 	_bits.clear()
 	_fades.clear()
 	_numbers.clear()
+	_rings.clear()
 	queue_redraw()
 
 func number(at: Vector2, amount: float) -> void:
@@ -102,6 +104,55 @@ func hit(at: Vector2) -> void:
 			"r": randf_range(2.0, 4.0),
 		})
 
+func scream(at: Vector2, radius: float = 220.0) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.95,
+		"radius": radius,
+		"pin": false,
+	})
+
+
+## A still of the scream, held so a screenshot can catch the ring mid-expansion.
+func hold_scream(at: Vector2, radius: float = 220.0) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.4,
+		"life": 30.0,
+		"radius": radius,
+		"pin": true,
+	})
+
+
+func hold_death(tex: Texture2D, at: Vector2, fitted_scale: float) -> void:
+	_fades.append({
+		"tex": tex,
+		"pos": at,
+		"scale": fitted_scale,
+		"t": 0.08,
+		"life": 30.0,
+		"pin": true,
+	})
+
+
+func coffin_burst(at: Vector2) -> void:
+	var woods: Array[Color] = [Color("E7C48A"), Color("C48A48"), Color("8A5A30"), Color("F3E6C8")]
+	for i in 18:
+		var angle := randf() * TAU
+		var speed := randf_range(50.0, 210.0)
+		_bits.append({
+			"pos": at + Vector2(randf_range(-18.0, 18.0), randf_range(-36.0, 8.0)),
+			"vel": Vector2(cos(angle), sin(angle)) * speed,
+			"t": 0.0,
+			"life": randf_range(0.28, 0.5),
+			"color": woods[i % woods.size()],
+			"r": randf_range(3.2, 6.4),
+			"grav": 260.0,
+			"chip": i % 2 == 0,
+		})
+
+
 func death(tex: Texture2D, at: Vector2, fitted_scale: float, height: float) -> void:
 	_fades.append({
 		"tex": tex,
@@ -132,6 +183,7 @@ func _process(delta: float) -> void:
 	_advance(_bits, delta)
 	_advance(_fades, delta)
 	_advance(_numbers, delta)
+	_advance(_rings, delta)
 	for bit in _bits:
 		var vel: Vector2 = bit["vel"]
 		bit["pos"] = (bit["pos"] as Vector2) + vel * delta
@@ -143,6 +195,9 @@ func _process(delta: float) -> void:
 func _advance(items: Array, delta: float) -> void:
 	var keep: Array = []
 	for item in items:
+		if bool(item.get("pin", false)):
+			keep.append(item)
+			continue
 		item["t"] = float(item["t"]) + delta
 		if float(item["t"]) < float(item["life"]):
 			keep.append(item)
@@ -151,6 +206,8 @@ func _advance(items: Array, delta: float) -> void:
 		items.append(item)
 
 func _draw() -> void:
+	for ring in _rings:
+		_draw_ring(ring)
 	for fade in _fades:
 		var tex: Texture2D = fade["tex"]
 		if tex == null:
@@ -199,6 +256,19 @@ func _draw() -> void:
 		var color := Color("FFF6D0")
 		color.a = 1.0 - t
 		draw_string(font, pos + Vector2(-18, 0), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, color)
+
+func _draw_ring(ring: Dictionary) -> void:
+	var life := maxf(float(ring["life"]), 0.001)
+	var t := clampf(float(ring["t"]) / life, 0.0, 1.0)
+	if bool(ring.get("pin", false)):
+		t = 0.42
+	var radius := lerpf(28.0, float(ring["radius"]), t)
+	var alpha := (1.0 - t) * 0.92
+	var pos: Vector2 = ring["pos"]
+	draw_arc(pos, radius, 0.0, TAU, 56, Color(0.82, 0.9, 1.0, alpha), 8.0, true)
+	draw_arc(pos, maxf(radius - 14.0, 8.0), 0.0, TAU, 48, Color(1.0, 1.0, 1.0, alpha * 0.7), 3.0, true)
+	draw_arc(pos, radius + 10.0, 0.0, TAU, 48, Color(0.62, 0.72, 0.95, alpha * 0.45), 2.0, true)
+
 
 func _draw_muzzle(flash: Dictionary) -> void:
 	# A short bright streak along the shot. A convex quad, so it stays a flash

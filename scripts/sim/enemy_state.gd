@@ -17,6 +17,10 @@ var slow_left: float = 0.0
 var slow_amount: float = 0.0
 ## Seconds a lantern flare keeps this enemy from moving or biting.
 var stun_left: float = 0.0
+## Banshee phase. While [member phase_left] is above zero she cannot be shot.
+var phase_left: float = 0.0
+## Seconds until the next phase. Stays 0 for enemies that never phase.
+var phase_gap: float = 0.0
 
 func to_dict() -> Dictionary:
 	return {
@@ -32,6 +36,8 @@ func to_dict() -> Dictionary:
 		"slow_left": slow_left,
 		"slow_amount": slow_amount,
 		"stun_left": stun_left,
+		"phase_left": phase_left,
+		"phase_gap": phase_gap,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -48,4 +54,6 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.slow_left = float(data.get("slow_left", 0.0))
 	state.slow_amount = float(data.get("slow_amount", 0.0))
 	state.stun_left = float(data.get("stun_left", 0.0))
+	state.phase_left = float(data.get("phase_left", 0.0))
+	state.phase_gap = float(data.get("phase_gap", 0.0))
 	return state

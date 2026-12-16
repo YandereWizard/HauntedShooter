@@ -1,6 +1,6 @@
 # Haunted Shooter
 
-A side-view horde defense for one to four players. Defenders stand on the roof of a haunted mansion and shoot downhill. The mansion has one shared health pool. Twenty waves win the night. Zero house health loses it.
+A side-view horde defense for one to four players. Defenders stand on the roof of a haunted mansion and shoot downhill. The mansion has one shared health pool. Thirty waves win the night. Zero house health loses it.
 
 The simulation is a plain object the host steps at 1/60. Clients send inputs and draw snapshots. Solo never opens a socket.
 
@@ -15,7 +15,7 @@ Defenders walk the railed deck on their own and fire at the nearest enemy they c
 Three pauses can sit on the same match:
 
 - A level-up pauses the hill until every connected player has picked a card.
-- A shop pauses the hill after waves 5, 10, and 15 until every connected player is Ready, or until the host timeout (45 seconds) expires.
+- A shop pauses the hill after waves 5, 10, 15, 20, and 25 until every connected player is Ready, or until the host timeout (45 seconds) expires.
 - The Esc menu pauses the hill for everyone. It can open on top of a level-up or a shop. While it is open, card picks wait and the shop countdown does not move. The fight resumes when nobody still has the menu open.
 
 F2 or Tab toggles 1x and 2x. In co-op only the host can change it. 2x steps the simulation twice per frame, so combat and the shop countdown both run twice as fast. Wisps, coin flights, muzzle flashes, and the reload bar use the same presentation scale. The menu sets that scale to zero. Network timeouts stay on the wall clock.
@@ -29,12 +29,14 @@ Each player has a wallet. The killer takes the full drop. A bullet that pierces 
 | Regular zombie | 1 |
 | Fast skeleton | 1 |
 | Heavy zombie | 3 |
+| Banshee | 1 |
+| Coffin bearer | 4 |
 
 Every eight waves, each drop gains 1. Waves 1–8 pay the base. The coin is credited when the enemy dies. The flight to the HUD is only how that credit is shown to the killer. Other screens see a pop at the corpse.
 
 ## The shop
 
-The shop is a match-wide pause, in the same family as the level-up pause. It opens when the cleared wave number is 5, 10, or 15. Wave 20's clear is the win, so the shop does not open.
+The shop is a match-wide pause, in the same family as the level-up pause. It opens when the cleared wave number is 5, 10, 15, 20, or 25. Wave 30's clear is the win, so the shop does not open.
 
 Each player spends their own coins. Boards, the gate, and window survivors are shared: anyone can buy them, and anyone can repair the boards and the gate. A survivor fills the next empty upper window. The prices rise 55, 70, 85. The neighbour uses the base starter pistol, with none of the buyer's pistol upgrades, and stands in that window for the rest of the match. Nothing damages them. Their bullet pays coins to the defender who bought the window, and it does not fill an ability meter. Each defender carries two guns. The starter pistol begins in slot 1 and slot 2 is empty. Buying a gun fills an empty slot. When both are full, the Armory asks which slot it replaces. A gun bought once stays owned, so it can be equipped again for free, and its upgrades stay on that gun. Space, or the north gamepad button, swaps the two slots. The swap takes about 0.35 seconds and the defender cannot fire during it. Each gun keeps its own magazine. Swapping cancels a reload on the gun just holstered, so a swap does not refill it.
 
@@ -46,7 +48,7 @@ Shop upgrades are separate from level-up cards. They are bought per gun: damage,
 
 Before wave 1 each defender picks one active ability. The hill waits until every connected player presses Ready, or until 20 seconds pass, in which case anyone who has not chosen gets the Holy Water Flask. The Esc menu holds that countdown the same way it holds the shop.
 
-The meter fills from kills. A regular zombie or a fast skeleton is worth 1. A heavy is worth 2. Only the killer is credited. The meter caps at one cast. E, or the west gamepad button, spends it. The host applies the cast. A menu pause, a level-up, and the shop all freeze the effect timers, including a flask still in the air.
+The meter fills from kills. A regular zombie, a fast skeleton, or a banshee is worth 1. A heavy is worth 2. A coffin bearer is worth 3. Only the killer is credited. The meter caps at one cast. E, or the west gamepad button, spends it. The host applies the cast. A menu pause, a level-up, and the shop all freeze the effect timers, including a flask still in the air.
 
 Switching in the Armory costs 42 coins. The meter clears. Tiers already bought stay on that ability, so coming back does not start the track over. You can only buy tiers for the ability that is equipped.
 
@@ -83,6 +85,14 @@ Both are bought once and then repaired. Repair cost is missing health times `rep
 - Boards, 140 health, 36 coins, 0.06 per missing point. Planks over the windows. A neighbour's window is left open. Empty windows stay fully boarded. Hits land on the boards first. Leftover damage reaches the house. They show intact, cracked, and broken, and a hit throws splinters.
 - Gate, 160 health, 48 coins, 0.055 per missing point. A fence across the front steps. While it stands, enemies walk to it and bite it instead of the house. The bite that breaks it does not also damage the house. The next attack goes to the wall. It has its own health bar.
 
+## The hill
+
+Waves 1–7 are the original roster. A banshee joins on wave 10, one of her through the middle of the night, and more from wave 21. A coffin bearer joins on wave 14, one of him through wave 20, and more after that. Both replace a body the wave already had, so the early totals stay put. From wave 21 the counts, the health scale, and the speed scale all climb. Wave 25 is the choir: the wave leads with banshees and the hill holds 18 at once. Wave 30 is the finale: 62 bodies, a tighter spawn, and the same raised cap. Clearing it wins. There is no shop after it.
+
+A banshee floats. She has 36 health and moves at 102. Every few seconds she phases out for 0.8 seconds: shots, clicks, and the Tesla chain miss her, and she keeps drifting. When she is close she screams. A ring shows at her mouth and every defender's fire rate drops by 25% for 2 seconds. A second scream refreshes that timer. It does not stack. She is a spirit, so a gun that cares about spirits can read that flag. Her own bite is 4.
+
+A coffin bearer walks. He has 118 health, moves at 40, and hits the house with the coffin for 15. When he dies the coffin bursts and exactly three fast skeletons climb out where he fell. Those skeletons are extra bodies in the wave, and they count as skeleton kills.
+
 ## Spawns
 
 Spawns are just off the bottom of the screen: left, right, and the old center band. About half come from the center. They walk up the slope. A body that started at the side eases inward toward a slot in front of the house and reaches that slot as it reaches the attack line. Nothing walks sideways along the roof. The walk animation is tied to distance traveled, and the shadow stays on the ground under the feet. Guns ignore a body whose head is still below the screen, so a spawn is not shot while it is invisible.
@@ -93,6 +103,6 @@ Enemy count and health still grow with extra players, from `quantity_scale_per_e
 
 ## Solo balance
 
-The smoke campaign plays seeds 1–8 with a buyer that takes the Holy Water Flask, throws it when six or more enemies are up, takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and buys flask tiers only while the house is at least half health with 18 coins left over. The first tier is available from the wave-10 shop. A second tier waits for the wave-15 shop. It never buys the third. It still takes the best gun upgrade it can afford. It buys a window survivor only when the house is between 12% and 20% after repairs, at most one window a shop, and never the third window before the wave-15 shop. On the current numbers seed 4 is in that band and buys one window. The buyer carries the SMG and the rifle, and takes the coil when wave 15 offers it. The rifle comes out for four enemies or two heavies, and the SMG comes back once two or fewer remain. The band the smoke test locks is 3 to 5 clears, every seed to wave 11 or later, and at least six seeds to wave 12. Five of eight clear wave 20 (seeds 3, 4, 6, 7, and 8). Waves 1–5 keep their roster and their 1.0 health scale, with spawn intervals 1.48, 1.33, 1.20, 1.12, and 1.06.
+The smoke campaign plays seeds 1–8 with a buyer that takes the Holy Water Flask, throws it when six or more enemies are up, takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and buys flask tiers only while the house is at least half health with 18 coins left over. The first tier is available from the wave-10 shop. A second tier waits for the wave-15 shop. The third waits for the shop after wave 20. It still takes the best gun upgrade it can afford. It buys a window survivor only when the house is between 12% and 20% after repairs, at most one window a shop, and never the third window before the wave-15 shop. On the current numbers seed 4 is in that band and buys one window at the wave-15, wave-20, and wave-25 shops. The buyer carries the SMG and the rifle, and takes the coil when wave 15 offers it. The rifle comes out for four enemies, two heavies, or two banshees, and the SMG comes back once two or fewer remain. A coffin bearer counts as two heavies. The band the smoke test locks is 2 to 4 clears of wave 30, at least five seeds to wave 20, every seed to wave 11 or later, and at least six seeds to wave 12. Two of eight clear wave 30 (seeds 4 and 6). Seven reach wave 20. Seed 8 dies on wave 19. Waves 1–5 keep their roster and their 1.0 health scale, with spawn intervals 1.48, 1.33, 1.20, 1.12, and 1.06.
 
 A survivor picks a target the same way every client does. Among enemies inside pistol range whose head is on screen, it shoots the one closest to the house (the smallest feet y). A tie goes to the body nearer that window. Aim spread uses the match's aim RNG, after the players have fired, so a snapshot reproduces it.

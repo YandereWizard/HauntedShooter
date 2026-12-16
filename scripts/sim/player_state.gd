@@ -69,6 +69,11 @@ var stat_kills: int = 0
 var stat_kills_regular: int = 0
 var stat_kills_heavy: int = 0
 var stat_kills_skeleton: int = 0
+var stat_kills_banshee: int = 0
+var stat_kills_coffin: int = 0
+## Seconds of banshee scream left, and the fraction of fire rate it removes.
+var fire_slow_left: float = 0.0
+var fire_slow_amount: float = 0.0
 var stat_shots: int = 0
 ## Shots that connected. A pierce that hits several bodies still counts once.
 var stat_hits: int = 0
@@ -173,6 +178,10 @@ func to_dict() -> Dictionary:
 		"stat_kills_regular": stat_kills_regular,
 		"stat_kills_heavy": stat_kills_heavy,
 		"stat_kills_skeleton": stat_kills_skeleton,
+		"stat_kills_banshee": stat_kills_banshee,
+		"stat_kills_coffin": stat_kills_coffin,
+		"fire_slow_left": fire_slow_left,
+		"fire_slow_amount": fire_slow_amount,
 		"stat_shots": stat_shots,
 		"stat_hits": stat_hits,
 		"stat_damage": stat_damage,
@@ -258,6 +267,10 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.stat_kills_regular = int(data.get("stat_kills_regular", 0))
 	state.stat_kills_heavy = int(data.get("stat_kills_heavy", 0))
 	state.stat_kills_skeleton = int(data.get("stat_kills_skeleton", 0))
+	state.stat_kills_banshee = int(data.get("stat_kills_banshee", 0))
+	state.stat_kills_coffin = int(data.get("stat_kills_coffin", 0))
+	state.fire_slow_left = float(data.get("fire_slow_left", 0.0))
+	state.fire_slow_amount = float(data.get("fire_slow_amount", 0.0))
 	state.stat_shots = int(data.get("stat_shots", 0))
 	state.stat_hits = int(data.get("stat_hits", 0))
 	state.stat_damage = float(data.get("stat_damage", 0.0))

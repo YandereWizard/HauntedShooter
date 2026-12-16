@@ -536,6 +536,8 @@ static func _can_zap(sim: GameSimulation, enemy: EnemyState) -> bool:
 		return false
 	if _state(sim)["spare"].has(str(enemy.id)):
 		return false
+	if sim.is_untargetable(enemy):
+		return false
 	return sim._engageable(enemy)
 
 

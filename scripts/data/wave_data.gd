@@ -12,6 +12,12 @@ class_name WaveData
 ## If set, this enemy id is released as a block before the rest of the wave,
 ## so those monsters are already up the hill when the faster ones spawn.
 @export var lead_with: String = ""
+## Multiplier on move speed. 1.0 keeps the authored speed. Waves 1–20 stay at 1.
+@export var speed_scale: float = 1.0
+## 0 uses MatchConfig.max_live_enemies. A set piece can pack the hill tighter.
+@export var live_cap: int = 0
+## Empty for a normal wave. "choir" and "finale" mark the scripted set pieces.
+@export var set_piece: String = ""
 
 func total_count() -> int:
 	var total := 0
