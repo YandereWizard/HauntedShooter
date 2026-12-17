@@ -45,6 +45,16 @@ func _draw() -> void:
 		"smg_focus":
 			_bullets(center, ink)
 			draw_arc(center, 30.0, -0.5, 0.5, 12, accent, 3.0, true)
+		"starter_pistol":
+			_bullets(center, ink)
+		"smg":
+			_bullets(center, accent)
+		"rifle":
+			_arrow(center, ink)
+		"shotgun":
+			_chevron(center, accent)
+		"crossbow":
+			_arrow(center, Color("E07A5F"))
 		_:
 			draw_circle(center, 12.0, accent)
 

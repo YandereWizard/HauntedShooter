@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "smg_a2_cycle"
+weapon_id = "smg"
+display_name = "Rapid Cycling"
+effect_text = "15% faster firing speed."
+max_stacks = 1
+effect = 1
+amount = 0.15
+price = 18
+path_id = "bullet_storm"
+path_name = "Bullet Storm"
+path_rank = 2

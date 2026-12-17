@@ -312,9 +312,6 @@ func _fill_guns(player: PlayerState) -> void:
 		_guns.add_child(_label("Nothing else today.", 20, Color("6B4A28")))
 	var hint := _label("Space or Y swaps", 22, Color("5C4030"))
 	_guns.add_child(hint)
-	var equipped: WeaponData = _sim.weapons.get(player.weapon_id)
-	if equipped != null and WeaponPaths.has_paths(_sim.weapon_upgrades, equipped.id):
-		_guns.add_child(WeaponPathPanel.respec_card(player, equipped, _sim.weapon_upgrades, on_action))
 
 
 func _held_card(player: PlayerState, data: WeaponData, in_hand: bool, narrow: bool) -> Control:
@@ -509,45 +506,27 @@ func _weapon_name(weapon_id: String) -> String:
 func _fill_upgrades(player: PlayerState) -> void:
 	_clear(_upgrades)
 	var weapon: WeaponData = _sim.weapons.get(player.weapon_id)
-	var title := "Upgrades"
+	var title := "Weapon paths"
 	if weapon != null:
-		title = "%s upgrades" % weapon.display_name
+		title = "%s paths" % weapon.display_name
 	_upgrades.add_child(_label(title, 26, Color("2A1C16")))
-	var ids: Array = []
-	var path_ids: Array = []
-	for id in _sim.weapon_upgrades.keys():
-		var data: WeaponUpgradeData = _sim.weapon_upgrades[id]
-		if data == null or data.weapon_id != player.weapon_id:
-			continue
-		if data.path_id != "":
-			path_ids.append(data.id)
+	_upgrades.add_child(_label("Weapon upgrades are earned on the level-up screen. This counter sells guns, boards, and survivors.", 20, Color("6B4A28")))
+	if weapon != null and WeaponPaths.has_paths(_sim.weapon_upgrades, weapon.id):
+		var locked := WeaponPaths.locked_path(player, weapon.id, _sim.weapon_upgrades)
+		if locked == "":
+			_upgrades.add_child(_label("No path chosen yet. The next level-up can start one.", 20, Color("5C4030")))
 		else:
-			ids.append(data.id)
-	ids.sort_custom(func(a: String, b: String) -> bool:
-		var left: WeaponUpgradeData = _sim.weapon_upgrades[a]
-		var right: WeaponUpgradeData = _sim.weapon_upgrades[b]
-		if int(left.effect) == int(right.effect):
-			return a < b
-		return int(left.effect) < int(right.effect)
-	)
-	if ids.is_empty() and path_ids.is_empty():
-		_upgrades.add_child(_label("This gun has no shop upgrades.", 20, Color("6B4A28")))
-		return
-	if not path_ids.is_empty() and weapon != null:
-		_upgrades.add_child(WeaponPathPanel.shop_block(player, weapon, _sim.weapon_upgrades, on_action))
-	if ids.is_empty():
-		return
-	var grid := VBoxContainer.new()
-	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grid.add_theme_constant_override("separation", 10)
-	_upgrades.add_child(grid)
-	var cards: Array = []
-	var groups := PackedStringArray()
-	for i in ids.size():
-		var data: WeaponUpgradeData = _sim.weapon_upgrades[ids[i]]
-		cards.append(_offer(_Offers.weapon_upgrade(_sim, player, data, preview_locks), "upgrade", data.id, true))
-		groups.append(_Offers.choice_group(data))
-	_stack_offers(grid, cards, groups)
+			var rank := 0
+			var path_name := locked
+			for id in _sim.weapon_upgrades.keys():
+				var data: WeaponUpgradeData = _sim.weapon_upgrades[id]
+				if data == null or data.weapon_id != weapon.id or data.path_id != locked:
+					continue
+				if data.path_name != "":
+					path_name = data.path_name
+				if int(player.gun_ranks.get(data.id, 0)) > 0:
+					rank = maxi(rank, data.path_rank)
+			_upgrades.add_child(_label("%s, rank %d." % [path_name, rank], 20, Color("5C4030")))
 
 
 func _fill_defenses(player: PlayerState) -> void:

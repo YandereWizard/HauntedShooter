@@ -100,6 +100,8 @@ var tesla_state: Dictionary = {}
 var horde_state: Dictionary = {}
 ## Shotgun bats, salt, stakes, gravestones, and revolver timers. Owned by BatchGuns.
 var batch_state: Dictionary = {}
+## Level-up specialization timers: streaks, burns, bleeds, and launched bodies.
+var spec_state: Dictionary = {}
 ## Damage actually applied, by weapon id. The smoke report reads this.
 var damage_by_weapon: Dictionary = {}
 
@@ -177,6 +179,7 @@ func setup(
 	TeslaGun.reset(self)
 	HordeGuns.reset(self)
 	BatchGuns.reset(self)
+	Specializations.reset(self)
 	damage_by_weapon = {}
 	defense_state = {}
 	for defense_id in defense_defs.keys():
@@ -294,6 +297,7 @@ func tick(delta: float) -> void:
 	_spawn(delta)
 	_tick_banshees(delta)
 	AbilityRules.tick_status(self, delta)
+	Specializations.tick(self, delta)
 	_move_enemies(delta)
 	_tick_players(delta, true)
 	_tick_survivors(delta, true)
@@ -393,6 +397,7 @@ func aimed_shots_per_second(player: PlayerState, weapon: WeaponData, target: Ene
 	var stacks := 1.0 + _stat_sum(player, UpgradeData.Stat.FIRE_RATE)
 	stacks += Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.FIRE_RATE, weapon_upgrades)
 	var rate := Gunfire.aimed_rate(weapon, stacks, aim_distance_t(player, target))
+	rate *= Specializations.rate_scale(self, player, weapon)
 	if player.fire_slow_left > 0.0:
 		rate *= 1.0 - clampf(player.fire_slow_amount, 0.0, 0.8)
 	return rate
@@ -433,7 +438,7 @@ func cone_degrees(player: PlayerState, target: EnemyState) -> float:
 	return Gunfire.cone_degrees(
 		weapon,
 		_stat_sum(player, UpgradeData.Stat.SPREAD),
-		float(totals["tighten"]),
+		float(totals["tighten"]) + Specializations.extra_tighten(self, player, weapon),
 		player.bloom,
 		aim_distance_t(player, target)
 	)
@@ -537,6 +542,7 @@ func snapshot() -> Dictionary:
 		"tesla": TeslaGun.snapshot(self),
 		"horde": HordeGuns.snapshot(self),
 		"batch": BatchGuns.snapshot(self),
+		"spec": Specializations.snapshot(self),
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -600,6 +606,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	TeslaGun.apply(self, data.get("tesla", {}))
 	HordeGuns.apply(self, data.get("horde", {}))
 	BatchGuns.apply(self, data.get("batch", {}))
+	Specializations.apply(self, data.get("spec", {}))
 	events.clear()
 
 func waves_cleared() -> int:
@@ -1006,6 +1013,8 @@ func _cool_bloom(player: PlayerState, weapon: WeaponData, delta: float) -> void:
 
 
 func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
+	Specializations.prepare_fire(self, player, weapon)
+	var execution := Specializations.take_execution(self, player, weapon)
 	var muzzle := muzzle_position(player)
 	var speed := weapon.projectile_speed * (1.0 + _stat_sum(player, UpgradeData.Stat.PROJECTILE_SPEED))
 	var velocity := _aim_velocity(muzzle, target, speed)
@@ -1030,7 +1039,7 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		weapon,
 		_stat_sum(player, UpgradeData.Stat.PIERCE),
 		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.PIERCE, weapon_upgrades)
-	)
+	) + Specializations.bonus_pierce(self, player, weapon)
 	shot.max_range = weapon.max_range
 	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
 	shot.weapon_id = weapon.id
@@ -1039,16 +1048,19 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		shot.damage *= float(ghost_stats.get("mult", 1.0))
 		shot.pierce += int(ghost_stats.get("pierce", 0))
 		shot.spectral = true
-	var crit_chance := clampf(_stat_sum(player, UpgradeData.Stat.CRIT_CHANCE), 0.0, 0.8)
-	var crit := false
-	if crit_chance > 0.0 and rng.randf() < crit_chance:
-		var multiplier := 1.5
-		if progression != null:
-			multiplier = progression.base_crit_multiplier
-		multiplier += _stat_sum(player, UpgradeData.Stat.CRIT_DAMAGE)
-		shot.damage *= multiplier
+	var rolled := Gunfire.roll_crit(self, player, weapon, shot.damage)
+	shot.damage = float(rolled["damage"])
+	var crit := bool(rolled["crit"])
+	if execution:
+		shot.extra["execution"] = true
+		shot.damage *= 1.35
 		crit = true
+		shot.extra["crit"] = true
+		shot.extra["headshot"] = true
+	Specializations.stamp_shot(self, player, weapon, shot, crit)
 	projectiles.append(shot)
+	if not execution:
+		Specializations.spawn_frenzy(self, player, weapon, muzzle, velocity, shot.damage)
 	player.stat_shots += 1
 	var totals := Gunfire.accuracy_totals(player, weapon.id, weapon_upgrades)
 	var cap := Gunfire.bloom_cap(weapon, float(totals["cap_cut"]))
@@ -1059,6 +1071,7 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		"pos": muzzle,
 		"dir": velocity,
 		"crit": crit,
+		"headshot": crit,
 		"sound": weapon.shot_sound if weapon.shot_sound != "" else "shot",
 		"flash": shot.kind,
 		"spectral": shot.spectral,
@@ -1133,6 +1146,7 @@ func _tick_projectiles(delta: float) -> void:
 				leave = true
 		if leave and not hit:
 			BatchGuns.on_expire(self, shot)
+			Specializations.on_expire(self, shot)
 		if not hit and not leave:
 			keep.append(shot)
 	projectiles = keep
@@ -1161,8 +1175,10 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 		var hp_before := best.hp
 		var style := str(shot.extra.get("style", ""))
 		hurt_enemy(best, BatchGuns.outgoing_damage(self, shot, best), shot.owner_id, current, shot.weapon_id, style)
+		var killed_now := hp_before > 0.0 and best.hp <= 0.0
 		BatchGuns.on_struck(self, shot, best, current)
-		if hp_before > 0.0 and best.hp <= 0.0:
+		Specializations.on_projectile_hit(self, shot, best, current, killed_now)
+		if killed_now:
 			BatchGuns.on_killed(self, shot, best, current)
 		if shot.pierce <= 0:
 			return true
@@ -1213,6 +1229,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0 or is_untargetable(enemy):
 		return
 	amount *= TeslaGun.taken_multiplier(self, enemy)
+	amount *= Specializations.armor_factor(self, player_by_id(owner_id), weapon_id, enemy)
 	if amount <= 0.0:
 		return
 	var applied := minf(amount, enemy.hp)
@@ -1269,6 +1286,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "") -> voi
 	})
 	TeslaGun.on_kill(self, enemy, owner_id)
 	HordeGuns.on_kill(self, enemy, owner_id)
+	Specializations.on_kill(self, enemy, owner_id, weapon_id)
 	if enemy.type_id == "coffin_bearer":
 		_pending_coffins.append({
 			"x": enemy.x,
@@ -1417,11 +1435,14 @@ func command_choose(player_id: int, index: int) -> bool:
 	player.resolved = true
 	player.reroll_available = false
 	player.offer_ids = []
+	var stacks := int(player.stacks.get(id, 0))
+	if stacks <= 0:
+		stacks = int(player.gun_ranks.get(id, 0))
 	events.append({
 		"kind": "upgrade_picked",
 		"id": id,
 		"player_id": player.id,
-		"stacks": int(player.stacks.get(id, 0)),
+		"stacks": stacks,
 	})
 	if not _someone_choosing():
 		_resume_after_cards()
@@ -1494,24 +1515,48 @@ func _resume_after_cards() -> void:
 
 func _apply_upgrade(player: PlayerState, id: String) -> bool:
 	var data: UpgradeData = upgrades.get(id)
-	if data == null:
+	if data != null:
+		if data.stat == UpgradeData.Stat.MOVE_SPEED:
+			return false
+		var have := int(player.stacks.get(id, 0))
+		if have >= data.max_stacks:
+			return false
+		player.stacks[id] = have + 1
+		if data.stat == UpgradeData.Stat.REPAIR:
+			house_hp = minf(house_hp + data.amount, house_max())
+		elif data.stat == UpgradeData.Stat.MAX_HP:
+			house_hp = minf(house_hp + data.amount, house_max())
+		return true
+	return _grant_weapon_upgrade(player, id)
+
+
+## Level-up grants the next owned-weapon rank. No coins, and no shop visit.
+func _grant_weapon_upgrade(player: PlayerState, id: String) -> bool:
+	var data: WeaponUpgradeData = weapon_upgrades.get(id)
+	if data == null or not player.owned_weapons.has(data.weapon_id):
 		return false
-	var have := int(player.stacks.get(id, 0))
+	if WeaponPaths.block_reason(player, data, weapon_upgrades) != "":
+		return false
+	var have := int(player.gun_ranks.get(id, 0))
 	if have >= data.max_stacks:
 		return false
-	player.stacks[id] = have + 1
-	if data.stat == UpgradeData.Stat.REPAIR:
-		house_hp = minf(house_hp + data.amount, house_max())
-	elif data.stat == UpgradeData.Stat.MAX_HP:
-		house_hp = minf(house_hp + data.amount, house_max())
+	player.gun_ranks[id] = have + 1
+	var weapon: WeaponData = weapons.get(player.weapon_id)
+	if weapon != null and weapon.id == data.weapon_id:
+		var cap := _magazine_size(player, weapon)
+		if cap > 0 and player.reload_left <= 0.0 and data.behavior == "mag_percent":
+			player.ammo = mini(cap, player.ammo + Specializations.magazine_bonus(self, player, weapon))
+		elif cap > 0:
+			player.ammo = mini(player.ammo, cap)
 	return true
+
 
 func _roll_offer(player: PlayerState, avoid: Array) -> Array[String]:
 	var general: Array[String] = []
 	var specific: Array[String] = []
 	for id in upgrades.keys():
 		var data: UpgradeData = upgrades.get(id)
-		if data == null:
+		if data == null or data.stat == UpgradeData.Stat.MOVE_SPEED or str(id) == "move_speed":
 			continue
 		if int(player.stacks.get(id, 0)) >= data.max_stacks:
 			continue
@@ -1521,30 +1566,63 @@ func _roll_offer(player: PlayerState, avoid: Array) -> Array[String]:
 			general.append(str(id))
 		else:
 			specific.append(str(id))
+	var guns := Specializations.eligible_weapon_upgrades(self, player)
 	general.sort()
 	specific.sort()
+	guns.sort()
 	_shuffle(general)
 	_shuffle(specific)
+	_shuffle(guns)
 	var picked: Array[String] = []
-	# One card for the gun in hand, when that gun has a card that is not maxed.
+	var used := {}
+	# One card for the gun in hand, when that gun has a character card left.
 	for id in specific:
 		if avoid.has(id):
 			continue
 		picked.append(id)
+		used[id] = true
 		break
-	var fresh: Array[String] = []
-	var held: Array[String] = []
-	for id in general:
+	var gun_fresh: Array[String] = []
+	var gun_held: Array[String] = []
+	for id in guns:
+		if used.has(id):
+			continue
 		if avoid.has(id):
-			held.append(id)
+			gun_held.append(id)
 		else:
-			fresh.append(id)
-	for id in fresh:
+			gun_fresh.append(id)
+	var gen_fresh: Array[String] = []
+	var gen_held: Array[String] = []
+	for id in general:
+		if used.has(id):
+			continue
+		if avoid.has(id):
+			gen_held.append(id)
+		else:
+			gen_fresh.append(id)
+	# One owned-weapon rank beside the character cards, when both pools are open.
+	if picked.size() < 3 and not gun_fresh.is_empty():
+		picked.append(gun_fresh[0])
+		gun_fresh.remove_at(0)
+	elif picked.size() < 3 and gen_fresh.is_empty() and not gun_held.is_empty():
+		picked.append(gun_held[0])
+		gun_held.remove_at(0)
+	for id in gen_fresh:
 		if picked.size() >= 3:
 			break
 		picked.append(id)
 	if picked.size() < 3:
-		for id in held:
+		for id in gun_fresh:
+			if picked.size() >= 3:
+				break
+			picked.append(id)
+	if picked.size() < 3:
+		for id in gen_held:
+			if picked.size() >= 3:
+				break
+			picked.append(id)
+	if picked.size() < 3:
+		for id in gun_held:
 			if picked.size() >= 3:
 				break
 			picked.append(id)
@@ -1559,7 +1637,7 @@ func _magazine_size(player: PlayerState, weapon: WeaponData) -> int:
 		weapon,
 		_stat_sum(player, UpgradeData.Stat.MAGAZINE),
 		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.MAGAZINE, weapon_upgrades)
-	) + BatchGuns.magazine_bonus(self, player, weapon)
+	) + BatchGuns.magazine_bonus(self, player, weapon) + Specializations.magazine_bonus(self, player, weapon)
 
 func _reload_seconds(player: PlayerState, weapon: WeaponData) -> float:
 	return Gunfire.reload_seconds(
@@ -1575,6 +1653,7 @@ func _begin_reload(player: PlayerState, weapon: WeaponData) -> void:
 	if duration <= 0.0:
 		player.ammo = _magazine_size(player, weapon)
 		return
+	Specializations.on_reload_started(self, player, weapon)
 	player.reload_duration = duration
 	player.reload_left = duration
 	events.append({"kind": "reload_started", "player_id": player.id})
@@ -1587,6 +1666,7 @@ func _finish_reload(player: PlayerState, weapon: WeaponData) -> void:
 	events.append({"kind": "reload_finished", "player_id": player.id})
 	TeslaGun.on_recharged(self, player, weapon)
 	BatchGuns.on_reload(self, player, weapon)
+	Specializations.on_reload_finished(self, player, weapon)
 
 func _stat_sum(player: PlayerState, stat: UpgradeData.Stat) -> float:
 	var total := 0.0
@@ -1594,7 +1674,7 @@ func _stat_sum(player: PlayerState, stat: UpgradeData.Stat) -> float:
 		return 0.0
 	for id in player.stacks.keys():
 		var data: UpgradeData = upgrades.get(id)
-		if data == null or data.stat != stat:
+		if data == null or data.stat != stat or data.stat == UpgradeData.Stat.MOVE_SPEED:
 			continue
 		if data.requires_weapon != "" and data.requires_weapon != player.weapon_id:
 			continue

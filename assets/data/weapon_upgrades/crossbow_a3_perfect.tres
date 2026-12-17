@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "crossbow_a3_perfect"
+weapon_id = "crossbow"
+display_name = "Perfect Aim"
+effect_text = "Headshots deal 100% additional damage."
+max_stacks = 1
+effect = 7
+price = 24
+path_id = "deadly_precision"
+path_name = "Deadly Precision"
+path_rank = 3
+behavior = "perfect_aim"

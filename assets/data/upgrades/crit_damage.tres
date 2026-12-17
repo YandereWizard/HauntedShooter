@@ -6,7 +6,7 @@
 script = ExtResource("1_up")
 id = "crit_damage"
 display_name = "Crit Damage"
-effect_text = "+30% critical damage"
+effect_text = "+30% crit and headshot damage"
 icon = "crit_damage"
 max_stacks = 4
 stat = 3

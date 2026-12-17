@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "crossbow_b3_incendiary"
+weapon_id = "crossbow"
+display_name = "Incendiary Bolts"
+effect_text = "Bolts ignite zombies, dealing damage over time and spreading fire to nearby zombies."
+max_stacks = 1
+effect = 7
+price = 24
+path_id = "experimental_bolts"
+path_name = "Experimental Bolts"
+path_rank = 3
+behavior = "incendiary"

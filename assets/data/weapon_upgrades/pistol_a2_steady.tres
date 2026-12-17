@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pistol_a2_steady"
+weapon_id = "starter_pistol"
+display_name = "Steady Hands"
+effect_text = "Consecutive hits on the same zombie increase accuracy and critical chance."
+max_stacks = 1
+effect = 7
+price = 18
+path_id = "gunslinger"
+path_name = "Gunslinger"
+path_rank = 2
+behavior = "steady_hands"

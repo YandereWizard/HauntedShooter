@@ -174,6 +174,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_goth_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "combined" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_combined_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "warden" and not _online:
 		_capturing = true
 		_frame_window()
@@ -651,6 +655,13 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.death(tex, event["pos"], fitted, 80.0)
 			"scream":
 				_fx.scream(event["pos"], float(event.get("radius", 220.0)))
+			"spec_fx":
+				var fx_color := _spec_color(str(event.get("fx", "")))
+				_fx.spec_burst(event["pos"], float(event.get("radius", 80.0)), fx_color)
+				if audio:
+					var spec_sound := str(event.get("sound", ""))
+					if spec_sound != "":
+						_sfx.play_varied(spec_sound)
 			"coffin_burst":
 				_fx.coffin_burst(event["pos"])
 				if wisps:
@@ -1005,7 +1016,11 @@ func _fast_forward(pred: Callable, max_steps: int = 8000, spawn_last: bool = fal
 
 func _auto_pick() -> bool:
 	var order: Array[String] = [
-		"damage", "fire_rate", "reload_speed", "pierce", "repair", "max_hp",
+		"damage", "fire_rate", "reload_speed", "pierce",
+		"pistol_b1_heavy", "pistol_a1_quick", "pistol_b2_wounds",
+		"smg_a2_cycle", "smg_a1_mag", "rifle_a4_ap", "rifle_b4_hollow", "rifle_a1_sights",
+		"shotgun_a1_buck", "crossbow_a1_reinforced", "crossbow_a2_tips",
+		"repair", "max_hp",
 		"crit_chance", "projectile_speed", "crit_damage", "xp_gain", "move_speed",
 	]
 	var player: PlayerState = null
@@ -3164,6 +3179,51 @@ func sim_horde_pumpkin(player: PlayerState) -> Dictionary:
 		if int(row.get("owner", -1)) == player.id:
 			return row
 	return {}
+
+
+func _spec_color(style: String) -> Color:
+	match style:
+		"execution", "arm":
+			return Color("F0C14A")
+		"fireball", "spread":
+			return Color("FF6A1A")
+		"volatile", "shell":
+			return Color("E07A3A")
+		"shock", "shove":
+			return Color("F2E2A0")
+		"barrage", "ricochet":
+			return Color("8FD0FF")
+		"deadeye", "robin":
+			return Color("F6E2B8")
+		"reaper":
+			return Color("C9A0FF")
+		_:
+			return Color("F0D7A4")
+
+
+func _run_combined_capture() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var player := sim.players[0]
+	for gun in ["starter_pistol", "shotgun", "rifle"]:
+		if not player.owned_weapons.has(gun):
+			player.owned_weapons.append(gun)
+	player.weapon_id = "starter_pistol"
+	player.loadout = ["starter_pistol", "shotgun"]
+	player.choosing = true
+	player.resolved = false
+	player.reroll_available = true
+	player.offer_ids = ["damage", "pistol_a5_execution", "shotgun_b5_bowl"]
+	sim.phase = GameSimulation.Phase.LEVEL_UP
+	sim.level = 6
+	_hud.flourish = _hud.FLOURISH_CARDS
+	_hud.hold_full = false
+	_sync_views()
+	_hud.refresh(sim)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	await _shot("combined_levelup")
+	get_tree().quit()
 
 
 func _run_goth_capture() -> void:

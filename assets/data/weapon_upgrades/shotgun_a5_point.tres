@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "shotgun_a5_point"
+weapon_id = "shotgun"
+display_name = "POINT-BLANK CATASTROPHE"
+effect_text = "Killing a zombie at extremely close range causes a massive shockwave that knocks nearby zombies back and damages them."
+max_stacks = 1
+effect = 7
+price = 40
+path_id = "breacher"
+path_name = "Breacher"
+path_rank = 5
+behavior = "point_blank"

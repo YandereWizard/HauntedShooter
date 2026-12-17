@@ -193,7 +193,7 @@ static func tick_status(sim: GameSimulation, delta: float) -> void:
 static func move_scale(enemy: EnemyState) -> float:
 	if enemy.slow_left <= 0.0:
 		return 1.0
-	return 1.0 - clampf(enemy.slow_amount, 0.0, 0.55)
+	return 1.0 - clampf(enemy.slow_amount, 0.0, 0.88)
 
 
 static func hold_salt(sim: GameSimulation, enemy: EnemyState) -> void:

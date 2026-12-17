@@ -329,6 +329,7 @@ static func _fire_arc(sim: GameSimulation, player: PlayerState, weapon: WeaponDa
 		"sound": "thunder" if overload else "zap",
 		"fade": ARC_FADE,
 		"crit": bool(rolled["crit"]),
+		"headshot": bool(rolled["crit"]),
 	})
 
 
@@ -420,16 +421,8 @@ static func _rolled_damage(sim: GameSimulation, player: PlayerState, weapon: Wea
 	if AbilityRules.spectral_on(player):
 		var ghost: Dictionary = AbilityRules.stats_for(sim, player)
 		amount *= float(ghost.get("mult", 1.0))
-	var crit := false
-	var chance := clampf(sim._stat_sum(player, UpgradeData.Stat.CRIT_CHANCE), 0.0, 0.8)
-	if chance > 0.0 and sim.rng.randf() < chance:
-		var multiplier := 1.5
-		if sim.progression != null:
-			multiplier = sim.progression.base_crit_multiplier
-		multiplier += sim._stat_sum(player, UpgradeData.Stat.CRIT_DAMAGE)
-		amount *= multiplier
-		crit = true
-	return {"damage": amount, "crit": crit}
+	var rolled := Gunfire.roll_crit(sim, player, weapon, amount)
+	return {"damage": float(rolled["damage"]), "crit": bool(rolled["crit"]), "headshot": bool(rolled["headshot"])}
 
 
 static func _falloff(hop: int, full: bool) -> float:

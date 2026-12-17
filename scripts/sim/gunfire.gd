@@ -212,3 +212,31 @@ static func reload_seconds(weapon: WeaponData, character_bonus: float, upgrade_b
 	var faster := clampf(character_bonus, 0.0, 0.65)
 	var extra := clampf(upgrade_bonus, 0.0, 0.5)
 	return weapon.reload_seconds * (1.0 - faster) * (1.0 - extra)
+
+
+## Critical hits and headshots are one roll. Weapon paths add to the same
+## chance and the same multiplier; a shot is either a crit/headshot or it is not.
+static func crit_chance(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> float:
+	var chance := 0.0
+	if player != null:
+		chance = clampf(sim._stat_sum(player, UpgradeData.Stat.CRIT_CHANCE), 0.0, 0.8)
+		chance += Specializations.crit_chance_bonus(sim, player, weapon)
+	return clampf(chance, 0.0, 1.0)
+
+
+static func crit_multiplier(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> float:
+	var multiplier := 1.5
+	if sim != null and sim.progression != null:
+		multiplier = sim.progression.base_crit_multiplier
+	if player != null:
+		multiplier += sim._stat_sum(player, UpgradeData.Stat.CRIT_DAMAGE)
+		multiplier += Specializations.crit_damage_bonus(sim, player, weapon)
+	return maxf(multiplier, 1.0)
+
+
+static func roll_crit(sim: GameSimulation, player: PlayerState, weapon: WeaponData, amount: float, force: bool = false) -> Dictionary:
+	var chance := crit_chance(sim, player, weapon)
+	var crit := force or (chance > 0.0 and sim.rng.randf() < chance)
+	if crit:
+		amount *= crit_multiplier(sim, player, weapon)
+	return {"damage": amount, "crit": crit, "headshot": crit}

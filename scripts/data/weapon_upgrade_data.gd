@@ -1,8 +1,9 @@
 extends Resource
 class_name WeaponUpgradeData
 
-## A coin upgrade for one gun. These are bought in the shop. They are not
+## A rank for one gun. The level-up screen grants these. They are not
 ## character cards, and a stack only changes the gun named by [member weapon_id].
+## The shop command can still grant one so older tests can set a rank directly.
 
 enum Effect { DAMAGE, FIRE_RATE, MAGAZINE, RELOAD, PIERCE, SPREAD, ACCURACY, SPECIAL }
 

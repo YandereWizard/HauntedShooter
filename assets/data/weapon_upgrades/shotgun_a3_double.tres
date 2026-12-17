@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "shotgun_a3_double"
+weapon_id = "shotgun"
+display_name = "Double Load"
+effect_text = "Every fourth shot fires an additional shell's worth of pellets."
+max_stacks = 1
+effect = 7
+price = 24
+path_id = "breacher"
+path_name = "Breacher"
+path_rank = 3
+behavior = "double_load"

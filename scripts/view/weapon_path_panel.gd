@@ -217,7 +217,7 @@ static func codex_block(weapon: WeaponData, catalog: Dictionary) -> Control:
 	var root := VBoxContainer.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_theme_constant_override("separation", 8)
-	var note := _label("Rank 1 locks the path. Respec costs %d and refunds half." % weapon.respec_price, 20, Color("6B4A28"))
+	var note := _label("Rank 1 locks the path. Later ranks show up on the level-up screen.", 20, Color("6B4A28"))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(note)
 	var row := HBoxContainer.new()

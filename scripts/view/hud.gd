@@ -838,7 +838,7 @@ func _refresh_level_up(sim: GameSimulation) -> void:
 	var key := "%d|%s|%s|%s|%s" % [sim.level, "1" if player.reroll_available else "0", "|".join(player.offer_ids), "1" if player.choosing else "0", waiting]
 	_level_title.text = "Level %d" % sim.level
 	if player.choosing:
-		_level_sub.text = "Pick one upgrade. The hill waits."
+		_level_sub.text = "Pick one reward. Character or weapon. The hill waits."
 	else:
 		_level_sub.text = "Your upgrade is locked in."
 	_waiting.text = waiting

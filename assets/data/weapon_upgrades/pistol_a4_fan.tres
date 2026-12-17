@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pistol_a4_fan"
+weapon_id = "starter_pistol"
+display_name = "Fan the Hammer"
+effect_text = "Killing a zombie temporarily increases firing speed by 20%."
+max_stacks = 1
+effect = 7
+price = 32
+path_id = "gunslinger"
+path_name = "Gunslinger"
+path_rank = 4
+behavior = "fan_hammer"

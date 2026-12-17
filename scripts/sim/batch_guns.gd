@@ -205,6 +205,7 @@ static func outgoing_damage(sim: GameSimulation, shot: ProjectileState, enemy: E
 		amount *= 1.0 + float(shot.extra["spirit"])
 	if float(shot.extra.get("heavy", 0.0)) > 0.0 and is_heavy(sim, enemy):
 		amount *= 1.0 + float(shot.extra["heavy"])
+	amount *= Specializations.projectile_bonus(sim, shot, enemy)
 	return amount
 
 
@@ -288,9 +289,12 @@ static func tick_world(sim: GameSimulation, delta: float) -> void:
 
 
 static func _fire_shotgun(sim: GameSimulation, player: PlayerState, target: EnemyState, weapon: WeaponData) -> Dictionary:
-	var count := PELLET_COUNT
+	Specializations.prepare_fire(sim, player, weapon)
+	var count := PELLET_COUNT + Specializations.pellet_extra(sim, player)
 	if has_behavior(sim, player, "shotgun", "heavy_buck"):
 		count += 1
+	if Specializations.double_load(sim, player, weapon):
+		count += PELLET_COUNT
 	var bats := 0
 	var bat_flat := -1.0
 	var bat_pierce := 0
@@ -320,7 +324,7 @@ static func _fire_shotgun(sim: GameSimulation, player: PlayerState, target: Enem
 	if scatter:
 		spread *= 1.65
 	var scaled := _scaled_damage(sim, player, weapon)
-	var crit := _roll_crit(sim, player, scaled)
+	var crit := _roll_crit(sim, player, weapon, scaled)
 	var damage: float = crit["damage"]
 	var bat_damage := damage
 	if bat_flat > 0.0:
@@ -328,6 +332,9 @@ static func _fire_shotgun(sim: GameSimulation, player: PlayerState, target: Enem
 	var pierce := _pierce_of(sim, player, weapon)
 	var screech := 0.3 if has_behavior(sim, player, "shotgun", "screech") else 0.0
 	var which := _bat_indexes(count, bats)
+	var shell_boom := Specializations.shell_explodes(sim, player, weapon)
+	var shell_id := player.stat_shots + 1
+	var is_crit := bool(crit["crit"])
 	for i in count:
 		var angle := 0.0
 		if count > 1 and spread > 0.0:
@@ -342,6 +349,10 @@ static func _fire_shotgun(sim: GameSimulation, player: PlayerState, target: Enem
 			"style": "bat" if is_bat else "pellet",
 			"fade_start": 0.0 if is_bat else PELLET_FADE_START,
 			"fade_end": 0.0 if is_bat else PELLET_FADE_END,
+			"crit": is_crit,
+			"headshot": is_crit,
+			"shell": shell_id,
+			"shell_boom": shell_boom and i == int(count / 2),
 		}
 		var shot_pierce := pierce
 		var shot_damage := damage
@@ -353,8 +364,11 @@ static func _fire_shotgun(sim: GameSimulation, player: PlayerState, target: Enem
 			shot_damage = bat_damage
 		var max_range := PELLET_FADE_END if not is_bat else weapon.max_range
 		_spawn(sim, player.id, weapon.id, muzzle, base.rotated(angle), shot_damage, shot_pierce, str(extra["style"]), extra)
-		if max_range > 0.0 and sim.projectiles.size() > 0:
-			sim.projectiles[sim.projectiles.size() - 1].max_range = max_range
+		if sim.projectiles.size() > 0:
+			var spawned := sim.projectiles[sim.projectiles.size() - 1]
+			if max_range > 0.0:
+				spawned.max_range = max_range
+			Specializations.stamp_shot(sim, player, weapon, spawned, is_crit)
 	player.stat_shots += count
 	_muzzle(sim, player, weapon, muzzle, base, bool(crit["crit"]))
 	return {"ammo": ammo, "pause": pause}
@@ -370,7 +384,7 @@ static func _fire_revolver(sim: GameSimulation, player: PlayerState, target: Ene
 	var scaled := _scaled_damage(sim, player, weapon)
 	if player.ammo == 1 and has_behavior(sim, player, "revolver", "sixth_shot"):
 		scaled *= 2.0
-	var crit := _roll_crit(sim, player, scaled)
+	var crit := _roll_crit(sim, player, weapon, scaled)
 	var n := _bump_counter(sim, player, "revolver")
 	var wolf := _wolf_left(sim, player) > 0.0
 	var moon := wolf or (has_behavior(sim, player, "revolver", "full_moon") and n % 6 == 0)
@@ -406,7 +420,7 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 		degrees += 4.0
 	var half := deg_to_rad(degrees)
 	var scaled := _scaled_damage(sim, player, weapon)
-	var crit := _roll_crit(sim, player, scaled)
+	var crit := _roll_crit(sim, player, weapon, scaled)
 	var damage: float = crit["damage"]
 	var stagger := 0.6 if has_behavior(sim, player, "blunderbuss", "double_charge") else 0.3
 	var n := _bump_counter(sim, player, "blunderbuss")
@@ -474,6 +488,7 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 
 
 static func _fire_crossbow(sim: GameSimulation, player: PlayerState, target: EnemyState, weapon: WeaponData) -> Dictionary:
+	Specializations.prepare_fire(sim, player, weapon)
 	var muzzle := sim.muzzle_position(player)
 	var speed := weapon.projectile_speed * (1.0 + sim._stat_sum(player, UpgradeData.Stat.PROJECTILE_SPEED))
 	var aim := sim._body_center(target) - muzzle
@@ -485,16 +500,23 @@ static func _fire_crossbow(sim: GameSimulation, player: PlayerState, target: Ene
 	if spread > 0.0:
 		aim = aim.rotated(sim.aim_rng.randf_range(-spread, spread))
 	var scaled := _scaled_damage(sim, player, weapon)
-	var crit := _roll_crit(sim, player, scaled)
+	var crit := _roll_crit(sim, player, weapon, scaled)
 	var pierce := _pierce_of(sim, player, weapon)
 	var stick := has_behavior(sim, player, "crossbow", "splinters") or has_behavior(sim, player, "crossbow", "cemetery") or has_behavior(sim, player, "crossbow", "grave_markers") or has_behavior(sim, player, "crossbow", "burial")
+	var is_crit := bool(crit["crit"])
 	var extra := {
 		"role": "stake",
 		"style": "stake",
 		"stick": stick,
 		"heavy": 0.4 if has_behavior(sim, player, "crossbow", "heart_strike") else 0.0,
+		"crit": is_crit,
+		"headshot": is_crit,
+		"volatile": has_behavior(sim, player, "crossbow", "volatile"),
+		"heavy_bolts": has_behavior(sim, player, "crossbow", "heavy_bolts"),
 	}
 	_spawn(sim, player.id, weapon.id, muzzle, aim, float(crit["damage"]), pierce, "stake", extra, false)
+	if sim.projectiles.size() > 0:
+		Specializations.stamp_shot(sim, player, weapon, sim.projectiles[sim.projectiles.size() - 1], is_crit)
 	player.stat_shots += 1
 	_muzzle(sim, player, weapon, muzzle, aim, bool(crit["crit"]))
 	return {"ammo": 1, "pause": 0.0}
@@ -645,18 +667,12 @@ static func _pierce_of(sim: GameSimulation, player: PlayerState, weapon: WeaponD
 	)
 	if AbilityRules.spectral_on(player):
 		pierce += int(AbilityRules.stats_for(sim, player).get("pierce", 0))
+	pierce += Specializations.bonus_pierce(sim, player, weapon)
 	return pierce
 
 
-static func _roll_crit(sim: GameSimulation, player: PlayerState, amount: float) -> Dictionary:
-	var chance := clampf(sim._stat_sum(player, UpgradeData.Stat.CRIT_CHANCE), 0.0, 0.8)
-	if chance <= 0.0 or sim.rng.randf() >= chance:
-		return {"damage": amount, "crit": false}
-	var multiplier := 1.5
-	if sim.progression != null:
-		multiplier = sim.progression.base_crit_multiplier
-	multiplier += sim._stat_sum(player, UpgradeData.Stat.CRIT_DAMAGE)
-	return {"damage": amount * multiplier, "crit": true}
+static func _roll_crit(sim: GameSimulation, player: PlayerState, weapon: WeaponData, amount: float) -> Dictionary:
+	return Gunfire.roll_crit(sim, player, weapon, amount)
 
 
 static func _spawn(sim: GameSimulation, owner_id: int, weapon_id: String, origin: Vector2, velocity: Vector2, damage: float, pierce: int, kind: String, extra: Dictionary, spectral: bool = false) -> void:
@@ -693,6 +709,7 @@ static func _muzzle(sim: GameSimulation, player: PlayerState, weapon: WeaponData
 		"pos": muzzle,
 		"dir": direction,
 		"crit": crit,
+		"headshot": crit,
 		"sound": weapon.shot_sound if weapon.shot_sound != "" else "shot",
 		"flash": weapon.flash_style if weapon.flash_style != "" else "pistol",
 		"spectral": AbilityRules.spectral_on(player),

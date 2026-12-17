@@ -160,6 +160,17 @@ func scream(at: Vector2, radius: float = 220.0) -> void:
 	})
 
 
+func spec_burst(at: Vector2, radius: float, color: Color) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.55,
+		"radius": radius,
+		"pin": false,
+		"color": color,
+	})
+
+
 ## A still of the scream, held so a screenshot can catch the ring mid-expansion.
 func hold_scream(at: Vector2, radius: float = 220.0) -> void:
 	_rings.append({
@@ -318,9 +329,14 @@ func _draw_ring(ring: Dictionary) -> void:
 	var radius := lerpf(28.0, float(ring["radius"]), t)
 	var alpha := (1.0 - t) * 0.92
 	var pos: Vector2 = ring["pos"]
-	draw_arc(pos, radius, 0.0, TAU, 56, Color(0.82, 0.9, 1.0, alpha), 8.0, true)
-	draw_arc(pos, maxf(radius - 14.0, 8.0), 0.0, TAU, 48, Color(1.0, 1.0, 1.0, alpha * 0.7), 3.0, true)
-	draw_arc(pos, radius + 10.0, 0.0, TAU, 48, Color(0.62, 0.72, 0.95, alpha * 0.45), 2.0, true)
+	var ink: Color = ring.get("color", Color(0.82, 0.9, 1.0, 1.0))
+	ink.a = alpha
+	var core := Color(1.0, 1.0, 1.0, alpha * 0.7)
+	var edge := ink
+	edge.a = alpha * 0.45
+	draw_arc(pos, radius, 0.0, TAU, 56, ink, 8.0, true)
+	draw_arc(pos, maxf(radius - 14.0, 8.0), 0.0, TAU, 48, core, 3.0, true)
+	draw_arc(pos, radius + 10.0, 0.0, TAU, 48, edge, 2.0, true)
 
 
 func _hold_impact(at: Vector2, weapon_id: String) -> bool:

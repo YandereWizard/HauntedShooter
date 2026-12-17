@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "shotgun_b5_bowl"
+weapon_id = "shotgun"
+display_name = "BOWLING ALLEY"
+effect_text = "Pellets knock zombies into other zombies. Zombies hit by flying zombies get knocked down too."
+max_stacks = 1
+effect = 7
+price = 40
+path_id = "crowd_breaker"
+path_name = "Crowd Breaker"
+path_rank = 5
+behavior = "bowling"

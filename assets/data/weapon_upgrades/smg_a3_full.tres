@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "smg_a3_full"
+weapon_id = "smg"
+display_name = "Full Auto"
+effect_text = "Reloading after emptying the magazine grants 3 seconds of 30% increased fire rate."
+max_stacks = 1
+effect = 7
+price = 24
+path_id = "bullet_storm"
+path_name = "Bullet Storm"
+path_rank = 3
+behavior = "full_auto"
