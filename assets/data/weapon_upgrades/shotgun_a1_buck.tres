@@ -6,12 +6,12 @@
 script = ExtResource("1_up")
 id = "shotgun_a1_buck"
 weapon_id = "shotgun"
-display_name = "Heavy Buck"
-effect_text = "+1 pellet per shot"
+display_name = "Buckshot"
+effect_text = "15% increased pellet damage."
 max_stacks = 1
-effect = 7
-price = 18
+effect = 0
+amount = 0.15
+price = 14
 path_id = "breacher"
 path_name = "Breacher"
 path_rank = 1
-behavior = "heavy_buck"

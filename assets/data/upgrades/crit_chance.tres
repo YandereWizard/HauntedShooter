@@ -6,7 +6,7 @@
 script = ExtResource("1_up")
 id = "crit_chance"
 display_name = "Crit Chance"
-effect_text = "+8% critical chance"
+effect_text = "+8% crit and headshot chance"
 icon = "crit_chance"
 max_stacks = 5
 stat = 2

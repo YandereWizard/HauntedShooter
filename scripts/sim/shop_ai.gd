@@ -283,44 +283,9 @@ static func _repair(sim: GameSimulation, player: PlayerState, allow: bool) -> bo
 	return false
 
 
-static func _best_upgrade(sim: GameSimulation, player: PlayerState) -> String:
-	var best := ""
-	var best_rank := 99
-	var best_cost := 0
-	for id in sim.weapon_upgrades.keys():
-		var data: WeaponUpgradeData = sim.weapon_upgrades[id]
-		if data == null or not player.owned_weapons.has(data.weapon_id):
-			continue
-		if data.path_id != "":
-			continue
-		var have := int(player.gun_ranks.get(data.id, 0))
-		if have >= data.max_stacks:
-			continue
-		var cost := Economy.upgrade_price(data, have)
-		if cost <= 0 or player.coins < cost + 2:
-			continue
-		var rank := _upgrade_rank(data)
-		if data.weapon_id != player.weapon_id:
-			rank += 3
-		if rank < best_rank or (rank == best_rank and cost < best_cost):
-			best = data.id
-			best_rank = rank
-			best_cost = cost
-	return best
-
-
-static func _upgrade_rank(data: WeaponUpgradeData) -> int:
-	match data.effect:
-		WeaponUpgradeData.Effect.PIERCE, WeaponUpgradeData.Effect.SPREAD, WeaponUpgradeData.Effect.ACCURACY:
-			return 0
-		WeaponUpgradeData.Effect.DAMAGE:
-			return 1
-		WeaponUpgradeData.Effect.MAGAZINE:
-			return 2
-		WeaponUpgradeData.Effect.FIRE_RATE:
-			return 3
-		_:
-			return 4
+static func _best_upgrade(_sim: GameSimulation, _player: PlayerState) -> String:
+	# Weapon ranks are level-up rewards. The shop does not sell them.
+	return ""
 
 
 static func _pay(sim: GameSimulation, player: PlayerState, id: String) -> bool:
@@ -365,16 +330,8 @@ static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
 		if slot < 0:
 			slot = _drop_slot(player)
 		return sim.command_buy_weapon(player.id, "tesla", slot)
-	if WeaponPaths.locked_path(player, "tesla", sim.weapon_upgrades) != "":
-		return false
-	var rank_id := "tesla_a1_welder" if int(sim.rng.seed) % 2 == 0 else "tesla_b1_hair"
-	var rank: WeaponUpgradeData = sim.weapon_upgrades.get(rank_id)
-	if rank == null:
-		return false
-	var cost := Economy.upgrade_price(rank, 0)
-	if cost <= 0 or player.coins < cost + 8:
-		return false
-	return sim.command_buy_upgrade(player.id, rank_id)
+	# The coil itself is still a shop gun. Its path ranks come from level-ups.
+	return false
 
 
 ## The shop after a gun unlocks can replace the SMG with it. The rifle stays
@@ -401,29 +358,8 @@ static func _buy_horde(sim: GameSimulation, player: PlayerState) -> bool:
 	return sim.command_buy_weapon(player.id, want, smg_slot)
 
 
-static func _buy_horde_rank(sim: GameSimulation, player: PlayerState, weapon_id: String) -> bool:
-	if WeaponPaths.locked_path(player, weapon_id, sim.weapon_upgrades) != "":
-		return false
-	if sim.house_hp / maxf(sim.house_max(), 1.0) < 0.20:
-		return false
-	var offense := {
-		"censer": "censer_a1_coals",
-		"pumpkin": "pumpkin_a1_gourds",
-		"organ": "organ_a1_pipes",
-	}
-	var haunt := {
-		"censer": "censer_b1_haze",
-		"pumpkin": "pumpkin_b1_grin",
-		"organ": "organ_b1_offkey",
-	}
-	var rank_id := str(offense.get(weapon_id, "")) if int(sim.rng.seed) % 2 == 0 else str(haunt.get(weapon_id, ""))
-	var rank: WeaponUpgradeData = sim.weapon_upgrades.get(rank_id)
-	if rank == null:
-		return false
-	var cost := Economy.upgrade_price(rank, 0)
-	if cost <= 0 or player.coins < cost + 20:
-		return false
-	return sim.command_buy_upgrade(player.id, rank_id)
+static func _buy_horde_rank(_sim: GameSimulation, _player: PlayerState, _weapon_id: String) -> bool:
+	return false
 
 
 static func _horde_pick(sim: GameSimulation, player: PlayerState) -> String:
@@ -527,27 +463,8 @@ static func _buy_special(sim: GameSimulation, player: PlayerState) -> bool:
 	return sim.command_buy_weapon(player.id, choice, _drop_slot(player))
 
 
-## Rank 1 locks a path. Later ranks stay a manual buy.
-static func _buy_special_rank(sim: GameSimulation, player: PlayerState) -> bool:
-	var ranks := {
-		"shotgun": "shotgun_a1_buck",
-		"revolver": "revolver_a1_polish",
-		"blunderbuss": "blunder_a1_packed",
-		"crossbow": "crossbow_a1_sharp",
-	}
-	for weapon_id in ranks.keys():
-		if not player.owned_weapons.has(weapon_id):
-			continue
-		if WeaponPaths.locked_path(player, weapon_id, sim.weapon_upgrades) != "":
-			continue
-		var rank_id := str(ranks[weapon_id])
-		var rank: WeaponUpgradeData = sim.weapon_upgrades.get(rank_id)
-		if rank == null:
-			continue
-		var cost := Economy.upgrade_price(rank, 0)
-		if cost <= 0 or player.coins < cost + 14:
-			continue
-		return sim.command_buy_upgrade(player.id, rank_id)
+## Path ranks are chosen on the level-up screen, not bought here.
+static func _buy_special_rank(_sim: GameSimulation, _player: PlayerState) -> bool:
 	return false
 
 

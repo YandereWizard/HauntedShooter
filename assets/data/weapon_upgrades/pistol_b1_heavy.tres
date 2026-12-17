@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pistol_b1_heavy"
+weapon_id = "starter_pistol"
+display_name = "Heavy Rounds"
+effect_text = "15% increased damage."
+max_stacks = 1
+effect = 0
+amount = 0.15
+price = 14
+path_id = "heavy_caliber"
+path_name = "Heavy Caliber"
+path_rank = 1

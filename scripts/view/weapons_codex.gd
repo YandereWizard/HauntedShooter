@@ -72,7 +72,7 @@ func _build() -> void:
 		back_pressed.emit()
 	)
 	header.add_child(_back)
-	var note := _label("You carry two guns. Space or Y swaps them. Each shop offers three guns you are not holding. A new gun fills an empty slot, or replaces the one you choose after you buy it. Bought guns stay owned, with their upgrades, and taking one back is free.", 20, Color("6B4A28"))
+	var note := _label("You carry two guns. Space or Y swaps them. Each shop offers three guns you are not holding. A new gun fills an empty slot, or replaces the one you choose after you buy it. Bought guns stay owned. Weapon paths are chosen when you level up.", 20, Color("6B4A28"))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(note)
 	var body := HBoxContainer.new()
@@ -223,7 +223,7 @@ func _fill_detail() -> void:
 		else:
 			flat.append(track)
 	if flat.is_empty() and not pathed:
-		_detail.add_child(_label("This gun has no shop upgrades.", 22, Color("6B4A28")))
+		_detail.add_child(_label("This gun has no level-up paths.", 22, Color("6B4A28")))
 		return
 	if pathed:
 		_detail.add_child(WeaponPathPanel.codex_block(data, _db.weapon_upgrades))

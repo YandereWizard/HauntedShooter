@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "rifle_a1_sights"
+weapon_id = "rifle"
+display_name = "Improved Sights"
+effect_text = "Increased accuracy."
+max_stacks = 1
+effect = 6
+amount = 0.85
+price = 14
+path_id = "marksman"
+path_name = "Marksman"
+path_rank = 1
+bloom_amount = 0.12
+bloom_cap_amount = 0.1
+recovery_amount = 0.9

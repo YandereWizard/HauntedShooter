@@ -16,5 +16,6 @@ body_height = 156.0
 body_radius = 46.0
 xp_reward = 24.0
 coin_reward = 4
+armor = 0.16
 is_spirit = false
 floats = false

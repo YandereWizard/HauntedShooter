@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "crossbow_a1_reinforced"
+weapon_id = "crossbow"
+display_name = "Reinforced Bolts"
+effect_text = "15% increased bolt damage."
+max_stacks = 1
+effect = 0
+amount = 0.15
+price = 14
+path_id = "deadly_precision"
+path_name = "Deadly Precision"
+path_rank = 1

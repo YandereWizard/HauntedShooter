@@ -15,6 +15,12 @@ const SurvivorViewScript := preload("res://scripts/view/survivor_view.gd")
 const ProjectileLayerScript := preload("res://scripts/view/projectile_layer.gd")
 ## Unattended runs take the strongest of the three cards and skip the reroll.
 const PICK_ORDER: Array[String] = [
+	"pistol_b1_heavy", "pistol_b2_wounds", "pistol_b3_magnum", "pistol_b4_ap", "pistol_b5_reaper",
+	"pistol_a1_quick", "pistol_a3_deadeye", "pistol_a5_execution",
+	"rifle_b4_hollow", "rifle_a4_ap", "rifle_a1_sights", "rifle_a3_precision", "rifle_a5_chain",
+	"rifle_b2_mag", "rifle_b3_overdrive", "rifle_b5_frenzy",
+	"smg_a2_cycle", "smg_a1_mag", "smg_a5_endless", "smg_b5_barrage",
+	"shotgun_a1_buck", "crossbow_a1_reinforced", "crossbow_a2_tips", "crossbow_a5_robin",
 	"damage", "fire_rate", "reload_speed", "pierce", "rifle_line", "smg_focus", "repair", "max_hp",
 	"crit_chance", "projectile_speed", "crit_damage", "xp_gain", "move_speed",
 ]
@@ -445,6 +451,10 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	stack_ids.sort()
 	for id in stack_ids:
 		picks.append("%s:%d" % [id, int(sim.players[0].stacks[id])])
+	var rank_ids: Array = sim.players[0].gun_ranks.keys()
+	rank_ids.sort()
+	for id in rank_ids:
+		picks.append("%s:%d" % [id, int(sim.players[0].gun_ranks[id])])
 	var hp_ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
 	var wave_no := sim.wave_index + 1
 	var won := sim.phase == GameSimulation.Phase.WON
@@ -1018,14 +1028,17 @@ func _check_level_up(db: ContentDB) -> String:
 	var picked := picker.offer_ids[0]
 	if not sim.command_choose(picker.id, 0):
 		return "picking a card failed"
-	if int(sim.players[0].stacks.get(picked, 0)) != 1:
+	var gained := int(sim.players[0].stacks.get(picked, 0))
+	if gained == 0:
+		gained = int(sim.players[0].gun_ranks.get(picked, 0))
+	if gained != 1:
 		return "the picked upgrade did not gain a stack"
 	sim.apply_snapshot(snap)
 	if sim.phase != GameSimulation.Phase.LEVEL_UP:
 		return "snapshot dropped the level-up pause"
 	if "|".join(sim.players[0].offer_ids) != locked:
 		return "snapshot changed the offered cards"
-	if int(sim.players[0].stacks.get(picked, 0)) != 0:
+	if int(sim.players[0].stacks.get(picked, 0)) != 0 or int(sim.players[0].gun_ranks.get(picked, 0)) != 0:
 		return "snapshot kept a stack from after the pick"
 	if not sim.command_choose(sim.players[0].id, 0):
 		return "pick after restore failed"
@@ -1046,6 +1059,10 @@ func _check_max_stack(db: ContentDB) -> String:
 	for id in sim.upgrades.keys():
 		var data: UpgradeData = sim.upgrades[id]
 		sim.players[0].stacks[id] = data.max_stacks if str(id) != kept else data.max_stacks - 1
+	for id in sim.weapon_upgrades.keys():
+		var rank: WeaponUpgradeData = sim.weapon_upgrades[id]
+		if rank != null and sim.players[0].owned_weapons.has(rank.weapon_id):
+			sim.players[0].gun_ranks[id] = rank.max_stacks
 	var blocker := EnemyState.new()
 	blocker.id = 7
 	blocker.type_id = "heavy_zombie"
@@ -1198,11 +1215,24 @@ func _choose_upgrade(sim: GameSimulation) -> bool:
 			break
 	if player == null:
 		return false
+	# The first ten waves want the same character cards as before. After that,
+	# a carried gun's next rank replaces a leftover stat.
+	var carried := {}
+	for slot in player.loadout:
+		carried[str(slot)] = true
+	if player.weapon_id != "":
+		carried[player.weapon_id] = true
 	var best := 0
 	var best_rank := 99
 	for i in player.offer_ids.size():
-		var rank := PICK_ORDER.find(player.offer_ids[i])
-		if rank < 0:
+		var id := str(player.offer_ids[i])
+		var data: WeaponUpgradeData = sim.weapon_upgrades.get(id)
+		var rank := PICK_ORDER.find(id)
+		if data != null:
+			var carried_late := sim.wave_index >= 10 and carried.has(data.weapon_id)
+			var early_stat := data.weapon_id == player.weapon_id and data.behavior != "magnum" and data.effect in [WeaponUpgradeData.Effect.DAMAGE, WeaponUpgradeData.Effect.FIRE_RATE, WeaponUpgradeData.Effect.PIERCE, WeaponUpgradeData.Effect.MAGAZINE]
+			rank = 29 if carried_late or early_stat else 70
+		elif rank < 0:
 			rank = 50
 		if rank < best_rank:
 			best_rank = rank
@@ -1770,27 +1800,18 @@ func _check_accuracy(db: ContentDB) -> String:
 			return "%s far cone should open past the close cone" % weapon.id
 		if weapon.bloom_per_shot <= 0.0 or weapon.bloom_max <= 0.0 or weapon.bloom_recover <= 0.0:
 			return "%s is missing bloom" % weapon.id
-		var track: WeaponUpgradeData = null
-		for id in db.weapon_upgrades.keys():
-			var data: WeaponUpgradeData = db.weapon_upgrades[id]
-			if data.weapon_id == weapon.id and data.effect == WeaponUpgradeData.Effect.ACCURACY:
-				track = data
-				break
-		if track == null:
-			return "%s has no accuracy upgrade" % weapon.id
-		if track.max_stacks < 3 or track.max_stacks > 4:
-			return "%s accuracy has %d ranks, wanted 3 or 4" % [weapon.id, track.max_stacks]
-		if track.amount <= 0.0 or track.bloom_amount <= 0.0 or track.recovery_amount <= 0.0:
-			return "%s accuracy does not tighten the cone, cut bloom, and recover faster" % weapon.id
-		var lines := []
-		for index in track.max_stacks:
-			lines.append(Gunfire.upgrade_rank_text(track, index))
-		if lines.size() != track.max_stacks:
-			return "accuracy rank text did not cover every rank"
-		if not str(lines[0]).contains(str(track.price)):
-			return "first accuracy rank hid its cost (%s)" % str(lines[0])
-		if absf(Gunfire.far_rate_scale(pistol) - GameSimulation.AIM_FAR_SCALE) > 0.001:
-			return "pistol far scale drifted from the shared slowdown"
+	var track: WeaponUpgradeData = db.weapon_upgrades.get("rifle_a1_sights")
+	if track == null or track.effect != WeaponUpgradeData.Effect.ACCURACY:
+		return "rifle sights are not an accuracy upgrade"
+	if track.amount <= 0.0 or track.bloom_amount <= 0.0 or track.recovery_amount <= 0.0:
+		return "rifle sights do not tighten the cone, cut bloom, and recover faster"
+	var lines := []
+	for index in track.max_stacks:
+		lines.append(Gunfire.upgrade_rank_text(track, index))
+	if lines.is_empty() or not str(lines[0]).contains(str(track.price)):
+		return "first accuracy rank hid its cost (%s)" % str(lines[0] if not lines.is_empty() else "")
+	if absf(Gunfire.far_rate_scale(pistol) - GameSimulation.AIM_FAR_SCALE) > 0.001:
+		return "pistol far scale drifted from the shared slowdown"
 	var sim := _fresh(db, 11)
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
@@ -1856,19 +1877,24 @@ func _check_accuracy(db: ContentDB) -> String:
 	var far_hits := int(round(far_dealt / smg.damage))
 	if far_hits <= 0 or far_hits >= 28:
 		return "far SMG should spray, hits %d of 28 (dealt %.1f)" % [far_hits, far_dealt]
+	if not player.owned_weapons.has("rifle"):
+		player.owned_weapons.append("rifle")
+	player.ammo_by_gun["rifle"] = 5
+	player.swap_left = 0.0
+	if not sim.command_equip(player.id, "rifle", 0) or player.weapon_id != "rifle":
+		return "could not equip the rifle for sights"
 	player.bloom = 0.0
 	var bare := sim.cone_degrees(player, distant)
 	sim.phase = GameSimulation.Phase.SHOP
 	player.coins = 400
-	for _rank in 4:
-		if not sim.command_buy_upgrade(player.id, "smg_accuracy"):
-			return "could not buy SMG accuracy"
+	if not sim.command_buy_upgrade(player.id, "rifle_a1_sights"):
+		return "could not buy rifle sights"
 	sim.phase = GameSimulation.Phase.COMBAT
 	player.bloom = 0.0
 	var tightened := sim.cone_degrees(player, distant)
 	if tightened >= bare - 0.5:
 		return "accuracy ranks did not tighten the cone (%.2f to %.2f)" % [bare, tightened]
-	var totals: Dictionary = Gunfire.accuracy_totals(player, "smg", sim.weapon_upgrades)
+	var totals: Dictionary = Gunfire.accuracy_totals(player, "rifle", sim.weapon_upgrades)
 	if float(totals["bloom_cut"]) <= 0.0 or float(totals["recover"]) <= 0.0:
 		return "accuracy ranks did not cut bloom and speed recovery"
 	var left := _one_shot(db, 4)
@@ -2784,8 +2810,14 @@ func _check_shop(db: ContentDB) -> String:
 		return "the SMG replaced a gun without a chosen slot"
 	if not sim.command_buy_weapon(buyer.id, "smg", 0) or buyer.loadout[0] != "smg" or not buyer.owned_weapons.has("starter_pistol"):
 		return "could not replace slot 1 with the SMG"
-	if not sim.command_buy_upgrade(buyer.id, "rifle_pierce"):
-		return "could not buy rifle pierce"
+	if not sim.command_buy_upgrade(buyer.id, "rifle_a1_sights"):
+		return "could not buy rifle sights"
+	if not sim.command_buy_upgrade(buyer.id, "rifle_a2_acquire"):
+		return "could not buy target acquisition"
+	if not sim.command_buy_upgrade(buyer.id, "rifle_a3_precision"):
+		return "could not buy precision rounds"
+	if not sim.command_buy_upgrade(buyer.id, "rifle_a4_ap"):
+		return "could not buy rifle armor piercing"
 	var pierce := Gunfire.pierce_count(rifle, 0.0, Gunfire.rank_sum(buyer, "rifle", WeaponUpgradeData.Effect.PIERCE, sim.weapon_upgrades))
 	if pierce < 2:
 		return "rifle pierce upgrade did not add a hit"
@@ -3488,8 +3520,8 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 			return "missing upgrade %s" % id
 	if not WeaponPaths.has_paths(db.weapon_upgrades, "tesla"):
 		return "tesla paths did not load"
-	if WeaponPaths.has_paths(db.weapon_upgrades, "rifle"):
-		return "a flat gun picked up a path"
+	if not WeaponPaths.has_paths(db.weapon_upgrades, "rifle"):
+		return "rifle paths did not load"
 	var shop := _fresh(db, 4)
 	shop.phase = GameSimulation.Phase.SHOP
 	var buyer := shop.players[0]
@@ -3582,10 +3614,10 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 	ai.wave_index = 14
 	if not ShopAI._buy_tesla(ai, pilot) or not pilot.owned_weapons.has("tesla"):
 		return "shop AI refused the tesla at the wave 15 shop"
-	if not ShopAI._buy_tesla(ai, pilot):
-		return "shop AI did not pick a path"
-	if WeaponPaths.locked_path(pilot, "tesla", ai.weapon_upgrades) == "":
-		return "shop AI path buy did not lock"
+	if ShopAI._buy_tesla(ai, pilot):
+		return "shop AI bought a tesla path from the shop"
+	if WeaponPaths.locked_path(pilot, "tesla", ai.weapon_upgrades) != "":
+		return "shop AI locked a tesla path from the shop"
 	var chain := _check_tesla_arcs(db, weapon)
 	if chain != "":
 		return chain
@@ -3865,19 +3897,21 @@ func _check_batch_guns(db: ContentDB) -> String:
 	for weapon_id in ["shotgun", "revolver", "blunderbuss", "crossbow"]:
 		var paths := {}
 		var count := 0
+		var wanted := 10 if weapon_id == "shotgun" or weapon_id == "crossbow" else 8
+		var rank_count := 5 if wanted == 10 else 4
 		for upgrade in db.weapon_upgrades.values():
 			var data: WeaponUpgradeData = upgrade
 			if data.weapon_id != weapon_id:
 				continue
 			count += 1
 			paths[data.path_id] = int(paths.get(data.path_id, 0)) + 1
-		if count != 8:
-			return "%s has %d upgrades, wanted 8" % [weapon_id, count]
+		if count != wanted:
+			return "%s has %d upgrades, wanted %d" % [weapon_id, count, wanted]
 		if paths.size() != 2:
 			return "%s has %d paths, wanted 2" % [weapon_id, paths.size()]
 		for ranks in paths.values():
-			if int(ranks) != 4:
-				return "%s path is not 4 ranks" % weapon_id
+			if int(ranks) != rank_count:
+				return "%s path is not %d ranks" % [weapon_id, rank_count]
 	var gate := _fresh(db, 1)
 	var buyer := gate.players[0]
 	gate.wave_index = 1
@@ -3898,15 +3932,15 @@ func _check_batch_guns(db: ContentDB) -> String:
 	if not shop.command_buy_weapon(owner.id, "shotgun", 0):
 		return "could not buy the shotgun"
 	if not shop.command_buy_upgrade(owner.id, "shotgun_a1_buck"):
-		return "could not buy Heavy Buck"
-	if shop.command_buy_upgrade(owner.id, "shotgun_b1_roost"):
-		return "Bat Colony sold after Breacher locked the path"
+		return "could not buy Buckshot"
+	if shop.command_buy_upgrade(owner.id, "shotgun_b1_wide"):
+		return "Wide Load sold after Breacher locked the path"
 	if not shop.command_respec(owner.id, "shotgun"):
 		return "shotgun respec failed"
 	if WeaponPaths.locked_path(owner, "shotgun", shop.weapon_upgrades) != "":
 		return "respec left the shotgun path locked"
-	if not shop.command_buy_upgrade(owner.id, "shotgun_b1_roost"):
-		return "Roosting Shells would not buy after respec"
+	if not shop.command_buy_upgrade(owner.id, "shotgun_b1_wide"):
+		return "Wide Load would not buy after respec"
 	var sim := _fresh(db, 8)
 	sim.phase = GameSimulation.Phase.COMBAT
 	var player := sim.players[0]
@@ -3931,13 +3965,14 @@ func _check_batch_guns(db: ContentDB) -> String:
 	if _count_kind(sim, "shotgun") != 7:
 		return "snapshot dropped shotgun pellets"
 	player = sim.players[0]
-	player.gun_ranks["shotgun_a1_buck"] = 1
+	player.gun_ranks["shotgun_b1_wide"] = 1
+	player.gun_ranks["shotgun_b2_pellets"] = 1
 	player.cooldown = 0.0
 	player.ammo = 2
 	sim.projectiles.clear()
 	sim.tick(STEP)
-	if _count_kind(sim, "shotgun") != 8:
-		return "Heavy Buck fired %d pellets, wanted 8" % _count_kind(sim, "shotgun")
+	if _count_kind(sim, "shotgun") != 9:
+		return "Extra Pellets fired %d, wanted 9" % _count_kind(sim, "shotgun")
 	player.owned_weapons.append("revolver")
 	player.loadout = ["revolver", "shotgun"]
 	player.gun_ranks["revolver_a4_sixth"] = 1
@@ -4004,7 +4039,7 @@ func _check_batch_guns(db: ContentDB) -> String:
 		return "salt blast counted shots=%d hits=%d" % [player.stat_shots, player.stat_hits]
 	player.owned_weapons.append("crossbow")
 	player.loadout = ["crossbow", "shotgun"]
-	player.gun_ranks["crossbow_b1_splinter"] = 1
+	player.gun_ranks["crossbow_b2_volatile"] = 1
 	if not sim.command_equip(player.id, "crossbow"):
 		return "could not equip the crossbow"
 	player = sim.players[0]
@@ -4012,30 +4047,25 @@ func _check_batch_guns(db: ContentDB) -> String:
 	player.cooldown = 0.0
 	player.ammo = 1
 	sim.projectiles.clear()
-	sim.enemies = _batch_line(sim.muzzle_position(player), 1, 200.0)
+	var mouth := sim.muzzle_position(player)
+	sim.enemies = _batch_line(mouth, 1, 500.0)
+	var neighbor := EnemyState.new()
+	neighbor.id = 91
+	neighbor.type_id = "regular_zombie"
+	neighbor.x = sim.enemies[0].x + 60.0
+	neighbor.y = sim.enemies[0].y
+	neighbor.hp = 500.0
+	neighbor.slot_x = neighbor.x
+	sim.enemies.append(neighbor)
 	sim.tick(STEP)
 	if _count_kind(sim, "crossbow") != 1:
 		return "crossbow did not loose a stake"
-	sim.enemies[0].x += 600.0
 	for _i in 120:
 		if sim.projectiles.is_empty():
 			break
 		sim.tick(STEP)
-	var stakes: Array = sim.batch_state.get("stakes", [])
-	if stakes.is_empty():
-		return "a missed stake did not stick"
-	var stuck: Dictionary = stakes[0]
-	var walker := EnemyState.new()
-	walker.id = 91
-	walker.type_id = "regular_zombie"
-	walker.x = float(stuck["x"])
-	walker.y = float(stuck["y"])
-	walker.hp = 44.0
-	walker.slot_x = walker.x
-	sim.enemies = [walker]
-	sim.tick(STEP)
-	if walker.stun_left <= 0.0 or walker.hp > 24.0:
-		return "the stuck stake did not trip the next enemy"
+	if neighbor.hp >= 500.0 - 1.0:
+		return "volatile bolt did not splash the neighbor (hp %.1f)" % neighbor.hp
 	return ""
 
 

@@ -58,8 +58,8 @@ const _ABILITY_TRACK := {
 const _LEVEL_SUMMARY := {
 	"damage": "Every shot hits harder",
 	"fire_rate": "Every gun shoots faster",
-	"crit_chance": "Shots crit more often",
-	"crit_damage": "Critical hits hit harder",
+	"crit_chance": "Crits and headshots land more often",
+	"crit_damage": "Crits and headshots hit harder",
 	"pierce": "Bullets pierce one more",
 	"projectile_speed": "Bullets cross the hill faster",
 	"move_speed": "You cross the deck faster",
@@ -345,6 +345,9 @@ static func ability_switch(sim: GameSimulation, player: PlayerState, data: Abili
 
 
 static func level_card(sim: GameSimulation, player: PlayerState, id: String) -> Dictionary:
+	var gun: WeaponUpgradeData = sim.weapon_upgrades.get(id)
+	if gun != null:
+		return _weapon_level_card(sim, player, gun)
 	var data: UpgradeData = sim.upgrades.get(id)
 	var have := int(player.stacks.get(id, 0)) if player != null else 0
 	var max_stacks := data.max_stacks if data != null else 1
@@ -366,6 +369,38 @@ static func level_card(sim: GameSimulation, player: PlayerState, id: String) -> 
 		"min_size": Vector2(360, 300),
 		"title_size": 30,
 		"summary_size": 22,
+		"action_size": 22,
+		"center": true,
+	}
+
+
+static func _weapon_level_card(sim: GameSimulation, player: PlayerState, data: WeaponUpgradeData) -> Dictionary:
+	var weapon: WeaponData = sim.weapons.get(data.weapon_id)
+	var weapon_name := weapon.display_name if weapon != null else data.weapon_id
+	var path_name := data.path_name if data.path_name != "" else "Path"
+	var rank := data.path_rank if data.path_rank > 0 else 1
+	var owned := maxi(rank - 1, 0)
+	var side_b := "_b" in data.id
+	var title := data.display_name
+	var summary := "%s · %s · Rank %d" % [weapon_name, path_name, rank]
+	if data.effect_text != "":
+		summary += "\n" + data.effect_text
+	return {
+		"title": title,
+		"summary": summary,
+		"rank": owned,
+		"max_rank": 5,
+		"state": "buy",
+		"action": "Choose",
+		"price": "",
+		"capstone": rank >= 5,
+		"stats": PackedStringArray([summary]),
+		"heading": "%s · %s" % [weapon_name, path_name],
+		"accent": Color("2F4C6E") if side_b else Color("8C2F39"),
+		"glyph": data.weapon_id,
+		"min_size": Vector2(360, 300),
+		"title_size": 28,
+		"summary_size": 20,
 		"action_size": 22,
 		"center": true,
 	}

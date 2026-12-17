@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pistol_b5_reaper"
+weapon_id = "starter_pistol"
+display_name = "THE REAPER"
+effect_text = "Bullets pass through zombies. Every zombie killed by the same bullet increases its damage."
+max_stacks = 1
+effect = 7
+price = 40
+path_id = "heavy_caliber"
+path_name = "Heavy Caliber"
+path_rank = 5
+behavior = "reaper"

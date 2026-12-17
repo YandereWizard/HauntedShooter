@@ -911,14 +911,7 @@ static func _rolled_damage(sim: GameSimulation, player: PlayerState, weapon: Wea
 	)
 	if AbilityRules.spectral_on(player):
 		amount *= float(AbilityRules.stats_for(sim, player).get("mult", 1.0))
-	var chance := clampf(sim._stat_sum(player, UpgradeData.Stat.CRIT_CHANCE), 0.0, 0.8)
-	if chance > 0.0 and sim.rng.randf() < chance:
-		var multiplier := 1.5
-		if sim.progression != null:
-			multiplier = sim.progression.base_crit_multiplier
-		multiplier += sim._stat_sum(player, UpgradeData.Stat.CRIT_DAMAGE)
-		amount *= multiplier
-	return amount
+	return float(Gunfire.roll_crit(sim, player, weapon, amount)["damage"])
 
 
 static func _reload_time(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> float:

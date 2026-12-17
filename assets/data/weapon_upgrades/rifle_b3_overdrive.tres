@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "rifle_b3_overdrive"
+weapon_id = "rifle"
+display_name = "Overdrive"
+effect_text = "Sustained fire gradually increases firing speed."
+max_stacks = 1
+effect = 7
+price = 24
+path_id = "assault_specialist"
+path_name = "Assault Specialist"
+path_rank = 3
+behavior = "overdrive"

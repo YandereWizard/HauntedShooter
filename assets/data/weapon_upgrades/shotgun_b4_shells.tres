@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "shotgun_b4_shells"
+weapon_id = "shotgun"
+display_name = "Explosive Shells"
+effect_text = "A percentage of shots cause a small explosion on impact."
+max_stacks = 1
+effect = 7
+price = 32
+path_id = "crowd_breaker"
+path_name = "Crowd Breaker"
+path_rank = 4
+behavior = "explosive_shells"
