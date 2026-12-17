@@ -8,7 +8,7 @@ const LAYER_Z := 3000
 
 var sim: GameSimulation
 var _spread_drawn: Dictionary = {}
-## owner id -> {muzzle, aim} in simulation space. The pistol rig sets this so
+## owner id -> {muzzle, aim} in simulation space. A goth-rig gun sets this so
 ## the drawn round leaves her barrel and still meets the simulated impact.
 var _muzzle_visual: Dictionary = {}
 
@@ -21,11 +21,12 @@ func clear_muzzle_visual(owner_id: int) -> void:
 	_muzzle_visual.erase(owner_id)
 
 
-## Where to draw this round. Pistol shots from the goth rig start at her muzzle
+## Where to draw this round. Shots from a goth-rig gun start at her muzzle
 ## and reach the same point the simulation does, including the cone's miss.
+## A gun without an attachment keeps the simulated point.
 func visual_point(shot) -> Vector2:
 	var raw := Vector2(shot.x, shot.y)
-	if str(shot.weapon_id) != "starter_pistol":
+	if not GothRig.supports(str(shot.weapon_id)):
 		return raw
 	var row = _muzzle_visual.get(int(shot.owner_id), null)
 	if row == null:

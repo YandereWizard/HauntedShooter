@@ -200,7 +200,7 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	if _survivor_on():
 		_hide_goth()
 		_pose_survivor(player, target, traveling, shot_remain, prev_x, moving)
-	elif _uses_goth_pistol():
+	elif _uses_goth_rig():
 		if _survivor != null:
 			_survivor.visible = false
 		_rig.visible = false
@@ -551,9 +551,8 @@ func _survivor_on() -> bool:
 	return play_survivor
 
 
-## The pistol attachment is the only one on the new rig. Every other gun keeps
-## its hold sheet until that weapon gets an arm attachment of its own.
-func _uses_goth_pistol() -> bool:
+## Guns in GothRig.ATTACHMENTS draw on the IK rig. Anything else keeps its hold sheet.
+func _uses_goth_rig() -> bool:
 	return GothRig.supports(_weapon_id)
 
 
@@ -572,7 +571,7 @@ func _ensure_goth() -> void:
 	add_child(_goth)
 
 
-## Upright 4-direction pistol. Feet stay on the deck; the gun tracks the target
+## Upright 4-direction rig. Feet stay on the deck; the gun tracks the target
 ## and the shoot/reload sheets scrub against the simulation clocks.
 func _pose_goth(player: PlayerState, target: EnemyState, traveling: bool, remain: float, interval: float, prev_x: float, feet_moving: bool) -> void:
 	_ensure_goth()
@@ -602,7 +601,7 @@ func _pose_goth(player: PlayerState, target: EnemyState, traveling: bool, remain
 		if count > 0 and elapsed <= length:
 			gun_anim = "shoot"
 			gun_frame = clampi(int(elapsed * _goth.gun_fps("shoot")), 0, count - 1)
-			# Frame 0 is the pistol before the star. The round is already spawned.
+			# Frame 0 is the weapon before the flash. The round is already spawned.
 			if gun_frame == 0 and count > GothRig.FLASH_FRAME:
 				gun_frame = GothRig.FLASH_FRAME
 	var body_frame := -1
@@ -620,7 +619,7 @@ func uses_goth_muzzle() -> bool:
 
 
 ## Muzzle and aim in simulation space (the same space as PlayerView.position).
-## Bullets draw from this muzzle toward the aim so the round leaves the pistol.
+## Bullets draw from this muzzle toward the aim so the round leaves the barrel.
 func goth_bullet_anchor() -> Dictionary:
 	var muzzle := position + to_local(_goth.muzzle.global_position)
 	var aim := _aim_target
