@@ -1,13 +1,16 @@
 extends Node2D
 class_name GothRig
-## Goth girl: 4-direction body, a pistol that aims, and arms solved every frame
-## (2-bone IK) from her real shoulders to her hands on the gun.
+## Goth girl: 4-direction body, a weapon that aims, and arms solved every frame
+## (2-bone IK) from her real shoulders to her hands.
 ##   Body anims: front_/back_/side_ + idle/walk   (side = facing right, flipped for left)
 ##   Gun anims:  aim / shoot / reload              (drawn pointing right, pivot = sprite centre)
 ##
-## The pistol is the only attachment. A later weapon adds its SpriteFrames to
-## ATTACHMENTS and keeps this body and these arms. player_view drives present()
-## with player_controlled off. The standalone scene still takes the mouse.
+## ATTACHMENTS maps a catalog id (and the arsenal id, when it differs) onto a
+## sheet. The Coffin Shotgun is the sawn-off, so "shotgun" uses the sawed-off
+## sheet. The pump has no catalog gun; the rig can still present it. Rifle,
+## blunderbuss, tesla, censer, pumpkin, and organ stay on their hold sheets.
+## player_view drives present() with player_controlled off. WeaponData owns
+## damage, magazines, cadence, and reload time. This rig does not read those.
 
 signal shot_fired(muzzle_global_pos: Vector2, direction: Vector2)
 signal reload_finished
@@ -25,9 +28,41 @@ const WALK_STRIDE := 30.4
 ## Shoot frame that carries the muzzle flash. The bullet is already in the air.
 const FLASH_FRAME := 1
 
-## weapon id -> gun SpriteFrames. Only the pistol's sheet exists so far.
+const _FRAMES_DIR := "res://assets/art/characters/goth/weapons/"
+
+## weapon id -> gun SpriteFrames. Keys are catalog ids plus arsenal ids.
 const ATTACHMENTS := {
-	"starter_pistol": "res://assets/art/characters/goth/goth_gun_frames.tres",
+	"starter_pistol": _FRAMES_DIR + "pistol_frames.tres",
+	"pistol": _FRAMES_DIR + "pistol_frames.tres",
+	"revolver": _FRAMES_DIR + "revolver_frames.tres",
+	"shotgun": _FRAMES_DIR + "sawed_off_frames.tres",
+	"sawed_off": _FRAMES_DIR + "sawed_off_frames.tres",
+	"smg": _FRAMES_DIR + "smg_frames.tres",
+	"pump": _FRAMES_DIR + "pump_frames.tres",
+	"crossbow": _FRAMES_DIR + "crossbow_frames.tres",
+}
+
+## weapon id -> arsenal sheet key in goth_rig_data.gd (hands, held items, drops, muzzle).
+const SHEET_OF := {
+	"starter_pistol": "pistol",
+	"pistol": "pistol",
+	"revolver": "revolver",
+	"shotgun": "sawed_off",
+	"sawed_off": "sawed_off",
+	"smg": "smg",
+	"pump": "pump",
+	"crossbow": "crossbow",
+}
+
+const ITEMS := {
+	"pmag": preload("res://assets/art/characters/goth/weapons/item_pmag.png"),
+	"smgmag": preload("res://assets/art/characters/goth/weapons/item_smgmag.png"),
+	"shell": preload("res://assets/art/characters/goth/weapons/item_shell.png"),
+	"shells2": preload("res://assets/art/characters/goth/weapons/item_shells2.png"),
+	"speedloader": preload("res://assets/art/characters/goth/weapons/item_speedloader.png"),
+	"stake": preload("res://assets/art/characters/goth/weapons/item_stake.png"),
+	"brass": preload("res://assets/art/characters/goth/weapons/item_brass.png"),
+	"redshell": preload("res://assets/art/characters/goth/weapons/item_redshell.png"),
 }
 
 @export var player_controlled := true      ## WASD/arrows move, mouse aims, LMB shoots, R reloads
@@ -36,6 +71,8 @@ const ATTACHMENTS := {
 @export var auto_fire := false             ## hold LMB to keep firing
 @export var walk_bounds := Rect2()         ## keep her on the balcony (parent space). Size 0 = no limit.
 @export var facing_hysteresis_deg := 8.0
+@export var debris_enabled := true         ## dropped mags / shells / brass fall away during reloads
+@export var debris_fall := 140.0           ## how far debris falls (parent-space pixels) before fading
 
 var ammo := 0
 var facing := "front"
@@ -44,12 +81,18 @@ var busy := ""                 # "", "shoot" or "reload"
 var _moving := false
 var _left := false
 var _attachment := ""
+var _sheet := ""
+var _held_id := ""
 ## -1 lets the body cycle play. A walk step sets the distance frame.
 var body_frame_hold := -1
 ## Unclamped forearm length / FORE_LEN. Above 1.3 the sprite no longer reaches the hand.
 var fore_ratio := 1.0
 ## Art-pixel shortfall when the forearm clamp leaves a gap at the hand.
 var hand_gap := 0.0
+var _drop_anim := ""
+var _drop_sheet := ""
+var _drop_cursor := -1
+var _debris: Array[Sprite2D] = []
 
 @onready var body: AnimatedSprite2D = $Body
 @onready var gun_pivot: Node2D = $GunPivot
@@ -60,6 +103,7 @@ var hand_gap := 0.0
 @onready var grip_hand: Sprite2D = $GripArm/Hand
 @onready var sup_upper: Sprite2D = $SupportArm/Upper
 @onready var sup_fore: Sprite2D = $SupportArm/Fore
+@onready var sup_held: Sprite2D = $SupportArm/Held
 @onready var sup_hand: Sprite2D = $SupportArm/Hand
 @onready var grip_arm: Node2D = $GripArm
 @onready var sup_arm: Node2D = $SupportArm
@@ -69,16 +113,22 @@ static func supports(weapon_id: String) -> bool:
 	return ATTACHMENTS.has(weapon_id)
 
 
+static func sheet_for(weapon_id: String) -> String:
+	return str(SHEET_OF.get(weapon_id, ""))
+
+
 func _ready() -> void:
 	ammo = mag_size
 	gun.animation_finished.connect(_on_gun_finished)
 	gun.frame_changed.connect(_on_gun_frame_changed)
-	muzzle.position = D.MUZZLE
-	gun.play("aim")
-	ammo_changed.emit(ammo, mag_size)
 	# Hard-edged pixels. Linear mipmaps blur them and fringe the alpha at deck scale.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_inherit_material(self)
+	if not use_attachment("starter_pistol"):
+		_sheet = "pistol"
+		muzzle.position = D.MUZZLES["pistol"]
+	gun.play("aim")
+	ammo_changed.emit(ammo, mag_size)
 
 
 func _inherit_material(node: Node) -> void:
@@ -86,6 +136,13 @@ func _inherit_material(node: Node) -> void:
 		if child is CanvasItem:
 			(child as CanvasItem).use_parent_material = true
 		_inherit_material(child)
+
+
+func _exit_tree() -> void:
+	for spr in _debris:
+		if is_instance_valid(spr):
+			spr.queue_free()
+	_debris.clear()
 
 
 ## Sole on the parent origin, hair-to-sole equal to body_height.
@@ -97,6 +154,34 @@ func fit(body_height: float) -> void:
 
 func is_facing_left() -> bool:
 	return _left
+
+
+func sheet_id() -> String:
+	return _sheet
+
+
+func held_item() -> String:
+	return _held_id
+
+
+func debris_count() -> int:
+	var n := 0
+	for spr in _debris:
+		if is_instance_valid(spr):
+			n += 1
+	return n
+
+
+## Drop every falling shell and magazine now. Used when the rig leaves, and by tests.
+func clear_debris() -> void:
+	for spr in _debris:
+		if not is_instance_valid(spr):
+			continue
+		var parent := spr.get_parent()
+		if parent != null:
+			parent.remove_child(spr)
+		spr.free()
+	_debris.clear()
 
 
 func gun_frame_count(anim_name: String) -> int:
@@ -116,20 +201,32 @@ func gun_fps(anim_name: String) -> float:
 func use_attachment(weapon_id: String) -> bool:
 	if not supports(weapon_id):
 		return false
-	if _attachment == weapon_id and gun.sprite_frames != null:
+	var sheet := sheet_for(weapon_id)
+	if sheet == "" or not D.MUZZLES.has(sheet):
+		return false
+	if _attachment == weapon_id and _sheet == sheet and gun.sprite_frames != null:
 		return true
 	var frames := load(str(ATTACHMENTS[weapon_id])) as SpriteFrames
 	if frames == null:
 		return false
 	var current := String(gun.animation)
+	var held_frame := gun.frame
 	gun.sprite_frames = frames
 	if frames.has_animation(current):
 		gun.animation = current
+		gun.pause()
+		gun.frame = mini(held_frame, frames.get_frame_count(current) - 1)
 	else:
 		gun.play("aim")
 	_attachment = weapon_id
-	if weapon_id == "starter_pistol":
-		muzzle.position = D.MUZZLE
+	_sheet = sheet
+	muzzle.position = D.MUZZLES[sheet]
+	_drop_anim = ""
+	_drop_sheet = ""
+	_drop_cursor = -1
+	_held_id = ""
+	if sup_held != null:
+		sup_held.visible = false
 	return true
 
 
@@ -148,6 +245,7 @@ func present(moving: bool, aim_global: Vector2, has_aim: bool, face_sign: float,
 			facing = "front"
 			aim_angle = PI * 0.5
 		_update_rig()
+		_consider_drops()
 		return
 	# The pivot sits on this facing's shoulder. Aim from there, then once more
 	# after the facing change moves the pivot, so the barrel settles on the target.
@@ -158,6 +256,7 @@ func present(moving: bool, aim_global: Vector2, has_aim: bool, face_sign: float,
 	force_update_transform()
 	aim_at(aim_global)
 	_update_rig()
+	_consider_drops()
 
 
 func _set_gun(anim_name: String, frame: int) -> void:
@@ -184,6 +283,7 @@ func _process(delta: float) -> void:
 		if auto_fire and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			fire()
 	_update_rig()
+	_consider_drops()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -253,6 +353,8 @@ func _facing_for(deg: float) -> String:
 func _update_rig() -> void:
 	fore_ratio = 0.0
 	hand_gap = 0.0
+	if _sheet == "" or gun == null or gun.sprite_frames == null:
+		return
 	var flip := facing == "side" and _left
 	body.flip_h = flip
 	var anim := "%s_%s" % [facing, "walk" if _moving else "idle"]
@@ -272,17 +374,36 @@ func _update_rig() -> void:
 	var sup_sh := Vector2(sh[2] * mx, sh[3])
 	var anchor := Vector2(sh[4] * mx, sh[5])
 
+	var fs := -1.0 if _left else 1.0
 	gun_pivot.position = anchor
 	gun_pivot.rotation = aim_angle
-	gun_pivot.scale = Vector2(1, -1 if _left else 1)   # keeps the pistol upright when aiming left
+	gun_pivot.scale = Vector2(1, fs)   # keeps the weapon upright when aiming left
 
-	var hands: Array = D.HANDS[String(gun.animation)][gun.frame]
+	var ganim := _gun_anim()
+	var hands: Array = _pose_row(D.HANDS, ganim)
 	var xf := gun_pivot.transform
 	var grip_target := xf * Vector2(hands[0], hands[1])
-	var sup_target := xf * Vector2(hands[2], hands[3])
+	var on_gun := xf * Vector2(hands[2], hands[3])
+	var belt: Vector2 = D.BELT[facing]
+	var belt_target := Vector2((belt.x + float(hands[5])) * mx, belt.y + float(hands[6]))
+	var sup_target := on_gun.lerp(belt_target, float(hands[4]))
 	var outward := facing != "side"
 	_solve_arm(grip_sh, grip_target, anchor, outward, grip_upper, grip_fore, grip_hand)
 	_solve_arm(sup_sh, sup_target, anchor, outward, sup_upper, sup_fore, sup_hand)
+
+	var carried = _held_at(ganim)
+	if carried is Array:
+		_held_id = str(carried[0])
+		sup_held.visible = true
+		sup_held.texture = ITEMS[_held_id]
+		sup_held.centered = false
+		sup_held.offset = -D.ITEM_ROOT[_held_id]
+		sup_held.position = sup_target + xf.basis_xform(Vector2(0, -5.2))
+		sup_held.rotation = aim_angle + fs * deg_to_rad(float(carried[1]))
+		sup_held.scale = Vector2(1, fs)
+	else:
+		_held_id = ""
+		sup_held.visible = false
 
 	# draw order (body = 0): arms behind the gun, gun on top, hands over the gun.
 	var z: Array
@@ -292,12 +413,36 @@ func _update_rig() -> void:
 		z = [-1, 1, 3, 4, 5]
 	else:                      # facing the camera
 		z = [1, 2, 3, 4, 5]
-	# z = [support arm, grip arm, gun, support hand, grip hand]
+	# z = [support arm, grip arm, gun, support hand + held item, grip hand]
 	sup_upper.z_index = z[0]; sup_fore.z_index = z[0]
 	grip_upper.z_index = z[1]; grip_fore.z_index = z[1]
 	gun_pivot.z_index = z[2]
-	sup_hand.z_index = z[3]
+	sup_held.z_index = z[3]; sup_hand.z_index = z[3]
 	grip_hand.z_index = z[4]
+
+
+func _gun_anim() -> String:
+	var name := String(gun.animation)
+	var book: Dictionary = D.HANDS.get(_sheet, {})
+	if book.has(name):
+		return name
+	return "aim"
+
+
+func _pose_row(table: Dictionary, ganim: String) -> Array:
+	var book: Dictionary = table.get(_sheet, {})
+	var rows: Array = book.get(ganim, book.get("aim", []))
+	if rows.is_empty():
+		return [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	return rows[mini(gun.frame, rows.size() - 1)]
+
+
+func _held_at(ganim: String):
+	var book: Dictionary = D.HELD.get(_sheet, {})
+	var rows: Array = book.get(ganim, book.get("aim", []))
+	if rows.is_empty():
+		return ""
+	return rows[mini(gun.frame, rows.size() - 1)]
 
 
 func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool,
@@ -331,8 +476,65 @@ func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool
 
 
 func _on_gun_frame_changed() -> void:
-	if busy == "shoot" and gun.frame == FLASH_FRAME:   # muzzle-flash frame
+	if busy == "shoot" and gun.frame == FLASH_FRAME:
 		shot_fired.emit(muzzle.global_position, Vector2.from_angle(aim_angle))
+
+
+func _consider_drops() -> void:
+	if _sheet == "" or gun == null or gun.sprite_frames == null:
+		return
+	var ganim := String(gun.animation)
+	var frame := int(gun.frame)
+	if ganim != _drop_anim or _sheet != _drop_sheet:
+		_drop_anim = ganim
+		_drop_sheet = _sheet
+		_drop_cursor = -1
+	if frame < _drop_cursor:
+		_drop_cursor = -1
+	var start := _drop_cursor + 1
+	_drop_cursor = frame
+	if not debris_enabled or start > frame:
+		return
+	var book: Dictionary = D.DROPS.get(_sheet, {})
+	var rows: Array = book.get(ganim, [])
+	if rows.is_empty():
+		return
+	for f in range(start, frame + 1):
+		for dr in rows:
+			if int(dr[0]) == f:
+				_spawn_debris(dr)
+
+
+func _spawn_debris(dr: Array) -> void:
+	var host := get_parent()
+	if host == null or not ITEMS.has(dr[1]):
+		return
+	var fs := -1.0 if _left else 1.0
+	var spr := Sprite2D.new()
+	spr.name = "GothDebris"
+	spr.texture = ITEMS[dr[1]]
+	spr.centered = false
+	spr.offset = -D.ITEM_ROOT[dr[1]]
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	host.add_child(spr)
+	spr.global_position = to_global(gun_pivot.transform * Vector2(dr[2], dr[3]))
+	spr.global_rotation = global_rotation + aim_angle + fs * deg_to_rad(float(dr[4]))
+	spr.global_scale = global_scale * Vector2(1, fs)
+	spr.z_index = z_index + 6
+	_debris.append(spr)
+	var end := spr.position + Vector2(randf_range(-25.0, 25.0), debris_fall)
+	var tw := spr.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(spr, "position", end, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(spr, "rotation", spr.rotation + randf_range(-6.0, 6.0), 0.6)
+	tw.tween_property(spr, "modulate:a", 0.0, 0.25).set_delay(0.4)
+	tw.chain().tween_callback(_release_debris.bind(spr))
+
+
+func _release_debris(spr: Sprite2D) -> void:
+	_debris.erase(spr)
+	if is_instance_valid(spr):
+		spr.queue_free()
 
 
 func _on_gun_finished() -> void:

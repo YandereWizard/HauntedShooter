@@ -1,6 +1,6 @@
-[gd_resource type="SpriteFrames" load_steps=43 format=3]
+[gd_resource type="SpriteFrames" load_steps=45 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/art/characters/goth/goth_gun.png" id="1_sheet"]
+[ext_resource type="Texture2D" path="res://assets/art/characters/goth/weapons/pump.png" id="1_sheet"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_0"]
 atlas = ExtResource("1_sheet")
@@ -76,95 +76,103 @@ region = Rect2(2304, 256, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_18"]
 atlas = ExtResource("1_sheet")
-region = Rect2(0, 512, 256, 256)
+region = Rect2(2560, 256, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_19"]
 atlas = ExtResource("1_sheet")
-region = Rect2(256, 512, 256, 256)
+region = Rect2(2816, 256, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_20"]
 atlas = ExtResource("1_sheet")
-region = Rect2(512, 512, 256, 256)
+region = Rect2(3072, 256, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_21"]
 atlas = ExtResource("1_sheet")
-region = Rect2(768, 512, 256, 256)
+region = Rect2(3328, 256, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_22"]
 atlas = ExtResource("1_sheet")
-region = Rect2(1024, 512, 256, 256)
+region = Rect2(0, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_23"]
 atlas = ExtResource("1_sheet")
-region = Rect2(1280, 512, 256, 256)
+region = Rect2(256, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_24"]
 atlas = ExtResource("1_sheet")
-region = Rect2(1536, 512, 256, 256)
+region = Rect2(512, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_25"]
 atlas = ExtResource("1_sheet")
-region = Rect2(1792, 512, 256, 256)
+region = Rect2(768, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_26"]
 atlas = ExtResource("1_sheet")
-region = Rect2(2048, 512, 256, 256)
+region = Rect2(1024, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_27"]
 atlas = ExtResource("1_sheet")
-region = Rect2(2304, 512, 256, 256)
+region = Rect2(1280, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_28"]
 atlas = ExtResource("1_sheet")
-region = Rect2(2560, 512, 256, 256)
+region = Rect2(1536, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_29"]
 atlas = ExtResource("1_sheet")
-region = Rect2(2816, 512, 256, 256)
+region = Rect2(1792, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_30"]
 atlas = ExtResource("1_sheet")
-region = Rect2(3072, 512, 256, 256)
+region = Rect2(2048, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_31"]
 atlas = ExtResource("1_sheet")
-region = Rect2(3328, 512, 256, 256)
+region = Rect2(2304, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_32"]
 atlas = ExtResource("1_sheet")
-region = Rect2(3584, 512, 256, 256)
+region = Rect2(2560, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_33"]
 atlas = ExtResource("1_sheet")
-region = Rect2(3840, 512, 256, 256)
+region = Rect2(2816, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_34"]
 atlas = ExtResource("1_sheet")
-region = Rect2(4096, 512, 256, 256)
+region = Rect2(3072, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_35"]
 atlas = ExtResource("1_sheet")
-region = Rect2(4352, 512, 256, 256)
+region = Rect2(3328, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_36"]
 atlas = ExtResource("1_sheet")
-region = Rect2(4608, 512, 256, 256)
+region = Rect2(3584, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_37"]
 atlas = ExtResource("1_sheet")
-region = Rect2(4864, 512, 256, 256)
+region = Rect2(3840, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_38"]
 atlas = ExtResource("1_sheet")
-region = Rect2(5120, 512, 256, 256)
+region = Rect2(4096, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_39"]
 atlas = ExtResource("1_sheet")
-region = Rect2(5376, 512, 256, 256)
+region = Rect2(4352, 512, 256, 256)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_40"]
 atlas = ExtResource("1_sheet")
-region = Rect2(5632, 512, 256, 256)
+region = Rect2(4608, 512, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_41"]
+atlas = ExtResource("1_sheet")
+region = Rect2(4864, 512, 256, 256)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_42"]
+atlas = ExtResource("1_sheet")
+region = Rect2(5120, 512, 256, 256)
 
 [resource]
 animations = [{
@@ -227,12 +235,7 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_17")
-}],
-"loop": false,
-"name": &"shoot",
-"speed": 30.0
 }, {
-"frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_18")
 }, {
@@ -244,7 +247,12 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_21")
+}],
+"loop": false,
+"name": &"shoot",
+"speed": 22.0
 }, {
+"frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_22")
 }, {
@@ -301,8 +309,14 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_40")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_41")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_42")
 }],
 "loop": false,
 "name": &"reload",
-"speed": 22.0
+"speed": 16.0
 }]

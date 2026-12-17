@@ -1,4 +1,5 @@
 .godot/
+docs/screenshots/*.png.import
 *.translation
 .DS_Store
 *.tmp

@@ -3281,7 +3281,62 @@ func _run_goth_capture() -> void:
 	await RenderingServer.frame_post_draw
 	_log_goth("SMG", avatar)
 	_crop_zoom("goth_pistol_smg", _goth_crop(player.x, feet))
+	await _capture_goth_arsenal(player, avatar, feet)
 	get_tree().quit()
+
+
+func _capture_goth_arsenal(player: PlayerState, avatar: PlayerView, feet: int) -> void:
+	# Catalog ids, with the pump sheet selected directly. It has no gun of its own.
+	# Reload frames are the first one that puts the spare round in her off hand.
+	var rows: Array = [
+		["sawed_off", "shotgun", 8],
+		["crossbow", "crossbow", 8],
+		["revolver", "revolver", 10],
+		["smg", "smg", 8],
+		["pump", "pump", 4],
+	]
+	for row in rows:
+		var prefix := str(row[0])
+		var weapon_id := str(row[1])
+		var held_frame := int(row[2])
+		_stage_now()
+		player.x = sim.config.walk_center()
+		player.goal_x = player.x
+		player.weapon_id = weapon_id
+		player.cooldown = 0.0
+		player.reload_left = 0.0
+		player.reload_duration = 0.0
+		player.swap_left = 0.0
+		player.ammo = 30
+		avatar._last_x = player.x
+		var foe := _stage_enemy(20, "regular_zombie", player.x + 8.0, sim.config.attack_line_y + 30.0, true)
+		foe.hp = 4000.0
+		foe.attack_timer = 30.0
+		_sync_views()
+		await RenderingServer.frame_post_draw
+		_log_goth(prefix.to_upper() + "_AIM", avatar)
+		_crop_zoom("goth_%s_aim" % prefix, _goth_gun_crop(player.x, feet))
+		player.cooldown = 10.0
+		_sync_views()
+		await RenderingServer.frame_post_draw
+		_log_goth(prefix.to_upper() + "_FIRE", avatar)
+		_crop_zoom("goth_%s_fire" % prefix, _goth_gun_crop(player.x, feet))
+		var count := 1
+		if avatar._goth != null:
+			count = maxi(avatar._goth.gun_frame_count("reload"), 1)
+		var ratio := (float(held_frame) + 0.5) / float(count)
+		player.cooldown = 0.0
+		player.reload_duration = 2.0
+		player.reload_left = 2.0 * (1.0 - ratio)
+		avatar._last_x = player.x
+		_sync_views()
+		await RenderingServer.frame_post_draw
+		_log_goth(prefix.to_upper() + "_RELOAD", avatar)
+		_crop_zoom("goth_%s_reload" % prefix, _goth_gun_crop(player.x, feet))
+
+
+func _goth_gun_crop(x: float, feet: int) -> Rect2i:
+	return Rect2i(int(x) - 160, feet - 210, 360, 340)
 
 
 func _goth_crop(x: float, feet: int) -> Rect2i:
