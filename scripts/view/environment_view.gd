@@ -473,12 +473,17 @@ func _place_moon() -> void:
 		_moon.position = _moon_point()
 
 func _add_trees() -> void:
+	# Outer dead trees are the tall frames on the slope. Inner pines are a
+	# little shorter and a little higher on the hill. x and height keep every
+	# sprite inside 1920×1080, with sky at the sides and the top, and off the
+	# mansion front. Pines are slightly taller than the old frames so the
+	# narrower art still holds its weight beside the dead trees.
 	var dead := load("res://assets/art/tree_dead.png") as Texture2D
 	var pine := load("res://assets/art/tree_pine.png") as Texture2D
-	_place_tree(dead, 90.0, 460.0, false, 0)
-	_place_tree(pine, 280.0, 280.0, false, 0)
-	_place_tree(pine, 1680.0, 320.0, false, 0)
-	_place_tree(dead, 1820.0, 480.0, true, 0)
+	_place_tree(dead, 178.0, 360.0, false, 0)
+	_place_tree(pine, 427.0, 314.0, false, 0)
+	_place_tree(pine, 1468.0, 358.0, false, 0)
+	_place_tree(dead, 1736.0, 380.0, true, 0)
 
 func _place_tree(tex: Texture2D, x: float, height: float, flip: bool, z: int) -> void:
 	if tex == null:
