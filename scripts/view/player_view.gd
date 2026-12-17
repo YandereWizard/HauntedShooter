@@ -43,6 +43,9 @@ var _anim: Dictionary = {}
 var _gun_defs: Dictionary = {}
 var _frame := -1
 var _survivor: SurvivorRig
+var _goth: GothRig
+## True while the pistol rig is aiming at a body. The bullet draw reads this.
+var _goth_aiming := false
 ## Local cosmetic. The battlefield sets this for the local defender only.
 var play_survivor := false
 ## Capture poses. aim_override is degrees; NAN means aim from the target.
@@ -62,6 +65,7 @@ const COAT_COLORS: Array[Color] = [
 ]
 const NAME_SIZE := 12
 const STATUS_SIZE := 11
+const GOTH_SCENE := preload("res://assets/art/characters/goth/goth_rig.tscn")
 
 func setup(id: int, art: Dictionary) -> void:
 	player_id = id
@@ -152,6 +156,7 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	_height = sim.config.player_height
 	var target := sim.current_target(player) if player.active and sim.phase == GameSimulation.Phase.COMBAT else null
 	var shot_remain := 0.0
+	var shot_interval := 0.0
 	var destination := player.goal_x
 	var traveling := player.active and absf(player.x - destination) > 8.0
 	_reloading = player.active and player.reload_duration > 0.0 and player.reload_left > 0.0
@@ -188,12 +193,20 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 			if weapon != null:
 				full = 1.0 / maxf(sim.aimed_shots_per_second(player, weapon, target), 0.01)
 			shot_remain = clampf(player.cooldown / full, 0.0, 1.0)
+			shot_interval = full
 			# Kept so the reticle heat still tracks a shot that is about to fire.
 			_aim_raise = (1.0 - aim_scale) * (1.0 - shot_remain)
 			_show_aim = _aim_raise > 0.03
 	if _survivor_on():
+		_hide_goth()
 		_pose_survivor(player, target, traveling, shot_remain, prev_x, moving)
+	elif _uses_goth_pistol():
+		if _survivor != null:
+			_survivor.visible = false
+		_rig.visible = false
+		_pose_goth(player, target, traveling, shot_remain, shot_interval, prev_x, moving)
 	else:
+		_hide_goth()
 		if _survivor != null:
 			_survivor.visible = false
 		_rig.visible = true
@@ -528,7 +541,7 @@ func _draw() -> void:
 		else:
 			_draw_reload(Rect2(-20.0, -_height - 14.0, 40.0, 6.0))
 	_draw_tags()
-	if _sprite.texture == null and (_survivor == null or not _survivor.visible):
+	if _sprite.texture == null and (_survivor == null or not _survivor.visible) and not uses_goth_muzzle():
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
 
 
@@ -536,6 +549,84 @@ func _survivor_on() -> bool:
 	if OS.get_environment("HAUNTED_CHARACTER") == "survivor":
 		return true
 	return play_survivor
+
+
+## The pistol attachment is the only one on the new rig. Every other gun keeps
+## its hold sheet until that weapon gets an arm attachment of its own.
+func _uses_goth_pistol() -> bool:
+	return GothRig.supports(_weapon_id)
+
+
+func _hide_goth() -> void:
+	_goth_aiming = false
+	if _goth != null:
+		_goth.visible = false
+
+
+func _ensure_goth() -> void:
+	if _goth != null:
+		return
+	_goth = GOTH_SCENE.instantiate() as GothRig
+	_goth.player_controlled = false
+	_goth.z_as_relative = true
+	add_child(_goth)
+
+
+## Upright 4-direction pistol. Feet stay on the deck; the gun tracks the target
+## and the shoot/reload sheets scrub against the simulation clocks.
+func _pose_goth(player: PlayerState, target: EnemyState, traveling: bool, remain: float, interval: float, prev_x: float, feet_moving: bool) -> void:
+	_ensure_goth()
+	_goth.visible = true
+	_goth.fit(_height)
+	if not _goth.use_attachment(_weapon_id):
+		_hide_goth()
+		_rig.visible = true
+		return
+	var moving_feet := traveling or feet_moving
+	var face_left := _face < 0.0
+	if target != null:
+		face_left = _aim_target.x < player.x - 4.0
+	elif absf(player.x - prev_x) > 0.35:
+		face_left = player.x < prev_x
+	_face = -1.0 if face_left else 1.0
+	var gun_anim := "aim"
+	var gun_frame := -1
+	if _reloading:
+		gun_anim = "reload"
+		var count := _goth.gun_frame_count("reload")
+		gun_frame = mini(int(_reload_ratio * float(maxi(count, 1))), maxi(count - 1, 0))
+	elif target != null and interval > 0.0 and remain > 0.0:
+		var count := _goth.gun_frame_count("shoot")
+		var length := float(count) / _goth.gun_fps("shoot")
+		var elapsed := (1.0 - remain) * interval
+		if count > 0 and elapsed <= length:
+			gun_anim = "shoot"
+			gun_frame = clampi(int(elapsed * _goth.gun_fps("shoot")), 0, count - 1)
+			# Frame 0 is the pistol before the star. The round is already spawned.
+			if gun_frame == 0 and count > GothRig.FLASH_FRAME:
+				gun_frame = GothRig.FLASH_FRAME
+	var body_frame := -1
+	if moving_feet:
+		body_frame = int(absf(player.x) / GothRig.WALK_STRIDE) % 8
+	_goth_aiming = target != null
+	force_update_transform()
+	var aim_global := to_global(_aim_target - position) if target != null else global_position
+	_goth.present(moving_feet, aim_global, target != null, _face, gun_anim, gun_frame, body_frame)
+	_hide_hold_flash()
+
+
+func uses_goth_muzzle() -> bool:
+	return _goth != null and _goth.visible and _goth.muzzle != null
+
+
+## Muzzle and aim in simulation space (the same space as PlayerView.position).
+## Bullets draw from this muzzle toward the aim so the round leaves the pistol.
+func goth_bullet_anchor() -> Dictionary:
+	var muzzle := position + to_local(_goth.muzzle.global_position)
+	var aim := _aim_target
+	if not _goth_aiming:
+		aim = muzzle + Vector2.from_angle(_goth.aim_angle) * 480.0
+	return {"muzzle": muzzle, "aim": aim}
 
 
 func _pose_survivor(player: PlayerState, target: EnemyState, traveling: bool, remain: float, prev_x: float, feet_moving: bool) -> void:
@@ -629,6 +720,8 @@ func _barrel_correction(facing: float) -> float:
 	return delta
 
 func _muzzle_local() -> Vector2:
+	if uses_goth_muzzle():
+		return to_local(_goth.muzzle.global_position)
 	return Vector2(38.0 + _muzzle_forward, -_height * _muzzle_frac)
 
 
@@ -751,3 +844,5 @@ func _set_layer_material(material: Material) -> void:
 		_flash.material = material
 	for mag in _mags:
 		mag.material = material
+	if _goth != null:
+		_goth.material = material

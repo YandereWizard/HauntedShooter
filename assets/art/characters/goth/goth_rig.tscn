@@ -1,0 +1,63 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://assets/art/characters/goth/goth_rig.gd" id="1_script"]
+[ext_resource type="SpriteFrames" path="res://assets/art/characters/goth/goth_body_frames.tres" id="2_body"]
+[ext_resource type="SpriteFrames" path="res://assets/art/characters/goth/goth_gun_frames.tres" id="3_gun"]
+[ext_resource type="Texture2D" path="res://assets/art/characters/goth/goth_arm_upper.png" id="4_upper"]
+[ext_resource type="Texture2D" path="res://assets/art/characters/goth/goth_arm_fore.png" id="5_fore"]
+[ext_resource type="Texture2D" path="res://assets/art/characters/goth/goth_arm_hand.png" id="6_hand"]
+
+[node name="GothRig" type="Node2D"]
+texture_filter = 1
+script = ExtResource("1_script")
+
+[node name="Body" type="AnimatedSprite2D" parent="."]
+sprite_frames = ExtResource("2_body")
+animation = &"front_idle"
+autoplay = "front_idle"
+
+[node name="SupportArm" type="Node2D" parent="."]
+
+[node name="Upper" type="Sprite2D" parent="SupportArm"]
+texture = ExtResource("4_upper")
+centered = false
+offset = Vector2(-11, -10)
+
+[node name="Fore" type="Sprite2D" parent="SupportArm"]
+texture = ExtResource("5_fore")
+centered = false
+offset = Vector2(-7, -8)
+
+[node name="Hand" type="Sprite2D" parent="SupportArm"]
+texture = ExtResource("6_hand")
+centered = false
+offset = Vector2(-9, -9)
+
+[node name="GunPivot" type="Node2D" parent="."]
+position = Vector2(0, -2.4)
+rotation = 1.5708
+
+[node name="Gun" type="AnimatedSprite2D" parent="GunPivot"]
+sprite_frames = ExtResource("3_gun")
+animation = &"aim"
+autoplay = "aim"
+
+[node name="Muzzle" type="Marker2D" parent="GunPivot"]
+position = Vector2(66.7, -9.4)
+
+[node name="GripArm" type="Node2D" parent="."]
+
+[node name="Upper" type="Sprite2D" parent="GripArm"]
+texture = ExtResource("4_upper")
+centered = false
+offset = Vector2(-11, -10)
+
+[node name="Fore" type="Sprite2D" parent="GripArm"]
+texture = ExtResource("5_fore")
+centered = false
+offset = Vector2(-7, -8)
+
+[node name="Hand" type="Sprite2D" parent="GripArm"]
+texture = ExtResource("6_hand")
+centered = false
+offset = Vector2(-9, -9)

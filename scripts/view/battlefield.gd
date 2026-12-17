@@ -170,6 +170,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_holds_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "goth" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_goth_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "warden" and not _online:
 		_capturing = true
 		_frame_window()
@@ -574,6 +578,12 @@ func _sync_views() -> void:
 			_player_views[player.id] = avatar
 		avatar.play_survivor = player.id == local_player_id and Net.play_survivor
 		avatar.sync(player, sim)
+		if _shots != null:
+			if avatar.uses_goth_muzzle():
+				var anchor: Dictionary = avatar.goth_bullet_anchor()
+				_shots.set_muzzle_visual(player.id, anchor["muzzle"], anchor["aim"])
+			else:
+				_shots.clear_muzzle_visual(player.id)
 		if _defenses != null:
 			_defenses.sync(sim)
 		if player.id == local_player_id:
@@ -3154,6 +3164,151 @@ func sim_horde_pumpkin(player: PlayerState) -> Dictionary:
 		if int(row.get("owner", -1)) == player.id:
 			return row
 	return {}
+
+
+func _run_goth_capture() -> void:
+	# The aim cone would cover the pistol. Don't write the survivor flag back.
+	ShotStyle.enabled = false
+	Net.play_survivor = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_stage_clear()
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.ammo = 8
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.swap_left = 0.0
+	player.weapon_id = "starter_pistol"
+	if not player.owned_weapons.has("starter_pistol"):
+		player.owned_weapons.append("starter_pistol")
+	if not player.owned_weapons.has("smg"):
+		player.owned_weapons.append("smg")
+	player.loadout = ["starter_pistol", "smg"]
+	player.active_slot = 0
+	_sync_views()
+	var avatar: PlayerView = _player_views.get(player.id)
+	var feet := int(sim.config.player_feet_y)
+	# Far enough sideways that the aim is a side view, not the front cone.
+	_stage_now()
+	player.x = sim.config.walk_x_min + 20.0
+	player.goal_x = player.x
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	var right := _stage_enemy(1, "regular_zombie", sim.config.spawn_x_max - 20.0, sim.config.attack_line_y + 10.0, true)
+	right.hp = 400.0
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	_log_goth("RIGHT", avatar)
+	_crop_zoom("goth_pistol_right", _goth_crop(player.x, feet))
+	_stage_now()
+	player.x = sim.config.walk_x_max - 20.0
+	player.goal_x = player.x
+	player.cooldown = 0.0
+	var left := _stage_enemy(2, "regular_zombie", sim.config.spawn_x_min + 20.0, sim.config.attack_line_y + 10.0, true)
+	left.hp = 400.0
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	_log_goth("LEFT", avatar)
+	_crop_zoom("goth_pistol_left", _goth_crop(player.x, feet))
+	# Porch zombie straight down the hill. One tick spawns the round on the flash frame.
+	_stage_now()
+	player.x = sim.config.walk_center()
+	player.goal_x = player.x
+	player.ammo = 8
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.swap_left = 0.0
+	player.weapon_id = "starter_pistol"
+	var porch := _stage_enemy(3, "regular_zombie", player.x + 6.0, sim.config.attack_line_y + 24.0, true)
+	porch.hp = 4000.0
+	porch.attack_timer = 30.0
+	sim.tick(1.0 / 60.0)
+	_apply_events(sim.consume_events(), false, false)
+	player.cooldown = 10.0
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	_log_goth("DOWN", avatar)
+	var crop_left := int(minf(player.x, porch.x)) - 140
+	var crop_right := int(maxf(player.x, porch.x)) + 170
+	_crop_zoom("goth_pistol_down_fire", Rect2i(crop_left, 0, crop_right - crop_left, int(porch.y + 80.0)))
+	# Side stride while the pistol stays on a target out to the right.
+	# A porch body straight below hides the step behind the rail.
+	_stage_now()
+	player.x = GothRig.WALK_STRIDE * 34.0
+	player.goal_x = player.x + 180.0
+	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	avatar._last_x = player.x - 14.0
+	var walker := _stage_enemy(4, "regular_zombie", sim.config.spawn_x_max - 24.0, sim.config.attack_line_y + 8.0, true)
+	walker.hp = 400.0
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	_log_goth("WALK", avatar)
+	_crop_zoom("goth_pistol_walk_aim", _goth_crop(player.x, feet))
+	_stage_now()
+	player.goal_x = player.x
+	player.cooldown = 0.0
+	player.reload_duration = 2.3
+	# Frame 8 is the magazine clear of the pistol. int(ratio * 23) == 8.
+	player.reload_left = 2.3 * (1.0 - 8.5 / 23.0)
+	avatar._last_x = player.x
+	var reloading := _stage_enemy(5, "regular_zombie", player.x, sim.config.attack_line_y + 20.0, true)
+	reloading.hp = 400.0
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	_log_goth("RELOAD", avatar)
+	_crop_zoom("goth_pistol_reload", _goth_crop(player.x, feet))
+	_stage_now()
+	player.goal_x = player.x
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	if not sim.command_equip(player.id, "smg", 1):
+		player.weapon_id = "smg"
+		player.active_slot = 1
+	player.swap_left = 0.0
+	player.cooldown = 0.0
+	var smg_foe := _stage_enemy(6, "regular_zombie", player.x + 4.0, sim.config.attack_line_y + 16.0, true)
+	smg_foe.hp = 400.0
+	_sync_views()
+	await RenderingServer.frame_post_draw
+	_log_goth("SMG", avatar)
+	_crop_zoom("goth_pistol_smg", _goth_crop(player.x, feet))
+	get_tree().quit()
+
+
+func _goth_crop(x: float, feet: int) -> Rect2i:
+	return Rect2i(int(x) - 120, feet - 170, 280, 250)
+
+
+func _log_goth(label: String, avatar: PlayerView) -> void:
+	var rig := avatar._goth
+	if rig == null or not rig.visible:
+		var survivor_on := avatar._survivor != null and avatar._survivor.visible
+		print("GOTH ", label, " rig-hidden weapon=", avatar._weapon_id, " sheet=", avatar._rig.visible, " survivor=", survivor_on)
+		return
+	var anchor: Dictionary = avatar.goth_bullet_anchor()
+	var sole := rig.position.y + GothRig.SOLE_FROM_CENTER * rig.scale.y
+	print("GOTH ", label, " facing=", rig.facing, " left=", rig.is_facing_left(), " body=", rig.body.animation, "/", rig.body.frame, " gun=", rig.gun.animation, "/", rig.gun.frame, " scale=", snappedf(rig.scale.y, 0.001), " sole=", snappedf(sole, 0.01), " gap=", snappedf(rig.hand_gap, 0.01), " reach=", snappedf(rig.fore_ratio, 0.01), " muzzle=", anchor["muzzle"])
+
+
+func _crop_zoom(name: String, crop: Rect2i, zoom: int = 2) -> void:
+	var image := get_viewport().get_texture().get_image()
+	var used := crop.intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+	if used.size.x > 8 and used.size.y > 8:
+		image = image.get_region(used)
+	if zoom > 1 and image.get_width() > 8:
+		image.resize(image.get_width() * zoom, image.get_height() * zoom, Image.INTERPOLATE_NEAREST)
+	var path := "res://docs/screenshots/%s.png" % name
+	image.save_png(ProjectSettings.globalize_path(path))
+	print("GOTH_SHOT %s %sx%s" % [path, image.get_width(), image.get_height()])
 
 
 func _crop_player(name: String, crop: Rect2i) -> void:

@@ -1,0 +1,344 @@
+extends Node2D
+class_name GothRig
+## Goth girl: 4-direction body, a pistol that aims, and arms solved every frame
+## (2-bone IK) from her real shoulders to her hands on the gun.
+##   Body anims: front_/back_/side_ + idle/walk   (side = facing right, flipped for left)
+##   Gun anims:  aim / shoot / reload              (drawn pointing right, pivot = sprite centre)
+##
+## The pistol is the only attachment. A later weapon adds its SpriteFrames to
+## ATTACHMENTS and keeps this body and these arms. player_view drives present()
+## with player_controlled off. The standalone scene still takes the mouse.
+
+signal shot_fired(muzzle_global_pos: Vector2, direction: Vector2)
+signal reload_finished
+signal ammo_changed(ammo: int, mag_size: int)
+
+const D := preload("res://assets/art/characters/goth/goth_rig_data.gd")
+
+## Hair (y 50) to sole (y 251) on the front idle cell. Fitted to player_height.
+const ART_HEIGHT := 201.0
+## Sole below the body-sprite centre. Every facing plants on this row.
+const SOLE_FROM_CENTER := 123.0
+## Pixels of travel for one walk frame. 8 frames at the authored 10 fps is
+## 30.4px at the 304 px/s deck, so 2x sim speed still keeps the stride.
+const WALK_STRIDE := 30.4
+## Shoot frame that carries the muzzle flash. The bullet is already in the air.
+const FLASH_FRAME := 1
+
+## weapon id -> gun SpriteFrames. Only the pistol's sheet exists so far.
+const ATTACHMENTS := {
+	"starter_pistol": "res://assets/art/characters/goth/goth_gun_frames.tres",
+}
+
+@export var player_controlled := true      ## WASD/arrows move, mouse aims, LMB shoots, R reloads
+@export var move_speed := 140.0
+@export var mag_size := 8
+@export var auto_fire := false             ## hold LMB to keep firing
+@export var walk_bounds := Rect2()         ## keep her on the balcony (parent space). Size 0 = no limit.
+@export var facing_hysteresis_deg := 8.0
+
+var ammo := 0
+var facing := "front"
+var aim_angle := PI / 2.0
+var busy := ""                 # "", "shoot" or "reload"
+var _moving := false
+var _left := false
+var _attachment := ""
+## -1 lets the body cycle play. A walk step sets the distance frame.
+var body_frame_hold := -1
+## Unclamped forearm length / FORE_LEN. Above 1.3 the sprite no longer reaches the hand.
+var fore_ratio := 1.0
+## Art-pixel shortfall when the forearm clamp leaves a gap at the hand.
+var hand_gap := 0.0
+
+@onready var body: AnimatedSprite2D = $Body
+@onready var gun_pivot: Node2D = $GunPivot
+@onready var gun: AnimatedSprite2D = $GunPivot/Gun
+@onready var muzzle: Marker2D = $GunPivot/Muzzle
+@onready var grip_upper: Sprite2D = $GripArm/Upper
+@onready var grip_fore: Sprite2D = $GripArm/Fore
+@onready var grip_hand: Sprite2D = $GripArm/Hand
+@onready var sup_upper: Sprite2D = $SupportArm/Upper
+@onready var sup_fore: Sprite2D = $SupportArm/Fore
+@onready var sup_hand: Sprite2D = $SupportArm/Hand
+@onready var grip_arm: Node2D = $GripArm
+@onready var sup_arm: Node2D = $SupportArm
+
+
+static func supports(weapon_id: String) -> bool:
+	return ATTACHMENTS.has(weapon_id)
+
+
+func _ready() -> void:
+	ammo = mag_size
+	gun.animation_finished.connect(_on_gun_finished)
+	gun.frame_changed.connect(_on_gun_frame_changed)
+	muzzle.position = D.MUZZLE
+	gun.play("aim")
+	ammo_changed.emit(ammo, mag_size)
+	# Hard-edged pixels. Linear mipmaps blur them and fringe the alpha at deck scale.
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_inherit_material(self)
+
+
+func _inherit_material(node: Node) -> void:
+	for child in node.get_children():
+		if child is CanvasItem:
+			(child as CanvasItem).use_parent_material = true
+		_inherit_material(child)
+
+
+## Sole on the parent origin, hair-to-sole equal to body_height.
+func fit(body_height: float) -> void:
+	var fitted := body_height / ART_HEIGHT
+	scale = Vector2(fitted, fitted)
+	position = Vector2(0.0, -SOLE_FROM_CENTER * fitted)
+
+
+func is_facing_left() -> bool:
+	return _left
+
+
+func gun_frame_count(anim_name: String) -> int:
+	if gun == null or gun.sprite_frames == null or not gun.sprite_frames.has_animation(anim_name):
+		return 0
+	return gun.sprite_frames.get_frame_count(anim_name)
+
+
+func gun_fps(anim_name: String) -> float:
+	if gun == null or gun.sprite_frames == null or not gun.sprite_frames.has_animation(anim_name):
+		return 1.0
+	return maxf(gun.sprite_frames.get_animation_speed(anim_name), 0.01)
+
+
+## Swap the gun sheet. The body and the IK arms stay. False for a weapon that
+## does not have an attachment yet (the hold sheet keeps drawing her).
+func use_attachment(weapon_id: String) -> bool:
+	if not supports(weapon_id):
+		return false
+	if _attachment == weapon_id and gun.sprite_frames != null:
+		return true
+	var frames := load(str(ATTACHMENTS[weapon_id])) as SpriteFrames
+	if frames == null:
+		return false
+	var current := String(gun.animation)
+	gun.sprite_frames = frames
+	if frames.has_animation(current):
+		gun.animation = current
+	else:
+		gun.play("aim")
+	_attachment = weapon_id
+	if weapon_id == "starter_pistol":
+		muzzle.position = D.MUZZLE
+	return true
+
+
+## One simulation frame. gun_frame < 0 lets that gun animation play (aim bob).
+## body_frame < 0 lets idle breathing play; a walk passes the stride frame.
+func present(moving: bool, aim_global: Vector2, has_aim: bool, face_sign: float, gun_anim: String, gun_frame: int, body_frame: int) -> void:
+	_moving = moving
+	body_frame_hold = body_frame
+	_set_gun(gun_anim, gun_frame)
+	if not has_aim:
+		_left = face_sign < 0.0
+		if moving:
+			facing = "side"
+			aim_angle = PI if _left else 0.0
+		else:
+			facing = "front"
+			aim_angle = PI * 0.5
+		_update_rig()
+		return
+	# The pivot sits on this facing's shoulder. Aim from there, then once more
+	# after the facing change moves the pivot, so the barrel settles on the target.
+	_update_rig()
+	force_update_transform()
+	aim_at(aim_global)
+	_update_rig()
+	force_update_transform()
+	aim_at(aim_global)
+	_update_rig()
+
+
+func _set_gun(anim_name: String, frame: int) -> void:
+	if gun == null or gun.sprite_frames == null or not gun.sprite_frames.has_animation(anim_name):
+		return
+	if frame < 0:
+		if String(gun.animation) != anim_name or not gun.is_playing():
+			gun.play(anim_name)
+		return
+	if String(gun.animation) != anim_name:
+		gun.animation = anim_name
+	gun.pause()
+	var count := gun.sprite_frames.get_frame_count(anim_name)
+	gun.frame = clampi(frame, 0, maxi(count - 1, 0))
+
+
+func _process(delta: float) -> void:
+	if player_controlled:
+		var dir := Vector2(
+			float(Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right")) - float(Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left")),
+			float(Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down")) - float(Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up")))
+		move(dir, delta)
+		aim_at(get_global_mouse_position())
+		if auto_fire and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			fire()
+	_update_rig()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not player_controlled:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		reload()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not auto_fire:
+		fire()
+
+
+## Move by a direction (length <= 1). Call this yourself if player_controlled is off.
+func move(dir: Vector2, delta: float) -> void:
+	_moving = dir.length() > 0.01
+	if _moving:
+		position += dir.limit_length(1.0) * move_speed * delta
+		if walk_bounds.size != Vector2.ZERO:
+			position = position.clamp(walk_bounds.position, walk_bounds.end)
+
+
+## Point the gun at a global position; picks front/back/side and flips as needed.
+func aim_at(target_global: Vector2) -> void:
+	var from := to_global(gun_pivot.position)
+	aim_angle = (target_global - from).angle()
+	var deg := rad_to_deg(aim_angle)       # 0 = right, 90 = down, -90 = up
+	var a := absf(deg)
+	if _left and a < 90.0 - facing_hysteresis_deg:
+		_left = false
+	elif not _left and a > 90.0 + facing_hysteresis_deg:
+		_left = true
+	var want := _facing_for(deg)
+	var h := facing_hysteresis_deg * 0.5
+	if want != facing and _facing_for(deg + h) == want and _facing_for(deg - h) == want:
+		facing = want
+
+
+func fire() -> void:
+	if busy != "":
+		return
+	if ammo <= 0:
+		reload()
+		return
+	ammo -= 1
+	ammo_changed.emit(ammo, mag_size)
+	busy = "shoot"
+	gun.play("shoot")
+	gun.frame = 0
+
+
+func reload() -> void:
+	if busy == "reload" or ammo == mag_size:
+		return
+	busy = "reload"
+	gun.play("reload")
+	gun.frame = 0
+
+
+# ------------------------------------------------------------------ rig
+func _facing_for(deg: float) -> String:
+	if deg > 45.0 and deg < 135.0:
+		return "front"
+	if deg < -45.0 and deg > -135.0:
+		return "back"
+	return "side"
+
+
+func _update_rig() -> void:
+	fore_ratio = 0.0
+	hand_gap = 0.0
+	var flip := facing == "side" and _left
+	body.flip_h = flip
+	var anim := "%s_%s" % [facing, "walk" if _moving else "idle"]
+	if body.animation != anim:
+		var f := body.frame
+		body.play(anim)
+		body.frame = f % body.sprite_frames.get_frame_count(anim)
+	if body_frame_hold >= 0:
+		body.pause()
+		var held := body.sprite_frames.get_frame_count(body.animation)
+		body.frame = posmod(body_frame_hold, maxi(held, 1))
+	elif not body.is_playing():
+		body.play(String(body.animation))
+	var sh: Array = D.SHOULDERS[anim][body.frame]
+	var mx := -1.0 if flip else 1.0
+	var grip_sh := Vector2(sh[0] * mx, sh[1])
+	var sup_sh := Vector2(sh[2] * mx, sh[3])
+	var anchor := Vector2(sh[4] * mx, sh[5])
+
+	gun_pivot.position = anchor
+	gun_pivot.rotation = aim_angle
+	gun_pivot.scale = Vector2(1, -1 if _left else 1)   # keeps the pistol upright when aiming left
+
+	var hands: Array = D.HANDS[String(gun.animation)][gun.frame]
+	var xf := gun_pivot.transform
+	var grip_target := xf * Vector2(hands[0], hands[1])
+	var sup_target := xf * Vector2(hands[2], hands[3])
+	var outward := facing != "side"
+	_solve_arm(grip_sh, grip_target, anchor, outward, grip_upper, grip_fore, grip_hand)
+	_solve_arm(sup_sh, sup_target, anchor, outward, sup_upper, sup_fore, sup_hand)
+
+	# draw order (body = 0): arms behind the gun, gun on top, hands over the gun.
+	var z: Array
+	if facing == "back":       # facing away: everything behind her
+		z = [-6, -5, -4, -3, -2]
+	elif facing == "side":     # far arm behind her torso
+		z = [-1, 1, 3, 4, 5]
+	else:                      # facing the camera
+		z = [1, 2, 3, 4, 5]
+	# z = [support arm, grip arm, gun, support hand, grip hand]
+	sup_upper.z_index = z[0]; sup_fore.z_index = z[0]
+	grip_upper.z_index = z[1]; grip_fore.z_index = z[1]
+	gun_pivot.z_index = z[2]
+	sup_hand.z_index = z[3]
+	grip_hand.z_index = z[4]
+
+
+func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool,
+		upper: Sprite2D, fore: Sprite2D, hand_spr: Sprite2D) -> void:
+	var l1: float = D.UPPER_LEN
+	var l2: float = D.FORE_LEN
+	var to_hand := hand - shoulder
+	var dist := clampf(to_hand.length(), absf(l1 - l2) + 0.5, (l1 + l2) * 0.995)
+	var base := to_hand.angle()
+	var cos_a := clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+	var a := acos(cos_a)
+	var e1 := shoulder + Vector2.from_angle(base + a) * l1
+	var e2 := shoulder + Vector2.from_angle(base - a) * l1
+	var elbow: Vector2
+	if outward:   # facing camera / away: elbows flare away from her centre line
+		elbow = e1 if absf(e1.x - anchor.x) > absf(e2.x - anchor.x) else e2
+	else:         # side view: elbows hang down
+		elbow = e1 if e1.y > e2.y else e2
+	upper.position = shoulder
+	upper.rotation = (elbow - shoulder).angle()
+	var fore_vec := hand - elbow
+	fore.position = elbow
+	fore.rotation = fore_vec.angle()
+	var ratio := fore_vec.length() / l2
+	fore_ratio = maxf(fore_ratio, ratio)
+	var capped := clampf(ratio, 0.8, 1.3)
+	fore.scale.x = capped   # hand sprite always lands on the gun
+	hand_gap = maxf(hand_gap, absf(fore_vec.length() - capped * l2))
+	hand_spr.position = hand
+	hand_spr.rotation = fore.rotation
+
+
+func _on_gun_frame_changed() -> void:
+	if busy == "shoot" and gun.frame == FLASH_FRAME:   # muzzle-flash frame
+		shot_fired.emit(muzzle.global_position, Vector2.from_angle(aim_angle))
+
+
+func _on_gun_finished() -> void:
+	if busy == "reload":
+		ammo = mag_size
+		ammo_changed.emit(ammo, mag_size)
+		reload_finished.emit()
+	busy = ""
+	gun.play("aim")

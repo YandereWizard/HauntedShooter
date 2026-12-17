@@ -70,9 +70,9 @@ static func quiet_metrics(look: Dictionary, kind: String, spectral: bool, owner_
 	}
 
 
-static func draw_quiet(canvas: CanvasItem, shot, look: Dictionary, sim: GameSimulation) -> void:
+static func draw_quiet(canvas: CanvasItem, shot, look: Dictionary, sim: GameSimulation, at: Variant = null) -> void:
 	var metrics := quiet_metrics(look, str(shot.kind), bool(shot.spectral), int(shot.owner_id), sim)
-	var pos := Vector2(shot.x, shot.y)
+	var pos: Vector2 = at if at is Vector2 else Vector2(shot.x, shot.y)
 	var vel := Vector2(shot.vx, shot.vy)
 	var dir := Vector2.DOWN
 	if vel.length_squared() > 1.0:
