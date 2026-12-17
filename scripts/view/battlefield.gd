@@ -182,6 +182,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_warden_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "sky" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_sky_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -535,6 +539,23 @@ func _frame_window() -> void:
 	get_window().borderless = true
 	get_window().size = Vector2i(1920, 1080)
 	get_window().position = Vector2i(0, 0)
+
+func _run_sky_capture() -> void:
+	# Hold the clock so each shot is the seek time, not a hitch later.
+	Net.presentation_scale = 0.0
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.enemies.clear()
+	sim.spawn_queue.clear()
+	sim.projectiles.clear()
+	var times: PackedFloat32Array = _environment.sky_shot_times()
+	for i in times.size():
+		_environment.seek_sky(times[i])
+		print("sky time ", snappedf(float(times[i]), 0.01), " meteors ", _environment.sky_meteor_count(), " bats ", _environment.sky_bat_count(), " glow ", snappedf(_environment.sky_glow(), 0.001))
+		await _shot("night_sky_%d" % (i + 1))
+	print("SKY_CAPTURE_DONE")
+	get_tree().quit(0)
 
 func _sync_views() -> void:
 	var local := sim.player_by_id(local_player_id)

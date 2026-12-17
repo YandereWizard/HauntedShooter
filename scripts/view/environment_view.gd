@@ -9,22 +9,66 @@ var flash: float = 0.0
 
 var _stars: PackedVector2Array = PackedVector2Array()
 var _star_size: PackedFloat32Array = PackedFloat32Array()
+var _star_phase: PackedFloat32Array = PackedFloat32Array()
+var _star_span: PackedFloat32Array = PackedFloat32Array()
 var _moon: Sprite2D
 var _moon_clock: float = 0.0
+var _moon_origin: float = 0.0
+var _sky_clock: float = 0.0
+var _meteors: Array = []
+var _bats: Array = []
+var _wisps: Array = []
+var _meteor_rng := RandomNumberGenerator.new()
+var _bat_rng := RandomNumberGenerator.new()
+var _next_meteor: float = 0.0
+var _next_bat: float = 0.0
 
 # One crossing of the sky, then back. About four minutes each way.
 const _MOON_LEFT := 160.0
 const _MOON_RIGHT := 1760.0
 const _MOON_PASS := 240.0
 
+# Sky life is drawn in this node, so the mansion, roof, and later siblings stay in front.
+# Seeds keep a seek on the same clock as a frame-by-frame advance.
+const _METEOR_SEED := 73
+const _BAT_SEED := 89
+const _METEOR_FIRST := 5.4
+const _METEOR_GAP_MIN := 11.0
+const _METEOR_GAP_MAX := 17.5
+const _BAT_FIRST := 7.2
+const _BAT_GAP_MIN := 18.5
+const _BAT_GAP_MAX := 28.0
+
+const _BAT_WINGS: Array = [
+	[
+		Vector2(-3, -2), Vector2(-2, -2), Vector2(2, -2), Vector2(3, -2),
+		Vector2(-2, -1), Vector2(-1, -1), Vector2(1, -1), Vector2(2, -1),
+		Vector2(-1, 0), Vector2(0, 0), Vector2(1, 0),
+		Vector2(0, 1),
+	],
+	[
+		Vector2(-4, 0), Vector2(-3, 0), Vector2(-2, -1), Vector2(-1, 0),
+		Vector2(0, 0), Vector2(1, 0), Vector2(2, -1), Vector2(3, 0), Vector2(4, 0),
+		Vector2(0, 1),
+	],
+	[
+		Vector2(-3, 1), Vector2(-2, 1), Vector2(2, 1), Vector2(3, 1),
+		Vector2(-2, 0), Vector2(2, 0),
+		Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1),
+		Vector2(0, 0),
+	],
+]
+
 func build(match_config: MatchConfig) -> void:
 	config = match_config
 	_build_stars()
+	_build_wisps()
 	_add_moon()
 	_add_trees()
 	_add_mansion()
 	_add_roof_deck()
 	_add_roof_rail()
+	_reset_sky_clock()
 
 func ridge_y(x: float) -> float:
 	# Skyline of the hill. The crest tucks under the foundation. It stays above
@@ -43,15 +87,27 @@ func ridge_y(x: float) -> float:
 func hurt() -> void:
 	flash = 0.22
 
+func _pace() -> float:
+	# Preloaded tests compile this file before the autoload name exists.
+	var loop := Engine.get_main_loop()
+	if loop == null or not (loop is SceneTree):
+		return 1.0
+	var net := (loop as SceneTree).root.get_node_or_null("Net")
+	if net == null:
+		return 1.0
+	return float(net.get("presentation_scale"))
+
 func _process(delta: float) -> void:
-	var step := delta * Net.presentation_scale
+	var step := delta * _pace()
 	if flash > 0.0:
 		flash = maxf(flash - step, 0.0)
 		if mansion != null:
 			mansion.modulate = Color(1.35, 0.62, 0.5) if flash > 0.0 else Color.WHITE
-	if _moon != null:
-		_moon_clock += step
-		_place_moon()
+	if step > 0.0:
+		if _moon != null:
+			_moon_clock += step
+			_place_moon()
+		_advance_sky(step)
 	queue_redraw()
 
 func _draw() -> void:
@@ -68,9 +124,14 @@ func _draw() -> void:
 		var band_h := height / float(bands) + 1.0
 		draw_rect(Rect2(0.0, y, width, band_h), color)
 	var moon_at := _moon_point()
-	draw_circle(moon_at, config.moon_display_height * 0.85, Color(1, 0.94, 0.75, 0.07))
+	var breath := _moon_breath()
+	var glow_r := config.moon_display_height * lerpf(0.76, 0.90, breath)
+	draw_circle(moon_at, glow_r, Color(1, 0.94, 0.75, _moon_glow_alpha()))
+	_draw_wisps()
 	for i in _stars.size():
-		draw_circle(_stars[i], _star_size[i], Color(1, 1, 0.92, 0.9))
+		_draw_star(i)
+	_draw_meteors()
+	_draw_bats()
 	_draw_hill(width, height)
 
 func _draw_hill(width: float, height: float) -> void:
@@ -101,6 +162,282 @@ func _build_stars() -> void:
 		var point := Vector2(star_rng.randf_range(10.0, 1910.0), star_rng.randf_range(12.0, 380.0))
 		_stars.append(point)
 		_star_size.append(star_rng.randf_range(1.1, 2.4))
+	# Phases come after the field so the seeded positions stay where they were.
+	for _i in _stars.size():
+		_star_phase.append(star_rng.randf_range(0.0, TAU))
+		_star_span.append(star_rng.randf_range(3.8, 7.4))
+
+func _build_wisps() -> void:
+	# A few short pixel dashes, not a soft ellipse. They sit in the open band
+	# under the shooting stars and above the roof.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19
+	for i in 3:
+		var dashes: Array = []
+		var span := 0.0
+		for _d in rng.randi_range(5, 7):
+			var length := float(rng.randi_range(4, 10))
+			dashes.append({
+				"x": span,
+				"y": 0.0 if rng.randf() > 0.4 else 1.0,
+				"w": length,
+			})
+			span += length + float(rng.randi_range(2, 4))
+		_wisps.append({
+			"x": rng.randf_range(40.0, 1500.0),
+			"y": 70.0 + float(i) * 12.0,
+			"speed": rng.randf_range(6.0, 11.0),
+			"alpha": rng.randf_range(0.11, 0.16),
+			"dashes": dashes,
+			"width": span,
+		})
+
+func _reset_sky_clock() -> void:
+	_sky_clock = 0.0
+	_meteors.clear()
+	_bats.clear()
+	_meteor_rng.seed = _METEOR_SEED
+	_bat_rng.seed = _BAT_SEED
+	_next_meteor = _METEOR_FIRST
+	_next_bat = _BAT_FIRST
+
+func seek_sky(time: float) -> void:
+	_reset_sky_clock()
+	var left := maxf(time, 0.0)
+	while left > 0.00001:
+		var step := minf(left, 0.25)
+		_advance_sky(step)
+		left -= step
+	_moon_clock = _moon_origin + _sky_clock
+	_place_moon()
+	queue_redraw()
+
+func sky_time() -> float:
+	return _sky_clock
+
+func sky_star_alpha(index: int) -> float:
+	if index < 0 or index >= _stars.size():
+		return 0.0
+	return _star_alpha(index)
+
+func sky_meteor_count() -> int:
+	return _live_meteors().size()
+
+func sky_bat_count() -> int:
+	return _live_bats().size() * 2
+
+func sky_meteor_head() -> Vector2:
+	var rows := _live_meteors()
+	if rows.is_empty():
+		return Vector2(-1.0, -1.0)
+	return _meteor_head(rows[0])
+
+func sky_bat_anchor() -> Vector2:
+	var rows := _live_bats()
+	if rows.is_empty():
+		return Vector2(-1.0, -1.0)
+	var spec: Dictionary = rows[0]
+	var age := _sky_clock - float(spec["t"])
+	return Vector2(float(spec["x"]) + float(spec["vx"]) * age, float(spec["y"]))
+
+func sky_glow() -> float:
+	return _moon_glow_alpha()
+
+func sky_wisp_x(index: int) -> float:
+	if index < 0 or index >= _wisps.size():
+		return 0.0
+	return _wisp_screen_x(index)
+
+## Four in-game moments: a quiet twinkle, a meteor, a bat crossing, then a later quiet sky.
+func sky_shot_times() -> PackedFloat32Array:
+	var meteor := _foresee_meteor(0)
+	var bat := _foresee_bat(0)
+	var meteor_mid := float(meteor["t"]) + float(meteor["life"]) * 0.4
+	# Early in the crossing, so the pair is still out in open sky and not on the spire.
+	var bat_mid := float(bat["t"]) + float(bat["life"]) * 0.22
+	var late := float(bat["t"]) + float(bat["life"]) + 2.4
+	for i in 5:
+		var spec := _foresee_meteor(i)
+		var start := float(spec["t"])
+		var end := start + float(spec["life"])
+		if late >= start - 0.4 and late <= end + 0.4:
+			late = end + 1.4
+	var times: Array[float] = [0.55, meteor_mid, bat_mid, late]
+	times.sort()
+	return PackedFloat32Array(times)
+
+func _advance_sky(step: float) -> void:
+	if step <= 0.0:
+		return
+	_sky_clock += step
+	var guard := 0
+	while _sky_clock >= _next_meteor and guard < 32:
+		_meteors.append(_make_meteor(_meteor_rng, _next_meteor))
+		_next_meteor += _meteor_rng.randf_range(_METEOR_GAP_MIN, _METEOR_GAP_MAX)
+		guard += 1
+	guard = 0
+	while _sky_clock >= _next_bat and guard < 32:
+		_bats.append(_make_bat(_bat_rng, _next_bat))
+		_next_bat += _bat_rng.randf_range(_BAT_GAP_MIN, _BAT_GAP_MAX)
+		guard += 1
+	_prune_sky()
+
+func _prune_sky() -> void:
+	var meteors: Array = []
+	for spec in _meteors:
+		if float(spec["t"]) + float(spec["life"]) >= _sky_clock - 0.05:
+			meteors.append(spec)
+	_meteors = meteors
+	var bats: Array = []
+	for spec in _bats:
+		if float(spec["t"]) + float(spec["life"]) >= _sky_clock - 0.05:
+			bats.append(spec)
+	_bats = bats
+
+func _foresee_meteor(index: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _METEOR_SEED
+	var t := _METEOR_FIRST
+	var spec := {}
+	for _i in index + 1:
+		spec = _make_meteor(rng, t)
+		t += rng.randf_range(_METEOR_GAP_MIN, _METEOR_GAP_MAX)
+	return spec
+
+func _foresee_bat(index: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _BAT_SEED
+	var t := _BAT_FIRST
+	var spec := {}
+	for _i in index + 1:
+		spec = _make_bat(rng, t)
+		t += rng.randf_range(_BAT_GAP_MIN, _BAT_GAP_MAX)
+	return spec
+
+func _make_meteor(rng: RandomNumberGenerator, t: float) -> Dictionary:
+	var leftward := rng.randf() < 0.5
+	var speed := rng.randf_range(560.0, 760.0)
+	return {
+		"t": t,
+		# Stay in the open band above the roof, clear of the top-left HUD.
+		"x": rng.randf_range(1180.0, 1560.0) if leftward else rng.randf_range(520.0, 900.0),
+		"y": rng.randf_range(16.0, 32.0),
+		"vx": -speed if leftward else speed,
+		"vy": rng.randf_range(8.0, 20.0),
+		"life": rng.randf_range(0.64, 0.82),
+		"length": rng.randf_range(42.0, 68.0),
+	}
+
+func _make_bat(rng: RandomNumberGenerator, t: float) -> Dictionary:
+	var leftward := rng.randf() < 0.5
+	var speed := rng.randf_range(120.0, 156.0)
+	return {
+		"t": t,
+		"x": 1960.0 if leftward else -48.0,
+		"y": rng.randf_range(42.0, 58.0),
+		"vx": -speed if leftward else speed,
+		"life": 1900.0 / speed,
+		"flap": rng.randi_range(0, 2),
+	}
+
+func _live_meteors() -> Array:
+	var rows: Array = []
+	for spec in _meteors:
+		var age := _sky_clock - float(spec["t"])
+		if age >= 0.0 and age <= float(spec["life"]):
+			rows.append(spec)
+	return rows
+
+func _live_bats() -> Array:
+	var rows: Array = []
+	for spec in _bats:
+		var age := _sky_clock - float(spec["t"])
+		if age >= 0.0 and age <= float(spec["life"]):
+			rows.append(spec)
+	return rows
+
+func _meteor_head(spec: Dictionary) -> Vector2:
+	var age := _sky_clock - float(spec["t"])
+	return Vector2(float(spec["x"]), float(spec["y"])) + Vector2(float(spec["vx"]), float(spec["vy"])) * age
+
+func _moon_breath() -> float:
+	return 0.5 + 0.5 * sin(_sky_clock * 0.28)
+
+func _moon_glow_alpha() -> float:
+	return lerpf(0.045, 0.082, _moon_breath())
+
+func _star_pulse(i: int) -> float:
+	var wave := sin(_sky_clock / _star_span[i] * TAU + _star_phase[i])
+	return 0.5 + 0.5 * wave
+
+func _star_alpha(i: int) -> float:
+	return lerpf(0.46, 0.96, _star_pulse(i))
+
+func _wisp_screen_x(index: int) -> float:
+	var wisp: Dictionary = _wisps[index]
+	var span := float(wisp["width"]) + 2100.0
+	return fposmod(float(wisp["x"]) + _sky_clock * float(wisp["speed"]), span) - 80.0
+
+func _draw_star(i: int) -> void:
+	var pulse := _star_pulse(i)
+	var radius := _star_size[i] * lerpf(0.84, 1.0, pulse)
+	draw_circle(_stars[i], radius, Color(1, 1, 0.92, _star_alpha(i)))
+	if _star_size[i] < 1.9 or pulse < 0.84:
+		return
+	var spark := clampf((pulse - 0.84) / 0.16, 0.0, 1.0)
+	var arm := 1.5 + spark * 1.5
+	var col := Color(1.0, 0.98, 0.9, 0.28 * spark)
+	var at := _stars[i]
+	draw_line(at + Vector2(-arm, 0.0), at + Vector2(arm, 0.0), col, 1.0)
+	draw_line(at + Vector2(0.0, -arm), at + Vector2(0.0, arm), col, 1.0)
+
+func _draw_wisps() -> void:
+	for i in _wisps.size():
+		var wisp: Dictionary = _wisps[i]
+		var origin := Vector2(_wisp_screen_x(i), float(wisp["y"]))
+		var tint := Color(0.56, 0.60, 0.74, float(wisp["alpha"]))
+		for dash in wisp["dashes"]:
+			draw_rect(Rect2(origin.x + float(dash["x"]), origin.y + float(dash["y"]), float(dash["w"]), 1.0), tint)
+
+func _draw_meteors() -> void:
+	for spec in _live_meteors():
+		var age := _sky_clock - float(spec["t"])
+		var life := float(spec["life"])
+		var head := _meteor_head(spec)
+		if head.y < 6.0 or head.y > 78.0:
+			continue
+		var vel := Vector2(float(spec["vx"]), float(spec["vy"]))
+		if vel.length_squared() < 1.0:
+			continue
+		var dir := vel.normalized()
+		var fade_in := clampf(age / 0.09, 0.0, 1.0)
+		var fade_out := clampf((life - age) / 0.2, 0.0, 1.0)
+		var alpha := fade_in * fade_out * 0.7
+		if alpha <= 0.02:
+			continue
+		var tail := head - dir * float(spec["length"])
+		draw_line(tail, head, Color(0.62, 0.7, 0.9, alpha * 0.4), 1.0)
+		draw_line(tail.lerp(head, 0.5), head, Color(0.98, 0.96, 0.88, alpha), 1.0)
+		draw_rect(Rect2(floorf(head.x), floorf(head.y), 2.0, 2.0), Color(1.0, 0.98, 0.92, alpha))
+
+func _draw_bats() -> void:
+	for spec in _live_bats():
+		var age := _sky_clock - float(spec["t"])
+		var dir := 1.0 if float(spec["vx"]) >= 0.0 else -1.0
+		var at := Vector2(float(spec["x"]) + float(spec["vx"]) * age, float(spec["y"]))
+		var frame := posmod(int(floor(_sky_clock / 0.2)) + int(spec["flap"]), 3)
+		_draw_bat(at, frame, dir < 0.0)
+		_draw_bat(at + Vector2(16.0 * dir, 5.0), posmod(frame + 1, 3), dir < 0.0)
+
+func _draw_bat(at: Vector2, frame: int, flip: bool) -> void:
+	var cells: Array = _BAT_WINGS[frame % _BAT_WINGS.size()]
+	var dir := -1.0 if flip else 1.0
+	var color := Color("24304A")
+	for cell in cells:
+		var spot: Vector2 = cell
+		var px := floorf(at.x + spot.x * dir * 2.0)
+		var py := floorf(at.y + spot.y * 2.0)
+		draw_rect(Rect2(px, py, 2.0, 2.0), color)
 
 func _add_moon() -> void:
 	var tex := load("res://assets/art/moon.png") as Texture2D
@@ -116,7 +453,8 @@ func _add_moon() -> void:
 	# Start on the painted spot, then drift. The glow in _draw follows the same point.
 	var span := _MOON_RIGHT - _MOON_LEFT
 	var start := clampf((config.moon_x - _MOON_LEFT) / span, 0.0, 1.0)
-	_moon_clock = start * _MOON_PASS
+	_moon_origin = start * _MOON_PASS
+	_moon_clock = _moon_origin
 	add_child(sprite)
 	_place_moon()
 
@@ -135,12 +473,17 @@ func _place_moon() -> void:
 		_moon.position = _moon_point()
 
 func _add_trees() -> void:
+	# Outer dead trees are the tall frames on the slope. Inner pines are a
+	# little shorter and a little higher on the hill. x and height keep every
+	# sprite inside 1920×1080, with sky at the sides and the top, and off the
+	# mansion front. Pines are slightly taller than the old frames so the
+	# narrower art still holds its weight beside the dead trees.
 	var dead := load("res://assets/art/tree_dead.png") as Texture2D
 	var pine := load("res://assets/art/tree_pine.png") as Texture2D
-	_place_tree(dead, 90.0, 460.0, false, 0)
-	_place_tree(pine, 280.0, 280.0, false, 0)
-	_place_tree(pine, 1680.0, 320.0, false, 0)
-	_place_tree(dead, 1820.0, 480.0, true, 0)
+	_place_tree(dead, 178.0, 360.0, false, 0)
+	_place_tree(pine, 427.0, 314.0, false, 0)
+	_place_tree(pine, 1468.0, 358.0, false, 0)
+	_place_tree(dead, 1736.0, 380.0, true, 0)
 
 func _place_tree(tex: Texture2D, x: float, height: float, flip: bool, z: int) -> void:
 	if tex == null:
