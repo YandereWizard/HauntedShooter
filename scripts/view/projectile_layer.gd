@@ -8,6 +8,43 @@ const LAYER_Z := 3000
 
 var sim: GameSimulation
 var _spread_drawn: Dictionary = {}
+## owner id -> {muzzle, aim} in simulation space. The pistol rig sets this so
+## the drawn round leaves her barrel and still meets the simulated impact.
+var _muzzle_visual: Dictionary = {}
+
+
+func set_muzzle_visual(owner_id: int, muzzle: Vector2, aim: Vector2) -> void:
+	_muzzle_visual[owner_id] = {"muzzle": muzzle, "aim": aim}
+
+
+func clear_muzzle_visual(owner_id: int) -> void:
+	_muzzle_visual.erase(owner_id)
+
+
+## Where to draw this round. Pistol shots from the goth rig start at her muzzle
+## and reach the same point the simulation does, including the cone's miss.
+func visual_point(shot) -> Vector2:
+	var raw := Vector2(shot.x, shot.y)
+	if str(shot.weapon_id) != "starter_pistol":
+		return raw
+	var row = _muzzle_visual.get(int(shot.owner_id), null)
+	if row == null:
+		return raw
+	var origin := Vector2(shot.origin_x, shot.origin_y)
+	var muzzle: Vector2 = row["muzzle"]
+	var aim: Vector2 = row["aim"]
+	var traveled := raw - origin
+	var span := origin.distance_to(aim)
+	if span < 8.0:
+		return muzzle + traveled
+	var dir := Vector2(shot.vx, shot.vy)
+	if dir.length_squared() < 1.0:
+		dir = aim - origin
+	if dir.length_squared() < 1.0:
+		return muzzle + traveled
+	var impact := origin + dir.normalized() * span
+	var along := clampf(traveled.length() / span, 0.0, 1.0)
+	return muzzle.lerp(impact, along)
 
 func _init() -> void:
 	z_index = LAYER_Z
@@ -30,7 +67,7 @@ func _draw() -> void:
 			# short coat-tinted streak so a stake or a silver round still reads.
 			_draw_quiet_solid(shot, look)
 		else:
-			ShotStyle.draw_quiet(self, shot, look, sim)
+			ShotStyle.draw_quiet(self, shot, look, sim, visual_point(shot))
 
 
 ## Loud streak for one round. Testing on draws this as-is. Testing off shortens it.
@@ -119,12 +156,12 @@ func _draw_hold_shot(shot) -> bool:
 	if bool(shot.spectral):
 		tint = tint.lerp(Color(0.62, 0.92, 1.0), 0.45)
 	var frame := int(frames[int(shot.age * 12.0) % frames.size()])
-	HoldBank.draw_fx(self, fx, frame, Vector2(shot.x, shot.y), rot, HoldBank.projectile_scale(row), tint, true)
+	HoldBank.draw_fx(self, fx, frame, visual_point(shot), rot, HoldBank.projectile_scale(row), tint, true)
 	return true
 
 
 func _draw_testing(shot, look: Dictionary) -> void:
-	var pos := Vector2(shot.x, shot.y)
+	var pos := visual_point(shot)
 	var vel := Vector2(shot.vx, shot.vy)
 	var tail := pos
 	var length := float(look["length"])
@@ -149,7 +186,7 @@ func _solid_quiet(kind: String) -> bool:
 ## Same coat tint and length cap as the other quiet streaks, without the tail fade.
 func _draw_quiet_solid(shot, look: Dictionary) -> void:
 	var metrics := ShotStyle.quiet_metrics(look, str(shot.kind), bool(shot.spectral), int(shot.owner_id), sim)
-	var pos := Vector2(shot.x, shot.y)
+	var pos := visual_point(shot)
 	var vel := Vector2(shot.vx, shot.vy)
 	var dir := Vector2.DOWN
 	if vel.length_squared() > 1.0:
