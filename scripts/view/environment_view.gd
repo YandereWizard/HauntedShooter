@@ -65,9 +65,6 @@ func build(match_config: MatchConfig) -> void:
 	_build_wisps()
 	_add_moon()
 	_add_trees()
-	# Roots are drawn after the hill, so a second hill pass sits in front of the
-	# trees and tucks the root tips into the grass. The mansion stays in front.
-	_add_hill_front()
 	_add_mansion()
 	_add_roof_deck()
 	_add_roof_rail()
@@ -140,10 +137,6 @@ func _draw() -> void:
 func _draw_hill(width: float, height: float) -> void:
 	# One smooth ridge, shaded with a vertical gradient. No second polygon,
 	# so there is no horizontal seam across the slope.
-	_paint_hill(self, width, height, 0.0)
-	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0, 0, 0, 0.16))
-
-func _paint_hill(canvas: CanvasItem, width: float, height: float, inset: float) -> void:
 	var light := Color("2C9A4A")
 	var dark := Color("0C421C")
 	var columns := 56
@@ -154,31 +147,13 @@ func _paint_hill(canvas: CanvasItem, width: float, height: float, inset: float) 
 		var x0 := lerpf(left, right, float(i) / float(columns))
 		var x1 := lerpf(left, right, float(i + 1) / float(columns))
 		var quad := PackedVector2Array([
-			Vector2(x0, ridge_y(x0) + inset),
-			Vector2(x1, ridge_y(x1) + inset),
+			Vector2(x0, ridge_y(x0)),
+			Vector2(x1, ridge_y(x1)),
 			Vector2(x1, bottom),
 			Vector2(x0, bottom),
 		])
-		canvas.draw_polygon(quad, PackedColorArray([light, light, dark, dark]))
-
-func _draw_hill_cover(canvas: CanvasItem) -> void:
-	# Leave a shallow band of the back hill so the upper roots stay visible,
-	# then cover everything below that so the tips read as buried.
-	_paint_hill(canvas, 1920.0, 1080.0, _ROOT_BURY)
-	# The front hill covers the ground shadow drawn with the back hill.
-	DrawUtil.ellipse(canvas, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0, 0, 0, 0.16))
-
-func _add_hill_front() -> void:
-	var front := _HillFront.new()
-	front.env = self
-	add_child(front)
-
-class _HillFront extends Node2D:
-	var env: Node2D
-
-	func _draw() -> void:
-		if env != null:
-			env._draw_hill_cover(self)
+		draw_polygon(quad, PackedColorArray([light, light, dark, dark]))
+	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0, 0, 0, 0.16))
 
 func _build_stars() -> void:
 	var star_rng := RandomNumberGenerator.new()
@@ -497,13 +472,10 @@ func _place_moon() -> void:
 	if _moon != null:
 		_moon.position = _moon_point()
 
-# Roots sit above the sprite's foot line, and the hill falls away toward the
-# screen edges. A foot planted only 6px into the ridge leaves those roots in
-# the sky. Sink each tree until every root pixel is this far under the ridge.
-const _ROOT_CLEAR := 6.0
-# Grass drawn in front of the trees starts this far below the ridge, so the
-# root flare stays on the slope and the tips disappear into the hill.
-const _ROOT_BURY := 14.0
+# Spreading roots sit above the sprite foot, and the hill falls away from the
+# trunk. Bend the outer roots down onto the local ridge, easing the bend in
+# from the trunk so the flare stays attached and the bole is not sliced off.
+const _ROOT_CLEAR := 2.0
 
 func _add_trees() -> void:
 	# Outer dead trees are the tall frames on the slope. Inner pines are a
@@ -513,48 +485,156 @@ func _add_trees() -> void:
 	# narrower art still holds its weight beside the dead trees.
 	var dead := load("res://assets/art/tree_dead.png") as Texture2D
 	var pine := load("res://assets/art/tree_pine.png") as Texture2D
-	_place_tree(dead, 178.0, 360.0, false, 0, 124)
-	_place_tree(pine, 427.0, 314.0, false, 0, 48)
-	_place_tree(pine, 1468.0, 358.0, false, 0, 48)
-	_place_tree(dead, 1736.0, 380.0, true, 0, 124)
+	_place_tree(dead, 178.0, 360.0, false, 0, 640, 690, 36)
+	_place_tree(pine, 427.0, 314.0, false, 0, 716, 750, 18)
+	_place_tree(pine, 1468.0, 358.0, false, 0, 716, 750, 18)
+	_place_tree(dead, 1736.0, 380.0, true, 0, 640, 690, 36)
 
-func _place_tree(tex: Texture2D, x: float, height: float, flip: bool, z: int, root_rows: int) -> void:
+func _place_tree(tex: Texture2D, x: float, height: float, flip: bool, z: int, trunk_y0: int, trunk_y1: int, bend_px: int) -> void:
 	if tex == null:
 		return
+	var planted := _plant_roots(tex, height, x, flip, trunk_y0, trunk_y1, bend_px)
 	var sprite := Sprite2D.new()
-	sprite.texture = tex
+	sprite.texture = planted["texture"]
 	sprite.centered = true
 	var fitted := height / float(tex.get_height())
 	sprite.scale = Vector2(-fitted if flip else fitted, fitted)
-	sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
-	var sink := _root_sink(tex, height, x, flip, root_rows)
-	sprite.position = Vector2(x, ridge_y(x) + 6.0 + sink)
+	var drawn_h := float(sprite.texture.get_height())
+	sprite.offset = Vector2(0.0, -drawn_h * 0.5)
+	var pad := int(planted["pad"])
+	# A short sink lets the bole meet the grass. Padded rows continue below the foot.
+	sprite.position = Vector2(x, ridge_y(x) + 12.0 + float(pad) * fitted)
 	sprite.z_index = z
 	add_child(sprite)
 
-func _root_sink(tex: Texture2D, height: float, x: float, flip: bool, root_rows: int) -> float:
+func _plant_roots(tex: Texture2D, height: float, x: float, flip: bool, trunk_y0: int, trunk_y1: int, bend_px: int) -> Dictionary:
 	var img := tex.get_image()
 	if img == null:
-		return 48.0 if root_rows > 40 else 18.0
+		return {"texture": tex, "pad": 0}
 	if img.is_compressed():
 		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
 	var tex_w := img.get_width()
 	var tex_h := img.get_height()
 	var fitted := height / float(tex_h)
 	var scale_x := -fitted if flip else fitted
-	var feet := ridge_y(x) + 6.0
-	var sink := 0.0
-	var y0 := maxi(tex_h - root_rows, 0)
-	for py in range(y0, tex_h):
+	var feet := ridge_y(x) + 12.0
+	var trunk := _trunk_span(img, trunk_y0, trunk_y1)
+	var trunk_l := int(trunk.x)
+	var trunk_r := int(trunk.y)
+	var root_y := trunk_y1
+	var drop := PackedFloat32Array()
+	drop.resize(tex_w)
+	var max_drop := 0.0
+	for px in tex_w:
+		drop[px] = 0.0
+		var top := -1
+		for py in range(root_y, tex_h):
+			if img.get_pixel(px, py).a >= 0.04:
+				top = py
+				break
+		if top < 0:
+			continue
+		var screen_x := x + (float(px) - float(tex_w) * 0.5) * scale_x
+		var top_screen := feet + (float(top) - float(tex_h)) * fitted
+		var need := ridge_y(screen_x) + _ROOT_CLEAR - top_screen
+		if need <= 0.0:
+			continue
+		var dist := 0
+		if px < trunk_l:
+			dist = trunk_l - px
+		elif px > trunk_r:
+			dist = px - trunk_r
+		var along := clampf(float(dist) / float(maxi(bend_px, 1)), 0.0, 1.0)
+		drop[px] = need * along
+		max_drop = maxf(max_drop, drop[px])
+	# Trunk columns are not bent, and the dead-tree flare ends above the ridge.
+	# Pad enough that the bole can be carried down to the local grass line.
+	var flare_pad := int(ceil(28.0 / fitted)) + 4
+	var pad := maxi(int(ceil(max_drop / fitted)) + 4, flare_pad)
+	var out := Image.create(tex_w, tex_h + pad, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0, 0, 0, 0))
+	for py in tex_h:
+		var down := 0.0
+		if py >= root_y:
+			down = clampf(float(py - root_y) / 18.0, 0.0, 1.0)
 		for px in tex_w:
+			var color := img.get_pixel(px, py)
+			if color.a < 0.04:
+				continue
+			var dest_y := py
+			if down > 0.0 and drop[px] > 0.0:
+				dest_y = int(round(float(py) + drop[px] * down / fitted))
+				var screen_x := x + (float(px) - float(tex_w) * 0.5) * scale_x
+				var screen_y := feet + (float(dest_y) - float(tex_h)) * fitted
+				var deepest := ridge_y(screen_x) + 24.0
+				if screen_y > deepest:
+					dest_y = int(round(float(tex_h) + (deepest - feet) / fitted))
+			dest_y = clampi(dest_y, 0, tex_h + pad - 1)
+			var prev := out.get_pixel(px, dest_y)
+			if color.a >= prev.a:
+				out.set_pixel(px, dest_y, color)
+	# Point sampling can open a one-pixel gap where a root bends.
+	for px in tex_w:
+		var last := -1
+		for py in range(maxi(root_y - 8, 0), tex_h + pad):
+			if out.get_pixel(px, py).a < 0.04:
+				continue
+			if last >= 0 and py - last > 1 and py - last <= 6:
+				var fill := out.get_pixel(px, last)
+				for gy in range(last + 1, py):
+					out.set_pixel(px, gy, fill)
+			last = py
+	# The underside of the flare can still sit above the ridge, which leaves a
+	# sky-colored arch under the trunk. Carry each trunk column down to the
+	# local grass line, repeating its own bark so the edge follows the slope.
+	for px in range(trunk_l, trunk_r + 1):
+		var bot := -1
+		for py in range(tex_h + pad - 1, maxi(root_y - 8, 0) - 1, -1):
+			if out.get_pixel(px, py).a >= 0.04:
+				bot = py
+				break
+		if bot < 0:
+			continue
+		var screen_x := x + (float(px) - float(tex_w) * 0.5) * scale_x
+		var target := ridge_y(screen_x) + 1.5
+		# The painted underside fades out, so a copied fringe pixel stays see-through
+		# and the sky still shows. Carry opaque bark from just above that fringe.
+		var strip: Array[Color] = []
+		for sy in range(bot, maxi(bot - 28, 0) - 1, -1):
+			var bark := out.get_pixel(px, sy)
+			if bark.a >= 0.85:
+				bark.a = 1.0
+				strip.append(bark)
+			if strip.size() >= 16:
+				break
+		if strip.is_empty():
+			continue
+		var dest := bot
+		var step := 0
+		while dest < tex_h + pad:
+			var screen_y := feet + (float(dest) - float(tex_h)) * fitted
+			if screen_y > target:
+				break
+			if out.get_pixel(px, dest).a < 0.85:
+				out.set_pixel(px, dest, strip[step % strip.size()])
+				step += 1
+			dest += 1
+	return {"texture": ImageTexture.create_from_image(out), "pad": pad}
+
+func _trunk_span(img: Image, y0: int, y1: int) -> Vector2i:
+	var left := img.get_width()
+	var right := 0
+	var y_end := mini(y1, img.get_height())
+	for py in range(maxi(y0, 0), y_end):
+		for px in img.get_width():
 			if img.get_pixel(px, py).a < 0.04:
 				continue
-			var screen_x := x + (float(px) - float(tex_w) * 0.5) * scale_x
-			var screen_y := feet + (float(py) - float(tex_h)) * fitted
-			var need := ridge_y(screen_x) + _ROOT_CLEAR - screen_y
-			if need > sink:
-				sink = need
-	return sink
+			left = mini(left, px)
+			right = maxi(right, px)
+	if left > right:
+		return Vector2i(0, img.get_width() - 1)
+	return Vector2i(left, right)
 
 func _add_mansion() -> void:
 	var tex := load("res://assets/art/mansion.png") as Texture2D
