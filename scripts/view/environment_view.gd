@@ -65,6 +65,9 @@ func build(match_config: MatchConfig) -> void:
 	_build_wisps()
 	_add_moon()
 	_add_trees()
+	# Roots are drawn after the hill, so a second hill pass sits in front of the
+	# trees and tucks the root tips into the grass. The mansion stays in front.
+	_add_hill_front()
 	_add_mansion()
 	_add_roof_deck()
 	_add_roof_rail()
@@ -137,6 +140,10 @@ func _draw() -> void:
 func _draw_hill(width: float, height: float) -> void:
 	# One smooth ridge, shaded with a vertical gradient. No second polygon,
 	# so there is no horizontal seam across the slope.
+	_paint_hill(self, width, height, 0.0)
+	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0, 0, 0, 0.16))
+
+func _paint_hill(canvas: CanvasItem, width: float, height: float, inset: float) -> void:
 	var light := Color("2C9A4A")
 	var dark := Color("0C421C")
 	var columns := 56
@@ -147,13 +154,31 @@ func _draw_hill(width: float, height: float) -> void:
 		var x0 := lerpf(left, right, float(i) / float(columns))
 		var x1 := lerpf(left, right, float(i + 1) / float(columns))
 		var quad := PackedVector2Array([
-			Vector2(x0, ridge_y(x0)),
-			Vector2(x1, ridge_y(x1)),
+			Vector2(x0, ridge_y(x0) + inset),
+			Vector2(x1, ridge_y(x1) + inset),
 			Vector2(x1, bottom),
 			Vector2(x0, bottom),
 		])
-		draw_polygon(quad, PackedColorArray([light, light, dark, dark]))
-	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0, 0, 0, 0.16))
+		canvas.draw_polygon(quad, PackedColorArray([light, light, dark, dark]))
+
+func _draw_hill_cover(canvas: CanvasItem) -> void:
+	# Leave a shallow band of the back hill so the upper roots stay visible,
+	# then cover everything below that so the tips read as buried.
+	_paint_hill(canvas, 1920.0, 1080.0, _ROOT_BURY)
+	# The front hill covers the ground shadow drawn with the back hill.
+	DrawUtil.ellipse(canvas, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0, 0, 0, 0.16))
+
+func _add_hill_front() -> void:
+	var front := _HillFront.new()
+	front.env = self
+	add_child(front)
+
+class _HillFront extends Node2D:
+	var env: Node2D
+
+	func _draw() -> void:
+		if env != null:
+			env._draw_hill_cover(self)
 
 func _build_stars() -> void:
 	var star_rng := RandomNumberGenerator.new()
@@ -472,6 +497,14 @@ func _place_moon() -> void:
 	if _moon != null:
 		_moon.position = _moon_point()
 
+# Roots sit above the sprite's foot line, and the hill falls away toward the
+# screen edges. A foot planted only 6px into the ridge leaves those roots in
+# the sky. Sink each tree until every root pixel is this far under the ridge.
+const _ROOT_CLEAR := 6.0
+# Grass drawn in front of the trees starts this far below the ridge, so the
+# root flare stays on the slope and the tips disappear into the hill.
+const _ROOT_BURY := 14.0
+
 func _add_trees() -> void:
 	# Outer dead trees are the tall frames on the slope. Inner pines are a
 	# little shorter and a little higher on the hill. x and height keep every
@@ -480,12 +513,12 @@ func _add_trees() -> void:
 	# narrower art still holds its weight beside the dead trees.
 	var dead := load("res://assets/art/tree_dead.png") as Texture2D
 	var pine := load("res://assets/art/tree_pine.png") as Texture2D
-	_place_tree(dead, 178.0, 360.0, false, 0)
-	_place_tree(pine, 427.0, 314.0, false, 0)
-	_place_tree(pine, 1468.0, 358.0, false, 0)
-	_place_tree(dead, 1736.0, 380.0, true, 0)
+	_place_tree(dead, 178.0, 360.0, false, 0, 124)
+	_place_tree(pine, 427.0, 314.0, false, 0, 48)
+	_place_tree(pine, 1468.0, 358.0, false, 0, 48)
+	_place_tree(dead, 1736.0, 380.0, true, 0, 124)
 
-func _place_tree(tex: Texture2D, x: float, height: float, flip: bool, z: int) -> void:
+func _place_tree(tex: Texture2D, x: float, height: float, flip: bool, z: int, root_rows: int) -> void:
 	if tex == null:
 		return
 	var sprite := Sprite2D.new()
@@ -494,9 +527,34 @@ func _place_tree(tex: Texture2D, x: float, height: float, flip: bool, z: int) ->
 	var fitted := height / float(tex.get_height())
 	sprite.scale = Vector2(-fitted if flip else fitted, fitted)
 	sprite.offset = Vector2(0.0, -float(tex.get_height()) * 0.5)
-	sprite.position = Vector2(x, ridge_y(x) + 6.0)
+	var sink := _root_sink(tex, height, x, flip, root_rows)
+	sprite.position = Vector2(x, ridge_y(x) + 6.0 + sink)
 	sprite.z_index = z
 	add_child(sprite)
+
+func _root_sink(tex: Texture2D, height: float, x: float, flip: bool, root_rows: int) -> float:
+	var img := tex.get_image()
+	if img == null:
+		return 48.0 if root_rows > 40 else 18.0
+	if img.is_compressed():
+		img.decompress()
+	var tex_w := img.get_width()
+	var tex_h := img.get_height()
+	var fitted := height / float(tex_h)
+	var scale_x := -fitted if flip else fitted
+	var feet := ridge_y(x) + 6.0
+	var sink := 0.0
+	var y0 := maxi(tex_h - root_rows, 0)
+	for py in range(y0, tex_h):
+		for px in tex_w:
+			if img.get_pixel(px, py).a < 0.04:
+				continue
+			var screen_x := x + (float(px) - float(tex_w) * 0.5) * scale_x
+			var screen_y := feet + (float(py) - float(tex_h)) * fitted
+			var need := ridge_y(screen_x) + _ROOT_CLEAR - screen_y
+			if need > sink:
+				sink = need
+	return sink
 
 func _add_mansion() -> void:
 	var tex := load("res://assets/art/mansion.png") as Texture2D
