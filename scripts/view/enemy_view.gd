@@ -34,7 +34,8 @@ func setup(kind: String, art: Dictionary) -> void:
 	_sprite = Sprite2D.new()
 	_sprite.centered = true
 	if kind == "banshee" or kind == "coffin_bearer":
-		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		# Cartoon redraws, same smooth filtering as the zombies.
+		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_sprite)
 
 func punch() -> void:
@@ -92,6 +93,9 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	if type_id == "banshee":
 		var float_bob := sin(float(enemy.id) * 1.7 + Time.get_ticks_msec() * 0.004) * 10.0
 		lift = sim.float_lift_of(enemy) + float_bob * sim.config.depth_scale(enemy.y)
+		# Wispy hems taper to a thin tip. Keep that tip as the float sole, but
+		# plant the shadow under the body instead of the trailing strand.
+		sole.x = _body_center_x(tex)
 	_sprite.offset = Vector2(0.0, tex_h * 0.5 - sole.y - lift / maxf(fitted, 0.001))
 	var dance := 0.0
 	if HordeGuns.dancing(sim, enemy):
@@ -179,6 +183,26 @@ func _sole_texel(tex: Texture2D) -> Vector2:
 			break
 	_sole_cache[key] = sole
 	return sole
+
+## Horizontal center of the opaque body. Used when a banshee hem tapers to a
+## thin strand that would otherwise yank the ground shadow off the figure.
+func _body_center_x(tex: Texture2D) -> float:
+	var key := "body:" + (tex.resource_path if not tex.resource_path.is_empty() else str(tex.get_rid()))
+	if _sole_cache.has(key):
+		return float(_sole_cache[key])
+	var image := tex.get_image()
+	var w := image.get_width()
+	var h := image.get_height()
+	var sum := 0.0
+	var count := 0
+	for y in range(h):
+		for x in range(w):
+			if image.get_pixel(x, y).a > 0.35:
+				sum += float(x)
+				count += 1
+	var center := (sum / float(count)) if count > 0 else w * 0.5
+	_sole_cache[key] = center
+	return center
 
 func death_texture() -> Texture2D:
 	if not _death.is_empty():
