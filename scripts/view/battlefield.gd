@@ -674,17 +674,6 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					if dying._sprite != null:
 						fitted = dying._sprite.scale.y
 				_fx.death(tex, event["pos"], fitted, 80.0)
-			"scream":
-				_fx.scream(event["pos"], float(event.get("radius", 220.0)))
-			"spec_fx":
-				var fx_color := _spec_color(str(event.get("fx", "")))
-				_fx.spec_burst(event["pos"], float(event.get("radius", 80.0)), fx_color)
-				if audio:
-					var spec_sound := str(event.get("sound", ""))
-					if spec_sound != "":
-						_sfx.play_varied(spec_sound)
-			"coffin_burst":
-				_fx.coffin_burst(event["pos"])
 				if wisps:
 					var feet: Vector2 = event["pos"]
 					var height := float(event.get("height", 90.0))
@@ -696,6 +685,17 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						_coins.spawn(feet + Vector2(0.0, -height * 0.35), coins, mine, audio and mine)
 				if audio:
 					_sfx.play_varied("death")
+			"scream":
+				_fx.scream(event["pos"], float(event.get("radius", 220.0)))
+			"spec_fx":
+				var fx_color := _spec_color(str(event.get("fx", "")))
+				_fx.spec_burst(event["pos"], float(event.get("radius", 80.0)), fx_color)
+				if audio:
+					var spec_sound := str(event.get("sound", ""))
+					if spec_sound != "":
+						_sfx.play_varied(spec_sound)
+			"coffin_burst":
+				_fx.coffin_burst(event["pos"])
 			"house_hit":
 				_environment.hurt()
 				_shake = 1.0
