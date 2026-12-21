@@ -72,9 +72,11 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 			if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
 				continue
 			alive += 1
-			if enemy.type_id == "coffin_bearer":
-				# One coffin is the threat a pair of heavies used to be.
+			if enemy.type_id == "coffin_bearer" or enemy.type_id == "troll" or enemy.type_id == "grave_brute":
+				# One of these is the threat a pair of heavies used to be.
 				heavies += 2
+			elif enemy.type_id == "grave_colossus":
+				heavies += 3
 			elif BatchGuns.is_heavy(sim, enemy):
 				heavies += 1
 			if enemy.type_id == "banshee":

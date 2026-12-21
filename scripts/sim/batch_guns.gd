@@ -81,7 +81,7 @@ static func is_spirit(sim: GameSimulation, enemy: EnemyState) -> bool:
 static func is_heavy(sim: GameSimulation, enemy: EnemyState) -> bool:
 	if enemy == null:
 		return false
-	if enemy.type_id == "heavy_zombie" or enemy.type_id == "coffin_bearer":
+	if enemy.type_id == "heavy_zombie" or enemy.type_id == "coffin_bearer" or enemy.type_id == "troll" or enemy.type_id == "grave_brute" or enemy.type_id == "grave_colossus":
 		return true
 	var data: EnemyData = sim.enemy_defs.get(enemy.type_id)
 	return data != null and data.max_health >= 80.0

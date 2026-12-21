@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "grave_brute"
+display_name = "Grave Brute"
+max_health = 132.0
+move_speed = 44.0
+attack_damage = 14.0
+attack_interval = 1.65
+attack_windup = 0.38
+attack_range = 0.0
+body_height = 150.0
+body_radius = 44.0
+xp_reward = 26.0
+coin_reward = 4
+armor = 0.20

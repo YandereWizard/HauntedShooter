@@ -146,6 +146,16 @@ func _step_pixels() -> float:
 			return 22.0
 		"fast_skeleton":
 			return 16.0
+		"troll":
+			return 44.0
+		"crawler":
+			return 26.0
+		"ghoul":
+			return 18.0
+		"grave_brute":
+			return 34.0
+		"grave_colossus":
+			return 48.0
 		_:
 			return 16.0
 
@@ -213,7 +223,7 @@ func death_texture() -> Texture2D:
 
 
 func _draw() -> void:
-	var radius := clampf(_shown_height * 0.22, 10.0, 36.0)
+	var radius := clampf(_shown_height * 0.22, 10.0, 64.0)
 	var ry := radius * 0.38
 	# Center the ellipse on the planted sole so that shoe sits in the top half
 	# of the blob instead of above it. The banshee's shadow stays on the

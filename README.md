@@ -85,6 +85,7 @@ Put the loud streak in `ProjectileLayer._look()` under that gun's `flash_style` 
 godot --headless --path . --import
 godot --headless --path . -s res://tests/smoke_test.gd
 godot --headless --path . -s res://tests/net_test.gd
+godot --headless --path . -s res://tests/enemy_roster_test.gd
 ```
 
 `smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle and the SMG, boards, the gate, and the gun upgrade that helps the gun in hand, and it repairs when the house is hurting. It buys flask tiers only while the house is at least half health. The third tier waits for the shop after wave 20. It buys at most one window survivor per shop, and only after the guns and the boards, when the house is between 12% and 20% health. It also checks the ability picker, charge, each cast, a switch that keeps ranks, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, per-gun accuracy ranks, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, at least five should reach wave 20, and 2 to 4 should clear wave 30. It also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer releases exactly three skeletons. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`.
@@ -93,29 +94,29 @@ A solo buyer on the current numbers, seeds 1–8. The pistol hits for 24 at 2.55
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Lost | 25 | 0 / 608 | 546 / 835 | Tesla coil, Static Hair. The choir broke the house |
-| 2 | Lost | 30 | 0 / 636 | 801 / 835 | No coil, one window. Died on the finale |
-| 3 | Lost | 27 | 0 / 664 | 633 / 835 | Tesla coil, Static Hair, two flask tiers |
-| 4 | Won | 30 | 57 / 664 (9%) | 835 / 835 | No coil. Three windows. The finale left the house at 9% |
-| 5 | Lost | 25 | 0 / 664 | 533 / 835 | Tesla coil, Static Hair. The choir broke the house |
-| 6 | Won | 30 | 177 / 636 (28%) | 835 / 835 | Tesla coil, Arc Welder, three flask tiers |
-| 7 | Lost | 28 | 0 / 580 | 674 / 835 | Tesla coil, Static Hair |
-| 8 | Lost | 19 | 0 / 636 | 325 / 835 | No coil. Never reached wave 20 |
+| 1 | Won | 30 | 138 / 580 (24%) | 835 / 835 | Shotgun. The finale left the house at 24% |
+| 2 | Won | 30 | 150 / 608 (25%) | 835 / 835 | Crossbow. The finale left the house at 25% |
+| 3 | Lost | 24 | 0 / 580 | 501 / 835 | Crossbow. Died on wave 24 |
+| 4 | Lost | 25 | 0 / 636 | 548 / 835 | Tesla coil and censer. The choir broke the house |
+| 5 | Lost | 23 | 0 / 608 | 457 / 835 | Blunderbuss. Died on wave 23 |
+| 6 | Lost | 25 | 0 / 636 | 544 / 835 | Organ and Tesla coil. The choir broke the house |
+| 7 | Lost | 28 | 0 / 608 | 690 / 835 | Crossbow. Died on wave 28 |
+| 8 | Lost | 25 | 0 / 636 | 536 / 835 | Censer. The choir broke the house |
 
-Two of eight clear wave 30 (seeds 4 and 6). Seven of eight reach wave 20. All eight reach wave 12. The smoke log prints each seed's purchases on the same line.
+Two of eight clear wave 30 (seeds 1 and 2). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Skeletons released by a coffin are counted with the other skeletons. Banshees barely bite. The scream is the threat, not the 4 damage.
 
-| Seed | Regular | Heavy | Skeleton | Banshee | Coffin bearer |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 51% | 16% | 30% | 0% | 2% |
-| 2 | 63% | 6% | 25% | 0% | 6% |
-| 3 | 28% | 29% | 37% | 0% | 6% |
-| 4 | 69% | 10% | 18% | 1% | 2% |
-| 5 | 56% | 22% | 22% | 0% | 0% |
-| 6 | 19% | 32% | 45% | 1% | 3% |
-| 7 | 38% | 24% | 33% | 0% | 5% |
-| 8 | 61% | 9% | 30% | 0% | 0% |
+| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Brute |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 9% | 22% | 58% | 1% | 10% | 1% | 0% |
+| 2 | 30% | 15% | 50% | 0% | 3% | 3% | 0% |
+| 3 | 14% | 29% | 45% | 0% | 7% | 1% | 4% |
+| 4 | 20% | 32% | 40% | 1% | 4% | 0% | 2% |
+| 5 | 33% | 19% | 35% | 0% | 2% | 0% | 11% |
+| 6 | 16% | 34% | 45% | 0% | 5% | 0% | 0% |
+| 7 | 15% | 18% | 62% | 0% | 0% | 1% | 4% |
+| 8 | 28% | 18% | 47% | 0% | 3% | 0% | 4% |
 
 `net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, the ability picker (one Ready does not start the hill; each player's choice survives the snapshot), a lantern cast the host applies, an ability upgrade that syncs, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, a shop purchase and Ready sync, a loadout swap that keeps the other gun in its slot, the shop timeout, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click. A passing run prints `NET PASS`.
 
@@ -128,6 +129,11 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 | `assets/data/enemies/fast_skeleton.tres` | Fast skeleton (speed 116) |
 | `assets/data/enemies/banshee.tres` | Banshee (36 health, speed 102, floats, phases, scream) |
 | `assets/data/enemies/coffin_bearer.tres` | Coffin bearer (118 health, speed 40, releases 3 skeletons) |
+| `assets/data/enemies/crawler.tres` | Crawler (28 health, speed 88, height 70, lunges the last stretch) |
+| `assets/data/enemies/ghoul.tres` | Ghoul (34 health, speed 100, frenzy after a hit) |
+| `assets/data/enemies/troll.tres` | Troll (148 health, speed 26, height 184, regenerates) |
+| `assets/data/enemies/grave_brute.tres` | Grave brute (132 health, speed 44, height 150, shovel hits defenses harder) |
+| `assets/data/enemies/grave_colossus.tres` | Grave Colossus boss (260 health, speed 24, height 228) |
 | `assets/data/weapons/starter_pistol.tres` | Pistol damage, close fire rate, far interval penalty, cones, bloom, magazine size, and reload time |
 | `assets/data/weapons/rifle.tres` | Rifle damage, close rate, far falloff, cones, bloom, pierce, magazine, reload, and shop price |
 | `assets/data/weapons/smg.tres` | SMG damage, flat fire rate (`range_slowdown` off), cones, bloom, magazine, reload, and shop price |
@@ -140,8 +146,8 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 | `assets/data/waves/wave_01.tres` … `wave_30.tres` | Who spawns, how many, the pause between spawns, and that wave's health and speed multipliers. `live_cap` and `set_piece` mark the choir and the finale |
 | `assets/data/match_config.tres` | House HP, prep countdown, walk lane, how enemy count and health grow with extra players, the cap on enemies alive at once, and the shop timeout |
 
-Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Each wave's `health_scale` multiplies enemy health before the co-op player-count scale, and `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` raises that for a set piece, and the rest of the wave waits in the spawn queue. A coffin that bursts can step past the cap, because the three skeletons appear where it fell. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. The banshee first shows up on wave 10, one of her, and the coffin bearer on wave 14. Wave 25 is the choir. Wave 30 is the finale.
+Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Each wave's `health_scale` multiplies enemy health before the co-op player-count scale, and `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` raises that for a set piece, and the rest of the wave waits in the spawn queue. A coffin that bursts can step past the cap, because the three skeletons appear where it fell. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. Waves 1–5 stay on the original roster. A crawler joins on wave 6, a ghoul on wave 9, a troll on wave 12, and a grave brute on wave 16. The banshee first shows up on wave 10, one of her, and the coffin bearer on wave 14. Wave 20 is the first Grave Colossus encounter. Wave 25 is the choir. Wave 30 is the finale, and the colossus leads it.
 
 ## Screenshots
 
-`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). The pause pass adds a 2x mid-wave (`speed_2x.png`), the pause menu (`pause_menu.png`), the in-match settings (`pause_settings.png`), the "Ada paused the game" banner (`pause_banner.png`), and a far-target aim pose (`aim_far.png`). The shop pass adds the armory (`shop.png`, `shop_owned.png`, `armory_offers.png`, `armory_replace_prompt.png`), each gun in hand (`gun_starter_pistol.png`, `gun_rifle.png`, `gun_smg.png`), boards and the gate intact, cracked, and broken, and a flank coming up the hill (`side_spawns.png`). The ability pass adds the picker (`ability_picker.png`, `ability_picker_flask.png`), the meter empty, half full, and ready (`meter_empty.png`, `meter_partial.png`, `meter_ready.png`), each cast (`ability_flask.png`, `ability_salt.png`, `ability_spectral.png`, `ability_lantern.png`), and the Armory ability page (`armory_ability.png`). The accuracy pass adds a tight cone (`reticle_tight.png`), the same cone after a burst (`reticle_bloomed.png`), the Weapons screen on the pistol (`weapons_stats.png`), the SMG upgrade path (`weapons_upgrades.png`), the rifle page (`weapons_rifle.png`), and Steady Grip in the Armory (`shop_accuracy.png`). Window survivors add one neighbour (`survivors_1.png`), all three windows with tracers (`survivors_3.png`), and the Armory card (`shop_survivors.png`). Boards with all three neighbours firing are `boards_survivors.png`, and the same fight with cracked boards is `boards_damaged.png`. The SMG far-spread pass adds the open cone at the bottom of the hill (`smg_far_spread.png`). The Testing switch adds the same busy volley with the cone and loud tracers (`testing_on.png`) and with the quiet tracers (`testing_off.png`), plus the switch in the gear menu (`settings_testing.png`). The thirty-wave pass adds a banshee mid-scream (`banshee.png`), a coffin bearer walking with the coffin bursting into skeletons (`coffin_bearer.png`), the wave 30 horde (`wave30.png`), and the victory stats (`stats_wave30.png`). Older solo captures are in the same folder.
+`docs/screenshots/` has the title screen, settings, the join form, a host lobby with three players, a match with three coat colors on the deck, a level-up that is waiting on the other players, a greyed defender whose player disconnected, a wave 15 fight, a slower-pace fight (`pace_fight.png`), and a walk-cycle strip (`pace_walk_strip.png`). The pause pass adds a 2x mid-wave (`speed_2x.png`), the pause menu (`pause_menu.png`), the in-match settings (`pause_settings.png`), the "Ada paused the game" banner (`pause_banner.png`), and a far-target aim pose (`aim_far.png`). The shop pass adds the armory (`shop.png`, `shop_owned.png`, `armory_offers.png`, `armory_replace_prompt.png`), each gun in hand (`gun_starter_pistol.png`, `gun_rifle.png`, `gun_smg.png`), boards and the gate intact, cracked, and broken, and a flank coming up the hill (`side_spawns.png`). The ability pass adds the picker (`ability_picker.png`, `ability_picker_flask.png`), the meter empty, half full, and ready (`meter_empty.png`, `meter_partial.png`, `meter_ready.png`), each cast (`ability_flask.png`, `ability_salt.png`, `ability_spectral.png`, `ability_lantern.png`), and the Armory ability page (`armory_ability.png`). The accuracy pass adds a tight cone (`reticle_tight.png`), the same cone after a burst (`reticle_bloomed.png`), the Weapons screen on the pistol (`weapons_stats.png`), the SMG upgrade path (`weapons_upgrades.png`), the rifle page (`weapons_rifle.png`), and Steady Grip in the Armory (`shop_accuracy.png`). Window survivors add one neighbour (`survivors_1.png`), all three windows with tracers (`survivors_3.png`), and the Armory card (`shop_survivors.png`). Boards with all three neighbours firing are `boards_survivors.png`, and the same fight with cracked boards is `boards_damaged.png`. The SMG far-spread pass adds the open cone at the bottom of the hill (`smg_far_spread.png`). The Testing switch adds the same busy volley with the cone and loud tracers (`testing_on.png`) and with the quiet tracers (`testing_off.png`), plus the switch in the gear menu (`settings_testing.png`). The thirty-wave pass adds a banshee mid-scream (`banshee.png`), a coffin bearer walking with the coffin bursting into skeletons (`coffin_bearer.png`), the wave 30 horde (`wave30.png`), and the victory stats (`stats_wave30.png`). The new roster adds a size lineup (`new_enemies_lineup.png`), the same enemies on their attack frames (`new_enemies_attack.png`), the second walk frame (`new_enemies_walk.png`), and the Grave Colossus death frame beside a regular zombie and a heavy zombie (`grave_colossus_death.png`). Older solo captures are in the same folder.

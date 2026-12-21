@@ -324,7 +324,7 @@ func _check_content(db: ContentDB) -> String:
 	for i in kept.size():
 		if not is_equal_approx(db.progression.level_xp[i], kept[i]):
 			return "XP step %d changed (%.0f), waves 1-5 would level at a different time" % [i, db.progression.level_xp[i]]
-	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer"]:
+	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus"]:
 		if not db.enemies.has(id):
 			return "missing enemy %s" % id
 	if not db.weapons.has(db.config.starting_weapon_id):
@@ -549,7 +549,7 @@ func _check_early_waves(db: ContentDB) -> String:
 	return ""
 
 func _check_late_climb(db: ContentDB) -> String:
-	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer"]
+	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus"]
 	var prev_total: int = (db.waves[4] as WaveData).total_count()
 	var prev_interval := 999.0
 	var prev_share := -1.0
@@ -562,6 +562,11 @@ func _check_late_climb(db: ContentDB) -> String:
 		var specials := 0
 		var banshees := 0
 		var coffins := 0
+		var crawlers := 0
+		var ghouls := 0
+		var trolls := 0
+		var brutes := 0
+		var bosses := 0
 		for n in wave.enemy_ids.size():
 			var type_id := str(wave.enemy_ids[n])
 			if not known.has(type_id):
@@ -574,10 +579,34 @@ func _check_late_climb(db: ContentDB) -> String:
 				banshees += count
 			if type_id == "coffin_bearer":
 				coffins += count
+			if type_id == "crawler":
+				crawlers += count
+			if type_id == "ghoul":
+				ghouls += count
+			if type_id == "troll":
+				trolls += count
+			if type_id == "grave_brute":
+				brutes += count
+			if type_id == "grave_colossus":
+				bosses += count
 		if i < 7 and banshees > 0:
 			return "banshees appear before wave 8"
 		if i < 13 and coffins > 0:
 			return "coffin bearers appear before wave 14"
+		if i < 5 and crawlers > 0:
+			return "crawlers appear before wave 6"
+		if i < 8 and ghouls > 0:
+			return "ghouls appear before wave 9"
+		if i < 11 and trolls > 0:
+			return "trolls appear before wave 12"
+		if i < 15 and brutes > 0:
+			return "grave brutes appear before wave 16"
+		if i < 19 and bosses > 0:
+			return "the grave colossus appears before wave 20"
+		if i == 19 and bosses != 1:
+			return "wave 20 should be the first grave colossus encounter"
+		if i == 29 and bosses != 1:
+			return "wave 30 should bring the grave colossus back"
 		if total < prev_total:
 			return "wave %d has fewer enemies than the wave before it" % (i + 1)
 		if wave.spawn_interval > prev_interval + 0.001:
@@ -3068,7 +3097,7 @@ func _check_seed_stats(sim: GameSimulation, seed_value: int) -> String:
 	for player in sim.players:
 		if player.stat_hits > player.stat_shots:
 			return "seed %d player %d hits %d exceed shots %d" % [seed_value, player.id, player.stat_hits, player.stat_shots]
-		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton + player.stat_kills_banshee + player.stat_kills_coffin
+		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton + player.stat_kills_banshee + player.stat_kills_coffin + player.stat_kills_troll + player.stat_kills_crawler + player.stat_kills_ghoul + player.stat_kills_brute + player.stat_kills_colossus
 		if parts != player.stat_kills:
 			return "seed %d player %d kill breakdown %d != %d" % [seed_value, player.id, parts, player.stat_kills]
 		if player.stat_coins_earned - player.stat_coins_spent != player.coins:

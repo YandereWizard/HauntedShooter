@@ -10,7 +10,11 @@ const SALT_AHEAD := 168.0
 const MIN_CHARGE := 8
 
 static func charge_value(type_id: String) -> int:
-	if type_id == "coffin_bearer":
+	if type_id == "grave_colossus":
+		return 5
+	if type_id == "troll":
+		return 3
+	if type_id == "coffin_bearer" or type_id == "grave_brute":
 		return 3
 	if type_id == "heavy_zombie":
 		return 2

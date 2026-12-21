@@ -31,6 +31,11 @@ Each player has a wallet. The killer takes the full drop. A bullet that pierces 
 | Heavy zombie | 3 |
 | Banshee | 1 |
 | Coffin bearer | 4 |
+| Crawler | 1 |
+| Ghoul | 2 |
+| Grave brute | 4 |
+| Troll | 5 |
+| Grave Colossus | 12 |
 
 Every eight waves, each drop gains 1. Waves 1–8 pay the base. The coin is credited when the enemy dies. The flight to the HUD is only how that credit is shown to the killer. Other screens see a pop at the corpse.
 
@@ -87,11 +92,21 @@ Both are bought once and then repaired. Repair cost is missing health times `rep
 
 ## The hill
 
-Waves 1–7 are the original roster. A banshee joins on wave 10, one of her through the middle of the night, and more from wave 21. A coffin bearer joins on wave 14, one of him through wave 20, and more after that. Both replace a body the wave already had, so the early totals stay put. From wave 21 the counts, the health scale, and the speed scale all climb. Wave 25 is the choir: the wave leads with banshees and the hill holds 18 at once. Wave 30 is the finale: 62 bodies, a tighter spawn, and the same raised cap. Clearing it wins. There is no shop after it.
+Waves 1–5 are the original roster. A crawler joins on wave 6, a ghoul on wave 9, a troll on wave 12, and a grave brute on wave 16. A banshee joins on wave 10, one of her through the middle of the night, and more from wave 21. A coffin bearer joins on wave 14, one of him through wave 20, and more after that. The new bodies replace regulars the wave already had, so the early totals stay put. From wave 21 the counts, the health scale, and the speed scale all climb. Wave 20 is the first Grave Colossus encounter and leads with that boss. Wave 25 is the choir: the wave leads with banshees and the hill holds 18 at once. Wave 30 is the finale: 62 bodies, a tighter spawn, the same raised cap, and the colossus again. The troll and the grave brute stay on wave 29 and sit the finale out, so the boss is the extra threat on that wave. Clearing it wins. There is no shop after it.
 
 A banshee floats. She has 36 health and moves at 102. Every few seconds she phases out for 0.8 seconds: shots, clicks, and the Tesla chain miss her, and she keeps drifting. When she is close she screams. A ring shows at her mouth and every defender's fire rate drops by 25% for 2 seconds. A second scream refreshes that timer. It does not stack. She is a spirit, so a gun that cares about spirits can read that flag. Her own bite is 4.
 
 A coffin bearer walks. He has 118 health, moves at 40, and hits the house with the coffin for 15. When he dies the coffin bursts and exactly three fast skeletons climb out where he fell. Those skeletons are extra bodies in the wave, and they count as skeleton kills.
+
+A crawler stays low. It has 28 health, moves at 88, and stands 70 pixels tall, so shots have a shorter body to hit. Inside the last 170 pixels of the climb it lunges at 1.45 times that speed. Its bite is 6.
+
+A ghoul is a thin clawed runner. It has 34 health and moves at 100. A hit that does not kill it starts a 1.6 second frenzy at 1.28 speed. Its claws hit for 9, harder than a regular zombie.
+
+A troll is the slow bulk. It has 148 health, moves at 26, stands 184 pixels tall, and wears 18% armor. After 2.2 seconds without a hit it regenerates 3.5 health a second, up to the health it spawned with. Its slam hits for 16.
+
+A grave brute carries a shovel. It has 132 health, moves at 44, stands 150 pixels tall, and wears 20% armor. The shovel hits the gate and the boards for 1.6 times its 14 damage. The house still takes the plain 14.
+
+The Grave Colossus is the boss. It has 260 health, moves at 24, stands 228 pixels tall, and wears 22% armor. Its slam hits the house for 18 and the defenses for 1.45 times that. When it dies it falls into its death frame.
 
 ## Spawns
 
@@ -103,6 +118,6 @@ Enemy count and health still grow with extra players, from `quantity_scale_per_e
 
 ## Solo balance
 
-The smoke campaign plays seeds 1–8 with a buyer that takes the Holy Water Flask, throws it when six or more enemies are up, takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and buys flask tiers only while the house is at least half health with 18 coins left over. The first tier is available from the wave-10 shop. A second tier waits for the wave-15 shop. The third waits for the shop after wave 20. It still takes the best gun upgrade it can afford. It buys a window survivor only when the house is between 12% and 20% after repairs, at most one window a shop, and never the third window before the wave-15 shop. On the current numbers seed 4 is in that band and buys one window at the wave-15, wave-20, and wave-25 shops. The buyer carries the SMG and the rifle, and takes the coil when wave 15 offers it. The rifle comes out for four enemies, two heavies, or two banshees, and the SMG comes back once two or fewer remain. A coffin bearer counts as two heavies. The band the smoke test locks is 2 to 4 clears of wave 30, at least five seeds to wave 20, every seed to wave 11 or later, and at least six seeds to wave 12. Two of eight clear wave 30 (seeds 4 and 6). Seven reach wave 20. Seed 8 dies on wave 19. Waves 1–5 keep their roster and their 1.0 health scale, with spawn intervals 1.48, 1.33, 1.20, 1.12, and 1.06.
+The smoke campaign plays seeds 1–8 with a buyer that takes the Holy Water Flask, throws it when six or more enemies are up, takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and buys flask tiers only while the house is at least half health with 18 coins left over. The first tier is available from the wave-10 shop. A second tier waits for the wave-15 shop. The third waits for the shop after wave 20. It still takes the best gun upgrade it can afford. It buys a window survivor only when the house is between 12% and 20% after repairs, at most one window a shop, and never the third window before the wave-15 shop. On the current numbers seed 4 is in that band and buys one window at the wave-15, wave-20, and wave-25 shops. The buyer carries the SMG and the rifle, and takes the coil when wave 15 offers it. The rifle comes out for four enemies, two heavies, or two banshees, and the SMG comes back once two or fewer remain. A coffin bearer counts as two heavies. The band the smoke test locks is 2 to 4 clears of wave 30, at least five seeds to wave 20, every seed to wave 11 or later, and at least six seeds to wave 12. Two of eight clear wave 30 (seeds 1 and 2). All eight reach wave 20. Waves 1–5 keep their roster and their 1.0 health scale, with spawn intervals 1.48, 1.33, 1.20, 1.12, and 1.06.
 
 A survivor picks a target the same way every client does. Among enemies inside pistol range whose head is on screen, it shoots the one closest to the house (the smallest feet y). A tie goes to the body nearer that window. Aim spread uses the match's aim RNG, after the players have fired, so a snapshot reproduces it.

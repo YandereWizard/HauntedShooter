@@ -797,7 +797,13 @@ static func _armor_rating(sim: GameSimulation, enemy: EnemyState) -> float:
 
 
 static func _heavy(enemy: EnemyState) -> bool:
-	return enemy != null and (enemy.type_id == "heavy_zombie" or enemy.type_id == "coffin_bearer")
+	return enemy != null and (
+		enemy.type_id == "heavy_zombie"
+		or enemy.type_id == "coffin_bearer"
+		or enemy.type_id == "troll"
+		or enemy.type_id == "grave_brute"
+		or enemy.type_id == "grave_colossus"
+	)
 
 
 static func _same_hits(sim: GameSimulation, player: PlayerState, weapon_id: String) -> int:

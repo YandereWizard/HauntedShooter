@@ -22,6 +22,18 @@ const BANSHEE_PHASE_GAP := 4.4
 const BANSHEE_SLOW := 0.25
 const BANSHEE_SLOW_TIME := 2.0
 const COFFIN_SKELETONS := 3
+## Trolls knit back together after this many seconds without a hit.
+const TROLL_REGEN_DELAY := 2.2
+const TROLL_REGEN_RATE := 3.5
+## Crawlers scramble the last stretch of the hill.
+const CRAWLER_LUNGE_RANGE := 170.0
+const CRAWLER_LUNGE_SCALE := 1.45
+## A wounded ghoul sprints for a short burst.
+const GHOUL_FRENZY_TIME := 1.6
+const GHOUL_FRENZY_SCALE := 1.28
+## Shovel and slam hits chew defenses harder than a bite on the house.
+const BRUTE_DEFENSE_SCALE := 1.60
+const COLOSSUS_DEFENSE_SCALE := 1.45
 ## World pixels the banshee's hem sits above her shadow, before depth scale.
 const BANSHEE_LIFT := 34.0
 ## Muzzle-to-body distance where the shot is already there, so the defender
@@ -296,6 +308,7 @@ func tick(delta: float) -> void:
 	phase_time += delta
 	_spawn(delta)
 	_tick_banshees(delta)
+	_tick_roster(delta)
 	AbilityRules.tick_status(self, delta)
 	Specializations.tick(self, delta)
 	_move_enemies(delta)
@@ -774,7 +787,7 @@ func _move_enemies(delta: float) -> void:
 		var goal := _attack_goal(enemy, data)
 		var y_left := enemy.y - goal.y
 		var x_left := goal.x - enemy.x
-		var step := data.move_speed * _wave_speed_scale() * AbilityRules.move_scale(enemy) * delta
+		var step := data.move_speed * _roster_speed_scale(enemy, data) * _wave_speed_scale() * AbilityRules.move_scale(enemy) * delta
 		# Climb at full move_speed. Close the slot sideways over the same
 		# climb so reaching the house does not add a long detour, and so they
 		# are spread across the front when they get there.
@@ -816,13 +829,17 @@ func _enemy_attacks(delta: float) -> void:
 			# Every bite this frame lands on the gate. A hit that breaks it
 			# does not also reach the house; the crowd starts walking next tick.
 			if _gate_up():
-				_hurt_defense("gate", data.attack_damage, _gate_impact(enemy), enemy.type_id)
+				_hurt_defense("gate", _defense_hit(enemy, data), _gate_impact(enemy), enemy.type_id)
 			continue
 		var left := data.attack_damage
 		if _boards_up():
-			var soaked := minf(defense_hp("boards"), left)
+			var blow := _defense_hit(enemy, data)
+			var soaked := minf(defense_hp("boards"), blow)
 			_hurt_defense("boards", soaked, _impact_point(enemy, data), enemy.type_id)
-			left -= soaked
+			# A shovel or slam spends the swing on the boards. Leftover house
+			# damage still uses the authored bite, so a broken board does not
+			# turn a 14-damage brute into a 22-damage house hit.
+			left -= minf(left, soaked)
 		if left <= 0.0:
 			continue
 		house_hp -= left
@@ -1234,6 +1251,9 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 		return
 	var applied := minf(amount, enemy.hp)
 	enemy.hp -= applied
+	enemy.quiet_time = 0.0
+	if enemy.type_id == "ghoul" and enemy.hp > 0.0:
+		enemy.frenzy_left = GHOUL_FRENZY_TIME
 	var shooter := player_by_id(owner_id)
 	if shooter != null:
 		shooter.stat_damage += applied
@@ -1314,6 +1334,16 @@ func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
 			player.stat_kills_banshee += 1
 		"coffin_bearer":
 			player.stat_kills_coffin += 1
+		"troll":
+			player.stat_kills_troll += 1
+		"crawler":
+			player.stat_kills_crawler += 1
+		"ghoul":
+			player.stat_kills_ghoul += 1
+		"grave_brute":
+			player.stat_kills_brute += 1
+		"grave_colossus":
+			player.stat_kills_colossus += 1
 	if weapon_id != "":
 		player.stat_weapon_kills[weapon_id] = int(player.stat_weapon_kills.get(weapon_id, 0)) + 1
 	player.stat_streak += 1
@@ -1713,6 +1743,45 @@ func _arm_special(enemy: EnemyState) -> void:
 	# Stagger the first phase so a pack does not vanish on the same tick.
 	enemy.phase_left = 0.0
 	enemy.phase_gap = 1.5 + float(posmod(enemy.id, 5)) * 0.55
+
+
+func _roster_speed_scale(enemy: EnemyState, data: EnemyData) -> float:
+	if enemy.type_id == "crawler":
+		var goal := _attack_goal(enemy, data)
+		if enemy.y - goal.y <= CRAWLER_LUNGE_RANGE:
+			return CRAWLER_LUNGE_SCALE
+	if enemy.type_id == "ghoul" and enemy.frenzy_left > 0.0:
+		return GHOUL_FRENZY_SCALE
+	return 1.0
+
+
+func _defense_hit(enemy: EnemyState, data: EnemyData) -> float:
+	if enemy.type_id == "grave_brute":
+		return data.attack_damage * BRUTE_DEFENSE_SCALE
+	if enemy.type_id == "grave_colossus":
+		return data.attack_damage * COLOSSUS_DEFENSE_SCALE
+	return data.attack_damage
+
+
+func _enemy_health_cap(enemy: EnemyState) -> float:
+	var data: EnemyData = enemy_defs.get(enemy.type_id)
+	if data == null:
+		return enemy.hp
+	return data.max_health * _health_multiplier() * _wave_health_scale()
+
+
+func _tick_roster(delta: float) -> void:
+	for enemy in enemies:
+		if enemy.hp <= 0.0:
+			continue
+		enemy.quiet_time += delta
+		if enemy.frenzy_left > 0.0:
+			enemy.frenzy_left = maxf(enemy.frenzy_left - delta, 0.0)
+		if enemy.type_id != "troll" or enemy.quiet_time < TROLL_REGEN_DELAY:
+			continue
+		var cap := _enemy_health_cap(enemy)
+		if enemy.hp < cap:
+			enemy.hp = minf(cap, enemy.hp + TROLL_REGEN_RATE * delta)
 
 
 func _tick_banshees(delta: float) -> void:
