@@ -24,5 +24,9 @@ class_name AbilityUpgradeData
 @export var damage_mult: float = 0.0
 @export var knockback: float = 0.0
 @export var stun: float = 0.0
+## Added to the house-shield fraction per stack.
+@export var shield: float = 0.0
+## Added to the held-ward repair per stack.
+@export var repair: float = 0.0
 ## Subtracted from the charge cost per stack.
 @export var charge: int = 1

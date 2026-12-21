@@ -62,6 +62,7 @@ var ability_id: String = ""
 ## Kill-points toward the next cast. Heavies add two. Capped at the cost.
 var ability_charge: int = 0
 ## Seconds left on Spectral Rounds. Other abilities keep this at 0.
+## Holy Prayer's ward lives on the house, not on this timer.
 var ability_left: float = 0.0
 ## Ability upgrade id -> stacks. Kept per ability when the player switches.
 var ability_ranks: Dictionary = {}

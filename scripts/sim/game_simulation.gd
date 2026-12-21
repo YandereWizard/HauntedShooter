@@ -68,8 +68,15 @@ var pick_time: float = 0.0
 var purchase_log: Array[String] = []
 var flasks: Array = []
 var salts: Array = []
-var flares: Array = []
 var splashes: Array = []
+## Temporary Holy Prayer absorb. Shared by the house, snapshotted for co-op.
+var house_shield: float = 0.0
+var house_shield_max: float = 0.0
+var house_shield_left: float = 0.0
+var house_shield_duration: float = 0.0
+var house_shield_slow: float = 0.0
+var house_shield_stun: float = 0.0
+var house_shield_repair: float = 0.0
 var next_effect_id: int = 1
 ## Menu pause. While set, combat and the shop countdown both hold still.
 var menu_hold: bool = false
@@ -159,6 +166,7 @@ func setup(
 	phase_time = 0.0
 	wave_index = 0
 	house_hp = config.house_max_hp
+	clear_house_shield(false)
 	kills = 0
 	wave_size = 0
 	wave_killed = 0
@@ -185,7 +193,6 @@ func setup(
 	menu_hold = false
 	flasks = []
 	salts = []
-	flares = []
 	splashes = []
 	next_effect_id = 1
 	TeslaGun.reset(self)
@@ -230,6 +237,20 @@ func house_max() -> float:
 	for player in players:
 		bonus += _stat_sum(player, UpgradeData.Stat.MAX_HP)
 	return config.house_max_hp + bonus
+
+
+func house_shield_on() -> bool:
+	return house_shield > 0.05 and house_shield_left > 0.0
+
+
+func clear_house_shield(_held: bool = false) -> void:
+	house_shield = 0.0
+	house_shield_max = 0.0
+	house_shield_left = 0.0
+	house_shield_duration = 0.0
+	house_shield_slow = 0.0
+	house_shield_stun = 0.0
+	house_shield_repair = 0.0
 
 func set_menu_hold(held: bool) -> void:
 	menu_hold = held
@@ -523,6 +544,13 @@ func snapshot() -> Dictionary:
 		"phase_time": phase_time,
 		"wave_index": wave_index,
 		"house_hp": house_hp,
+		"house_shield": house_shield,
+		"house_shield_max": house_shield_max,
+		"house_shield_left": house_shield_left,
+		"house_shield_duration": house_shield_duration,
+		"house_shield_slow": house_shield_slow,
+		"house_shield_stun": house_shield_stun,
+		"house_shield_repair": house_shield_repair,
 		"kills": kills,
 		"wave_size": wave_size,
 		"wave_killed": wave_killed,
@@ -548,7 +576,6 @@ func snapshot() -> Dictionary:
 		"next_effect_id": next_effect_id,
 		"flasks": AbilityRules._copy_rows(flasks),
 		"salts": AbilityRules._copy_rows(salts),
-		"flares": AbilityRules._copy_rows(flares),
 		"splashes": AbilityRules._copy_rows(splashes),
 		"defenses": _defense_rows(),
 		"survivors": _survivor_rows(),
@@ -566,6 +593,13 @@ func apply_snapshot(data: Dictionary) -> void:
 	phase_time = float(data["phase_time"])
 	wave_index = int(data["wave_index"])
 	house_hp = float(data["house_hp"])
+	house_shield = float(data.get("house_shield", 0.0))
+	house_shield_max = float(data.get("house_shield_max", 0.0))
+	house_shield_left = float(data.get("house_shield_left", 0.0))
+	house_shield_duration = float(data.get("house_shield_duration", 0.0))
+	house_shield_slow = float(data.get("house_shield_slow", 0.0))
+	house_shield_stun = float(data.get("house_shield_stun", 0.0))
+	house_shield_repair = float(data.get("house_shield_repair", 0.0))
 	kills = int(data["kills"])
 	wave_size = int(data["wave_size"])
 	wave_killed = int(data["wave_killed"])
@@ -840,6 +874,9 @@ func _enemy_attacks(delta: float) -> void:
 			# damage still uses the authored bite, so a broken board does not
 			# turn a 14-damage brute into a 22-damage house hit.
 			left -= minf(left, soaked)
+		if left <= 0.0:
+			continue
+		left = AbilityRules.absorb_house_hit(self, enemy, left)
 		if left <= 0.0:
 			continue
 		house_hp -= left

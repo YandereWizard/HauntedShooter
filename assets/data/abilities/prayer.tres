@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_data.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "prayer"
+display_name = "Holy Prayer"
+short_name = "Prayer"
+blurb = "A sacred ward around the house. Incoming bites spend the golden shield before they touch house health."
+charge_cost = 16
+duration = 9.0
+shield = 0.12
+sound = "ability_prayer"

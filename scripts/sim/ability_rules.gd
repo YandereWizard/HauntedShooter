@@ -8,6 +8,7 @@ const PICK_TIMEOUT := 20.0
 const DEFAULT_ID := "flask"
 const SALT_AHEAD := 168.0
 const MIN_CHARGE := 8
+const SHIELD_SLOW_TIME := 1.4
 
 static func charge_value(type_id: String) -> int:
 	if type_id == "grave_colossus":
@@ -50,6 +51,8 @@ static func stats_for(sim: GameSimulation, player: PlayerState) -> Dictionary:
 	var bonus_mult := 0.0
 	var bonus_knock := 0.0
 	var bonus_stun := 0.0
+	var bonus_shield := 0.0
+	var bonus_repair := 0.0
 	var cost := data.charge_cost
 	var pierce := data.pierce
 	if up != null and stacks > 0:
@@ -62,6 +65,8 @@ static func stats_for(sim: GameSimulation, player: PlayerState) -> Dictionary:
 		bonus_mult = up.damage_mult * float(stacks)
 		bonus_knock = up.knockback * float(stacks)
 		bonus_stun = up.stun * float(stacks)
+		bonus_shield = up.shield * float(stacks)
+		bonus_repair = up.repair * float(stacks)
 		cost -= up.charge * stacks
 		pierce += up.pierce * stacks
 		if stacks >= up.max_stacks:
@@ -83,6 +88,8 @@ static func stats_for(sim: GameSimulation, player: PlayerState) -> Dictionary:
 		"mult": data.damage_mult + bonus_mult,
 		"knock": data.knockback + bonus_knock,
 		"stun": data.stun + bonus_stun,
+		"shield": clampf(data.shield + bonus_shield, 0.0, 0.45),
+		"repair": data.repair + bonus_repair,
 		"flight": data.flight,
 		"arc": data.arc,
 		"stacks": stacks,
@@ -135,8 +142,8 @@ static func cast(sim: GameSimulation, player: PlayerState) -> bool:
 			_lay_salt(sim, player, stats)
 		"spectral":
 			_open_spectral(sim, player, stats)
-		"lantern":
-			_flare(sim, player, stats)
+		"prayer":
+			_pray(sim, player, stats)
 		_:
 			player.ability_charge += cost
 			return false
@@ -175,8 +182,13 @@ static func auto_cast(sim: GameSimulation, player: PlayerState) -> bool:
 		if origin.distance_to(_body_point(sim, enemy)) <= reach:
 			in_reach += 1
 	var ok := alive >= 6
-	if player.ability_id == "lantern":
-		ok = in_reach >= 1
+	if player.ability_id == "prayer":
+		var biting := 0
+		for enemy in sim.enemies:
+			if enemy.hp > 0.0 and enemy.attacking:
+				biting += 1
+		var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
+		ok = not sim.house_shield_on() and (biting >= 1 or ratio < 0.68)
 	elif player.ability_id == "salt":
 		ok = below >= 2
 	if not ok:
@@ -223,12 +235,7 @@ static func tick_effects(sim: GameSimulation, delta: float) -> void:
 			player.ability_left = maxf(player.ability_left - delta, 0.0)
 	_tick_flasks(sim, delta)
 	_tick_salts(sim, delta)
-	var flares: Array = []
-	for flare in sim.flares:
-		flare["time_left"] = float(flare["time_left"]) - delta
-		if float(flare["time_left"]) > 0.0:
-			flares.append(flare)
-	sim.flares = flares
+	_tick_shield(sim, delta)
 	var splashes: Array = []
 	for splash in sim.splashes:
 		splash["time_left"] = float(splash["time_left"]) - delta
@@ -240,8 +247,8 @@ static func tick_effects(sim: GameSimulation, delta: float) -> void:
 static func clear_effects(sim: GameSimulation) -> void:
 	sim.flasks.clear()
 	sim.salts.clear()
-	sim.flares.clear()
 	sim.splashes.clear()
+	sim.clear_house_shield(false)
 	for player in sim.players:
 		player.ability_left = 0.0
 
@@ -252,8 +259,14 @@ static func effect_snapshot(sim: GameSimulation) -> Dictionary:
 		"pick_time": sim.pick_time,
 		"flasks": _copy_rows(sim.flasks),
 		"salts": _copy_rows(sim.salts),
-		"flares": _copy_rows(sim.flares),
 		"splashes": _copy_rows(sim.splashes),
+		"house_shield": sim.house_shield,
+		"house_shield_max": sim.house_shield_max,
+		"house_shield_left": sim.house_shield_left,
+		"house_shield_duration": sim.house_shield_duration,
+		"house_shield_slow": sim.house_shield_slow,
+		"house_shield_stun": sim.house_shield_stun,
+		"house_shield_repair": sim.house_shield_repair,
 	}
 
 
@@ -262,8 +275,14 @@ static func apply_effects(sim: GameSimulation, data: Dictionary) -> void:
 	sim.pick_time = float(data.get("pick_time", 0.0))
 	sim.flasks = _copy_rows(data.get("flasks", []))
 	sim.salts = _copy_rows(data.get("salts", []))
-	sim.flares = _copy_rows(data.get("flares", []))
 	sim.splashes = _copy_rows(data.get("splashes", []))
+	sim.house_shield = float(data.get("house_shield", 0.0))
+	sim.house_shield_max = float(data.get("house_shield_max", 0.0))
+	sim.house_shield_left = float(data.get("house_shield_left", 0.0))
+	sim.house_shield_duration = float(data.get("house_shield_duration", 0.0))
+	sim.house_shield_slow = float(data.get("house_shield_slow", 0.0))
+	sim.house_shield_stun = float(data.get("house_shield_stun", 0.0))
+	sim.house_shield_repair = float(data.get("house_shield_repair", 0.0))
 
 
 static func _throw_flask(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
@@ -314,30 +333,77 @@ static func _open_spectral(sim: GameSimulation, player: PlayerState, stats: Dict
 		player.ammo = sim.magazine_size(player, weapon)
 
 
-static func _flare(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
-	var origin := Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.35)
-	var radius := float(stats["radius"])
-	var stun := float(stats["stun"])
-	var knock := float(stats["knock"])
-	for enemy in sim.enemies:
-		if enemy.hp <= 0.0:
-			continue
-		if origin.distance_to(_body_point(sim, enemy)) > radius:
-			continue
-		enemy.stun_left = maxf(enemy.stun_left, stun)
-		enemy.y = minf(enemy.y + knock, sim.config.spawn_y - 8.0)
-		enemy.attacking = false
-		enemy.attack_timer = 0.0
-		enemy.swing = 0.0
-	sim.flares.append({
-		"id": _next_id(sim),
-		"owner_id": player.id,
-		"x": origin.x,
-		"y": origin.y,
-		"radius": radius,
-		"time_left": 0.4,
-		"duration": 0.4,
+static func _pray(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
+	var amount := sim.house_max() * float(stats.get("shield", 0.0))
+	var duration := maxf(float(stats.get("duration", 0.0)), 0.2)
+	sim.house_shield = maxf(sim.house_shield, amount)
+	sim.house_shield_max = maxf(sim.house_shield_max, amount)
+	sim.house_shield_left = duration
+	sim.house_shield_duration = duration
+	sim.house_shield_slow = maxf(sim.house_shield_slow, float(stats.get("slow", 0.0)))
+	sim.house_shield_stun = maxf(sim.house_shield_stun, float(stats.get("stun", 0.0)))
+	sim.house_shield_repair = maxf(sim.house_shield_repair, float(stats.get("repair", 0.0)))
+	sim.events.append({
+		"kind": "house_shield",
+		"player_id": player.id,
+		"amount": sim.house_shield,
+		"duration": duration,
+		"pos": Vector2(sim.config.mansion_center_x, sim.config.mansion_bottom_y - 80.0),
 	})
+
+
+static func absorb_house_hit(sim: GameSimulation, enemy: EnemyState, amount: float) -> float:
+	if amount <= 0.0 or not sim.house_shield_on():
+		return amount
+	var soaked := minf(sim.house_shield, amount)
+	sim.house_shield -= soaked
+	var left := amount - soaked
+	if soaked > 0.0:
+		if enemy != null:
+			if sim.house_shield_stun > 0.0:
+				enemy.stun_left = maxf(enemy.stun_left, sim.house_shield_stun)
+				enemy.attacking = false
+				enemy.swing = 0.0
+			if sim.house_shield_slow > 0.0:
+				_apply_slow(enemy, sim.house_shield_slow, SHIELD_SLOW_TIME)
+		sim.events.append({
+			"kind": "house_shield_hit",
+			"damage": soaked,
+			"enemy_id": enemy.id if enemy != null else -1,
+			"pos": Vector2(enemy.x, enemy.y) if enemy != null else Vector2(sim.config.mansion_center_x, sim.config.attack_line_y),
+		})
+	if sim.house_shield <= 0.05:
+		sim.clear_house_shield(false)
+		sim.events.append({
+			"kind": "house_shield_break",
+			"pos": Vector2(sim.config.mansion_center_x, sim.config.mansion_bottom_y - 80.0),
+		})
+	return left
+
+
+static func _tick_shield(sim: GameSimulation, delta: float) -> void:
+	if sim.house_shield_left <= 0.0:
+		if sim.house_shield > 0.0:
+			sim.clear_house_shield(false)
+		return
+	sim.house_shield_left = maxf(sim.house_shield_left - delta, 0.0)
+	if sim.house_shield_left > 0.0:
+		return
+	var held := sim.house_shield > 0.05
+	var repair := sim.house_shield_repair
+	sim.clear_house_shield(held)
+	if held and repair > 0.0:
+		sim.house_hp = minf(sim.house_hp + repair, sim.house_max())
+		sim.events.append({
+			"kind": "house_shield_held",
+			"repair": repair,
+			"pos": Vector2(sim.config.mansion_center_x, sim.config.mansion_bottom_y - 80.0),
+		})
+	else:
+		sim.events.append({
+			"kind": "house_shield_break",
+			"pos": Vector2(sim.config.mansion_center_x, sim.config.mansion_bottom_y - 80.0),
+		})
 
 
 static func _tick_flasks(sim: GameSimulation, delta: float) -> void:

@@ -15,7 +15,7 @@ var swing: float = 0.0
 ## Seconds of holy-water slow left, and the fraction of speed removed.
 var slow_left: float = 0.0
 var slow_amount: float = 0.0
-## Seconds a lantern flare keeps this enemy from moving or biting.
+## Seconds a stun keeps this enemy from moving or biting.
 var stun_left: float = 0.0
 ## Banshee phase. While [member phase_left] is above zero she cannot be shot.
 var phase_left: float = 0.0

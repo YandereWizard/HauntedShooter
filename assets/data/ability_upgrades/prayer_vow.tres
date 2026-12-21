@@ -4,13 +4,15 @@
 
 [resource]
 script = ExtResource("1_up")
-id = "lantern_oil"
-ability_id = "lantern"
-display_name = "Brighter Oil"
-effect_text = "+24 radius, +0.1s stun, +8 knockback, and 1 fewer kill to charge."
+id = "prayer_vow"
+ability_id = "prayer"
+display_name = "Sacred Vow"
+effect_text = "+3% house shield, +0.7s, radiant recoil, 6 house repair if the ward holds, and 1 fewer kill to charge."
 max_stacks = 3
 price = 26
-radius = 24.0
-stun = 0.1
-knockback = 8.0
+duration = 0.7
+slow = 0.12
+stun = 0.12
+shield = 0.03
+repair = 6.0
 charge = 1

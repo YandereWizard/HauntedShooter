@@ -21,8 +21,8 @@ func _draw() -> void:
 			_salt(center)
 		"spectral":
 			_ghost(center)
-		"lantern":
-			_lantern(center)
+		"prayer":
+			_prayer(center)
 		_:
 			_flask(center)
 
@@ -53,10 +53,16 @@ func _ghost(center: Vector2) -> void:
 	draw_arc(center, 20.0, -0.6, 2.4, 18, Color("7EC8F0"), 3.0, true)
 
 
-func _lantern(center: Vector2) -> void:
-	draw_rect(Rect2(center + Vector2(-12, -6), Vector2(24, 22)), Color("F0A030"))
-	draw_rect(Rect2(center + Vector2(-14, -10), Vector2(28, 6)), Color("5C4030"))
-	draw_rect(Rect2(center + Vector2(-4, -18), Vector2(8, 8)), Color("E7C48A"))
-	draw_line(center + Vector2(-22, -16), center + Vector2(-10, -4), Color("FFE08A"), 3.0, true)
-	draw_line(center + Vector2(22, -16), center + Vector2(10, -4), Color("FFE08A"), 3.0, true)
-	draw_line(center + Vector2(0, 20), center + Vector2(0, 10), Color("FFE08A"), 3.0, true)
+func _prayer(center: Vector2) -> void:
+	draw_arc(center, 22.0, 0.0, TAU, 28, Color("F0D48A"), 3.0, true)
+	draw_arc(center, 16.0, 0.0, TAU, 24, Color("FFE9A8"), 2.0, true)
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(0, -18),
+		center + Vector2(14, -4),
+		center + Vector2(10, 16),
+		center + Vector2(-10, 16),
+		center + Vector2(-14, -4),
+	]), Color("F6E7C8"))
+	draw_line(center + Vector2(0, -10), center + Vector2(0, 12), Color("C9A227"), 3.0, true)
+	draw_line(center + Vector2(-8, -1), center + Vector2(8, -1), Color("C9A227"), 3.0, true)
+	draw_circle(center + Vector2(0, -18), 3.2, Color("FFF6D0"))
