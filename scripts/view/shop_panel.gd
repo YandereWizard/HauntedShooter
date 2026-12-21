@@ -255,7 +255,7 @@ func _fill_abilities(player: PlayerState) -> void:
 	var note := _label("Switching clears the meter. Ranks you already bought stay on each ability.", 18, Color("6B4A28"))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	others.add_child(note)
-	for id in ["flask", "salt", "spectral", "lantern"]:
+	for id in ["flask", "salt", "spectral", "prayer"]:
 		if id == player.ability_id:
 			continue
 		var data: AbilityData = _sim.abilities.get(id)

@@ -361,7 +361,7 @@ func _check_content(db: ContentDB) -> String:
 		return "a regular zombie takes %d shots at level 1, wanted 2-3" % shots
 	if db.upgrades.size() < 8:
 		return "expected at least 8 character upgrades, found %d" % db.upgrades.size()
-	for id in ["flask", "salt", "spectral", "lantern"]:
+	for id in ["flask", "salt", "spectral", "prayer"]:
 		if not db.abilities.has(id):
 			return "missing ability %s" % id
 	if db.ability_upgrades.size() < 4:
@@ -1760,56 +1760,139 @@ func _check_abilities(db: ContentDB) -> String:
 	lamp.setup(db.config, db.enemies, db.weapons, db.waves, 2, 1, {}, db.progression, {}, {}, db.abilities, db.ability_upgrades)
 	lamp.phase = GameSimulation.Phase.COMBAT
 	var caster := lamp.players[0]
-	caster.ability_id = "lantern"
+	caster.ability_id = "prayer"
 	caster.ability_charge = AbilityRules.charge_cost(lamp, caster)
-	var near := EnemyState.new()
-	near.id = 5
-	near.type_id = "regular_zombie"
-	near.hp = 40.0
-	near.x = caster.x
-	# Base radius is 300, short of the step line (~370px from the lantern).
-	near.y = lamp.config.player_feet_y - lamp.config.player_height * 0.35 + 160.0
-	near.attacking = true
-	near.attack_timer = 0.2
-	near.slot_x = near.x
-	var far := EnemyState.new()
-	far.id = 6
-	far.type_id = "regular_zombie"
-	far.hp = 40.0
-	far.x = caster.x
-	far.y = lamp.config.spawn_y
-	far.slot_x = far.x
-	lamp.enemies = [near, far]
-	var near_y := near.y
+	lamp.house_hp = lamp.house_max()
 	if not lamp.command_cast(caster.id):
-		return "the lantern did not flare"
-	if near.stun_left < 0.9 or near.y <= near_y + 40.0 or near.attacking:
-		return "the lantern did not stun and knock the porch enemy back"
-	if far.stun_left > 0.0:
-		return "the lantern stunned an enemy at the bottom of the hill"
+		return "holy prayer did not raise the ward"
+	var want_shield := lamp.house_max() * 0.12
+	if absf(lamp.house_shield - want_shield) > 0.2 or lamp.house_shield_left < 8.8:
+		return "holy prayer shield %.1f / %.2fs, wanted %.1f / 9.0s" % [lamp.house_shield, lamp.house_shield_left, want_shield]
+	var bite := EnemyState.new()
+	bite.id = 5
+	bite.type_id = "regular_zombie"
+	bite.hp = 40.0
+	bite.x = lamp.config.mansion_center_x
+	bite.y = lamp.config.attack_line_y + 8.0
+	bite.attacking = true
+	bite.attack_timer = 0.0
+	bite.slot_x = bite.x
+	lamp.enemies = [bite]
+	var hp_before := lamp.house_hp
+	var shield_before := lamp.house_shield
+	lamp.tick(STEP)
+	if lamp.house_hp < hp_before - 0.01:
+		return "the ward let a bite through while shield remained"
+	if lamp.house_shield > shield_before - 7.5:
+		return "the ward did not absorb the house bite"
+	var snap := lamp.snapshot()
+	if absf(float(snap.get("house_shield", 0.0)) - lamp.house_shield) > 0.05:
+		return "snapshot dropped the house shield amount"
+	if absf(float(snap.get("house_shield_left", 0.0)) - lamp.house_shield_left) > 0.05:
+		return "snapshot dropped the house shield duration"
+	lamp.house_shield = 0.0
+	lamp.house_shield_left = 0.0
+	lamp.apply_snapshot(snap)
+	caster = lamp.players[0]
+	if absf(lamp.house_shield - float(snap["house_shield"])) > 0.05:
+		return "snapshot restore lost the house shield"
+	if absf(lamp.house_shield_left - float(snap["house_shield_left"])) > 0.05:
+		return "snapshot restore lost the shield timer"
+	lamp.enemies = [_prayer_anchor(lamp, 6)]
+	var expire := 0
+	while (lamp.house_shield > 0.05 or lamp.house_shield_left > 0.0) and expire < 700:
+		lamp.tick(STEP)
+		expire += 1
+	if lamp.house_shield_on() or lamp.house_shield > 0.05 or lamp.house_shield_left > 0.0:
+		return "the ward did not expire and clear"
 	caster.coins = 200
 	lamp.phase = GameSimulation.Phase.SHOP
-	if not lamp.command_buy_ability(caster.id, "lantern_oil"):
-		return "the lantern upgrade did not buy"
+	if not lamp.command_buy_ability(caster.id, "prayer_vow"):
+		return "the prayer upgrade did not buy"
 	var upgraded: Dictionary = AbilityRules.stats_for(lamp, caster)
-	if int(upgraded["cost"]) != 15 or float(upgraded["radius"]) < 320.0:
-		return "tier 1 did not cut the charge cost and grow the radius"
+	if int(upgraded["cost"]) != 15 or float(upgraded["shield"]) < 0.149 or float(upgraded["duration"]) < 9.6:
+		return "tier 1 did not cut the charge cost and grow the ward"
+	if float(upgraded["slow"]) < 0.11 or float(upgraded["repair"]) < 5.5:
+		return "tier 1 did not add recoil and held repair"
+	lamp.phase = GameSimulation.Phase.COMBAT
+	lamp.house_hp = lamp.house_max() - 20.0
+	caster.ability_charge = AbilityRules.charge_cost(lamp, caster)
+	if not lamp.command_cast(caster.id):
+		return "the upgraded prayer did not cast"
+	var recoil := EnemyState.new()
+	recoil.id = 7
+	recoil.type_id = "regular_zombie"
+	recoil.hp = 40.0
+	recoil.x = lamp.config.mansion_center_x + 20.0
+	recoil.y = lamp.config.attack_line_y + 8.0
+	recoil.attacking = true
+	recoil.attack_timer = 0.0
+	recoil.slot_x = recoil.x
+	lamp.enemies = [recoil]
+	lamp.tick(STEP)
+	if recoil.slow_left < 1.0 or recoil.stun_left < 0.1:
+		return "radiant recoil did not slow and stun the attacker"
+	lamp.enemies = [_prayer_anchor(lamp, 9)]
+	var held_hp := lamp.house_hp
+	expire = 0
+	while (lamp.house_shield > 0.05 or lamp.house_shield_left > 0.0) and expire < 800:
+		lamp.tick(STEP)
+		expire += 1
+	if lamp.house_hp < held_hp + 5.5:
+		return "a held ward did not repair the house"
+	lamp.phase = GameSimulation.Phase.COMBAT
+	lamp.house_hp = lamp.house_max()
+	caster.ability_charge = AbilityRules.charge_cost(lamp, caster)
+	if not lamp.command_cast(caster.id):
+		return "could not recast prayer for the break check"
+	lamp.house_shield = 5.0
+	var breaker := EnemyState.new()
+	breaker.id = 8
+	breaker.type_id = "regular_zombie"
+	breaker.hp = 40.0
+	breaker.x = lamp.config.mansion_center_x
+	breaker.y = lamp.config.attack_line_y + 8.0
+	breaker.attacking = true
+	breaker.attack_timer = 0.0
+	breaker.slot_x = breaker.x
+	lamp.enemies = [breaker]
+	var break_hp := lamp.house_hp
+	lamp.tick(STEP)
+	if lamp.house_shield_on():
+		return "a leftover bite did not break the ward"
+	if lamp.house_hp > break_hp - 2.5:
+		return "damage past the broken ward did not reach the house"
 	var spent := caster.coins
+	lamp.phase = GameSimulation.Phase.SHOP
 	if not lamp.command_switch_ability(caster.id, "flask"):
 		return "switching abilities failed"
 	if caster.ability_id != "flask" or caster.ability_charge != 0:
 		return "a switch did not equip the flask and clear the meter"
-	if int(caster.ability_ranks.get("lantern_oil", 0)) != 1:
-		return "switching wiped the lantern tiers"
+	if int(caster.ability_ranks.get("prayer_vow", 0)) != 1:
+		return "switching wiped the prayer tiers"
 	if caster.coins != spent - AbilityRules.SWITCH_COST:
 		return "switching did not cost %d coins" % AbilityRules.SWITCH_COST
 	lamp.phase = GameSimulation.Phase.SHOP
-	caster.ability_id = "lantern"
-	if not lamp.command_buy_ability(caster.id, "lantern_oil"):
-		return "could not buy the kept lantern tier"
-	if int(caster.ability_ranks.get("lantern_oil", 0)) != 2:
+	caster.ability_id = "prayer"
+	if not lamp.command_buy_ability(caster.id, "prayer_vow"):
+		return "could not buy the kept prayer tier"
+	if int(caster.ability_ranks.get("prayer_vow", 0)) != 2:
 		return "kept tiers did not continue from where they were"
 	return ""
+
+
+func _prayer_anchor(sim: GameSimulation, enemy_id: int) -> EnemyState:
+	var foe := EnemyState.new()
+	foe.id = enemy_id
+	foe.type_id = "regular_zombie"
+	foe.hp = 400.0
+	foe.x = sim.config.mansion_center_x
+	foe.y = sim.config.spawn_y - 12.0
+	foe.attacking = false
+	foe.attack_timer = 9.0
+	foe.stun_left = 999.0
+	foe.slot_x = foe.x
+	return foe
 
 
 func _check_accuracy(db: ContentDB) -> String:

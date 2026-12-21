@@ -1,7 +1,10 @@
 extends CanvasLayer
 
 var _house_bar: ProgressBar
+var _shield_bar: ProgressBar
+var _shield_meter: ProgressBar
 var _house_label: Label
+var _shield_label: Label
 var _ammo_label: Label
 var _reload_bar: ProgressBar
 var _reload_label: Label
@@ -112,6 +115,19 @@ func refresh(sim: GameSimulation) -> void:
 	elif ratio <= 0.6:
 		hp_color = Color("E0A03A")
 	_paint_bar(_house_bar, hp_color)
+	var shielded := sim.house_shield_on()
+	if _shield_bar != null:
+		_shield_bar.visible = shielded
+		_shield_bar.max_value = max_hp
+		_shield_bar.value = minf(sim.house_hp + sim.house_shield, max_hp) if shielded else 0.0
+	if _shield_meter != null:
+		_shield_meter.visible = shielded
+		_shield_meter.max_value = maxf(sim.house_shield_max, 1.0)
+		_shield_meter.value = sim.house_shield if shielded else 0.0
+	if _shield_label != null:
+		_shield_label.visible = shielded
+		if shielded:
+			_shield_label.text = "Shield  %d    %.1fs" % [int(round(sim.house_shield)), sim.house_shield_left]
 
 	var wave_count := maxi(sim.waves.size(), 1)
 	var shown_wave := mini(sim.wave_index + 1, wave_count)
@@ -225,16 +241,37 @@ func _build_top_bar() -> void:
 	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	left.offset_left = 16.0
 	left.offset_top = 8.0
-	left.offset_right = 280.0
-	left.offset_bottom = 280.0
+	left.offset_right = 340.0
+	left.offset_bottom = 300.0
 	left.add_theme_constant_override("separation", 2)
 	add_child(left)
 	_house_label = _label("House", 24)
 	left.add_child(_house_label)
+	var house_wrap := Control.new()
+	house_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	house_wrap.custom_minimum_size = Vector2(220, 14)
+	left.add_child(house_wrap)
 	_house_bar = _bar(Color("3EBE4A"))
-	_house_bar.custom_minimum_size = Vector2(196, 10)
+	_house_bar.custom_minimum_size = Vector2(220, 12)
+	_house_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_house_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(_house_bar)
+	house_wrap.add_child(_house_bar)
+	_shield_bar = _bar(Color("F0D060"))
+	_shield_bar.custom_minimum_size = Vector2(220, 12)
+	_shield_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shield_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_bar.visible = false
+	_paint_bar(_shield_bar, Color(0.96, 0.82, 0.32, 0.55), Color(0, 0, 0, 0), Color(1.0, 0.9, 0.45, 0.0), 0)
+	house_wrap.add_child(_shield_bar)
+	_shield_meter = _bar(Color("F0D060"))
+	_shield_meter.custom_minimum_size = Vector2(220, 8)
+	_shield_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_meter.visible = false
+	_paint_bar(_shield_meter, Color("F0D060"), Color(0.22, 0.16, 0.08, 0.82), Color(1.0, 0.9, 0.5, 0.9), 1)
+	left.add_child(_shield_meter)
+	_shield_label = _label("", 18, Color("F6E08A"))
+	_shield_label.visible = false
+	left.add_child(_shield_label)
 	_ammo_label = _label("8 / 8", 20)
 	_ammo_label.add_theme_color_override("font_color", Color("F0D48A"))
 	left.add_child(_ammo_label)

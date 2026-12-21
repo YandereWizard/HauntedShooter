@@ -122,7 +122,7 @@ func _build() -> void:
 func _fill(player: PlayerState) -> void:
 	for child in _row.get_children():
 		child.queue_free()
-	var ids := ["flask", "salt", "spectral", "lantern"]
+	var ids := ["flask", "salt", "spectral", "prayer"]
 	for id in ids:
 		var data: AbilityData = _sim.abilities.get(id)
 		if data == null:

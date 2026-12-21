@@ -22,6 +22,10 @@ class_name AbilityData
 @export var damage_mult: float = 1.0
 @export var knockback: float = 0.0
 @export var stun: float = 0.0
+## Fraction of house max HP granted as a temporary absorb shield.
+@export var shield: float = 0.0
+## House HP restored if the ward expires with shield still remaining.
+@export var repair: float = 0.0
 @export var flight: float = 0.5
 @export var arc: float = 90.0
 @export var sound: String = ""

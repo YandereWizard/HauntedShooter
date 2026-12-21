@@ -47,11 +47,11 @@ const _ABILITY_SUMMARY := {
 	"flask": "A splash that slows the crowd",
 	"salt": "A barrier the horde cannot cross",
 	"spectral": "Ghost rounds that pierce",
-	"lantern": "A pulse that stuns nearby foes",
+	"prayer": "A ward that shields the house",
 }
 const _ABILITY_TRACK := {
 	"flask_brew": "The splash reaches farther",
-	"lantern_oil": "The flare reaches farther",
+	"prayer_vow": "The ward holds longer and hits back",
 	"salt_ward": "The salt line lasts longer",
 	"spectral_rite": "Ghost rounds last longer",
 }
@@ -636,8 +636,8 @@ static func _ability_rows(ability_id: String, before: Dictionary, after: Diction
 			keys = ["cost", "duration", "width", "dps"]
 		"spectral":
 			keys = ["cost", "duration", "mult", "pierce"]
-		"lantern":
-			keys = ["cost", "radius", "stun", "knock"]
+		"prayer":
+			keys = ["cost", "shield", "duration", "slow", "stun", "repair"]
 		_:
 			keys = ["cost", "damage", "radius", "duration"]
 	for key in keys:
@@ -647,13 +647,13 @@ static func _ability_rows(ability_id: String, before: Dictionary, after: Diction
 		var suffix := _ability_suffix(key)
 		var decimals := _ability_decimals(key)
 		var b := float(before[key])
-		if key == "slow":
+		if key == "slow" or key == "shield":
 			b *= 100.0
 		if not paired or not after.has(key):
-			lines.append(_now(label, b, suffix, decimals, key == "slow" or key == "damage" or key == "radius" or key == "width" or key == "knock"))
+			lines.append(_now(label, b, suffix, decimals, key == "slow" or key == "shield" or key == "damage" or key == "radius" or key == "width" or key == "knock" or key == "repair"))
 			continue
 		var a := float(after[key])
-		if key == "slow":
+		if key == "slow" or key == "shield":
 			a *= 100.0
 		_push_pair(lines, label, b, a, suffix, decimals, key != "duration" and key != "stun" and key != "mult", true)
 	return lines
@@ -683,6 +683,10 @@ static func _ability_label(key: String) -> String:
 			return "Stun"
 		"knock":
 			return "Knockback"
+		"shield":
+			return "Shield"
+		"repair":
+			return "Repair"
 		_:
 			return key
 
@@ -691,7 +695,7 @@ static func _ability_suffix(key: String) -> String:
 	match key:
 		"cost":
 			return " kills"
-		"slow":
+		"slow", "shield":
 			return "%"
 		"duration", "stun":
 			return "s"
@@ -707,7 +711,7 @@ static func _ability_decimals(key: String) -> int:
 	match key:
 		"duration", "stun", "mult":
 			return 2
-		"slow", "dps":
+		"slow", "shield", "dps", "repair":
 			return 0
 		_:
 			return 0

@@ -656,7 +656,7 @@ func _check_ability_pick(sessions: Array, host: CoopSession, ada: CoopSession, b
 		return "one ready player closed the ability picker"
 	host.sim.command_pick(host.local_slot, "flask")
 	host.sim.command_pick_ready(host.local_slot)
-	bo.send_ability("pick", "lantern")
+	bo.send_ability("pick", "prayer")
 	bo.send_ability("ready", "")
 	if not _until(sessions, func() -> bool:
 		return host.sim.phase != GameSimulation.Phase.PICK and int(ada.latest_snapshot.get("phase", int(GameSimulation.Phase.PICK))) != GameSimulation.Phase.PICK
@@ -677,39 +677,26 @@ func _check_ability_cast(sessions: Array, host: CoopSession, ada: CoopSession) -
 	var ada_player := host.sim.player_by_id(ada.local_slot)
 	if ada_player == null:
 		return "Ada was missing for the ability cast"
-	ada_player.ability_id = "lantern"
+	ada_player.ability_id = "prayer"
 	ada_player.ability_charge = AbilityRules.charge_cost(host.sim, ada_player)
 	ada_player.ability_left = 0.0
-	var foe := EnemyState.new()
-	foe.id = 91
-	foe.type_id = "regular_zombie"
-	foe.x = ada_player.x
-	foe.y = host.sim.config.player_feet_y - host.sim.config.player_height * 0.35 + 150.0
-	foe.hp = 80.0
-	foe.attacking = true
-	foe.attack_timer = 4.0
-	foe.slot_x = foe.x
-	host.sim.enemies = [foe]
-	var y_before := foe.y
+	host.sim.house_hp = host.sim.house_max()
+	host.sim.clear_house_shield()
 	ada.send_ability("cast", "")
 	if not _until(sessions, func() -> bool:
 		var row := _player_row(ada.latest_snapshot, ada.local_slot)
-		return int(row.get("ability_charge", -1)) == 0 and not (ada.latest_snapshot.get("flares", []) as Array).is_empty()
+		return int(row.get("ability_charge", -1)) == 0 and float(ada.latest_snapshot.get("house_shield", 0.0)) > 1.0 and float(ada.latest_snapshot.get("house_shield_left", 0.0)) > 1.0
 	, 1.0):
-		return "Ada's lantern cast did not sync"
-	var stunned := false
-	for enemy in host.sim.enemies:
-		if enemy.id == 91 and enemy.stun_left > 0.5 and enemy.y > y_before + 40.0:
-			stunned = true
-	if not stunned:
-		return "the host did not stun the lantern target"
+		return "Ada's holy prayer cast did not sync the house shield"
+	if host.sim.house_shield < host.sim.house_max() * 0.11 or host.sim.house_shield_left < 8.0:
+		return "the host did not raise the prayer ward"
 	host.sim.phase = GameSimulation.Phase.SHOP
 	ada_player.coins = 80
 	ada_player.ability_ranks.clear()
-	ada.send_shop("ability_upgrade", "lantern_oil", true)
+	ada.send_shop("ability_upgrade", "prayer_vow", true)
 	if not _until(sessions, func() -> bool:
 		var player := host.sim.player_by_id(ada.local_slot)
-		return player != null and int(player.ability_ranks.get("lantern_oil", 0)) == 1 and player.coins < 80
+		return player != null and int(player.ability_ranks.get("prayer_vow", 0)) == 1 and player.coins < 80
 	, 1.0):
 		return "Ada's ability upgrade did not sync"
 	return ""

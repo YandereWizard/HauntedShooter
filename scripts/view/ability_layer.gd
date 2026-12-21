@@ -1,13 +1,35 @@
 extends Node2D
 
-## World drawing for flasks, salt, and the lantern. Ground sits in the hill's
-## depth. Air sits above the defenders so the throw and the flare read.
+## World drawing for flasks, salt, and the Holy Prayer ward. Ground sits in the
+## hill's depth. Air sits above the defenders so the throw and the ward read.
 
 var sim: GameSimulation
 var ground := true
+var ward_pulse := 0.0
+var ward_fade := 0.0
+var _ward_was_on := false
 
-func _process(_delta: float) -> void:
+func pulse_ward() -> void:
+	ward_pulse = 1.0
+
+
+func break_ward() -> void:
+	ward_fade = 1.0
+	ward_pulse = 0.0
+
+
+func _process(delta: float) -> void:
 	queue_redraw()
+	var step := delta
+	if ward_pulse > 0.0:
+		ward_pulse = maxf(ward_pulse - step * 3.4, 0.0)
+	if ward_fade > 0.0:
+		ward_fade = maxf(ward_fade - step * 1.8, 0.0)
+	if sim != null:
+		var on := sim.house_shield_on()
+		if _ward_was_on and not on and ward_fade <= 0.0:
+			ward_fade = 1.0
+		_ward_was_on = on
 	if sim == null or not ground:
 		return
 	var depth := 820
@@ -30,8 +52,7 @@ func _draw() -> void:
 			_aura(player)
 	for flask in sim.flasks:
 		_flask(flask)
-	for flare in sim.flares:
-		_flare(flare)
+	_ward()
 
 
 func _salt(line: Dictionary) -> void:
@@ -129,46 +150,42 @@ func _splash(row: Dictionary) -> void:
 		draw_circle(drop, 2.4, Color(1, 1, 1, 0.9 * burst))
 
 
-func _flare(row: Dictionary) -> void:
-	var pos := Vector2(float(row["x"]), float(row["y"]))
-	var duration := maxf(float(row["duration"]), 0.05)
-	var life := clampf(float(row["time_left"]) / duration, 0.0, 1.0)
-	var radius := float(row["radius"])
-	var expand := 1.0 - life
-	# Soft glow stays on the player. The rings travel out and fade; they open
-	# toward the hill so the pulse is not a wheel cut off by the top bar.
-	for i in 5:
-		var glow_r := 22.0 + float(i) * 16.0
-		var alpha := (0.28 - float(i) * 0.045) * life
-		draw_circle(pos, glow_r, Color(1.0, 0.72, 0.28, alpha))
-	var outer := lerpf(34.0, radius, expand)
-	var inner := lerpf(18.0, radius * 0.62, expand)
-	var warm := Color(1.0, 0.78, 0.32, 0.8 * life)
-	var pale := Color(1.0, 0.95, 0.75, 0.55 * life)
-	draw_arc(pos, outer, -0.45, PI + 0.45, 40, warm, 5.0, true)
-	draw_arc(pos, inner, -0.2, PI + 0.2, 32, pale, 3.0, true)
-	_lantern_sprite(pos + Vector2(26, 10), life)
-
-
-func _lantern_sprite(at: Vector2, life: float) -> void:
-	draw_set_transform(at, 0.0, Vector2(1.35, 1.35))
-	var flame := 1.0 + 0.15 * sin(life * 18.0)
-	draw_circle(Vector2(0, -22), 10.0 * flame, Color(1.0, 0.82, 0.35, 0.4 * life))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0, -30 * flame),
-		Vector2(6, -16),
-		Vector2(-6, -16),
-	]), Color("FFE08A"))
-	draw_rect(Rect2(-7, -16, 14, 5), Color("E7C48A"))
-	draw_rect(Rect2(-11, -12, 22, 5), Color("5C4030"))
-	draw_rect(Rect2(-12, -8, 24, 28), Color("F2A63A"))
-	draw_rect(Rect2(-8, -4, 16, 20), Color("FFE7A0"))
-	draw_rect(Rect2(-8, -4, 16, 20), Color("3A2418"), false, 2.0)
-	draw_line(Vector2(0, -4), Vector2(0, 16), Color("3A2418"), 2.0)
-	draw_rect(Rect2(-12, -8, 24, 28), Color("3A2418"), false, 2.0)
-	draw_rect(Rect2(-9, 20, 18, 5), Color("5C4030"))
-	draw_circle(Vector2(-4, 2), 2.2, Color(1, 1, 1, 0.9))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+func _ward() -> void:
+	if sim == null or sim.config == null:
+		return
+	var on := sim.house_shield_on()
+	var life := 0.0
+	if on:
+		life = clampf(sim.house_shield_left / maxf(sim.house_shield_duration, 0.05), 0.15, 1.0)
+	elif ward_fade > 0.0:
+		life = ward_fade
+	else:
+		return
+	var pulse := ward_pulse
+	var cx := sim.config.mansion_center_x
+	var base := sim.config.mansion_bottom_y
+	var glow := 0.22 + 0.18 * life + 0.28 * pulse
+	# Sacred barrier around the house front. The rings sit on the porch so the
+	# ward reads at 1080p without covering the roof guns.
+	DrawUtil.ellipse(self, Vector2(cx, base - 36.0), 292.0 + 18.0 * pulse, 78.0 + 10.0 * pulse, Color(1.0, 0.86, 0.38, 0.16 * glow * 4.0), 28)
+	DrawUtil.ellipse(self, Vector2(cx, base - 28.0), 268.0 + 22.0 * pulse, 64.0 + 8.0 * pulse, Color(1.0, 0.93, 0.62, 0.22 + 0.28 * pulse), 28)
+	var ring := Color(1.0, 0.84, 0.32, 0.55 * life + 0.35 * pulse)
+	var pale := Color(1.0, 0.97, 0.82, 0.42 * life + 0.4 * pulse)
+	draw_arc(Vector2(cx, base - 18.0), 248.0 + 16.0 * pulse, PI + 0.18, TAU - 0.18, 36, ring, 6.0 + 3.0 * pulse, true)
+	draw_arc(Vector2(cx, base - 18.0), 214.0 + 10.0 * pulse, PI + 0.28, TAU - 0.28, 32, pale, 3.0, true)
+	draw_arc(Vector2(cx, base - 210.0), 168.0 + 12.0 * pulse, -0.35, PI + 0.35, 28, Color(1.0, 0.9, 0.5, 0.28 * life + 0.3 * pulse), 4.0, true)
+	var twinkle := Time.get_ticks_msec() / 90.0
+	for i in 10:
+		var t := float(i) / 9.0
+		var ang := lerpf(PI + 0.22, TAU - 0.22, t)
+		var at := Vector2(cx, base - 18.0) + Vector2(cos(ang), sin(ang) * 0.28) * (236.0 + 8.0 * sin(twinkle + float(i)))
+		draw_circle(at, 3.4 + 1.6 * pulse, Color(1.0, 0.96, 0.78, 0.75 * life))
+		if i % 2 == 0:
+			_sparkle(at, 7.0 + 3.0 * pulse, Color(1, 1, 1, 0.8 * life))
+	if pulse > 0.05:
+		draw_arc(Vector2(cx, base - 18.0), 270.0 + 40.0 * (1.0 - pulse), PI + 0.1, TAU - 0.1, 36, Color(1.0, 0.95, 0.7, 0.7 * pulse), 8.0, true)
+	if not on and ward_fade > 0.0:
+		draw_arc(Vector2(cx, base - 40.0), 180.0 + 90.0 * (1.0 - ward_fade), 0.0, TAU, 32, Color(1.0, 0.88, 0.45, 0.55 * ward_fade), 5.0, true)
 
 
 func _aura(player: PlayerState) -> void:

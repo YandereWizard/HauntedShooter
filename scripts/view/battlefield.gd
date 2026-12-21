@@ -702,6 +702,25 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.splinters(event["pos"])
 				if audio:
 					_sfx.play_varied("house")
+			"house_shield":
+				if _ability_air != null:
+					_ability_air.pulse_ward()
+			"house_shield_hit":
+				if _ability_air != null:
+					_ability_air.pulse_ward()
+				_shake = maxf(_shake, 0.35)
+				if audio:
+					_sfx.play_varied("chime", 1.18)
+			"house_shield_break":
+				if _ability_air != null:
+					_ability_air.break_ward()
+				if audio:
+					_sfx.play_varied("chime", 0.82)
+			"house_shield_held":
+				if _ability_air != null:
+					_ability_air.break_ward()
+				if audio:
+					_sfx.play_varied("chime", 1.05)
 			"defense_hit":
 				_fx.splinters(event["pos"])
 				_shake = 0.45
@@ -1453,7 +1472,7 @@ func _run_ability_capture() -> void:
 	player.ability_left = 0.0
 	sim.flasks.clear()
 	sim.salts.clear()
-	sim.flares.clear()
+	sim.clear_house_shield()
 	sim.splashes.clear()
 	player.ammo = 8
 	player.reload_left = 0.0
@@ -1535,18 +1554,16 @@ func _run_ability_capture() -> void:
 	await _shot("ability_spectral")
 	player = sim.players[0]
 	sim.projectiles.clear()
-	player.ability_id = "lantern"
+	player.ability_id = "prayer"
 	player.ability_left = 0.0
 	player.ability_charge = AbilityRules.charge_cost(sim, player)
-	var origin_y := sim.config.player_feet_y - sim.config.player_height * 0.35
 	var crowd: Array[EnemyState] = []
 	for i in 3:
 		var foe := EnemyState.new()
 		foe.id = 80 + i
 		foe.type_id = "regular_zombie"
-		# Keep them over the porch roof, which is the ground at this height.
-		foe.x = player.x - 390.0 + float(i) * 55.0
-		foe.y = origin_y + 210.0
+		foe.x = sim.config.mansion_center_x - 80.0 + float(i) * 70.0
+		foe.y = sim.config.attack_line_y + 18.0
 		foe.hp = 80.0
 		foe.attacking = true
 		foe.attack_timer = 2.0
@@ -1556,20 +1573,29 @@ func _run_ability_capture() -> void:
 	sim.spawn_queue.clear()
 	player.ammo = 8
 	player.reload_left = 0.0
+	sim.house_hp = sim.house_max() * 0.78
 	sim.command_cast(player.id)
-	for _i in 10:
-		sim.tick(STEP)
 	sim.consume_events()
-	await _shot("ability_lantern")
+	if _ability_air != null:
+		_ability_air.pulse_ward()
+	await _shot("ability_prayer")
+	await _shot("holy_prayer_active")
+	crowd[1].attack_timer = 0.0
+	sim.tick(STEP)
+	if _ability_air != null:
+		_ability_air.pulse_ward()
+	sim.consume_events()
+	await _shot("holy_prayer_hit")
 	player.coins = 400
-	player.ability_id = "flask"
-	player.ability_ranks["flask_brew"] = 1
+	player.ability_id = "prayer"
+	player.ability_ranks["prayer_vow"] = 1
 	sim.phase = GameSimulation.Phase.SHOP
 	sim.shop_time = 6.0
 	sim.wave_index = 9
 	if _hud.shop_panel != null:
 		_hud.shop_panel.page = "ability"
 	await _shot("armory_ability")
+	await _shot("holy_prayer_upgrade")
 	print("ABILITY_CAPTURE_DONE")
 	get_tree().quit(0)
 

@@ -62,7 +62,7 @@ Switching in the Armory costs 42 coins. The meter clears. Tiers already bought s
 | Holy Water Flask | 18 | 16 damage, radius 64, 40% slow for 2.2s | +8 radius, +5 damage, +0.3s slow, -1 charge | 28, 56, 84 |
 | Salt Line | 20 | 5.0s barrier, 220 wide, 7 damage per second | +0.45s, +18 width, +2 damage per second, -1 charge | 30, 60, 90 |
 | Spectral Rounds | 22 | 4.0s, damage ×1.18, +1 pierce, no reload | +0.35s, +5% damage, -1 charge. Tier 3 also +1 pierce | 32, 64, 96 |
-| Lantern Flare | 16 | radius 300, stun 1.0s, knockback 70 | +24 radius, +0.1s stun, +8 knockback, -1 charge | 26, 52, 78 |
+| Holy Prayer | 16 | 9.0s ward, shield 12% of house max HP | +3% shield, +0.7s, +12% recoil slow, +0.12s stun, +6 held repair, -1 charge | 26, 52, 78 |
 
 Maxing one track costs 156 to 192 coins, which is most of a run once the guns and the defenses are paid for. The slow stays a slow: flask tiers do not raise the 40%.
 
