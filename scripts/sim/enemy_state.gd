@@ -21,6 +21,10 @@ var stun_left: float = 0.0
 var phase_left: float = 0.0
 ## Seconds until the next phase. Stays 0 for enemies that never phase.
 var phase_gap: float = 0.0
+## Seconds since this body last took damage. Trolls regenerate after a quiet stretch.
+var quiet_time: float = 0.0
+## Ghoul frenzy. While above zero the ghoul climbs faster.
+var frenzy_left: float = 0.0
 
 func to_dict() -> Dictionary:
 	return {
@@ -38,6 +42,8 @@ func to_dict() -> Dictionary:
 		"stun_left": stun_left,
 		"phase_left": phase_left,
 		"phase_gap": phase_gap,
+		"quiet_time": quiet_time,
+		"frenzy_left": frenzy_left,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -56,4 +62,6 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.stun_left = float(data.get("stun_left", 0.0))
 	state.phase_left = float(data.get("phase_left", 0.0))
 	state.phase_gap = float(data.get("phase_gap", 0.0))
+	state.quiet_time = float(data.get("quiet_time", 0.0))
+	state.frenzy_left = float(data.get("frenzy_left", 0.0))
 	return state

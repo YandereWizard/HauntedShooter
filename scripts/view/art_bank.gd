@@ -21,6 +21,11 @@ const ATTACK_SCALE := {
 	"fast_skeleton": 1.22,
 	"banshee": 1.0,
 	"coffin_bearer": 1.0,
+	"troll": 1.0,
+	"crawler": 1.0,
+	"ghoul": 1.0,
+	"grave_brute": 1.0,
+	"grave_colossus": 1.0,
 }
 
 const _FILES := {
@@ -150,6 +155,42 @@ const _FILES := {
 		"attack": ["res://assets/art/characters/coffin_attack.png"],
 		"hurt": ["res://assets/art/characters/coffin_hurt.png"],
 		"death": ["res://assets/art/characters/coffin_death.png"],
+	},
+	"troll": {
+		"walk": [
+			"res://assets/art/characters/troll_walk_a.png",
+			"res://assets/art/characters/troll_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/troll_attack.png"],
+	},
+	"crawler": {
+		"walk": [
+			"res://assets/art/characters/crawler_walk_a.png",
+			"res://assets/art/characters/crawler_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/crawler_attack.png"],
+	},
+	"ghoul": {
+		"walk": [
+			"res://assets/art/characters/ghoul_walk_a.png",
+			"res://assets/art/characters/ghoul_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/ghoul_attack.png"],
+	},
+	"grave_brute": {
+		"walk": [
+			"res://assets/art/characters/grave_brute_walk_a.png",
+			"res://assets/art/characters/grave_brute_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/grave_brute_attack.png"],
+	},
+	"grave_colossus": {
+		"walk": [
+			"res://assets/art/characters/grave_colossus_walk_a.png",
+			"res://assets/art/characters/grave_colossus_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/grave_colossus_attack.png"],
+		"death": ["res://assets/art/characters/grave_colossus_death.png"],
 	},
 }
 
