@@ -16,3 +16,5 @@ path_id = "harvest"
 path_name = "Haunted Harvest"
 path_rank = 1
 behavior = "grinning"
+wave_gate = 1
+is_masterwork = false

@@ -6,12 +6,14 @@
 script = ExtResource("1_up")
 id = "tesla_b3_frank"
 weapon_id = "tesla"
-display_name = "Frankenstein's Monster"
-effect_text = "20% of arc kills stand up and punch for 3s"
+display_name = "FRANKENSTEIN'S MONSTER"
+effect_text = "After 12 arc kills, one lasting monster climbs out, blocks the hill and punches."
 max_stacks = 1
 effect = 7
 price = 40
 path_id = "mad"
 path_name = "Mad Science"
-path_rank = 3
+path_rank = 4
 behavior = "frankenstein"
+is_masterwork = true
+wave_gate = 15

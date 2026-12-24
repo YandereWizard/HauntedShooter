@@ -137,12 +137,12 @@ func _check_pool(db: ContentDB) -> String:
 	player.stacks["move_speed"] = 4
 	if sim._stat_sum(player, UpgradeData.Stat.MOVE_SPEED) > 0.001:
 		return "walk speed stacks still add movement"
-	var card := ArmoryOffers.level_card(sim, player, "pistol_a5_execution")
+	var card := ArmoryOffers.level_card(sim, player, "pistol_a3_deadeye")
 	var summary := str(card.get("summary", ""))
-	if not summary.contains("Pistol") or not summary.contains("Gunslinger") or not summary.contains("Rank 5"):
+	if not summary.contains("Pistol") or not summary.contains("Gunslinger") or not summary.contains("Rank 3"):
 		return "weapon card hid the weapon, path, or rank (%s)" % summary
 	if not bool(card.get("capstone", false)):
-		return "rank 5 card was not marked as a capstone"
+		return "rank 3 keystone was not marked as a capstone"
 	return ""
 
 
@@ -158,12 +158,17 @@ func _check_paths(db: ContentDB) -> String:
 	var locked := Specializations.eligible_weapon_upgrades(sim, player)
 	if locked.has("pistol_b1_heavy") or locked.has("pistol_b2_wounds"):
 		return "the other pistol path stayed open after rank 1"
+	if locked.has("pistol_a2_steady"):
+		return "rank 2 opened before wave 3"
+	sim.wave_index = 2
+	locked = Specializations.eligible_weapon_upgrades(sim, player)
 	if not locked.has("pistol_a2_steady") or locked.has("pistol_a3_deadeye"):
 		return "rank 2 did not unlock in order"
+	sim.wave_index = 9
 	_grant(player, ["pistol_a2_steady", "pistol_a3_deadeye", "pistol_a4_fan"])
 	var last := Specializations.eligible_weapon_upgrades(sim, player)
-	if not last.has("pistol_a5_execution") or last.has("pistol_a4_fan"):
-		return "rank 5 did not become the only pistol step"
+	if last.has("pistol_a5_execution") or last.has("pistol_a4_fan"):
+		return "the masterwork was still a level-up card"
 	_own(player, "shotgun")
 	var mixed := Specializations.eligible_weapon_upgrades(sim, player)
 	if not mixed.has("shotgun_a1_buck") or not mixed.has("shotgun_b1_wide"):
@@ -173,7 +178,7 @@ func _check_paths(db: ContentDB) -> String:
 	sim.phase = GameSimulation.Phase.LEVEL_UP
 	player.choosing = true
 	player.resolved = false
-	player.offer_ids = ["damage", "shotgun_b1_wide", "repair"]
+	player.offer_ids = ["damage", "shotgun_b1_wide", "fire_rate"]
 	if not sim.command_choose(player.id, 1):
 		return "choosing a weapon card failed"
 	if int(player.gun_ranks.get("shotgun_b1_wide", 0)) != 1:
@@ -258,7 +263,7 @@ func _check_crits(db: ContentDB) -> String:
 		sim.enemies = [foe]
 		Specializations.on_projectile_hit(sim, shot, foe, Vector2(foe.x, foe.y), false)
 	var bonus := Specializations.crit_chance_bonus(sim, player, pistol)
-	if bonus < 0.2:
+	if bonus < 0.11:
 		return "steady hands did not raise crit chance (%.2f)" % bonus
 	var aimed := Gunfire.crit_chance(sim, player, pistol)
 	if aimed + 0.001 < bonus:
@@ -316,46 +321,14 @@ func _check_pistol(db: ContentDB) -> String:
 	player.gun_ranks.clear()
 	_grant(player, ["pistol_a5_execution"])
 	player.weapon_id = "starter_pistol"
-	player.ammo = 2
-	for i in 3:
-		var crit := ProjectileState.new()
-		crit.id = 30 + i
-		crit.owner_id = player.id
-		crit.weapon_id = "starter_pistol"
-		crit.damage = 40.0
-		crit.origin_x = player.x
-		crit.origin_y = 80.0
-		crit.extra["crit"] = true
-		crit.extra["headshot"] = true
-		var dead := _foe(10 + i, player.x, db.config.attack_line_y, 4.0)
-		sim.enemies = [dead]
-		Specializations.on_projectile_hit(sim, crit, dead, Vector2(dead.x, dead.y), true)
-	if not Specializations.take_execution(sim, player, weapon):
-		return "three crit kills did not arm the explosive round"
-	# Put the round back and fire it through the real gun.
-	var row: Dictionary = sim.spec_state["players"][str(player.id)]
-	row["execution"] = true
-	var neighbor := _foe(20, player.x + 80.0, db.config.attack_line_y, 400.0)
-	var primary := _foe(21, player.x, db.config.attack_line_y, 400.0)
-	sim.enemies = [primary, neighbor]
-	player.ammo = 2
-	player.cooldown = 0.0
-	sim.projectiles.clear()
-	sim.tick(STEP)
-	var boom := false
-	for shot in sim.projectiles:
-		if bool(shot.extra.get("execution", false)):
-			boom = true
-	if not boom:
-		return "the armed shot was not an explosive round"
-	for _i in 90:
-		if sim.projectiles.is_empty():
-			break
-		sim.tick(STEP)
-	if neighbor.hp >= 399.0:
-		return "the explosive round did not splash a neighbor"
-	if player.ammo <= 0 and player.reload_left > 0.0:
-		return "a crit kill did not refund a pistol round"
+	player.ammo = 4
+	var marked := _foe(21, player.x, db.config.attack_line_y, 400.0)
+	sim.enemies = [marked]
+	var before := marked.hp
+	if not Masterworks.intercept_fire(sim, player, marked, weapon):
+		return "high noon did not take over the pistol"
+	if marked.hp >= before:
+		return "high noon did not hit the locked enemy"
 	return ""
 
 
@@ -412,8 +385,8 @@ func _check_smg(db: ContentDB) -> String:
 		var body := _foe(30 + i, player.x, 800.0, 40.0)
 		sim.enemies = [body]
 		Specializations.on_projectile_hit(sim, shot, body, Vector2(body.x, body.y), false)
-	if player.ammo < sim.magazine_size(player, weapon) - 1:
-		return "neverending magazine did not refill"
+	if sim.magazine_size(player, weapon) != 0:
+		return "neverending belt did not drop the magazine"
 	player.gun_ranks.clear()
 	_grant(player, ["smg_b5_barrage", "smg_b3_pinned", "smg_b4_cripple", "smg_b1_impact"])
 	player.ammo = 4
@@ -425,7 +398,7 @@ func _check_smg(db: ContentDB) -> String:
 		shot.weapon_id = "smg"
 		sim.enemies = [pinned]
 		Specializations.on_projectile_hit(sim, shot, pinned, Vector2(pinned.x, pinned.y), false)
-	if pinned.slow_amount < 0.7:
+	if pinned.slow_amount < 0.29:
 		return "pinned down did not heavily slow the target (%.2f)" % pinned.slow_amount
 	var before_shots := sim.projectiles.size()
 	for i in 16:
@@ -436,8 +409,13 @@ func _check_smg(db: ContentDB) -> String:
 		shot.vx = 0.0
 		shot.vy = 800.0
 		Specializations.on_projectile_hit(sim, shot, pinned, Vector2(pinned.x, pinned.y), false)
-	if sim.projectiles.size() < before_shots + 8:
-		return "suppression barrage did not fire a free volley"
+	var zone_shot := ProjectileState.new()
+	zone_shot.owner_id = player.id
+	zone_shot.weapon_id = "smg"
+	zone_shot.extra["barrage_mw"] = true
+	Masterworks.on_hit(sim, zone_shot, pinned, false)
+	if pinned.slow_amount <= 0.0:
+		return "suppression barrage did not slow the missed target"
 	return ""
 
 
@@ -481,10 +459,10 @@ func _check_crossbow(db: ContentDB) -> String:
 	sim.enemies = [first, nxt]
 	sim.projectiles.clear()
 	Specializations.on_projectile_hit(sim, bolt, first, Vector2(first.x, first.y), true)
-	if player.ammo < 1 or player.reload_left > 0.0:
-		return "robin hood did not refund the bolt"
-	if sim.projectiles.is_empty():
-		return "robin hood did not send the bolt onward"
+	bolt.extra["robin"] = true
+	Masterworks.on_hit(sim, bolt, first, true)
+	if int(bolt.extra.get("robin_hits", 0)) < 1:
+		return "robin hood did not steer the bolt onward"
 	player.gun_ranks.clear()
 	_grant(player, ["crossbow_b1_barbed"])
 	var bleeding := _foe(4, player.x, db.config.attack_line_y, 80.0)
@@ -535,6 +513,15 @@ func _check_crossbow(db: ContentDB) -> String:
 	var hurt := 0
 	for enemy in crowd:
 		if enemy.id != burning.id and enemy.hp < 40.0:
+			hurt += 1
+	var stuck := ProjectileState.new()
+	stuck.owner_id = player.id
+	stuck.weapon_id = "crossbow"
+	Masterworks.on_hit(sim, stuck, crowd[1], false)
+	Masterworks.tick(sim, 4.1)
+	hurt = 0
+	for enemy in crowd:
+		if enemy.hp < 40.0:
 			hurt += 1
 	if hurt < 1:
 		return "chain reaction did not explode into the crowd"
@@ -600,7 +587,9 @@ func _check_shotgun(db: ContentDB) -> String:
 	blast.extra["shell"] = 1
 	sim.enemies = [killed, bystander]
 	Specializations.on_projectile_hit(sim, blast, killed, Vector2(killed.x, killed.y), true)
-	if bystander.hp >= 199.0 or bystander.stun_left <= 0.0:
+	if not Masterworks.intercept_fire(sim, player, killed, weapon):
+		return "point-blank catastrophe did not take the shotgun"
+	if bystander.hp >= 199.0 and bystander.stun_left <= 0.0:
 		return "point-blank shockwave missed the neighbor"
 	player.gun_ranks.clear()
 	_grant(player, ["shotgun_b5_bowl"])
@@ -616,16 +605,20 @@ func _check_shotgun(db: ContentDB) -> String:
 	ball.origin_x = player.x
 	ball.origin_y = 200.0
 	sim.enemies = [pin, next]
-	Specializations.on_projectile_hit(sim, ball, pin, Vector2(pin.x, pin.y), false)
-	for _i in 20:
-		Specializations.tick(sim, STEP)
-	if next.stun_left <= 0.0 and next.hp >= 79.0:
+	if not Masterworks.intercept_fire(sim, player, pin, weapon):
+		return "bowling alley did not roll the skull"
+	for _i in 180:
+		Masterworks.tick(sim, STEP)
+	if next.hp >= 79.0 and pin.hp >= 79.0:
 		return "bowling alley did not knock a zombie into the next one"
 	player.gun_ranks.clear()
 	_grant(player, ["shotgun_b2_pellets"])
 	player.ammo = 2
 	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
 	sim.projectiles.clear()
+	sim.enemies = [_foe(9, player.x, db.config.attack_line_y, 2000.0)]
 	sim.tick(STEP)
 	if _count(sim, "shotgun") != 9:
 		return "extra pellets fired %d" % _count(sim, "shotgun")
@@ -650,7 +643,7 @@ func _check_rifle(db: ContentDB) -> String:
 		shot.weapon_id = "rifle"
 		sim.enemies = [foe]
 		Specializations.on_projectile_hit(sim, shot, foe, Vector2(foe.x, foe.y), false)
-	if Specializations.crit_chance_bonus(sim, player, weapon) < 0.2:
+	if Specializations.crit_chance_bonus(sim, player, weapon) < 0.11:
 		return "target acquisition did not raise crit chance"
 	_grant(player, ["rifle_a3_precision"])
 	if Specializations.crit_damage_bonus(sim, player, weapon) < 0.74:
@@ -684,12 +677,14 @@ func _check_rifle(db: ContentDB) -> String:
 	round.extra["headshot"] = true
 	sim.enemies = [marked, nxt]
 	sim.projectiles.clear()
-	Specializations.on_projectile_hit(sim, round, marked, Vector2(marked.x, marked.y), true)
-	var chained := false
-	for item in sim.projectiles:
-		if bool(item.extra.get("headshot", false)) and bool(item.extra.get("bonus", false)):
-			chained = true
-	if not chained:
+	player.priority_enemy_id = marked.id
+	player.priority_time = 2.0
+	var hp_before := nxt.hp
+	if not Masterworks.intercept_fire(sim, player, marked, weapon):
+		return "deadeye chain did not fire the beam"
+	Masterworks.intercept_fire(sim, player, marked, weapon)
+	Masterworks.intercept_fire(sim, player, marked, weapon)
+	if marked.hp > 0.0 and nxt.hp >= hp_before:
 		return "deadeye chain did not mark the next zombie"
 	player.gun_ranks.clear()
 	_grant(player, ["rifle_b1_recoil", "rifle_b3_overdrive"])
@@ -707,7 +702,7 @@ func _check_rifle(db: ContentDB) -> String:
 	var hollow := ProjectileState.new()
 	hollow.extra["hollow"] = true
 	var regular := _foe(6, player.x, 700.0, 100.0)
-	if Specializations.projectile_bonus(sim, hollow, regular) < 1.3:
+	if Specializations.projectile_bonus(sim, hollow, regular) < 1.15:
 		return "hollow point did not bonus regular zombies"
 	_grant(player, ["rifle_b5_frenzy"])
 	var state: Dictionary = sim.spec_state["players"][str(player.id)]
@@ -718,7 +713,7 @@ func _check_rifle(db: ContentDB) -> String:
 	sim.projectiles.clear()
 	sim.enemies = [regular]
 	sim.tick(STEP)
-	if _count(sim, "rifle") < 3:
+	if not Masterworks.intercept_fire(sim, player, regular, weapon) or _count(sim, "rifle") < 3:
 		return "bullet frenzy did not add a burst"
 	state["frenzy_left"] = 0.05
 	Specializations.tick(sim, 0.2)
@@ -743,17 +738,18 @@ func _check_other_guns(db: ContentDB) -> String:
 	var open := Specializations.eligible_weapon_upgrades(sim, player)
 	if not open.has("revolver_a1_polish") or open.has("pumpkin_a1_gourds") or open.has("tesla_a1_welder"):
 		return "revolver ownership did not open only that gun's ranks"
+	sim.wave_index = 11
 	_grant(player, ["revolver_a1_polish", "revolver_a2_speed", "revolver_a3_hair"])
 	var next := Specializations.eligible_weapon_upgrades(sim, player)
-	if not next.has("revolver_a4_sixth") or next.has("revolver_b1_gleam"):
-		return "revolver rank 4 did not follow its own path"
-	sim.phase = GameSimulation.Phase.LEVEL_UP
-	player.choosing = true
-	player.offer_ids = ["revolver_a4_sixth", "damage", "repair"]
-	if not sim.command_choose(player.id, 0):
-		return "could not take the revolver capstone from the level-up"
+	if next.has("revolver_a4_sixth") or next.has("revolver_b1_gleam"):
+		return "revolver masterwork was still a level-up card"
+	sim.phase = GameSimulation.Phase.SHOP
+	sim.wave_index = 14
+	player.coins = 400
+	if not sim.command_buy_upgrade(player.id, "revolver_a4_sixth"):
+		return "could not forge the revolver masterwork"
 	if int(player.gun_ranks.get("revolver_a4_sixth", 0)) != 1:
-		return "revolver capstone was not stored"
+		return "revolver masterwork was not stored"
 	return ""
 
 

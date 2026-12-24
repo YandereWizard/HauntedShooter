@@ -30,7 +30,7 @@ Connection failures and timeouts show on the join screen.
 
 ### Shared fight, private upgrades
 
-Kills fill one XP bar for the whole team. When anyone levels up, the hill pauses until every connected player has picked. Each player gets their own three cards and their own free reroll. The screen names whoever is still choosing. Upgrades apply only to the defender who picked them. Enemy count and health scale with the number of players; count does most of the scaling (`quantity_scale_per_extra_player` and `health_scale_per_extra_player` in `match_config.tres`). Solo is unchanged by that scaling.
+Kills fill one XP bar for the whole team. Team XP is divided by the enemy-count scale (1 / 1.7 / 2.4 / 3.1), so every team size reaches the same level on the same wave. The curve has 24 level-ups and never gets cheaper. When anyone levels up, the hill pauses until every connected player has picked. Each player gets a gun-path card for their Focus gun, a tactic or Calling card, and a fundamental stat card. The free reroll changes only the tactic and stat slots. The 5th level-up is a Calling, and the 14th deepens that Calling or adds a second one. Co-op picks time out after 30 seconds and the host takes the first card. Upgrades apply only to the defender who picked them. Enemy count and health scale with the number of players; count does most of the scaling (`quantity_scale_per_extra_player` and `health_scale_per_extra_player` in `match_config.tres`). Solo is unchanged by that scaling. House HP scales from 580 solo to 1,015 at four players.
 
 In a co-op match, Esc or the gear opens the same pause menu, and the host pauses the simulation for everyone. Anyone else sees a banner with that player's name and a Menu button, so they can open their own menu. The fight resumes only when nobody still has the menu open. If the person who paused disconnects, they leave the pause set and the hill starts again. A shop and a level-up are match-wide pauses of their own. The menu can open on top of either one, and it holds both the card pick and the shop's ready countdown. Only the host can change test speed during a match. Clients show the host's 2x badge and run the same snapshot cadence. 2x steps the simulation twice per frame, so the shop countdown and combat both run at double rate. Animation, wisps, coin flights, the reload bar, and screen shake follow that speed. It does not use `Engine.time_scale`, so the level-up pause, the menu pause, and the network timeouts stay on the wall clock. The menu sets the presentation speed to zero, which freezes those flights.
 
@@ -40,15 +40,15 @@ Everyone starts with the pistol. It hits for 24, so a regular zombie still dies 
 
 ### Coins
 
-The defender whose bullet killed the enemy takes the whole drop. Pierce that kills two enemies pays that shooter twice. Coins are not split. Each player has their own wallet, and a disconnect keeps that wallet on the defender. A regular zombie and a fast skeleton drop 1, a heavy drops 3, and every eight waves adds 1 more to each drop. The coin pops out of the corpse and flies to that player's coin count. On another machine it pops and fades where the body fell. The credit is already in the simulation when the coin starts flying.
+The killer keeps 30% of the drop. The other 70% is split evenly across the team, including the killer. Window-survivor kills are split evenly. Wallets keep hundredths of a coin so a small drop is not lost, and the HUD shows whole coins. A disconnect keeps that wallet on the defender. A regular zombie and a fast skeleton drop 1, a heavy drops 3, and every eight waves adds 1 more to each drop. The coin pops out of the corpse and flies to that player's coin count. On another machine it pops and fades where the body fell. The credit is already in the simulation when the coin starts flying. From wave 26, earned coins also repair the house through the Tithe, up to 100 HP solo.
 
 ### The shop
 
 The shop opens when wave 5, 10, 15, 20, or 25 is cleared. It does not open after wave 30, because that clear is the win. The hill pauses for everyone, the same way a level-up does. Each player buys from their own coins. The next wave starts when every connected player presses Ready, or when the host's countdown (`shop_timeout_seconds`, 45 seconds) runs out. The panel shows who is still shopping. A player who has disconnected does not block Ready, and a reconnect during the shop starts that player unready. The host is the only one who advances the clock, so the timeout is the same on every client.
 
-Each shop visit draws three guns that defender is not holding. The roll happens once, on the match's seeded offer RNG, and co-op players each get their own. With the current guns that pool is the rifle (46), the SMG (46), and the Tesla coil (100, from wave 12), minus whatever is already carried. A defender carries exactly two. An empty slot takes the gun you buy. When both slots are full, Buy or Equip opens one "Replace which gun?" choice for that offer, and Cancel spends nothing. A gun bought once stays owned, so an offer can bring it back for free, and its upgrades stay on that gun. Space, or gamepad Y, swaps the two you are carrying. Upgrades in the shop are per gun: damage, fire rate, magazine, reload, and accuracy, plus one extra pierce on the rifle. Accuracy (four ranks) tightens both cones, cuts bloom and its cap, and speeds recovery. The price of a track is its base price times one more than the stacks already bought. Steady Grip is 14, Match Sights and Tighter Bore are 16. Boards and the gate are shared. Anyone can buy them once, and anyone can repair them. A repair quote is the missing health times that defense's `repair_per_hp`. Half repair heals half of what is missing. The Defenses column also sells a window survivor: one neighbour in an upper window, up to three, at 55, then 70, then 85 coins. Anyone can buy the next empty window. The neighbour uses the base pistol only, stands still, and cannot be hurt. A kill pays the defender who bought that window. It does not charge an ability.
+Each shop visit draws three guns that defender is not holding. The roll happens once, on the match's seeded offer RNG, and co-op players each get their own. One offer is always the newest unlocked gun that defender does not own. A defender carries exactly two. An empty slot takes the gun you buy. When both slots are full, Buy or Equip opens one "Replace which gun?" choice for that offer, and Cancel spends nothing. A gun bought once stays owned, so an offer can bring it back for free, and its path ranks stay on that gun. Space, or gamepad Y, swaps the two you are carrying. Guns bought at the wave-10 or wave-15 shop include path rank 1. Guns bought at the wave-20 or wave-25 shop include ranks 1 and 2. The buyer picks the path at the counter. Layaway holds one offered gun for the next shop. The wave-5 shop tops any wallet below 50 coins up to 50.
 
-Level-up cards still drop for the whole team. One offer slot is held for a card that names the gun in hand, when that card is not already maxed. The pistol has no card of its own, so its offers stay on the shared pool. Rifle Line adds a pierce. SMG Focus tightens the SMG cone by 1.4° a stack (max 2). It does not change bloom.
+Level-ups teach path ranks. The shop sells guns, ability tiers, Masterworks, and House Works. The counter reads "Levels teach your hands. Coins arm the house." A Masterwork can be forged from the wave-15 shop once that gun's path is complete, one per player per shop. A respec costs 25 coins, returns the gun's ranks as pending picks, and refunds half of any Masterwork. Boards, the gate, foundations, window survivors, the Drill Sergeant, and the Bell Lantern are shared House Works. Anyone can pledge coins. An unfinished pledge is refunded when the shop closes. House Works prices and health scale by 1.5 / 2.0 / 2.5 for 2 / 3 / 4 players. Repairs stay cheap: missing health times that defense's `repair_per_hp`. Masonry restores 60 house HP, twice per shop. A survivor kill is split across the team and does not charge an ability.
 
 ### Guns
 
@@ -86,41 +86,49 @@ godot --headless --path . --import
 godot --headless --path . -s res://tests/smoke_test.gd
 godot --headless --path . -s res://tests/net_test.gd
 godot --headless --path . -s res://tests/enemy_roster_test.gd
+godot --headless --path . -s res://tests/test_rules.gd
+godot --headless --path . -s res://tests/specialization_test.gd
 godot --headless --path . -s res://tests/audio_test.gd
 godot --headless --path . -s res://tests/house_upgrade_test.gd
+godot --headless --path . -s res://tests/survivor_test.gd
+godot --headless --path . -s res://tests/goth_rig_test.gd
+godot --headless --path . -s res://tests/hold_test.gd
+godot --headless --path . -s res://tests/night_sky_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle and the SMG, boards, the gate, and the gun upgrade that helps the gun in hand, and it repairs when the house is hurting. It buys flask tiers only while the house is at least half health. The third tier waits for the shop after wave 20. It buys at most one window survivor per shop, and only after the guns and the boards, when the house is between 12% and 20% health. It also checks the ability picker, charge, each cast, a switch that keeps ranks, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, per-gun accuracy ranks, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, at least five should reach wave 20, and 1 to 4 should clear wave 30. It also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer releases exactly three skeletons. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle, focuses that rifle, learns its Assault Specialist ranks, forges Bullet Frenzy when the path is done, and buys boards, the gate, flask tiers, and window survivors. The wave-25 shop can spend leftover coins on masonry when the house is still under 42%. It also checks the ability picker, charge, each cast, a switch that keeps ranks and refunds half the old tiers, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, at least five should reach wave 20, and 3 to 4 should clear wave 30. `test_rules.gd` checks the XP curve, co-op XP normalization, the 30/70 coin split, card slots, path gates, Masterworks, and enemy scaling. A passing run prints `RULES PASS`. The smoke suite also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer releases exactly three skeletons. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`.
 
-A solo buyer on the current numbers, seeds 1–8. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Waves 1–5 spawn a little slower than the previous pass (intervals 1.48, 1.33, 1.20, 1.12, 1.06) so that slower pistol still reaches the later shops. Every seed buys the rifle after wave 5, then the SMG, boards, the gate, one Tighter Bore rank, and a pistol reload after wave 10. The rifle fills the empty slot, and the SMG replaces the pistol, so the carried pair is the rifle and the SMG. The SMG stays out until four enemies or two heavies are up, and it comes back once two or fewer remain. Its close magazine still lands (100% in the standing-target check) and the same magazine at the spawn lands about 15%. A seed that lives to the wave-15 shop keeps buying that accuracy track when it can. The Tesla coil comes out for five enemies or two heavies once it is carried. A house still above half health also gets Consecrated Brew. The third tier is the wave-20 shop. The buyer buys a window survivor only while the house is between 12% and 20% health. The coil is offered at the wave-15 shop. The buyer takes it when the house is at least 30% and the coins cover the price plus a small reserve. A coffin bearer counts as two heavies for that choice, and two banshees pull the rifle or the coil. Seeds 4 and 6 buy the coil. A cleared run's kill total counts the three skeletons each coffin releases.
+A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Every seed buys the rifle after wave 5, focuses that rifle, and learns Assault Specialist. The wave-15 shop forges Bullet Frenzy when the path is done. Boards, the gate, flask tiers, and window survivors come from the same shops. The wave-25 shop patches a house under 42% with masonry. A cleared run's kill total counts the three skeletons each coffin releases.
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 144 / 664 (22%) | 835 / 835 | Shotgun. The finale left the house at 22% |
-| 2 | Lost | 25 | 0 / 636 | 549 / 835 | Crossbow. Died on wave 25 |
-| 3 | Lost | 28 | 0 / 636 | 691 / 835 | Crossbow. Died on wave 28 |
-| 4 | Lost | 28 | 0 / 608 | 682 / 835 | Tesla coil and censer. Died on wave 28 |
-| 5 | Lost | 28 | 0 / 636 | 692 / 835 | Blunderbuss. Died on wave 28 |
-| 6 | Lost | 24 | 0 / 608 | 497 / 835 | Organ and Tesla coil. Died on wave 24 |
-| 7 | Lost | 24 | 0 / 608 | 502 / 835 | Crossbow. Died on wave 24 |
-| 8 | Lost | 23 | 0 / 636 | 461 / 835 | Censer. Died on wave 23 |
+| 1 | Won | 30 | 107 / 580 (18%) | 835 / 835 | Rifle and shotgun. The finale left the house at 18% |
+| 2 | Won | 30 | 343 / 580 (59%) | 835 / 835 | Rifle and revolver. The finale left the house at 59% |
+| 3 | Lost | 12 | 0 / 580 | 160 / 835 | Crossbow. Died on wave 12 |
+| 4 | Lost | 25 | 0 / 580 | 547 / 835 | Censer. Died on wave 25 |
+| 5 | Lost | 30 | 0 / 580 | 803 / 835 | Blunderbuss. Died on wave 30 |
+| 6 | Lost | 22 | 0 / 580 | 408 / 835 | Tesla coil. Died on wave 22 |
+| 7 | Lost | 14 | 0 / 580 | 201 / 835 | Crossbow. Died on wave 14 |
+| 8 | Won | 30 | 306 / 580 (53%) | 835 / 835 | Rifle, pumpkin, and Tesla coil. The finale left the house at 53% |
 
-One of eight clears wave 30 (seed 1). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
+Three of eight clear wave 30 (seeds 1, 2, and 8). Six reach wave 20 and all eight reach wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Skeletons released by a coffin are counted with the other skeletons. Banshees barely bite. The scream is the threat, not the 4 damage.
 
 | Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Brute |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 11% | 23% | 58% | 1% | 3% | 3% | 0% |
-| 2 | 13% | 42% | 43% | 0% | 0% | 1% | 0% |
-| 3 | 10% | 43% | 39% | 0% | 0% | 0% | 8% |
-| 4 | 8% | 54% | 36% | 0% | 0% | 0% | 2% |
-| 5 | 14% | 22% | 55% | 0% | 7% | 0% | 2% |
-| 6 | 9% | 52% | 30% | 0% | 4% | 0% | 2% |
-| 7 | 19% | 15% | 58% | 1% | 0% | 1% | 6% |
-| 8 | 29% | 26% | 17% | 1% | 12% | 0% | 15% |
+| 1 | 31% | 19% | 48% | 1% | 0% | 1% | 0% |
+| 2 | 88% | 8% | 5% | 0% | 0% | 0% | 0% |
+| 3 | 55% | 25% | 20% | 0% | 0% | 0% | 0% |
+| 4 | 26% | 18% | 37% | 0% | 13% | 0% | 7% |
+| 5 | 34% | 37% | 27% | 0% | 2% | 0% | 0% |
+| 6 | 18% | 19% | 59% | 1% | 3% | 1% | 0% |
+| 7 | 41% | 21% | 38% | 0% | 0% | 0% | 0% |
+| 8 | 78% | 2% | 20% | 0% | 0% | 0% | 0% |
 
 `audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
+
+`house_upgrade_test.gd` checks the four house damage stages, porch-step climbing to the door, flankers stopping on the wall, and the wrought-iron fence holding both the center gate and the side wings. A passing run prints `HOUSE UPGRADE PASS`.
 
 `net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, the ability picker (one Ready does not start the hill; each player's choice survives the snapshot), a holy prayer cast the host applies, including the house shield amount and remaining duration, an ability upgrade that syncs, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, a shop purchase and Ready sync, a loadout swap that keeps the other gun in its slot, the shop timeout, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click. A passing run prints `NET PASS`.
 
@@ -137,7 +145,7 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 | `assets/data/enemies/ghoul.tres` | Ghoul (34 health, speed 100, frenzy after a hit) |
 | `assets/data/enemies/troll.tres` | Troll (148 health, speed 26, height 184, regenerates) |
 | `assets/data/enemies/grave_brute.tres` | Grave brute (132 health, speed 44, height 150, shovel hits defenses harder) |
-| `assets/data/enemies/grave_colossus.tres` | Grave Colossus boss (260 health, speed 24, height 228) |
+| `assets/data/enemies/grave_colossus.tres` | Grave Colossus boss (260 health in the data file; `enemy_blend` raises spawned HP toward 800) |
 | `assets/data/weapons/starter_pistol.tres` | Pistol damage, close fire rate, far interval penalty, cones, bloom, magazine size, and reload time |
 | `assets/data/weapons/rifle.tres` | Rifle damage, close rate, far falloff, cones, bloom, pierce, magazine, reload, and shop price |
 | `assets/data/weapons/smg.tres` | SMG damage, flat fire rate (`range_slowdown` off), cones, bloom, magazine, reload, and shop price |
@@ -146,9 +154,9 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 | `assets/data/abilities/*.tres` | The four kill-charged abilities: charge cost, damage, radius, duration |
 | `assets/data/ability_upgrades/*.tres` | The three-tier Armory track for each ability |
 | `assets/data/upgrades/*.tres` | Per-defender level-up cards: effect, amount per stack, and max stacks |
-| `assets/data/progression.tres` | XP required for each level, and the base crit multiplier. The first seven steps are the original curve; later steps keep a defender gaining levels through wave 30 |
+| `assets/data/progression.tres` | Base crit multiplier. Level costs come from the 24-step curve in `scripts/sim/run_rules.gd` |
 | `assets/data/waves/wave_01.tres` … `wave_30.tres` | Who spawns, how many, the pause between spawns, and that wave's health and speed multipliers. `live_cap` and `set_piece` mark the choir and the finale |
-| `assets/data/match_config.tres` | House HP, prep countdown, walk lane, how enemy count and health grow with extra players, the cap on enemies alive at once, and the shop timeout |
+| `assets/data/match_config.tres` | House HP, prep countdown, walk lane, how enemy count and health grow with extra players, the cap on enemies alive at once, the shop timeout, and `enemy_blend` |
 
 Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Each wave's `health_scale` multiplies enemy health before the co-op player-count scale, and `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` raises that for a set piece, and the rest of the wave waits in the spawn queue. A coffin that bursts can step past the cap, because the three skeletons appear where it fell. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. Waves 1–5 stay on the original roster. A crawler joins on wave 6, a ghoul on wave 9, a troll on wave 12, and a grave brute on wave 16. The banshee first shows up on wave 10, one of her, and the coffin bearer on wave 14. Wave 20 is the first Grave Colossus encounter. Wave 25 is the choir. Wave 30 is the finale, and the colossus leads it.
 

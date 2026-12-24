@@ -275,7 +275,9 @@ static func _censer_tick(sim: GameSimulation, player: PlayerState, weapon: Weapo
 			continue
 		hit = true
 		var at := sim._body_center(enemy)
+		var before := enemy.hp
 		sim.hurt_enemy(enemy, amount, player.id, at, CENSER)
+		Masterworks.note_weapon_hit(sim, player, CENSER, enemy, before > 0.0 and enemy.hp <= 0.0)
 		_ignite(sim, enemy, player.id, profile.x, profile.y)
 		if has_behavior(sim, player, CENSER, "incense_haze"):
 			_add_zone(sim, "haze", at, HAZE_RADIUS, HAZE_TIME, HAZE_SLOW)
@@ -416,7 +418,9 @@ static func _tick_organ(sim: GameSimulation, player: PlayerState, weapon: Weapon
 
 
 static func _organ_hit(sim: GameSimulation, player: PlayerState, enemy: EnemyState, amount: float, push: float, choir: bool) -> void:
+	var before := enemy.hp
 	sim.hurt_enemy(enemy, amount, player.id, sim._body_center(enemy), ORGAN)
+	Masterworks.note_weapon_hit(sim, player, ORGAN, enemy, before > 0.0 and enemy.hp <= 0.0)
 	if enemy.hp <= 0.0:
 		return
 	_shove(sim, enemy, push)
@@ -911,6 +915,8 @@ static func _rolled_damage(sim: GameSimulation, player: PlayerState, weapon: Wea
 	)
 	if AbilityRules.spectral_on(player):
 		amount *= float(AbilityRules.stats_for(sim, player).get("mult", 1.0))
+	if weapon != null and weapon.id == ORGAN and has_behavior(sim, player, ORGAN, "toccata"):
+		amount *= 1.20
 	return float(Gunfire.roll_crit(sim, player, weapon, amount)["damage"])
 
 

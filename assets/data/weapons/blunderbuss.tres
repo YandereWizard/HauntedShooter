@@ -30,5 +30,5 @@ muzzle_height_frac = 0.283
 shot_sound = "shot_blunder"
 flash_style = "blunderbuss"
 unlock_wave = 5
-respec_price = 20
+respec_price = 25
 tagline = "A flared old musket packed with rock salt from the kitchen. The cone covers the steps, the wall, and the rank behind them. Staggers 0.3s."

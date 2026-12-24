@@ -97,6 +97,22 @@ var stat_weapon_damage: Dictionary = {}
 ## Kills in a row. Breaks when someone else scores or the wave ends.
 var stat_streak: int = 0
 var stat_best_streak: int = 0
+## Hundredths of a coin. [member coins] is the whole-coin view of this wallet.
+var coin_cents: int = 0
+## Gun whose next path rank appears on the level-up screen.
+var focus_gun: String = ""
+var calling: String = ""
+var second_calling: String = ""
+var calling_deepened: bool = false
+var pending_picks: int = 0
+var masterworks_forged: int = 0
+var forged_this_shop: bool = false
+var layaway_gun: String = ""
+var field_path_choice: String = ""
+var root_ready_left: float = 0.0
+var chain_gang_left: float = 0.0
+var coin_shot_left: float = 0.0
+var assist_halves: int = 0
 
 func to_dict() -> Dictionary:
 	var ids: Array = []
@@ -207,6 +223,19 @@ func to_dict() -> Dictionary:
 		"stat_abilities": stat_abilities,
 		"stat_streak": stat_streak,
 		"stat_best_streak": stat_best_streak,
+		"coin_cents": coin_cents,
+		"focus_gun": focus_gun,
+		"calling": calling,
+		"second_calling": second_calling,
+		"calling_deepened": calling_deepened,
+		"pending_picks": pending_picks,
+		"masterworks_forged": masterworks_forged,
+		"forged_this_shop": forged_this_shop,
+		"layaway_gun": layaway_gun,
+		"root_ready_left": root_ready_left,
+		"chain_gang_left": chain_gang_left,
+		"coin_shot_left": coin_shot_left,
+		"assist_halves": assist_halves,
 		"stat_weapon_ids": weapon_kill_ids(),
 		"stat_weapon_counts": weapon_kill_counts(),
 		"stat_weapon_damage_ids": weapon_damage_ids(),
@@ -304,6 +333,20 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.stat_abilities = int(data.get("stat_abilities", 0))
 	state.stat_streak = int(data.get("stat_streak", 0))
 	state.stat_best_streak = int(data.get("stat_best_streak", 0))
+	state.coin_cents = int(data.get("coin_cents", int(data.get("coins", 0)) * 100))
+	state.coins = state.coin_cents / 100
+	state.focus_gun = str(data.get("focus_gun", ""))
+	state.calling = str(data.get("calling", ""))
+	state.second_calling = str(data.get("second_calling", ""))
+	state.calling_deepened = bool(data.get("calling_deepened", false))
+	state.pending_picks = int(data.get("pending_picks", 0))
+	state.masterworks_forged = int(data.get("masterworks_forged", 0))
+	state.forged_this_shop = bool(data.get("forged_this_shop", false))
+	state.layaway_gun = str(data.get("layaway_gun", ""))
+	state.root_ready_left = float(data.get("root_ready_left", 0.0))
+	state.chain_gang_left = float(data.get("chain_gang_left", 0.0))
+	state.coin_shot_left = float(data.get("coin_shot_left", 0.0))
+	state.assist_halves = int(data.get("assist_halves", 0))
 	state.stat_weapon_kills = {}
 	var kill_ids: Array = data.get("stat_weapon_ids", [])
 	var kill_counts: Array = data.get("stat_weapon_counts", [])

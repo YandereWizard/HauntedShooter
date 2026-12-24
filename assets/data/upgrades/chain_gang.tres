@@ -4,11 +4,12 @@
 
 [resource]
 script = ExtResource("1_up")
-id = "rifle_line"
-display_name = "Rifle Line"
-effect_text = "Rifle rounds pierce 1 more enemy"
-icon = "rifle_line"
+id = "chain_gang"
+display_name = "Chain Gang"
+effect_text = "Staggering an enemy also staggers the nearest one within 80 px"
+icon = "chain_gang"
 max_stacks = 1
-stat = 4
-amount = 1.0
-requires_weapon = "rifle"
+stat = 0
+amount = 0.0
+kind = "calling"
+calling_id = "gravekeeper"

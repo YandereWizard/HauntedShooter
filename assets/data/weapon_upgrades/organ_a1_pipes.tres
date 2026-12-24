@@ -16,3 +16,5 @@ path_id = "fortissimo"
 path_name = "Fortissimo"
 path_rank = 1
 behavior = "bigger_pipes"
+wave_gate = 1
+is_masterwork = false

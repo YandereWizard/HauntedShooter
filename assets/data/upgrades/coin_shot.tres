@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "coin_shot"
+display_name = "Coin Shot"
+effect_text = "Every 15 coins you earn gives +15% damage for 3 s"
+icon = "coin_shot"
+max_stacks = 1
+stat = 0
+amount = 0.0
+kind = "calling"
+calling_id = "scavenger"

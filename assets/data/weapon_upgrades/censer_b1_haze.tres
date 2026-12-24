@@ -16,3 +16,5 @@ path_id = "spirits"
 path_name = "Restless Spirits"
 path_rank = 1
 behavior = "incense_haze"
+wave_gate = 1
+is_masterwork = false

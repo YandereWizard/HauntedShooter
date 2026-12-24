@@ -107,12 +107,30 @@ static func spectral_on(player: PlayerState) -> bool:
 
 static func grant_charge(sim: GameSimulation, enemy: EnemyState, owner_id: int) -> void:
 	var owner := sim.player_by_id(owner_id)
-	if owner == null or owner.ability_id == "":
+	if owner != null:
+		add_charge(sim, owner, charge_value(enemy.type_id))
+	if enemy == null:
 		return
-	var cost := charge_cost(sim, owner)
+	for pid in StatusRules.assists_for(sim, enemy, owner_id):
+		var helper := sim.player_by_id(pid)
+		if helper == null:
+			continue
+		helper.assist_halves += 1
+		if helper.assist_halves >= 2:
+			helper.assist_halves -= 2
+			add_charge(sim, helper, 1)
+
+
+static func add_charge(sim: GameSimulation, player: PlayerState, amount: int) -> void:
+	if player == null or player.ability_id == "" or amount <= 0:
+		return
+	var cost := charge_cost(sim, player)
 	if cost <= 0:
 		return
-	owner.ability_charge = mini(owner.ability_charge + charge_value(enemy.type_id), cost)
+	if player.ability_charge >= cost and int(player.stacks.get("overflow", 0)) > 0:
+		player.assist_halves += 1
+		return
+	player.ability_charge = mini(player.ability_charge + amount, cost)
 
 
 static func price(data: AbilityUpgradeData, have: int) -> int:
@@ -155,6 +173,7 @@ static func cast(sim: GameSimulation, player: PlayerState) -> bool:
 		"pos": Vector2(player.x, sim.config.player_feet_y),
 	})
 	player.stat_abilities += 1
+	Callings.on_ability(sim, player)
 	return true
 
 
@@ -227,6 +246,15 @@ static func hold_salt(sim: GameSimulation, enemy: EnemyState) -> void:
 			enemy.swing = 0.0
 		if enemy.y <= gate_y + 3.0:
 			line["pressed"] = int(line.get("pressed", 0)) + 1
+			var owner := sim.player_by_id(int(line.get("owner_id", line.get("owner", 0))))
+			if owner != null:
+				var up := upgrade_for(sim, "salt")
+				if stacks_of(owner, up) >= 3:
+					var crossed: Array = line.get("tier3", [])
+					if crossed.size() < 3 and not crossed.has(enemy.id):
+						crossed.append(enemy.id)
+						line["tier3"] = crossed
+						StatusRules.apply_hard_control(sim, enemy, 0.4, owner)
 
 
 static func tick_effects(sim: GameSimulation, delta: float) -> void:

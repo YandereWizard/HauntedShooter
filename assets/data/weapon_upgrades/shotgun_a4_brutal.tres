@@ -15,3 +15,5 @@ path_id = "breacher"
 path_name = "Breacher"
 path_rank = 4
 behavior = "brutal_impact"
+wave_gate = 10
+is_masterwork = false

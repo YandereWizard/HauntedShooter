@@ -6,8 +6,8 @@
 script = ExtResource("1_up")
 id = "smg_a5_endless"
 weapon_id = "smg"
-display_name = "NEVERENDING MAGAZINE"
-effect_text = "Every 15 consecutive hits refills the magazine. Keep hitting to fire without reloading."
+display_name = "NEVERENDING BELT"
+effect_text = "No magazine and no reload. Spools from 7.5 to 12 shots per second, then overheats and vents."
 max_stacks = 1
 effect = 7
 price = 40
@@ -15,3 +15,5 @@ path_id = "bullet_storm"
 path_name = "Bullet Storm"
 path_rank = 5
 behavior = "neverending"
+is_masterwork = true
+wave_gate = 15

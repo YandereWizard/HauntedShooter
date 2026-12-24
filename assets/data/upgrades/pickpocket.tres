@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "pickpocket"
+display_name = "Pickpocket"
+effect_text = "Elites you damaged drop +1 coin, split by the team"
+icon = "pickpocket"
+max_stacks = 2
+stat = 0
+amount = 0.0
+kind = "calling"
+calling_id = "scavenger"

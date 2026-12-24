@@ -11,3 +11,4 @@ icon = "pierce"
 max_stacks = 1
 stat = 4
 amount = 1.0
+kind = "fundamental"

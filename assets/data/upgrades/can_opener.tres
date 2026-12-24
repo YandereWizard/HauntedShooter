@@ -4,10 +4,12 @@
 
 [resource]
 script = ExtResource("1_up")
-id = "xp_gain"
-display_name = "XP Gain"
-effect_text = "+18% XP from kills"
-icon = "xp_gain"
-max_stacks = 4
-stat = 9
-amount = 0.18
+id = "can_opener"
+display_name = "Can Opener"
+effect_text = "Ignore 30% of armor"
+icon = "can_opener"
+max_stacks = 2
+stat = 0
+amount = 0.0
+kind = "tactic"
+calling_id = ""

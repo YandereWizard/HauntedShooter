@@ -15,3 +15,5 @@ path_id = "overcharge"
 path_name = "Overcharge"
 path_rank = 2
 behavior = "capacitor"
+wave_gate = 8
+is_masterwork = false

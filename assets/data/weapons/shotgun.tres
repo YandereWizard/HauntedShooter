@@ -30,5 +30,5 @@ muzzle_height_frac = 0.278
 shot_sound = "shot_shotgun"
 flash_style = "shotgun"
 unlock_wave = 3
-respec_price = 20
+respec_price = 25
 tagline = "A sawn-off that used to guard the family crypt. 7 pellets of 20, close burst, fades past mid-lane."

@@ -6,8 +6,8 @@
 script = ExtResource("1_up")
 id = "revolver_b4_wolf"
 weapon_id = "revolver"
-display_name = "Werewolf Hour"
-effect_text = "For 3s after a reload every shot is a moonbeam. Fire rate -15%"
+display_name = "WEREWOLF HOUR"
+effect_text = "Every shot is an 80 px beam that pierces everything, deals +25% damage and leaves targets Lit."
 max_stacks = 1
 effect = 7
 price = 56
@@ -15,3 +15,5 @@ path_id = "moonlit"
 path_name = "Moonlit Cylinder"
 path_rank = 4
 behavior = "werewolf"
+is_masterwork = true
+wave_gate = 15

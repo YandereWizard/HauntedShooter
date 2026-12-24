@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "final_rites"
+display_name = "Final Rites"
+effect_text = "Elites under 20% health take +25% from you"
+icon = "final_rites"
+max_stacks = 1
+stat = 0
+amount = 0.0
+kind = "calling"
+calling_id = "exorcist"

@@ -8,8 +8,7 @@ class_name WeaponPathPanel
 const _SUMMARIES := {
 	"tesla_a1_welder": "One more chain hop",
 	"tesla_a2_capacitor": "Hold 1s, spend 2 charge",
-	"tesla_a3_fork_grounded": "Stuns heavies",
-	"tesla_a3_fork_conductive": "Extra damage",
+	"tesla_a3_fork_conductive": "Charged foes",
 	"tesla_a4_super": "Full damage, every 5th arc",
 	"tesla_b1_hair": "Zaps freeze the target",
 	"tesla_b2_ball": "Every 5th arc drops a ball",
@@ -43,8 +42,7 @@ const _SUMMARIES := {
 const _STATS := {
 	"tesla_a1_welder": ["Chain targets 2 → 3", "Jump range 140 → 182"],
 	"tesla_a2_capacitor": ["Bolt damage 52 → 130", "Charge spent 1 → 2"],
-	"tesla_a3_fork_grounded": ["Heavy stun 0s → 0.4s"],
-	"tesla_a3_fork_conductive": ["Damage taken 100% → 120%"],
+	"tesla_a3_fork_conductive": ["Charged 2s, +8% from other defenders"],
 	"tesla_a4_super": ["Chain falloff 50% → 100%", "Overload every 5 arcs"],
 	"tesla_b1_hair": ["Zap pause 0s → 0.2s"],
 	"tesla_b2_ball": ["Ball damage 0 → 10/s", "Drops every 5 arcs"],

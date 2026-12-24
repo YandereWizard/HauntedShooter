@@ -5,9 +5,10 @@
 [resource]
 script = ExtResource("1_up")
 id = "projectile_speed"
-display_name = "Bullet Speed"
-effect_text = "+16% bullet speed"
+display_name = "Steady Aim"
+effect_text = "+16% bullet speed and a 10% tighter cone"
 icon = "projectile_speed"
-max_stacks = 4
+max_stacks = 2
 stat = 5
 amount = 0.16
+kind = "fundamental"

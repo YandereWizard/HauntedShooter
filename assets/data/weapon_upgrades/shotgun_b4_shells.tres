@@ -15,3 +15,5 @@ path_id = "crowd_breaker"
 path_name = "Crowd Breaker"
 path_rank = 4
 behavior = "explosive_shells"
+wave_gate = 10
+is_masterwork = false

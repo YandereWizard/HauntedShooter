@@ -6,8 +6,8 @@
 script = ExtResource("1_up")
 id = "organ_b4_toccata"
 weapon_id = "organ"
-display_name = "Toccata and Fugue"
-effect_text = "The last note shoves the whole hill"
+display_name = "TOCCATA AND FUGUE"
+effect_text = "Every 8th note makes the whole hill dance for 1.5 s. Every defender's gun reloads instantly."
 max_stacks = 1
 effect = 7
 amount = 0
@@ -16,3 +16,5 @@ path_id = "hymnal"
 path_name = "Haunted Hymnal"
 path_rank = 4
 behavior = "toccata"
+is_masterwork = true
+wave_gate = 15

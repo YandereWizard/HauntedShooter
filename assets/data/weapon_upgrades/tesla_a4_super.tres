@@ -6,8 +6,8 @@
 script = ExtResource("1_up")
 id = "tesla_a4_super"
 weapon_id = "tesla"
-display_name = "Superconductor"
-effect_text = "Chain damage stays full. Every 5th arc hits 8."
+display_name = "SUPERCONDUCTOR"
+effect_text = "Arcs become a constant tether linking up to 5 enemies."
 max_stacks = 1
 effect = 7
 price = 58
@@ -15,3 +15,5 @@ path_id = "overcharge"
 path_name = "Overcharge"
 path_rank = 4
 behavior = "superconductor"
+is_masterwork = true
+wave_gate = 15

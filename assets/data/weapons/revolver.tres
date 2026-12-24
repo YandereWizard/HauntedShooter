@@ -30,5 +30,5 @@ muzzle_height_frac = 0.272
 shot_sound = "shot_revolver"
 flash_style = "revolver"
 unlock_wave = 4
-respec_price = 20
+respec_price = 25
 tagline = "Six silver rounds blessed by the parish priest. +25% damage against spirits."
