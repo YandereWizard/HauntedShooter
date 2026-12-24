@@ -72,6 +72,11 @@ func _start() -> void:
 			push_error(batch_message)
 			quit(1)
 			return
+		var range_message := _check_shotgun_range(batch_db)
+		if range_message != "":
+			push_error(range_message)
+			quit(1)
+			return
 		print("BATCH CHECK PASS")
 		quit(0)
 		return
@@ -256,6 +261,12 @@ func _run() -> int:
 		failed = true
 	else:
 		print("PASS coffin shotgun, silver revolver, salt blunderbuss, and stake crossbow")
+	var shotgun_range_error := _check_shotgun_range(db)
+	if shotgun_range_error != "":
+		push_error(shotgun_range_error)
+		failed = true
+	else:
+		print("PASS shotgun fires down the hill, spreads, and falls off")
 	var speed_error := _check_double_speed(db)
 	if speed_error != "":
 		push_error(speed_error)
@@ -4011,8 +4022,12 @@ func _check_batch_guns(db: ContentDB) -> String:
 		return "shotgun price, unlock, magazine, or respec drifted"
 	if not is_equal_approx(shotgun.damage, 20.0) or not is_equal_approx(shotgun.shots_per_second, 0.9):
 		return "shotgun damage or rate drifted"
-	if not is_equal_approx(shotgun.spread_degrees, 8.0) or not is_equal_approx(shotgun.spread_far_degrees, 12.0):
+	if not is_equal_approx(shotgun.spread_degrees, 8.0) or not is_equal_approx(shotgun.spread_far_degrees, 22.0):
 		return "shotgun cone drifted"
+	if shotgun.max_range < 1800.0:
+		return "shotgun still drops before the far hill"
+	if shotgun.spread_far_degrees < shotgun.spread_degrees + 12.0:
+		return "shotgun far fan is not wide enough to miss down the hill"
 	if shotgun.range_slowdown:
 		return "shotgun should not slow down at range"
 	if revolver.shop_price != 60 or revolver.unlock_wave != 4 or revolver.magazine_size != 6:
@@ -4025,8 +4040,10 @@ func _check_batch_guns(db: ContentDB) -> String:
 		return "blunderbuss price, unlock, or shell drifted"
 	if not is_equal_approx(blunder.damage, 64.0) or not is_equal_approx(blunder.shots_per_second, 0.7):
 		return "blunderbuss damage or rate drifted"
-	if not is_equal_approx(blunder.max_range, 320.0) or not is_equal_approx(blunder.spread_degrees, 18.0):
+	if blunder.max_range < 1800.0 or not is_equal_approx(blunder.spread_degrees, 18.0):
 		return "blunderbuss card range or cone drifted"
+	if blunder.spread_far_degrees < blunder.spread_degrees + 6.0:
+		return "blunderbuss far cone should open past the close cone"
 	if crossbow.shop_price != 70 or crossbow.unlock_wave != 6 or crossbow.magazine_size != 1 or crossbow.base_pierce != 2:
 		return "crossbow price, unlock, magazine, or pierce drifted"
 	if not is_equal_approx(crossbow.damage, 150.0) or not is_equal_approx(crossbow.shots_per_second, 0.6) or not is_equal_approx(crossbow.reload_seconds, 1.6):
@@ -4175,15 +4192,21 @@ func _check_batch_guns(db: ContentDB) -> String:
 	sim.enemies = near
 	sim.tick(STEP)
 	var stunned := 0
+	var close_hurt := 0.0
 	for foe in sim.enemies:
 		if foe.id == 90:
-			if foe.stun_left > 0.0 or foe.hp < 80.0:
-				return "the salt blast reached the bottom of the hill"
+			if foe.hp >= 80.0:
+				return "the salt blast did not reach the bottom of the hill"
+			if 80.0 - foe.hp >= 60.0:
+				return "far salt still hit for close damage (%.1f)" % (80.0 - foe.hp)
 			continue
 		if foe.stun_left > 0.0 and foe.hp < 80.0:
 			stunned += 1
+			close_hurt = maxf(close_hurt, 80.0 - foe.hp)
 	if stunned != 2:
 		return "salt blast staggered %d enemies, wanted 2" % stunned
+	if close_hurt < 60.0:
+		return "close salt damage %.1f should stay full" % close_hurt
 	if player.stat_shots != 1 or player.stat_hits != 1:
 		return "salt blast counted shots=%d hits=%d" % [player.stat_shots, player.stat_hits]
 	player.owned_weapons.append("crossbow")
@@ -4218,6 +4241,141 @@ func _check_batch_guns(db: ContentDB) -> String:
 	if neighbor.hp >= 500.0 - 1.0:
 		return "volatile bolt did not splash the neighbor (hp %.1f)" % neighbor.hp
 	return ""
+
+
+func _check_shotgun_range(db: ContentDB) -> String:
+	var shotgun: WeaponData = db.weapons["shotgun"]
+	var close_cone := Gunfire.cone_degrees(shotgun, 0.0, 0.0, 0.0, 0.0)
+	var far_cone := Gunfire.cone_degrees(shotgun, 0.0, 0.0, 0.0, 1.0)
+	if far_cone < close_cone + 12.0:
+		return "shotgun far cone %.2f is not clearly wider than close %.2f" % [far_cone, close_cone]
+	var close_scale := BatchGuns.falloff_scale(400.0, BatchGuns.PELLET_FULL, BatchGuns.PELLET_FALL, BatchGuns.PELLET_FLOOR)
+	var mid_scale := BatchGuns.falloff_scale(960.0, BatchGuns.PELLET_FULL, BatchGuns.PELLET_FALL, BatchGuns.PELLET_FLOOR)
+	var far_scale := BatchGuns.falloff_scale(1200.0, BatchGuns.PELLET_FULL, BatchGuns.PELLET_FALL, BatchGuns.PELLET_FLOOR)
+	if close_scale < 0.999:
+		return "close pellets should keep full damage"
+	if mid_scale >= close_scale - 0.05:
+		return "mid-hill pellet damage %.2f did not fall off from close" % mid_scale
+	if far_scale >= mid_scale - 0.05:
+		return "far pellet damage %.2f did not fall off from mid %.2f" % [far_scale, mid_scale]
+	if far_scale < BatchGuns.PELLET_FLOOR - 0.001 or far_scale > BatchGuns.PELLET_FLOOR + 0.001:
+		return "far pellet floor drifted to %.2f" % far_scale
+	var choke_mid := BatchGuns.falloff_scale(960.0, BatchGuns.PELLET_FULL + BatchGuns.PELLET_CHOKE_FULL, BatchGuns.PELLET_FALL + BatchGuns.PELLET_CHOKE_FALL, BatchGuns.PELLET_CHOKE_FLOOR)
+	if choke_mid <= mid_scale:
+		return "tight choke did not soften medium-range falloff"
+	var card_sim := _fresh(db, 2)
+	card_sim.weapon_upgrades = db.weapon_upgrades
+	var card: Dictionary = ArmoryOffers.gun(card_sim, null, shotgun)
+	var card_text := str(card.get("stats", [])).to_lower()
+	if card_text.contains("fades past") or card_text.contains("mid-lane"):
+		return "shotgun card still implies a hard range cutoff (%s)" % card_text
+	if not card_text.contains("any range"):
+		return "shotgun card should say it fires at any range (%s)" % card_text
+	var near_hits := 0
+	var far_hits := 0
+	var near_shots := 0
+	var far_shots := 0
+	var near_chip := 0.0
+	var far_chip := 0.0
+	var far_reached := false
+	for seed_value in [1, 2, 3, 4, 5, 6]:
+		var near := _shotgun_volley(db, seed_value, db.config.attack_line_y)
+		var far := _shotgun_volley(db, seed_value, db.config.spawn_y)
+		near_hits += int(near["hits"])
+		far_hits += int(far["hits"])
+		near_shots += int(near["shots"])
+		far_shots += int(far["shots"])
+		near_chip += float(near["damage"])
+		far_chip += float(far["damage"])
+		if bool(far["reached"]):
+			far_reached = true
+		if float(far["traveled"]) < 980.0 and not bool(far["hit"]):
+			return "seed %d shotgun pellets died before the old fade line (%.0f px)" % [seed_value, float(far["traveled"])]
+	if near_shots < 7 * 6 or far_shots < 7 * 6:
+		return "shotgun range check fired %d near and %d far pellets" % [near_shots, far_shots]
+	if not far_reached:
+		return "shotgun pellets never reached a spawn-line target"
+	var near_rate := float(near_hits) / float(near_shots)
+	var far_rate := float(far_hits) / float(far_shots)
+	print("SHOTGUN hit rate near %.1f%% (%d/%d) far %.1f%% (%d/%d)" % [
+		near_rate * 100.0, near_hits, near_shots, far_rate * 100.0, far_hits, far_shots
+	])
+	if near_rate < 0.55:
+		return "near shotgun should still land most pellets (%.1f%%)" % (near_rate * 100.0)
+	if far_rate > near_rate - 0.20:
+		return "far shotgun hit rate %.1f%% is not clearly below near %.1f%%" % [far_rate * 100.0, near_rate * 100.0]
+	if far_hits <= 0:
+		return "far shotgun pellets never dealt damage"
+	var near_each := near_chip / float(near_hits)
+	var far_each := far_chip / float(far_hits)
+	if far_each >= near_each - 1.0:
+		return "far pellet hits %.1f did not deal less than close hits %.1f" % [far_each, near_each]
+	if far_each < shotgun.damage * BatchGuns.PELLET_FLOOR * 0.85:
+		return "far pellet hits %.1f dropped below the chip floor" % far_each
+	return ""
+
+
+func _shotgun_volley(db: ContentDB, seed_value: int, feet_y: float) -> Dictionary:
+	var sim := _fresh(db, seed_value)
+	sim.weapon_upgrades = db.weapon_upgrades
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
+	var player := sim.players[0]
+	player.x = sim.config.walk_center()
+	if not player.owned_weapons.has("shotgun"):
+		player.owned_weapons.append("shotgun")
+	player.loadout = ["starter_pistol", "shotgun"]
+	player.ammo_by_gun["shotgun"] = 2
+	if not sim.command_equip(player.id, "shotgun") or player.weapon_id != "shotgun":
+		return {"hits": 0, "shots": 0, "damage": 0.0, "reached": false, "traveled": 0.0, "hit": false}
+	player.swap_left = 0.0
+	player.ammo = 2
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
+	player.cooldown = 0.0
+	player.bloom = 0.0
+	player.stat_shots = 0
+	player.stat_hits = 0
+	var foe := _plant(player.x, feet_y, 8000.0)
+	sim.enemies = [foe]
+	var muzzle := sim.muzzle_position(player)
+	var before := foe.hp
+	var traveled := 0.0
+	var reached := false
+	var shells := 0
+	while shells < 2:
+		player.cooldown = 0.0
+		player.ammo = 2
+		player.reload_left = 0.0
+		sim.tick(STEP)
+		sim.consume_events()
+		shells += 1
+		player.cooldown = 30.0
+		player.ammo = 0
+		player.reload_left = 30.0
+		for _i in 220:
+			for shot in sim.projectiles:
+				if shot.weapon_id != "shotgun":
+					continue
+				var dist := Vector2(shot.x - shot.origin_x, shot.y - shot.origin_y).length()
+				traveled = maxf(traveled, dist)
+				if dist >= muzzle.distance_to(sim._body_center(foe)) - 40.0:
+					reached = true
+			if sim.projectiles.is_empty():
+				break
+			sim.tick(STEP)
+			sim.consume_events()
+	var hits := player.stat_hits
+	var shots := player.stat_shots
+	var damage := before - foe.hp
+	return {
+		"hits": hits,
+		"shots": shots,
+		"damage": damage,
+		"reached": reached or damage > 0.0,
+		"traveled": traveled,
+		"hit": damage > 0.0,
+	}
 
 
 func _batch_line(muzzle: Vector2, count: int, hp: float) -> Array[EnemyState]:

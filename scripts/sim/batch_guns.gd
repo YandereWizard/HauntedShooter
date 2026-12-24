@@ -5,16 +5,36 @@ class_name BatchGuns
 ## Flat tracks stay in Gunfire. Anything a path rank changes is read from
 ## [member WeaponUpgradeData.behavior] here, the same way the coil does.
 ## The roof sits about 370px from an enemy on the steps. The left stretch of
-## wall is further, and the next rank stands packed behind the steps. The blast
-## covers that whole bunch. A raw 320px from the muzzle would miss the wall.
+## wall is further, and the next rank stands packed behind the steps. Close
+## blasts still cover that bunch. Pellets and salt keep flying down the hill,
+## spreading and losing damage instead of stopping at a hard range.
 
 const IDS: Array[String] = ["shotgun", "revolver", "blunderbuss", "crossbow"]
 const PELLET_COUNT := 7
-const PELLET_FADE_START := 760.0
-const PELLET_FADE_END := 980.0
+## Full pellet damage through the porch, the wall, and the first ranks on the hill.
+const PELLET_FULL := 720.0
+## Falloff finishes around the hidden spawn. Hits past this keep the floor.
+const PELLET_FALL := 1200.0
+const PELLET_FLOOR := 0.22
+const PELLET_CHOKE_FULL := 100.0
+const PELLET_CHOKE_FALL := 80.0
+const PELLET_CHOKE_FLOOR := 0.28
+## Kept so older shop comments still name the full-damage band.
+const PELLET_FADE_START := PELLET_FULL
+const PELLET_FADE_END := PELLET_FALL
 const BAT_TURN := 6.2
+## Full salt damage through the porch, the wall, and the rank behind them.
+const BLAST_FULL := 540.0
+const BLAST_FALL := 1180.0
+const BLAST_FLOOR := 0.25
+const BLAST_BARREL_FULL := 80.0
+## Extra aim wander at the spawn, in degrees. The hit cone itself stays 18°.
+const BLAST_SCATTER_FAR := 6.0
+const BLAST_BARREL_SCATTER := 0.5
 ## Past the steps, the wall, and the rank standing just behind them.
 const BLAST_HILL := 300.0
+## Pellets and salt keep flying to the far spawn. Lifetime, not a hard drop.
+const HILL_RANGE := 2000.0
 const SALT_RADIUS := 78.0
 const SALT_LIFE := 2.0
 const RING_RADIUS := 168.0
@@ -140,13 +160,39 @@ static func on_reload(sim: GameSimulation, player: PlayerState, weapon: WeaponDa
 		_state(sim)["wolf"][str(player.id)] = 3.0
 
 
+## Full-damage salt reach. The blast itself is not capped here: a far body
+## can still be hit, just for less, and the aim wanders more.
 static func blast_reach(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> float:
 	var muzzle := sim.muzzle_position(player)
 	var porch := sim._anchor_distance(muzzle, player.x, sim.config.attack_line_y)
-	var hill := BLAST_HILL
+	var hill := BLAST_FULL - porch
+	if hill < BLAST_HILL:
+		hill = BLAST_HILL
 	if weapon != null and has_behavior(sim, player, weapon.id, "long_barrel"):
-		hill += 60.0
+		hill += BLAST_BARREL_FULL
 	return porch + hill
+
+
+static func pellet_curve(choke: bool) -> Dictionary:
+	if choke:
+		return {
+			"start": PELLET_FULL + PELLET_CHOKE_FULL,
+			"finish": PELLET_FALL + PELLET_CHOKE_FALL,
+			"floor": PELLET_CHOKE_FLOOR,
+		}
+	return {"start": PELLET_FULL, "finish": PELLET_FALL, "floor": PELLET_FLOOR}
+
+
+static func blast_curve(long_barrel: bool) -> Dictionary:
+	var start := BLAST_FULL + (BLAST_BARREL_FULL if long_barrel else 0.0)
+	return {"start": start, "finish": BLAST_FALL, "floor": BLAST_FLOOR}
+
+
+static func falloff_scale(traveled: float, start: float, finish: float, floor_mult: float) -> float:
+	if finish <= start:
+		return 1.0
+	var t := clampf((traveled - start) / (finish - start), 0.0, 1.0)
+	return lerpf(1.0, floor_mult, t)
 
 
 ## Returns ammo spent and any extra pause. The caller still applies the fire-rate cooldown.
@@ -199,8 +245,8 @@ static func outgoing_damage(sim: GameSimulation, shot: ProjectileState, enemy: E
 	var finish := float(shot.extra.get("fade_end", 0.0))
 	if finish > start and str(shot.extra.get("role", "")) != "bat":
 		var traveled := Vector2(shot.x - shot.origin_x, shot.y - shot.origin_y).length()
-		var t := clampf((traveled - start) / (finish - start), 0.0, 1.0)
-		amount *= lerpf(1.0, 0.15, t)
+		var floor_mult := float(shot.extra.get("fade_floor", PELLET_FLOOR))
+		amount *= falloff_scale(traveled, start, finish, floor_mult)
 	if float(shot.extra.get("spirit", 0.0)) > 0.0 and is_spirit(sim, enemy):
 		amount *= 1.0 + float(shot.extra["spirit"])
 	if float(shot.extra.get("heavy", 0.0)) > 0.0 and is_heavy(sim, enemy):
@@ -319,10 +365,12 @@ static func _fire_shotgun(sim: GameSimulation, player: PlayerState, target: Enem
 	var speed := weapon.projectile_speed * (1.0 + sim._stat_sum(player, UpgradeData.Stat.PROJECTILE_SPEED))
 	var base := sim._aim_velocity(muzzle, target, speed)
 	var spread := deg_to_rad(sim.cone_degrees(player, target))
-	if has_behavior(sim, player, "shotgun", "choke"):
+	var choke := has_behavior(sim, player, "shotgun", "choke")
+	if choke:
 		spread *= 0.75
 	if scatter:
 		spread *= 1.65
+	var curve := pellet_curve(choke)
 	var scaled := _scaled_damage(sim, player, weapon)
 	var crit := _roll_crit(sim, player, weapon, scaled)
 	var damage: float = crit["damage"]
@@ -347,8 +395,9 @@ static func _fire_shotgun(sim: GameSimulation, player: PlayerState, target: Enem
 		var extra := {
 			"role": "bat" if is_bat else "pellet",
 			"style": "bat" if is_bat else "pellet",
-			"fade_start": 0.0 if is_bat else PELLET_FADE_START,
-			"fade_end": 0.0 if is_bat else PELLET_FADE_END,
+			"fade_start": 0.0 if is_bat else float(curve["start"]),
+			"fade_end": 0.0 if is_bat else float(curve["finish"]),
+			"fade_floor": 0.0 if is_bat else float(curve["floor"]),
 			"crit": is_crit,
 			"headshot": is_crit,
 			"shell": shell_id,
@@ -362,12 +411,10 @@ static func _fire_shotgun(sim: GameSimulation, player: PlayerState, target: Enem
 			extra["flinch"] = screech
 			shot_pierce += bat_pierce
 			shot_damage = bat_damage
-		var max_range := PELLET_FADE_END if not is_bat else weapon.max_range
 		_spawn(sim, player.id, weapon.id, muzzle, base.rotated(angle), shot_damage, shot_pierce, str(extra["style"]), extra)
 		if sim.projectiles.size() > 0:
 			var spawned := sim.projectiles[sim.projectiles.size() - 1]
-			if max_range > 0.0:
-				spawned.max_range = max_range
+			spawned.max_range = HILL_RANGE
 			Specializations.stamp_shot(sim, player, weapon, spawned, is_crit)
 	player.stat_shots += count
 	_muzzle(sim, player, weapon, muzzle, base, bool(crit["crit"]))
@@ -414,7 +461,16 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 		aim = Vector2.DOWN
 	else:
 		aim = aim.normalized()
-	var reach := blast_reach(sim, player, weapon)
+	var long_barrel := has_behavior(sim, player, "blunderbuss", "long_barrel")
+	var curve := blast_curve(long_barrel)
+	var distance_t := sim.aim_distance_t(player, target)
+	var scatter := BLAST_SCATTER_FAR * distance_t
+	if long_barrel:
+		scatter *= BLAST_BARREL_SCATTER
+	if scatter > 0.0:
+		aim = aim.rotated(sim.aim_rng.randf_range(-deg_to_rad(scatter), deg_to_rad(scatter)))
+	var reach := muzzle.distance_to(sim._body_center(target))
+	reach = maxf(reach, blast_reach(sim, player, weapon))
 	var degrees := weapon.spread_degrees
 	if has_behavior(sim, player, "blunderbuss", "wide_bell"):
 		degrees += 4.0
@@ -427,17 +483,17 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 	var sneeze := has_behavior(sim, player, "blunderbuss", "sneeze") and n % 3 == 0
 	var pickled := has_behavior(sim, player, "blunderbuss", "pickled")
 	var hit_any := false
-	var spot := muzzle + aim * minf(muzzle.distance_to(sim._body_center(target)), reach)
+	var spot := muzzle + aim * muzzle.distance_to(sim._body_center(target))
 	for enemy in sim.enemies:
 		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
 			continue
 		var to := sim._body_center(enemy) - muzzle
 		var dist := to.length()
-		if dist > reach or dist < 1.0:
+		if dist < 1.0:
 			continue
 		if absf(aim.angle_to(to)) > half:
 			continue
-		var amount := damage
+		var amount := damage * falloff_scale(dist, float(curve["start"]), float(curve["finish"]), float(curve["floor"]))
 		if pickled and (enemy.slow_left > 0.0 or enemy.stun_left > 0.0):
 			amount *= 1.2
 		var before := enemy.hp
@@ -452,7 +508,8 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 		var salts: Array = _state(sim)["salt"]
 		salts.append({"x": spot.x, "y": spot.y, "life": SALT_LIFE, "radius": SALT_RADIUS})
 	if has_behavior(sim, player, "blunderbuss", "salt_cellar"):
-		var center := muzzle + aim * minf(reach * 0.65, reach)
+		var plant := blast_reach(sim, player, weapon)
+		var center := muzzle + aim * minf(plant * 0.65, plant)
 		for enemy in sim.enemies:
 			if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
 				continue
@@ -473,14 +530,14 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 		"fx": "cone",
 		"pos": muzzle,
 		"dir": aim,
-		"reach": reach,
-		"half": half,
+		"reach": maxf(reach, 640.0),
+		"half": half + deg_to_rad(scatter),
 		"owner": player.id,
 	})
 	sim.events.append({
 		"kind": "batch_fx",
 		"fx": "salt",
-		"pos": muzzle + aim * minf(reach * 0.55, reach),
+		"pos": muzzle + aim * minf(muzzle.distance_to(sim._body_center(target)) * 0.55, 720.0),
 		"dir": aim,
 		"owner": player.id,
 	})

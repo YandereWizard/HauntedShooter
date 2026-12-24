@@ -1317,7 +1317,8 @@ func _tick_projectiles(delta: float) -> void:
 		shot.age += delta
 		var hit := _projectile_hit(shot, previous)
 		var life_cap := 1.6
-		if float(shot.extra.get("homing", 0.0)) > 0.0 or str(shot.extra.get("role", "")) == "stake" or bool(shot.extra.get("robin", false)):
+		var role := str(shot.extra.get("role", ""))
+		if float(shot.extra.get("homing", 0.0)) > 0.0 or role == "stake" or role == "pellet" or role == "bat" or bool(shot.extra.get("robin", false)):
 			life_cap = 3.4
 		var leave := shot.age > life_cap or shot.y > SpawnLanes.FEET_Y + 80.0 or shot.y < -120.0
 		leave = leave or shot.x < -220.0 or shot.x > 2140.0

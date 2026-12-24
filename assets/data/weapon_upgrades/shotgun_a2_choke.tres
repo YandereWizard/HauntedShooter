@@ -15,5 +15,6 @@ price = 18
 path_id = "breacher"
 path_name = "Breacher"
 path_rank = 2
+behavior = "choke"
 wave_gate = 3
 is_masterwork = false
