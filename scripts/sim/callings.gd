@@ -172,9 +172,9 @@ static func _pressing_structure(sim: GameSimulation, enemy: EnemyState) -> bool:
 		return false
 	if enemy.attacking:
 		return true
-	if sim._gate_up():
-		return enemy.y <= DefenseLayout.gate_feet_y(sim.config) + 8.0
-	return enemy.y <= sim.config.house_contact_y(enemy.slot_x) + 8.0
+	if sim._gate_up() and enemy.y <= sim.config.attack_line_y + 24.0:
+		return true
+	return enemy.y <= sim.config.attack_line_y + 8.0
 
 
 static func _tick_warden_ward(sim: GameSimulation, delta: float) -> void:
