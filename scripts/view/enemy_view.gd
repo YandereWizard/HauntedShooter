@@ -23,6 +23,11 @@ var _has_last := false
 var _foot := Vector2.ZERO
 var _stunned := false
 var _frazzled := false
+var _rind_phase := 0
+var _rind_ratio := 1.0
+var _lit_left := 0.0
+var _shelter_radius := 0.0
+var _depth := 1.0
 
 static var _sole_cache: Dictionary = {}
 static var _light_material: ShaderMaterial
@@ -36,7 +41,7 @@ func setup(kind: String, art: Dictionary) -> void:
 	_attack_scale = float(art.get("attack_scale", 1.0))
 	_sprite = Sprite2D.new()
 	_sprite.centered = true
-	if kind == "banshee" or kind == "coffin_bearer":
+	if kind == "banshee" or kind == "coffin_bearer" or kind == "rindwalker":
 		# Cartoon redraws, same smooth filtering as the zombies.
 		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_sprite.material = _enemy_light()
@@ -62,6 +67,11 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_shown_radius = sim.body_radius_of(enemy)
 	_floats = sim.float_lift_of(enemy) > 0.0 or type_id == "banshee"
 	_sync_light(enemy, sim)
+	_rind_phase = enemy.rind_phase
+	_rind_ratio = 1.0 if enemy.rind_max <= 0.0 else clampf(enemy.rind_hp / enemy.rind_max, 0.0, 1.0)
+	_lit_left = enemy.lit_left
+	_depth = sim.config.depth_scale(enemy.y)
+	_shelter_radius = Rindwalker.SHELTER_RADIUS * _depth if type_id == Rindwalker.ID else 0.0
 	var tex: Texture2D = null
 	var striking := enemy.attacking and enemy.swing > 0.02 and not _attack.is_empty()
 	if flash > 0.0 and not _hurt.is_empty():
@@ -131,6 +141,8 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 		tint = Color(1.55, 1.3, 1.3)
 	if enemy.phase_left > 0.0:
 		tint = Color(0.78, 0.86, 1.0, 0.38)
+	elif type_id == Rindwalker.ID:
+		tint = _rind_tint(tint)
 	_sprite.modulate = tint
 	queue_redraw()
 
@@ -163,6 +175,8 @@ func _step_pixels() -> float:
 			return 34.0
 		"grave_colossus":
 			return 48.0
+		"rindwalker":
+			return 28.0
 		_:
 			return 16.0
 
@@ -285,3 +299,54 @@ func _draw() -> void:
 			var spread := float(i - 2) * 6.0
 			var tip := scalp + Vector2(spread, -14.0 - float(absi(i - 2)) * 3.0)
 			draw_line(scalp + Vector2(spread * 0.25, -2.0), tip, Color("D6FF6A"), 2.2, true)
+	if type_id == Rindwalker.ID:
+		_draw_rindwalker()
+
+
+func _rind_tint(base: Color) -> Color:
+	if _rind_phase == Rindwalker.BURNED_OUT:
+		return Color(base.r * 0.52, base.g * 0.50, base.b * 0.46, base.a)
+	if _rind_phase == Rindwalker.CRACKED:
+		var pulse := 0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.012)
+		return Color(base.r * 1.28, base.g * 0.92 * pulse, base.b * 0.42, base.a)
+	if _rind_ratio <= 0.33:
+		return Color(base.r * 1.16, base.g * 0.98, base.b * 0.72, base.a)
+	if _rind_ratio <= 0.66:
+		return Color(base.r * 1.08, base.g * 1.00, base.b * 0.84, base.a)
+	return Color(base.r * 1.04, base.g * 0.98, base.b * 0.88, base.a)
+
+
+func _draw_rindwalker() -> void:
+	var ground := Vector2(_foot.x, 2.0)
+	if _rind_phase == Rindwalker.SHUT:
+		var glow := 0.22 + (1.0 - _rind_ratio) * 0.16
+		DrawUtil.soft_ellipse(self, ground, _shown_radius * 1.55, _shown_radius * 0.48, Color(1.0, 0.52, 0.12, glow))
+		draw_arc(ground, _shelter_radius, 0.0, TAU, 48, Color(1.0, 0.62, 0.18, 0.72), 3.0, true)
+		_draw_rind_splits()
+	elif _rind_phase == Rindwalker.CRACKED:
+		var flicker := 0.45 + 0.35 * absf(sin(Time.get_ticks_msec() * 0.018))
+		DrawUtil.soft_ellipse(self, ground, _shown_radius * 1.85, _shown_radius * 0.58, Color(1.0, 0.70, 0.18, 0.34 * flicker))
+		_draw_broken_ring(ground, _shelter_radius, Color(1.0, 0.78, 0.28, flicker))
+		var remain := clampf(_lit_left / Rindwalker.LIT_TIME, 0.0, 1.0)
+		draw_arc(Vector2(0.0, -_shown_height * 0.52), _shown_radius * 1.45, -PI * 0.5, -PI * 0.5 + TAU * remain, 28, Color(1.0, 0.86, 0.32, 0.95), 4.0, true)
+	else:
+		DrawUtil.soft_ellipse(self, ground, _shown_radius * 1.15, _shown_radius * 0.34, Color(0.08, 0.07, 0.06, 0.18))
+
+
+func _draw_rind_splits() -> void:
+	if _rind_ratio > 0.66:
+		return
+	var head := Vector2(_foot.x, -_shown_height * 0.78)
+	draw_line(head + Vector2(-10.0, -8.0), head + Vector2(8.0, 10.0), Color(1.0, 0.72, 0.22, 0.85), 2.2, true)
+	if _rind_ratio <= 0.33:
+		draw_line(head + Vector2(12.0, -6.0), head + Vector2(-6.0, 12.0), Color(1.0, 0.80, 0.30, 0.9), 2.2, true)
+
+
+func _draw_broken_ring(center: Vector2, radius: float, color: Color) -> void:
+	var slices := 10
+	for i in slices:
+		if i % 2 == 1:
+			continue
+		var a0 := TAU * float(i) / float(slices)
+		var a1 := TAU * float(i + 1) / float(slices)
+		draw_arc(center, radius, a0, a1, 8, color, 3.0, true)

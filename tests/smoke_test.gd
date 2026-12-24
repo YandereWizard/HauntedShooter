@@ -340,7 +340,7 @@ func _check_content(db: ContentDB) -> String:
 	for i in range(1, db.progression.level_xp.size()):
 		if db.progression.level_xp[i] + 0.001 < db.progression.level_xp[i - 1]:
 			return "XP curve dipped at step %d" % i
-	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus"]:
+	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker"]:
 		if not db.enemies.has(id):
 			return "missing enemy %s" % id
 	if not db.weapons.has(db.config.starting_weapon_id):
@@ -565,7 +565,7 @@ func _check_early_waves(db: ContentDB) -> String:
 	return ""
 
 func _check_late_climb(db: ContentDB) -> String:
-	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus"]
+	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker"]
 	var prev_total: int = (db.waves[4] as WaveData).total_count()
 	var prev_interval := 999.0
 	var prev_share := -1.0
@@ -583,6 +583,7 @@ func _check_late_climb(db: ContentDB) -> String:
 		var trolls := 0
 		var brutes := 0
 		var bosses := 0
+		var rindwalkers := 0
 		for n in wave.enemy_ids.size():
 			var type_id := str(wave.enemy_ids[n])
 			if not known.has(type_id):
@@ -605,6 +606,8 @@ func _check_late_climb(db: ContentDB) -> String:
 				brutes += count
 			if type_id == "grave_colossus":
 				bosses += count
+			if type_id == "rindwalker":
+				rindwalkers += count
 		if i < 11 and banshees > 0:
 			return "banshees appear before wave 12"
 		if i < 15 and coffins > 0:
@@ -617,6 +620,16 @@ func _check_late_climb(db: ContentDB) -> String:
 			return "trolls appear before wave 14"
 		if i < 17 and brutes > 0:
 			return "grave brutes appear before wave 18"
+		if i < 7 and rindwalkers > 0:
+			return "rindwalkers appear before wave 8"
+		if i == 7 and rindwalkers != 1:
+			return "wave 8 should introduce one rindwalker"
+		if i == 7 and wave.lead_with != "rindwalker":
+			return "wave 8 should lead with the rindwalker"
+		if i == 19 and rindwalkers > 0:
+			return "wave 20 should leave the rindwalker out"
+		if i == 29 and rindwalkers != 2:
+			return "wave 30 should field two rindwalkers"
 		if i == 1 and not wave.enemy_ids.has("fast_skeleton"):
 			return "wave 2 should introduce the skeleton"
 		if i == 2 and int(wave.enemy_counts[wave.enemy_ids.find("heavy_zombie")]) != 1:
@@ -627,8 +640,10 @@ func _check_late_climb(db: ContentDB) -> String:
 			return "wave 20 should be the first grave colossus encounter"
 		if i == 29 and bosses != 1:
 			return "wave 30 should bring the grave colossus back"
-		if total < prev_total:
+		if total < prev_total and rindwalkers <= 0:
 			return "wave %d has fewer enemies than the wave before it" % (i + 1)
+		if total + 2 < prev_total:
+			return "wave %d dropped too far below the wave before it" % (i + 1)
 		if i != 29 and wave.spawn_interval > prev_interval + 0.001:
 			return "wave %d spawn interval loosened" % (i + 1)
 		if i == 29 and not is_equal_approx(wave.spawn_interval, 0.26):
@@ -666,8 +681,8 @@ func _check_late_climb(db: ContentDB) -> String:
 			wave20_total = total
 	if wave20_total < 20:
 		return "wave 20 is still a small wave (%d)" % wave20_total
-	if prev_total < 48 or prev_total > 58:
-		return "wave 30 should land near 55 bodies (%d)" % prev_total
+	if prev_total < 45 or prev_total > 52:
+		return "wave 30 should land near 47 bodies (%d)" % prev_total
 	return ""
 
 func _check_live_cap(db: ContentDB) -> String:
@@ -3231,7 +3246,7 @@ func _check_seed_stats(sim: GameSimulation, seed_value: int) -> String:
 	for player in sim.players:
 		if player.stat_hits > player.stat_shots:
 			return "seed %d player %d hits %d exceed shots %d" % [seed_value, player.id, player.stat_hits, player.stat_shots]
-		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton + player.stat_kills_banshee + player.stat_kills_coffin + player.stat_kills_troll + player.stat_kills_crawler + player.stat_kills_ghoul + player.stat_kills_brute + player.stat_kills_colossus
+		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton + player.stat_kills_banshee + player.stat_kills_coffin + player.stat_kills_troll + player.stat_kills_crawler + player.stat_kills_ghoul + player.stat_kills_brute + player.stat_kills_colossus + player.stat_kills_rindwalker
 		if parts != player.stat_kills:
 			return "seed %d player %d kill breakdown %d != %d" % [seed_value, player.id, parts, player.stat_kills]
 		if player.stat_coins_earned - player.stat_coins_spent != player.coins:

@@ -80,6 +80,7 @@ var stat_kills_crawler: int = 0
 var stat_kills_ghoul: int = 0
 var stat_kills_brute: int = 0
 var stat_kills_colossus: int = 0
+var stat_kills_rindwalker: int = 0
 ## Seconds of banshee scream left, and the fraction of fire rate it removes.
 var fire_slow_left: float = 0.0
 var fire_slow_amount: float = 0.0
@@ -213,6 +214,7 @@ func to_dict() -> Dictionary:
 		"stat_kills_ghoul": stat_kills_ghoul,
 		"stat_kills_brute": stat_kills_brute,
 		"stat_kills_colossus": stat_kills_colossus,
+		"stat_kills_rindwalker": stat_kills_rindwalker,
 		"fire_slow_left": fire_slow_left,
 		"fire_slow_amount": fire_slow_amount,
 		"stat_shots": stat_shots,
@@ -323,6 +325,7 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.stat_kills_ghoul = int(data.get("stat_kills_ghoul", 0))
 	state.stat_kills_brute = int(data.get("stat_kills_brute", 0))
 	state.stat_kills_colossus = int(data.get("stat_kills_colossus", 0))
+	state.stat_kills_rindwalker = int(data.get("stat_kills_rindwalker", 0))
 	state.fire_slow_left = float(data.get("fire_slow_left", 0.0))
 	state.fire_slow_amount = float(data.get("fire_slow_amount", 0.0))
 	state.stat_shots = int(data.get("stat_shots", 0))

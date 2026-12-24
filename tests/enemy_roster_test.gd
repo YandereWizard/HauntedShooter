@@ -86,7 +86,7 @@ func _check_stats(db: ContentDB) -> String:
 func _check_art() -> String:
 	var art = ArtBankScript.new()
 	art.load_all()
-	for id in ["troll", "crawler", "ghoul", "grave_brute", "grave_colossus"]:
+	for id in ["troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker"]:
 		var frames: Dictionary = art.get_frames(id)
 		if (frames.get("walk", []) as Array).size() < 2:
 			return "%s is missing walk frames" % id

@@ -25,6 +25,18 @@ var phase_gap: float = 0.0
 var quiet_time: float = 0.0
 ## Ghoul frenzy. While above zero the ghoul climbs faster.
 var frenzy_left: float = 0.0
+## Rindwalker shell. Body [member hp] stays untouched while this is above zero.
+var rind_hp: float = 0.0
+var rind_max: float = 0.0
+## 0 shut, 1 cracked/Lit, 2 burned out.
+var rind_phase: int = 0
+## Seconds left on the cracked detonation window.
+var lit_left: float = 0.0
+var crack_owner: int = 0
+var crack_weapon: String = ""
+## Censer can relight a burned-out candle once.
+var relit: bool = false
+var bursted: bool = false
 
 func to_dict() -> Dictionary:
 	return {
@@ -44,6 +56,14 @@ func to_dict() -> Dictionary:
 		"phase_gap": phase_gap,
 		"quiet_time": quiet_time,
 		"frenzy_left": frenzy_left,
+		"rind_hp": rind_hp,
+		"rind_max": rind_max,
+		"rind_phase": rind_phase,
+		"lit_left": lit_left,
+		"crack_owner": crack_owner,
+		"crack_weapon": crack_weapon,
+		"relit": relit,
+		"bursted": bursted,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -64,4 +84,12 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.phase_gap = float(data.get("phase_gap", 0.0))
 	state.quiet_time = float(data.get("quiet_time", 0.0))
 	state.frenzy_left = float(data.get("frenzy_left", 0.0))
+	state.rind_hp = float(data.get("rind_hp", 0.0))
+	state.rind_max = float(data.get("rind_max", 0.0))
+	state.rind_phase = int(data.get("rind_phase", 0))
+	state.lit_left = float(data.get("lit_left", 0.0))
+	state.crack_owner = int(data.get("crack_owner", 0))
+	state.crack_weapon = str(data.get("crack_weapon", ""))
+	state.relit = bool(data.get("relit", false))
+	state.bursted = bool(data.get("bursted", false))
 	return state

@@ -17,7 +17,7 @@ static func charge_value(type_id: String) -> int:
 		return 3
 	if type_id == "coffin_bearer" or type_id == "grave_brute":
 		return 3
-	if type_id == "heavy_zombie":
+	if type_id == "heavy_zombie" or type_id == "rindwalker":
 		return 2
 	return 1
 
