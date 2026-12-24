@@ -17,3 +17,4 @@ body_radius = 64.0
 xp_reward = 80.0
 coin_reward = 12
 armor = 0.22
+is_boss = true

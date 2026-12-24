@@ -29,6 +29,7 @@ var _ability_ground
 var _ability_air
 var _hud
 var _sfx
+var _music
 var _enemy_views: Dictionary = {}
 var _player_views: Dictionary = {}
 var _accum := 0.0
@@ -78,6 +79,9 @@ func _ready() -> void:
 	if _ability_air != null:
 		_ability_air.sim = sim
 	_wire_hud()
+	if _music != null:
+		_music.start_gameplay()
+		_music.sync_match(sim, _db, _menu_open or _menu_paused())
 	if OS.get_environment("HAUNTED_CAPTURE") == "1" and not _online:
 		_capturing = true
 		_frame_window()
@@ -192,7 +196,10 @@ func _ready() -> void:
 		_run_coop_capture()
 
 func _process(delta: float) -> void:
-	if _capturing or sim == null:
+	if sim == null:
+		return
+	_sync_music()
+	if _capturing:
 		return
 	if _online and (_session == null or _session.phase != CoopSession.PHASE_PLAYING):
 		return
@@ -348,6 +355,10 @@ func _build_tree() -> void:
 	_sfx.name = "SFX"
 	add_child(_sfx)
 	_sfx.setup()
+	_music = preload("res://scripts/view/music_player.gd").new()
+	_music.name = "Music"
+	add_child(_music)
+	_music.setup()
 	_wisps.bind(_hud, _sfx)
 	_hud.bind_wisps(_wisps)
 	_coins = preload("res://scripts/view/coin_layer.gd").new()
@@ -454,6 +465,7 @@ func _set_menu(open: bool) -> void:
 	if _online and _session != null:
 		_session.set_local_pause(open)
 	Net.presentation_scale = 0.0 if _menu_paused() else _match_speed()
+	_sync_music()
 
 func _toggle_testing() -> void:
 	Net.set_testing(not Net.testing)
@@ -471,6 +483,12 @@ func _match_speed() -> float:
 	if _online and _session != null:
 		return 2.0 if _session.sim_speed >= 2 else 1.0
 	return 2.0 if Net.test_speed >= 2 else 1.0
+
+func _sync_music() -> void:
+	if _music == null or sim == null:
+		return
+	_music.sync_match(sim, _db, _menu_open or _menu_paused())
+
 
 func _menu_paused() -> bool:
 	if _online and _session != null:
@@ -517,6 +535,9 @@ func _on_match_restarted() -> void:
 	if _ability_air != null:
 		_ability_air.sim = sim
 	_clear_actors()
+	if _music != null:
+		_music.reset_run()
+		_music.sync_match(sim, _db, _menu_open or _menu_paused())
 	if sim != null:
 		_hud.settle_xp(sim.xp)
 		_sync_views()
