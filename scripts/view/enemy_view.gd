@@ -14,6 +14,8 @@ var _hurt: Array = []
 var _death: Array = []
 var _attack_scale: float = 1.0
 var _shown_height: float = 80.0
+var _shown_radius: float = 22.0
+var _floats := false
 var _travel: float = 0.0
 var _last_pos := Vector2.ZERO
 var _has_last := false
@@ -23,6 +25,7 @@ var _stunned := false
 var _frazzled := false
 
 static var _sole_cache: Dictionary = {}
+static var _light_material: ShaderMaterial
 
 func setup(kind: String, art: Dictionary) -> void:
 	type_id = kind
@@ -36,6 +39,7 @@ func setup(kind: String, art: Dictionary) -> void:
 	if kind == "banshee" or kind == "coffin_bearer":
 		# Cartoon redraws, same smooth filtering as the zombies.
 		_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_sprite.material = _enemy_light()
 	add_child(_sprite)
 
 func punch() -> void:
@@ -55,6 +59,9 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	z_index = int(enemy.y)
 	var height := sim.body_height_of(enemy)
 	_shown_height = height
+	_shown_radius = sim.body_radius_of(enemy)
+	_floats = sim.float_lift_of(enemy) > 0.0 or type_id == "banshee"
+	_sync_light(enemy, sim)
 	var tex: Texture2D = null
 	var striking := enemy.attacking and enemy.swing > 0.02 and not _attack.is_empty()
 	if flash > 0.0 and not _hurt.is_empty():
@@ -222,17 +229,42 @@ func death_texture() -> Texture2D:
 	return null
 
 
+func _enemy_light() -> ShaderMaterial:
+	if _light_material == null:
+		var shader := load("res://shaders/enemy_light.gdshader") as Shader
+		_light_material = ShaderMaterial.new()
+		_light_material.shader = shader
+	return _light_material
+
+func _sync_light(enemy: EnemyState, sim: GameSimulation) -> void:
+	if _sprite == null:
+		return
+	var span := maxf(sim.config.spawn_y - sim.config.attack_line_y, 1.0)
+	var climb := 1.0 - clampf((enemy.y - sim.config.attack_line_y) / span, 0.0, 1.0)
+	# Bounce stays quiet on the lower hill and warms as the body nears the porch.
+	var near_house := climb * climb
+	var lateral := 1.0 - clampf(absf(enemy.x - sim.config.mansion_center_x) / 720.0, 0.0, 1.0)
+	var bounce := near_house * lerpf(0.28, 1.0, lateral)
+	var side := sim.config.mansion_center_x - enemy.x
+	var mansion_side := 0.0
+	if absf(side) >= 36.0:
+		mansion_side = 1.0 if side > 0.0 else -1.0
+	_sprite.set_instance_shader_parameter("bounce_amount", bounce)
+	_sprite.set_instance_shader_parameter("mansion_side", mansion_side)
+
 func _draw() -> void:
-	var radius := clampf(_shown_height * 0.22, 10.0, 64.0)
-	var ry := radius * 0.38
+	# Footprint follows body radius so a crawler, a heavy, and the colossus
+	# each plant a shadow that matches the body instead of a shared blob.
+	var radius := clampf(_shown_radius * 0.96, 12.0, 78.0)
+	var ry := radius * 0.34
 	# Center the ellipse on the planted sole so that shoe sits in the top half
 	# of the blob instead of above it. The banshee's shadow stays on the
 	# ground under the float, fainter and wider than a walker's.
-	var center := Vector2(_foot.x, _foot.y + ry * 0.05)
-	if type_id == "banshee":
-		DrawUtil.ellipse(self, Vector2(_foot.x, 3.0), radius * 0.95, ry * 0.72, Color(0, 0, 0, 0.22))
+	var center := Vector2(_foot.x, _foot.y + ry * 0.08)
+	if _floats or type_id == "banshee":
+		DrawUtil.soft_ellipse(self, Vector2(_foot.x, 3.0), radius * 1.05, ry * 0.78, Color(0.01, 0.02, 0.02, 0.20))
 	else:
-		DrawUtil.ellipse(self, center, radius, ry, Color(0, 0, 0, 0.35))
+		DrawUtil.soft_ellipse(self, center, radius, ry, Color(0.01, 0.015, 0.02, 0.46))
 	if _sprite.texture == null:
 		var body := Rect2(-radius, -_shown_height, radius * 2.0, _shown_height)
 		draw_rect(body, Color("6B8F4E"), true)
