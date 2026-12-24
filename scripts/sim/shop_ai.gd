@@ -285,9 +285,9 @@ static func _buy_ability(sim: GameSimulation, player: PlayerState) -> bool:
 
 
 static func _buy_masonry(sim: GameSimulation, player: PlayerState) -> bool:
-	# Spend leftover coins on the house after guns, repairs, and windows.
-	# The wave-10 shop still finishes the second gun first.
-	if sim.wave_index < 14:
+	# The last shop is the one that can patch the house without changing
+	# the wave-15 and wave-20 gun choices. A house under 15% still keeps the SMG.
+	if sim.wave_index < 24:
 		return false
 	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
 	if ratio >= 0.42:
