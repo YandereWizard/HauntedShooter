@@ -214,8 +214,37 @@ func _check_shop(db: ContentDB) -> String:
 		return "shop column did not say weapon upgrades come from level-ups"
 	if text.contains("Respec") or text.contains("Buckshot") or text.contains("QUICKDRAW"):
 		return "shop still showed a weapon upgrade card"
+	var sheet := panel.find_child("Sheet", true, false) as Control
+	if sheet == null:
+		panel.queue_free()
+		return "the armory sheet is missing"
+	var view := Vector2(1920, 1080)
+	if panel.get_viewport() != null:
+		var seen := panel.get_viewport().get_visible_rect().size
+		if seen.x >= 8.0 and seen.y >= 8.0:
+			view = seen
+	panel.call("_fit_sheet")
+	var sheet_size := Vector2(sheet.offset_right - sheet.offset_left, sheet.offset_bottom - sheet.offset_top)
+	if sheet_size.x > view.x * 0.76 or sheet_size.y > view.y * 0.79:
+		panel.queue_free()
+		return "the armory sheet filled the screen (%s of %s)" % [sheet_size, view]
+	if sheet_size.x < view.x * 0.55 or sheet_size.y < view.y * 0.55:
+		panel.queue_free()
+		return "the armory sheet shrank too far (%s of %s)" % [sheet_size, view]
+	if not _has_scroll(panel):
+		panel.queue_free()
+		return "the armory is missing an inner scroll"
 	panel.queue_free()
 	return ""
+
+
+func _has_scroll(node: Node) -> bool:
+	if node is ScrollContainer:
+		return true
+	for child in node.get_children():
+		if _has_scroll(child):
+			return true
+	return false
 
 
 func _labels(node: Node) -> PackedStringArray:

@@ -171,6 +171,8 @@ func configure(spec: Dictionary) -> void:
 	call_deferred("_wire_info_focus")
 	_fit(box)
 	queue_redraw()
+	if not resized.is_connected(_on_card_resized):
+		resized.connect(_on_card_resized)
 
 
 func _wire_info_focus() -> void:
@@ -208,9 +210,16 @@ func stats_text() -> String:
 	return "\n".join(_stats)
 
 
+func _on_card_resized() -> void:
+	var body := get_node_or_null("Body") as VBoxContainer
+	if body != null:
+		_fit(body)
+
+
 func _fit(box: VBoxContainer) -> void:
 	var font := ThemeDB.fallback_font
-	var inner_w := maxf(_min_size.x - 50.0, 80.0)
+	var width := size.x if size.x > 8.0 else _min_size.x
+	var inner_w := maxf(width - 62.0, 72.0)
 	var gap := 2.0 if _compact else 4.0
 	var height := (6.0 if _compact else 10.0) + (8.0 if _compact else 12.0)
 	if _capstone:
@@ -226,7 +235,9 @@ func _fit(box: VBoxContainer) -> void:
 		height += gap + 22.0
 	height += gap + font.get_height(_action_size)
 	height += 6.0 if _compact else 10.0
-	custom_minimum_size = Vector2(_min_size.x, maxf(_min_size.y, height))
+	var next := Vector2(_min_size.x, maxf(_min_size.y, height))
+	if custom_minimum_size != next:
+		custom_minimum_size = next
 
 
 func _action_row(colors: Dictionary) -> Control:
