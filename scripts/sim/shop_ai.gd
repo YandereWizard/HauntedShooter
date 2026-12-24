@@ -176,6 +176,8 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 		return sim.command_buy_defense(player.id, "gate")
 	if _repair(sim, player, ratio < 0.55):
 		return true
+	if _buy_masonry(sim, player):
+		return true
 	if _buy_masterwork(sim, player):
 		return true
 	if not sim.defense_owned("boards") and _pay_keep(sim, player, "boards", 6):
@@ -205,6 +207,8 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 		if not _owns_special(player) and _offered(player, "rifle") and not player.owned_weapons.has("rifle") and player.owned_weapons.has("smg") and _pay_weapon(sim, player, "rifle", reserve):
 			return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
 	if _repair(sim, player, true):
+		return true
+	if _buy_masonry(sim, player):
 		return true
 	if _buy_survivor(sim, player):
 		return true
@@ -280,6 +284,18 @@ static func _buy_ability(sim: GameSimulation, player: PlayerState) -> bool:
 	if cost <= 0 or player.coins < cost + 18:
 		return false
 	return sim.command_buy_ability(player.id, data.id)
+
+
+static func _buy_masonry(sim: GameSimulation, player: PlayerState) -> bool:
+	# Porch climbers reach the door once the fence falls, so a hurt house
+	# gets masonry before another gun or window.
+	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
+	if ratio >= 0.42:
+		return false
+	var cost := HouseWorks.masonry_price(sim)
+	if player.coins < cost + 4:
+		return false
+	return HouseWorks.buy_masonry(sim, player)
 
 
 static func _repair(sim: GameSimulation, player: PlayerState, allow: bool) -> bool:
