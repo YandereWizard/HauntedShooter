@@ -8,7 +8,7 @@ extends SceneTree
 
 const STEP := 1.0 / 60.0
 const SEEDS: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
-const MAX_SECONDS := 1800.0
+const MAX_SECONDS := 2400.0
 const WispLayerScript := preload("res://scripts/view/wisp_layer.gd")
 const DefenseViewScript := preload("res://scripts/view/defense_view.gd")
 const SurvivorViewScript := preload("res://scripts/view/survivor_view.gd")
@@ -530,19 +530,19 @@ func _check_campaign_band() -> String:
 func _check_early_waves(db: ContentDB) -> String:
 	var ids: Array = [
 		PackedStringArray(["regular_zombie"]),
-		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
+		PackedStringArray(["regular_zombie", "fast_skeleton"]),
 		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
 		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
 		PackedStringArray(["regular_zombie", "heavy_zombie", "fast_skeleton"]),
 	]
 	var counts: Array = [
 		PackedInt32Array([5]),
+		PackedInt32Array([5, 1]),
 		PackedInt32Array([5, 1, 1]),
-		PackedInt32Array([6, 1, 1]),
-		PackedInt32Array([6, 1, 2]),
-		PackedInt32Array([6, 2, 2]),
+		PackedInt32Array([5, 1, 2]),
+		PackedInt32Array([5, 2, 2]),
 	]
-	var intervals: Array[float] = [1.48, 1.33, 1.20, 1.12, 1.06]
+	var intervals: Array[float] = [2.00, 1.80, 1.62, 1.51, 1.43]
 	for i in 5:
 		var wave: WaveData = db.waves[i]
 		if wave.enemy_ids != ids[i] or wave.enemy_counts != counts[i]:
@@ -594,18 +594,22 @@ func _check_late_climb(db: ContentDB) -> String:
 				brutes += count
 			if type_id == "grave_colossus":
 				bosses += count
-		if i < 7 and banshees > 0:
-			return "banshees appear before wave 8"
-		if i < 13 and coffins > 0:
-			return "coffin bearers appear before wave 14"
+		if i < 11 and banshees > 0:
+			return "banshees appear before wave 12"
+		if i < 15 and coffins > 0:
+			return "coffin bearers appear before wave 16"
 		if i < 5 and crawlers > 0:
 			return "crawlers appear before wave 6"
-		if i < 8 and ghouls > 0:
-			return "ghouls appear before wave 9"
-		if i < 11 and trolls > 0:
-			return "trolls appear before wave 12"
-		if i < 15 and brutes > 0:
-			return "grave brutes appear before wave 16"
+		if i < 9 and ghouls > 0:
+			return "ghouls appear before wave 10"
+		if i < 13 and trolls > 0:
+			return "trolls appear before wave 14"
+		if i < 17 and brutes > 0:
+			return "grave brutes appear before wave 18"
+		if i == 1 and not wave.enemy_ids.has("fast_skeleton"):
+			return "wave 2 should introduce the skeleton"
+		if i == 2 and int(wave.enemy_counts[wave.enemy_ids.find("heavy_zombie")]) != 1:
+			return "wave 3 should introduce one heavy"
 		if i < 19 and bosses > 0:
 			return "the grave colossus appears before wave 20"
 		if i == 19 and bosses != 1:
@@ -619,7 +623,7 @@ func _check_late_climb(db: ContentDB) -> String:
 		var share := float(specials) / float(maxi(total, 1))
 		if share + 0.001 < prev_share:
 			return "wave %d special share dropped" % (i + 1)
-		var health_cap := 1.25 if i < 20 else 1.85
+		var health_cap := 1.21 if i < 20 else 1.65
 		if wave.health_scale < 1.0 or wave.health_scale > health_cap:
 			return "wave %d health scale %.2f is outside 1.00-%.2f" % [i + 1, wave.health_scale, health_cap]
 		if prev_health > 0.0 and wave.health_scale + 0.021 < prev_health:
@@ -649,8 +653,8 @@ func _check_late_climb(db: ContentDB) -> String:
 			wave20_total = total
 	if wave20_total < 20:
 		return "wave 20 is still a small wave (%d)" % wave20_total
-	if prev_total < 48:
-		return "wave 30 is still a small wave (%d)" % prev_total
+	if prev_total < 48 or prev_total > 58:
+		return "wave 30 should land near 55 bodies (%d)" % prev_total
 	return ""
 
 func _check_live_cap(db: ContentDB) -> String:
@@ -731,8 +735,8 @@ func _check_wave_health_scale(db: ContentDB) -> String:
 		return "enemy health %.2f != blended scale %.2f" % [sim.enemies[0].hp, expected]
 	var today := RunRules.enemy_hp(data.max_health, "regular_zombie", sim.reached_wave(), 2, wave.health_scale, 0.0)
 	var coop := 1.0 + db.config.health_scale_per_extra_player
-	if absf(today - data.max_health * coop * wave.health_scale) > 0.05:
-		return "blend 0 left today's health formula"
+	if absf(today - data.max_health * coop * RunRules.HEALTH_SCALE[sim.reached_wave() - 1]) > 0.05:
+		return "blend 0 left the wave health table"
 	return ""
 
 func _live(sim: GameSimulation) -> int:
@@ -1641,7 +1645,8 @@ func _check_abilities(db: ContentDB) -> String:
 	if solo.phase == GameSimulation.Phase.PICK or solo.players[0].ability_id != "flask":
 		return "the picker timeout did not equip the flask"
 	var fighter := solo.players[0]
-	fighter.ability_charge = 17
+	var flask_cost := AbilityRules.charge_cost(solo, fighter)
+	fighter.ability_charge = flask_cost - 1
 	if solo.command_cast(fighter.id):
 		return "a short meter cast the flask"
 	var regular := EnemyState.new()
@@ -1654,14 +1659,14 @@ func _check_abilities(db: ContentDB) -> String:
 	heavy.hp = 0.0
 	var other := solo.players[0]
 	AbilityRules.grant_charge(solo, regular, other.id)
-	if other.ability_charge != 18:
+	if other.ability_charge != flask_cost:
 		return "a regular kill did not add 1 charge (got %d)" % other.ability_charge
 	AbilityRules.grant_charge(solo, heavy, other.id)
-	if other.ability_charge != 18:
+	if other.ability_charge != flask_cost:
 		return "charge grew past a full meter"
-	other.ability_charge = 16
+	other.ability_charge = flask_cost - 2
 	AbilityRules.grant_charge(solo, heavy, other.id)
-	if other.ability_charge != 18:
+	if other.ability_charge != flask_cost:
 		return "a heavy kill did not add 2 charge (got %d)" % other.ability_charge
 	var bystander := PlayerState.new()
 	bystander.id = 9
@@ -1823,7 +1828,7 @@ func _check_abilities(db: ContentDB) -> String:
 	if not lamp.command_buy_ability(caster.id, "prayer_vow"):
 		return "the prayer upgrade did not buy"
 	var upgraded: Dictionary = AbilityRules.stats_for(lamp, caster)
-	if int(upgraded["cost"]) != 15 or float(upgraded["shield"]) < 0.149 or float(upgraded["duration"]) < 9.6:
+	if int(upgraded["cost"]) != 13 or float(upgraded["shield"]) < 0.149 or float(upgraded["duration"]) < 9.6:
 		return "tier 1 did not cut the charge cost and grow the ward"
 	if float(upgraded["slow"]) < 0.11 or float(upgraded["repair"]) < 5.5:
 		return "tier 1 did not add recoil and held repair"
@@ -3585,7 +3590,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 	sim.tick(STEP)
 	if absf(200.0 - front.hp - 61.6) > 0.3 or wide.hp < 200.0:
 		return "organ wave was %.1f and the miss was %.1f" % [200.0 - front.hp, 200.0 - wide.hp]
-	if absf(front.y - y0 - 45.0) > 0.6:
+	if absf(front.y - y0 - 36.0) > 0.6:
 		return "organ push was %.1f" % (front.y - y0)
 	player.gun_ranks["organ_a2_bass"] = 1
 	player.cooldown = 0.0
@@ -3594,7 +3599,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 	var bass_y := bass.y
 	sim.enemies = [bass]
 	sim.tick(STEP)
-	if absf(bass.y - bass_y - 65.0) > 0.6:
+	if absf(bass.y - bass_y - 52.0) > 0.6:
 		return "deep bass push was %.1f" % (bass.y - bass_y)
 	player.gun_ranks["organ_b3_dance"] = 1
 	player.cooldown = 0.0

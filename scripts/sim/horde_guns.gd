@@ -49,16 +49,16 @@ const GRIN_SLOW := 0.20
 const BOUNCE_DROP := 110.0
 
 const ORGAN_CONE := 12.0
-const ORGAN_PUSH := 45.0
-const BASS_PUSH := 20.0
+const ORGAN_PUSH := 36.0
+const BASS_PUSH := 16.0
 const FINALE_MULT := 1.5
-const FINALE_PUSH := 30.0
+const FINALE_PUSH := 24.0
 const CHOIR_EVERY := 3
 const CHOIR_SLOW := 0.30
 const CHOIR_TIME := 1.5
 const WOBBLE_TIME := 1.0
 const DANCE_TIME := 0.8
-const CHORD_PUSH := 80.0
+const CHORD_PUSH := 64.0
 const CHORD_STUN := 0.6
 const CHORD_COOLDOWN := 8.0
 

@@ -58,7 +58,8 @@ class_name MatchConfig
 @export var max_live_enemies: int = 16
 ## How long the shop stays open before the host starts the next wave anyway.
 @export var shop_timeout_seconds: float = 45.0
-## 0 keeps today's enemy health. 1 uses the redesign curve.
+## Extra elite health (up to +40%) and late bonus armor (up to +8). Base HP
+## and the wave health table no longer blend through this dial.
 @export var enemy_blend: float = 0.30
 
 func depth_scale(y: float) -> float:

@@ -59,10 +59,10 @@ Switching in the Armory costs 42 coins. The meter clears. Tiers already bought s
 
 | Ability | Charge | Base effect | Each of 3 tiers | Tier prices |
 | --- | --- | --- | --- | --- |
-| Holy Water Flask | 18 | 16 damage, radius 64, 40% slow for 2.2s | +8 radius, +5 damage, +0.3s slow, -1 charge | 28, 56, 84 |
-| Salt Line | 20 | 5.0s barrier, 220 wide, 7 damage per second | +0.45s, +18 width, +2 damage per second, -1 charge | 30, 60, 90 |
-| Spectral Rounds | 22 | 4.0s, damage ×1.18, +1 pierce, no reload | +0.35s, +5% damage, -1 charge. Tier 3 also +1 pierce | 32, 64, 96 |
-| Holy Prayer | 16 | 9.0s ward, shield 12% of house max HP | +3% shield, +0.7s, +12% recoil slow, +0.12s stun, +6 held repair, -1 charge | 26, 52, 78 |
+| Holy Water Flask | 15 | 16 damage, radius 64, 40% slow for 2.2s | +8 radius, +5 damage, +0.3s slow, -1 charge | 28, 56, 84 |
+| Salt Line | 17 | 5.0s barrier, 220 wide, 7 damage per second | +0.45s, +18 width, +2 damage per second, -1 charge | 30, 60, 90 |
+| Spectral Rounds | 19 | 4.0s, damage ×1.18, +1 pierce, no reload | +0.35s, +5% damage, -1 charge. Tier 3 also +1 pierce | 32, 64, 96 |
+| Holy Prayer | 14 | 9.0s ward, shield 12% of house max HP | +3% shield, +0.7s, +12% recoil slow, +0.12s stun, +6 held repair, -1 charge | 26, 52, 78 |
 
 Maxing one track costs 156 to 192 coins, which is most of a run once the guns and the defenses are paid for. The slow stays a slow: flask tiers do not raise the 40%.
 
@@ -81,7 +81,7 @@ The cone is `spread_degrees` up close and `spread_far_degrees` at the spawn line
 | SMG | 7.50 | 7.50 | 10 | 28 | 1.8s | ±2.15° close, ±12.00° far | +0.55° a shot, cap +1.70°, recover 2.80°/s. Range 1200. No range slowdown. Most far shots miss. Tighter Bore, 4 ranks, base 16 |
 | Tesla coil | 2.00 | 2.00 | 52 | 5 | 3.5s | ±1.15° close, ±2.60° far | +0.40° a shot, cap +1.10°, recover 2.40°/s. Hitscan, chains 2, range 1500. No range slowdown. 100 coins from wave 12. Idle recharge 3.2s |
 
-A regular zombie has 44 health, so the rifle kills one in two shots. A heavy has 84, so the rifle kills one in three. Reserve ammo does not run out. Reloading is the limit.
+A regular zombie has 54 health, so the rifle kills one in two shots and the pistol needs three. A heavy has 105, so the rifle kills one in three. Reserve ammo does not run out. Reloading is the limit.
 
 ## Defenses
 
@@ -92,25 +92,25 @@ Both are bought once and then repaired. Repair cost is missing health times `rep
 
 ## The hill
 
-Waves 1–5 are the original roster. A crawler joins on wave 6, a ghoul on wave 9, a troll on wave 12, and a grave brute on wave 16. A banshee joins on wave 10, one of her through the middle of the night, and more from wave 21. A coffin bearer joins on wave 14, one of him through wave 20, and more after that. The new bodies replace regulars the wave already had, so the early totals stay put. From wave 21 the counts, the health scale, and the speed scale all climb. Wave 20 is the first Grave Colossus encounter and leads with that boss. Wave 25 is the choir: the wave leads with banshees and the hill holds 18 at once. Wave 30 is the finale: 62 bodies, a tighter spawn, the same raised cap, and the colossus again. The troll and the grave brute stay on wave 29 and sit the finale out, so the boss is the extra threat on that wave. Clearing it wins. There is no shop after it.
+Wave 1 is regulars only. A skeleton joins on wave 2, one heavy on wave 3, a crawler on wave 6, a ghoul on wave 10, a banshee on wave 12, a troll on wave 14, a coffin bearer on wave 16, and a grave brute on wave 18. Each of those first appearances leads the wave, then mixes in from the next. Health stays at 1.00 through wave 11, reaches 1.20 at wave 20, and 1.60 at wave 30. Speed scale stays at 1 through wave 20, then climbs by 0.01 a wave to 1.10. From wave 21 the counts still climb, more slowly than before. Wave 20 is the first Grave Colossus encounter and leads with that boss after a six-second quiet. Wave 21 leaves the brute out. Wave 25 is the choir: the wave leads with banshees and the hill holds 15 at once. Wave 30 is the finale: about 55 bodies, a live cap of 15, and the colossus again. The troll and the grave brute stay on wave 29 and sit the finale out, so the boss is the extra threat on that wave. Clearing it wins. There is no shop after it.
 
-A banshee floats. She has 36 health and moves at 102. Every few seconds she phases out for 0.8 seconds: shots, clicks, and the Tesla chain miss her, and she keeps drifting. When she is close she screams. A ring shows at her mouth and every defender's fire rate drops by 25% for 2 seconds. A second scream refreshes that timer. It does not stack. She is a spirit, so a gun that cares about spirits can read that flag. Her own bite is 4.
+A banshee floats. She has 44 health and moves at 78. Every few seconds she phases out for 0.8 seconds: shots, clicks, and the Tesla chain miss her, and she keeps drifting. When she is close she screams. A ring shows at her mouth and every defender's fire rate drops by 25% for 2 seconds. A second scream refreshes that timer. It does not stack. She is a spirit, so a gun that cares about spirits can read that flag. Her own bite is 4.
 
-A coffin bearer walks. He has 118 health, moves at 40, and hits the house with the coffin for 15. When he dies the coffin bursts and exactly three fast skeletons climb out where he fell. Those skeletons are extra bodies in the wave, and they count as skeleton kills.
+A coffin bearer walks. He has 155 health, moves at 35, and hits the house with the coffin for 15. When he dies the coffin bursts and exactly three fast skeletons climb out where he fell. Those skeletons are extra bodies in the wave, and they count as skeleton kills.
 
-A crawler stays low. It has 28 health, moves at 88, and stands 70 pixels tall, so shots have a shorter body to hit. Inside the last 170 pixels of the climb it lunges at 1.45 times that speed. Its bite is 6.
+A crawler stays low. It has 34 health, moves at 68, and stands 70 pixels tall, so shots have a shorter body to hit. Inside the last 170 pixels of the climb it lunges at 1.45 times that speed. Its bite is 6.
 
-A ghoul is a thin clawed runner. It has 34 health and moves at 100. A hit that does not kill it starts a 1.6 second frenzy at 1.28 speed. Its claws hit for 9, harder than a regular zombie.
+A ghoul is a thin clawed runner. It has 42 health and moves at 76. A hit that does not kill it starts a 1.6 second frenzy at 1.28 speed. Its claws hit for 9, harder than a regular zombie.
 
-A troll is the slow bulk. It has 148 health, moves at 26, stands 184 pixels tall, and wears 18% armor. After 2.2 seconds without a hit it regenerates 3.5 health a second, up to the health it spawned with. Its slam hits for 16.
+A troll is the slow bulk. It has 195 health, moves at 24, stands 184 pixels tall, and wears 18% armor. After 2.2 seconds without a hit it regenerates 3.5 health a second, up to the health it spawned with. Its slam hits for 16.
 
-A grave brute carries a shovel. It has 132 health, moves at 44, stands 150 pixels tall, and wears 20% armor. The shovel hits the gate and the boards for 1.6 times its 14 damage. The house still takes the plain 14.
+A grave brute carries a shovel. It has 175 health, moves at 38, stands 150 pixels tall, and wears 20% armor. The shovel hits the gate and the boards for 1.6 times its 14 damage. The house still takes the plain 14.
 
-The Grave Colossus is the boss. It has 260 health, moves at 24, stands 228 pixels tall, and wears 22% armor. Its slam hits the house for 18 and the defenses for 1.45 times that. When it dies it falls into its death frame.
+The Grave Colossus is the boss. It has 700 health, moves at 22, stands 228 pixels tall, and wears 22% armor. Its slam hits the house for 18 and the defenses for 1.45 times that. When it dies it falls into its death frame.
 
 ## Spawns
 
-Spawns are just off the bottom of the screen: left, right, and the old center band. About half come from the center. They walk up the slope. A body that started at the side eases inward toward a slot in front of the house and reaches that slot as it reaches the attack line. Nothing walks sideways along the roof. The walk animation is tied to distance traveled, and the shadow stays on the ground under the feet. Guns ignore a body whose head is still below the screen, so a spawn is not shot while it is invisible.
+Spawns are just off the bottom of the screen: left, right, and the old center band. About half come from the center. They arrive in squads of three or four, with a short gap inside the squad and a longer pause after it. A Grave Colossus waits six seconds after the rest of its wave. They walk up the slope. A body that started at the side eases inward toward a slot in front of the house and reaches that slot as it reaches the attack line. Nothing walks sideways along the roof. The walk animation is tied to distance traveled, and the shadow stays on the ground under the feet. Guns ignore a body whose head is still below the screen, so a spawn is not shot while it is invisible.
 
 ## Co-op scaling
 
@@ -118,6 +118,6 @@ Enemy count and health still grow with extra players, from `quantity_scale_per_e
 
 ## Solo balance
 
-The smoke campaign plays seeds 1–8 with a buyer that takes the Holy Water Flask, throws it when six or more enemies are up, takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and buys flask tiers only while the house is at least half health with 18 coins left over. The first tier is available from the wave-10 shop. A second tier waits for the wave-15 shop. The third waits for the shop after wave 20. It still takes the best gun upgrade it can afford. It buys a window survivor only when the house is between 12% and 20% after repairs, at most one window a shop, and never the third window before the wave-15 shop. On the current numbers seed 4 is in that band and buys one window at the wave-15, wave-20, and wave-25 shops. The buyer carries the SMG and the rifle, and takes the coil when wave 15 offers it. The rifle comes out for four enemies, two heavies, or two banshees, and the SMG comes back once two or fewer remain. A coffin bearer counts as two heavies. The band the smoke test locks is 2 to 4 clears of wave 30, at least five seeds to wave 20, every seed to wave 11 or later, and at least six seeds to wave 12. Two of eight clear wave 30 (seeds 1 and 2). All eight reach wave 20. Waves 1–5 keep their roster and their 1.0 health scale, with spawn intervals 1.48, 1.33, 1.20, 1.12, and 1.06.
+The smoke campaign plays seeds 1–8 with a buyer that takes the Holy Water Flask, throws it when six or more enemies are up, takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and buys flask tiers only while the house is at least half health with 18 coins left over. The first tier is available from the wave-10 shop. A second tier waits for the wave-15 shop. The third waits for the shop after wave 20. It still takes the best gun upgrade it can afford. It buys a window survivor only when the house is between 12% and 20% after repairs, at most one window a shop, and never the third window before the wave-15 shop. On the current numbers seed 4 is in that band and buys one window at the wave-15, wave-20, and wave-25 shops. The buyer carries the SMG and the rifle, and takes the coil when wave 15 offers it. The rifle comes out for four enemies, two heavies, or two banshees, and the SMG comes back once two or fewer remain. A coffin bearer counts as two heavies. The band the smoke test locks is 2 to 4 clears of wave 30, at least five seeds to wave 20, every seed to wave 11 or later, and at least six seeds to wave 12. Three of eight clear wave 30 (seeds 1, 2, and 7). All eight reach wave 20. Waves 1–5 keep a 1.0 health scale, with spawn intervals 2.00, 1.80, 1.62, 1.51, and 1.43. Wave 1 is five regulars. Wave 2 adds one skeleton, and wave 3 adds one heavy.
 
 A survivor picks a target the same way every client does. Among enemies inside pistol range whose head is on screen, it shoots the one closest to the house (the smallest feet y). A tie goes to the body nearer that window. Aim spread uses the match's aim RNG, after the players have fired, so a snapshot reproduces it.

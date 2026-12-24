@@ -153,7 +153,7 @@ static func on_hit(sim: GameSimulation, shot: ProjectileState, enemy: EnemyState
 	if owned_on(sim, player, shot.weapon_id, FRANKENSTEIN) and killed:
 		var row := _row(sim, player)
 		row["frank_kills"] = int(row.get("frank_kills", 0)) + 1
-		if int(row["frank_kills"]) >= 12:
+		if int(row["frank_kills"]) >= 10:
 			row["frank_kills"] = 0
 			_raise_monster(sim, player)
 	if owned_on(sim, player, shot.weapon_id, CHAIN_REACTION):
@@ -324,7 +324,7 @@ static func note_frank_kill(sim: GameSimulation, player: PlayerState) -> void:
 		return
 	var row := _row(sim, player)
 	row["frank_kills"] = int(row.get("frank_kills", 0)) + 1
-	if int(row["frank_kills"]) >= 12:
+	if int(row["frank_kills"]) >= 10:
 		row["frank_kills"] = 0
 		_raise_monster(sim, player)
 
@@ -403,11 +403,11 @@ static func note_kill_for_frenzy(sim: GameSimulation, player: PlayerState) -> vo
 		return
 	var row := _row(sim, player)
 	var now := sim.match_time
-	if now - float(row.get("frenzy_last", -10.0)) > 3.0:
+	if now - float(row.get("frenzy_last", -10.0)) > 4.0:
 		row["frenzy_kills"] = 0
 	row["frenzy_last"] = now
 	row["frenzy_kills"] = int(row.get("frenzy_kills", 0)) + 1
-	if int(row["frenzy_kills"]) >= 4:
+	if int(row["frenzy_kills"]) >= 3:
 		row["frenzy_mw"] = 4.0
 		row["frenzy_kills"] = 0
 

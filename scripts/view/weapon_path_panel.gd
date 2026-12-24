@@ -65,13 +65,13 @@ const _STATS := {
 	"pumpkin_b3_seeds": ["Seeds 0 → 5", "Seed damage 8"],
 	"pumpkin_b4_great": ["Giant every 4 shots", "Squash 30, radius 140"],
 	"organ_a1_pipes": ["Wave damage 55 → 61.6"],
-	"organ_a2_bass": ["Push 45 → 65"],
+	"organ_a2_bass": ["Push 36 → 52"],
 	"organ_a3_bellows": ["Notes 5 → 8", "Reload 2.5s → 2.25s"],
-	"organ_a4_finale": ["Wave damage ×1.5", "Extra push 30 px"],
+	"organ_a4_finale": ["Wave damage ×1.5", "Extra push 24 px"],
 	"organ_b1_offkey": ["Wobble 0s → 1s"],
 	"organ_b2_choir": ["Choir slow 0% → 30%", "Every 3rd note"],
 	"organ_b3_dance": ["Skeleton dance 0s → 0.8s"],
-	"organ_b4_toccata": ["Screen push 80 px", "Stun 0.6s, cooldown 8s"],
+	"organ_b4_toccata": ["Screen push 64 px", "Stun 0.6s, cooldown 8s"],
 }
 
 

@@ -6,8 +6,8 @@
 script = ExtResource("1_enemy")
 id = "grave_brute"
 display_name = "Grave Brute"
-max_health = 132.0
-move_speed = 44.0
+max_health = 175.0
+move_speed = 38.0
 attack_damage = 14.0
 attack_interval = 1.65
 attack_windup = 0.38

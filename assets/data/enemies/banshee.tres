@@ -6,8 +6,8 @@
 script = ExtResource("1_enemy")
 id = "banshee"
 display_name = "Banshee"
-max_health = 36.0
-move_speed = 102.0
+max_health = 44.0
+move_speed = 78.0
 attack_damage = 4.0
 attack_interval = 5.2
 attack_windup = 0.34

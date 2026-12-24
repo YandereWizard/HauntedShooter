@@ -193,7 +193,8 @@ func _check_rewards_and_snapshot(db: ContentDB) -> String:
 	var coins_before := player.coins
 	sim.hurt_enemy(boss, 40.0, player.id, Vector2(boss.x, boss.y))
 	var gained := sim.xp - xp_before
-	if absf(gained - db.enemies["grave_colossus"].xp_reward) > 0.05:
+	var want_xp: float = db.enemies["grave_colossus"].xp_reward * db.waves[19].xp_mult
+	if absf(gained - want_xp) > 0.05:
 		return "colossus kill granted %.1f XP" % gained
 	if player.coins <= coins_before:
 		return "colossus kill paid no coins"

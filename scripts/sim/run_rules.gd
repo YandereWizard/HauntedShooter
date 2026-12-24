@@ -10,9 +10,9 @@ const XP_STEPS: PackedInt32Array = [
 ]
 
 const HEALTH_SCALE: PackedFloat32Array = [
-	1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.02, 1.04, 1.06,
-	1.06, 1.08, 1.11, 1.14, 1.18, 1.18, 1.20, 1.25, 1.31, 1.36,
-	1.36, 1.38, 1.44, 1.50, 1.55, 1.55, 1.58, 1.64, 1.70, 1.75,
+	1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00,
+	1.00, 1.01, 1.03, 1.05, 1.08, 1.08, 1.10, 1.13, 1.16, 1.20,
+	1.20, 1.23, 1.28, 1.33, 1.38, 1.38, 1.42, 1.48, 1.54, 1.60,
 ]
 
 const ELITES: Array[String] = [
@@ -39,7 +39,8 @@ const HARD_CONTROL_IMMUNE_ELITE := 5.0
 const COLOSSUS_CONTROL_GAP := 8.0
 const FALLBACK_COINS := 10
 
-## Dial from today's enemies (0) to the redesign curve (1). Tuned by smoke runs.
+## Extra elite health and late bonus armor. Base HP and the wave health table
+## no longer blend. 0.30 is the shipped dial; 0.60 is the stall check.
 const DEFAULT_ENEMY_BLEND := 0.30
 
 
@@ -79,8 +80,12 @@ static func house_max_hp(players: int) -> int:
 ## split evenly. Rounding leftovers go to the killer, so no value is lost.
 ## killer = -1 (window survivor): everyone shares, leftovers go to player 0.
 static func split_coins(coins: int, killer: int, players: int) -> PackedInt32Array:
+	return split_coin_cents(maxi(coins, 0) * 100, killer, players)
+
+
+static func split_coin_cents(total: int, killer: int, players: int) -> PackedInt32Array:
 	var n := maxi(players, 1)
-	var total: int = maxi(coins, 0) * 100
+	total = maxi(total, 0)
 	@warning_ignore("integer_division")
 	var each: int = (total if killer < 0 else total * 7 / 10) / n
 	var out := PackedInt32Array()
@@ -153,17 +158,17 @@ static func masterwork_price(weapon_id: String, forged_already: int) -> int:
 	return 165 if core else 135
 
 
-## `old_scale` is today's wave.health_scale. blend 0 = today, 1 = this design.
-static func enemy_hp(max_health: float, enemy_id: String, wave: int, players: int, old_scale: float, blend: float = 1.0) -> float:
+## Wave health comes from HEALTH_SCALE. `old_scale` is kept so callers stay
+## stable; blend now only adds elite health.
+static func enemy_hp(max_health: float, enemy_id: String, wave: int, players: int, _old_scale: float, blend: float = 1.0) -> float:
 	var w := clampi(wave, 1, HEALTH_SCALE.size())
-	var target: float = HEALTH_SCALE[w - 1]
+	var scale: float = HEALTH_SCALE[w - 1]
 	if is_elite(enemy_id):
-		target *= elite_scale(w)
-	var blended := lerpf(old_scale, target, clampf(blend, 0.0, 1.0))
-	var hp := max_health
-	if enemy_id == "grave_colossus":
-		hp = lerpf(260.0, 800.0, clampf(blend, 0.0, 1.0))
-	return hp * (1.0 + 0.12 * float(maxi(players, 1) - 1)) * blended
+		var steps := 0
+		for step_wave in [13, 18, 23, 28]:
+			steps += int(w >= step_wave)
+		scale *= 1.0 + clampf(blend, 0.0, 1.0) * 0.1 * float(steps)
+	return max_health * (1.0 + 0.12 * float(maxi(players, 1) - 1)) * scale
 
 
 static func enemy_armor(base_armor: float, enemy_id: String, wave: int, blend: float = 1.0) -> float:

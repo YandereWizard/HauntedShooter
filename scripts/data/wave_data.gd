@@ -18,6 +18,10 @@ class_name WaveData
 @export var live_cap: int = 0
 ## Empty for a normal wave. "choir" and "finale" mark the scripted set pieces.
 @export var set_piece: String = ""
+## Scales kill XP so this wave still pays about what it paid before the count cut.
+@export var xp_mult: float = 1.0
+## Scales kill coins so this wave still pays about what it paid before the count cut.
+@export var coin_mult: float = 1.0
 
 func total_count() -> int:
 	var total := 0
