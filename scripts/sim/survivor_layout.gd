@@ -1,7 +1,7 @@
 extends RefCounted
 class_name SurvivorLayout
 
-## The three upper windows under the roof balcony, in mansion.png pixels.
+## The three upper windows under the roof balcony, in mansion_v2.png pixels.
 ## Glass rects are the bright panes only, so a body drawn inside them sits
 ## in front of the glass and the frame and sill stay visible around it.
 
@@ -82,7 +82,7 @@ static func _mansion(config: MatchConfig) -> Dictionary:
 		return _house
 	var height := 963.0
 	var width := 980.0
-	var tex := load("res://assets/art/mansion.png") as Texture2D
+	var tex := load("res://assets/art/mansion_v2.png") as Texture2D
 	if tex != null:
 		height = float(tex.get_height())
 		width = float(tex.get_width())

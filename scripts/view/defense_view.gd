@@ -19,7 +19,7 @@ const PLANK_OUTLINE := 1.5
 ## Occupied windows draw no planks. first == PLANK_COUNT means the window is open.
 const WINDOW_OPEN := PLANK_COUNT
 
-# Texture pixels on mansion.png. Each rect covers one window, frame included.
+# Texture pixels on mansion_v2.png. Each rect covers one window, frame included.
 const WINDOWS: Array[Rect2] = [
 	Rect2(68, 360, 84, 160),
 	Rect2(368, 392, 92, 148),
@@ -89,7 +89,7 @@ func _mansion() -> Dictionary:
 
 
 static func house_frame(match_config: MatchConfig) -> Dictionary:
-	var tex := load("res://assets/art/mansion.png") as Texture2D
+	var tex := load("res://assets/art/mansion_v2.png") as Texture2D
 	var height := 963.0
 	var width := 980.0
 	if tex != null:

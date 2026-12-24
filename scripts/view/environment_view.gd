@@ -7,6 +7,20 @@ var config: MatchConfig
 var mansion: Sprite2D
 var flash: float = 0.0
 
+var _window_glow: Sprite2D
+var _porch_lantern: Sprite2D
+var _attic_pulse: Sprite2D
+var _damage_w5: Sprite2D
+var _damage_w6: Sprite2D
+var _damage_door: Sprite2D
+var _light_clock: float = 0.0
+var _damage_stage: int = 0
+const _HOUSE_DIR := "res://assets/art/house/"
+const _WINDOW_GLOW_FPS := 9.0
+const _PORCH_LANTERN_FPS := 8.0
+const _ATTIC_PULSE_FPS := 4.0
+const _LIGHT_FRAMES := 6
+
 var _stars: PackedVector2Array = PackedVector2Array()
 var _star_size: PackedFloat32Array = PackedFloat32Array()
 var _star_phase: PackedFloat32Array = PackedFloat32Array()
@@ -87,6 +101,16 @@ func ridge_y(x: float) -> float:
 func hurt() -> void:
 	flash = 0.22
 
+func sync_house(hp: float, max_hp: float) -> void:
+	var stage := MatchConfig.house_damage_stage(hp, max_hp)
+	if stage == _damage_stage and _damage_w5 != null:
+		return
+	_damage_stage = stage
+	_apply_damage_stage()
+
+func damage_stage() -> int:
+	return _damage_stage
+
 func _pace() -> float:
 	# Preloaded tests compile this file before the autoload name exists.
 	var loop := Engine.get_main_loop()
@@ -104,6 +128,8 @@ func _process(delta: float) -> void:
 		if mansion != null:
 			mansion.modulate = Color(1.35, 0.62, 0.5) if flash > 0.0 else Color.WHITE
 	if step > 0.0:
+		_light_clock += step
+		_advance_lights()
 		if _moon != null:
 			_moon_clock += step
 			_place_moon()
@@ -637,7 +663,7 @@ func _trunk_span(img: Image, y0: int, y1: int) -> Vector2i:
 	return Vector2i(left, right)
 
 func _add_mansion() -> void:
-	var tex := load("res://assets/art/mansion.png") as Texture2D
+	var tex := load("res://assets/art/mansion_v2.png") as Texture2D
 	mansion = Sprite2D.new()
 	if tex != null:
 		mansion.texture = tex
@@ -648,6 +674,55 @@ func _add_mansion() -> void:
 	mansion.position = Vector2(config.mansion_center_x, config.mansion_bottom_y)
 	mansion.z_index = 0
 	add_child(mansion)
+	_add_house_lights()
+	_add_house_damage()
+	_apply_damage_stage()
+
+func _house_overlay(path: String, z: int, frames: int = 1) -> Sprite2D:
+	var tex := load(path) as Texture2D
+	if tex == null or mansion == null:
+		return null
+	var sprite := Sprite2D.new()
+	sprite.texture = tex
+	sprite.centered = true
+	sprite.offset = mansion.offset
+	sprite.hframes = maxi(frames, 1)
+	sprite.z_index = z
+	mansion.add_child(sprite)
+	return sprite
+
+func _add_house_lights() -> void:
+	_window_glow = _house_overlay(_HOUSE_DIR + "window_glow_sheet.png", 1, _LIGHT_FRAMES)
+	_porch_lantern = _house_overlay(_HOUSE_DIR + "porch_lantern_sheet.png", 1, _LIGHT_FRAMES)
+	_attic_pulse = _house_overlay(_HOUSE_DIR + "attic_pulse_sheet.png", 1, _LIGHT_FRAMES)
+	_house_overlay(_HOUSE_DIR + "door_fanlight_glow.png", 1)
+
+func _add_house_damage() -> void:
+	_damage_w5 = _house_overlay(_HOUSE_DIR + "damage_w5_stage0.png", 2)
+	_damage_w6 = _house_overlay(_HOUSE_DIR + "damage_w6_stage0.png", 2)
+	_damage_door = _house_overlay(_HOUSE_DIR + "damage_door_stage0.png", 2)
+
+func _apply_damage_stage() -> void:
+	_set_damage_texture(_damage_w5, "damage_w5_stage%d.png" % _damage_stage)
+	_set_damage_texture(_damage_w6, "damage_w6_stage%d.png" % _damage_stage)
+	_set_damage_texture(_damage_door, "damage_door_stage%d.png" % _damage_stage)
+
+func _set_damage_texture(sprite: Sprite2D, file_name: String) -> void:
+	if sprite == null:
+		return
+	var tex := load(_HOUSE_DIR + file_name) as Texture2D
+	if tex != null:
+		sprite.texture = tex
+
+func _advance_lights() -> void:
+	_set_sheet_frame(_window_glow, _WINDOW_GLOW_FPS)
+	_set_sheet_frame(_porch_lantern, _PORCH_LANTERN_FPS)
+	_set_sheet_frame(_attic_pulse, _ATTIC_PULSE_FPS)
+
+func _set_sheet_frame(sprite: Sprite2D, fps: float) -> void:
+	if sprite == null or sprite.hframes <= 1:
+		return
+	sprite.frame = int(_light_clock * fps) % sprite.hframes
 
 func _deck_bounds() -> Rect2:
 	# Flat floor across the main roof and a short gallery past the right wall.
@@ -658,68 +733,46 @@ func _deck_bounds() -> Rect2:
 	return Rect2(left, config.player_feet_y - 30.0, right - left, 60.0)
 
 func _add_roof_deck() -> void:
-	# Planks sit in front of the mansion art and behind the defenders, so the
-	# shingle slope below the lip stays the roof face and not the floor.
-	var bounds := _deck_bounds()
-	var floor_h := 44.0
-	var boards := 5
-	var gap := 2.0
-	var board_h := (floor_h - gap * float(boards - 1)) / float(boards)
-	var y := bounds.position.y
-	for i in boards:
-		var shade := 1.0 - float(i) * 0.08
-		var color := Color(0.78 * shade, 0.50 * shade, 0.28 * shade)
-		_add_rect(bounds.position.x, y, bounds.size.x, board_h, color, 5)
-		y += board_h
-		if i < boards - 1:
-			_add_rect(bounds.position.x, y, bounds.size.x, gap, Color(0.28, 0.14, 0.07), 5)
-			y += gap
-	# Near edge of the floor, then the lip that turns down toward the slope.
-	var lip_top := config.player_feet_y + 14.0
-	_add_rect(bounds.position.x, lip_top, bounds.size.x, 3.0, Color(0.86, 0.62, 0.38), 5)
-	_add_rect(bounds.position.x, lip_top + 3.0, bounds.size.x, bounds.end.y - lip_top - 3.0, Color(0.42, 0.22, 0.12), 5)
-	_add_rect(bounds.position.x, bounds.position.y, bounds.size.x, 2.0, Color(0.22, 0.11, 0.06), 6)
-	_add_rect(bounds.position.x, bounds.end.y - 2.0, bounds.size.x, 2.0, Color(0.16, 0.08, 0.04), 6)
-	_add_rect(bounds.position.x, bounds.position.y, 3.0, bounds.size.y, Color(0.2, 0.1, 0.05), 6)
-	_add_rect(bounds.end.x - 3.0, bounds.position.y, 3.0, bounds.size.y, Color(0.2, 0.1, 0.05), 6)
-	_add_corbels(bounds)
+	# Painted balcony sits in front of the mansion and the attic dormer, and
+	# behind the defenders. The dormer doorway stays visible above the deck.
+	_add_attic_dormer()
+	var deck := _screen_sprite("res://assets/art/balcony_deck_v2.png", Vector2(818.0, 106.0), 0.5, 5)
+	if deck != null:
+		add_child(deck)
+	var spill := _screen_sprite("res://assets/art/attic_light_spill.png", Vector2(818.0, 106.0), 0.5, 6)
+	if spill != null:
+		add_child(spill)
 
-func _add_corbels(bounds: Rect2) -> void:
-	var tex := mansion.texture
+func _add_attic_dormer() -> void:
+	var tex := load("res://assets/art/attic_dormer_v2.png") as Texture2D
 	if tex == null:
 		return
-	var fitted := config.mansion_display_height / float(tex.get_height())
-	var house_right := config.mansion_center_x + float(tex.get_width()) * fitted * 0.5
-	var lip := bounds.end.y
-	var x := house_right + 18.0
-	while x < bounds.end.x - 16.0:
-		var poly := Polygon2D.new()
-		poly.color = Color(0.36, 0.18, 0.09)
-		poly.polygon = PackedVector2Array([
-			Vector2(x - 10.0, lip),
-			Vector2(x + 10.0, lip),
-			Vector2(x, lip + 16.0),
-		])
-		poly.z_index = 4
-		add_child(poly)
-		x += 36.0
+	var sprite := Sprite2D.new()
+	sprite.texture = tex
+	sprite.centered = false
+	# Screen rect x 928.3..1041.7, y 3..137. Bottom steps hide behind the deck.
+	var fitted := 113.4 / float(tex.get_width())
+	sprite.scale = Vector2(fitted, fitted)
+	sprite.position = Vector2(928.3, 3.0)
+	sprite.z_index = 3
+	add_child(sprite)
 
-func _add_rect(x: float, y: float, w: float, h: float, color: Color, z: int) -> void:
-	var poly := Polygon2D.new()
-	poly.color = color
-	poly.polygon = PackedVector2Array([
-		Vector2(x, y),
-		Vector2(x + w, y),
-		Vector2(x + w, y + h),
-		Vector2(x, y + h),
-	])
-	poly.z_index = z
-	add_child(poly)
+func _screen_sprite(path: String, at: Vector2, fitted: float, z: int) -> Sprite2D:
+	var tex := load(path) as Texture2D
+	if tex == null:
+		return null
+	var sprite := Sprite2D.new()
+	sprite.texture = tex
+	sprite.centered = false
+	sprite.scale = Vector2(fitted, fitted)
+	sprite.position = at
+	sprite.z_index = z
+	return sprite
 
 func _add_roof_rail() -> void:
 	# Front lip of the deck, facing the camera. Drawn above the defenders so
 	# the balusters cross their shins, and below projectiles (z 3000).
-	var tex := load("res://assets/art/roof_rail.png") as Texture2D
+	var tex := load("res://assets/art/roof_rail_v2.png") as Texture2D
 	if tex == null:
 		return
 	var sprite := Sprite2D.new()

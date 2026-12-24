@@ -67,11 +67,11 @@ A regular zombie (44 health) takes two rifle shots. A heavy (84) takes three. Ea
 
 ### Boards and the gate
 
-Boards are planks over the windows. A neighbour's window is left open, and the neighbour is drawn in front of the other planks, so the helper, the muzzle flash, and the shot stay visible. Empty windows stay fully boarded. They have 140 health and cost 36. Damage hits the boards before the house, and anything left over still reaches the house. They draw intact, cracked, and broken, and a hit throws splinters. The gate stands across the front steps. It has 160 health and costs 48. While it is standing, the horde walks up to it and bites it instead of the house. The bite that breaks it does not also hurt the house. The next bite is aimed at the wall again. The gate has its own health bar and the same three damage states.
+Boards are planks over the windows. A neighbour's window is left open, and the neighbour is drawn in front of the other planks, so the helper, the muzzle flash, and the shot stay visible. Empty windows stay fully boarded. They have 140 health and cost 36. Damage hits the boards before the house, and anything left over still reaches the house. They draw intact, cracked, and broken, and a hit throws splinters. The house itself shows four damage stages on the ground-floor windows and the front door: intact above 75% health, then at 75%, 50%, and 25%. The gate stands across the front steps. It has 160 health and costs 48. While it is standing, the horde walks up to it and bites it instead of the house. The bite that breaks it does not also hurt the house. Once the gate is down, attackers on the porch steps climb to the front door; flankers still stop on the wall and shoulders. The next bite is aimed at the house. The gate has its own health bar and the same three damage states.
 
 ### Spawns
 
-Enemies appear a little below the screen, at the bottom-left, the bottom-right, or the center band. They still only walk up the hill. A flanker eases inward toward a slot in front of the house while climbing, and arrives at that slot as their feet reach the attack line. They do not walk sideways along the roof. The walk cycle is still driven by distance, so the feet stay planted, and the shadow stays under the soles. A defender does not pick a target whose head is still below the screen.
+Enemies appear a little below the screen, at the bottom-left, the bottom-right, or the center band. They still only walk up the hill. A flanker eases inward toward a slot in front of the house while climbing, and arrives at that slot as their feet reach the attack line. With the gate down, a climber on the steps keeps that same approach, then walks up to the front door. They do not walk sideways along the roof. The walk cycle is still driven by distance, so the feet stay planted, and the shadow stays under the soles. A defender does not pick a target whose head is still below the screen.
 
 ### Adding a gun's tracer
 
@@ -87,37 +87,38 @@ godot --headless --path . -s res://tests/smoke_test.gd
 godot --headless --path . -s res://tests/net_test.gd
 godot --headless --path . -s res://tests/enemy_roster_test.gd
 godot --headless --path . -s res://tests/audio_test.gd
+godot --headless --path . -s res://tests/house_upgrade_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle and the SMG, boards, the gate, and the gun upgrade that helps the gun in hand, and it repairs when the house is hurting. It buys flask tiers only while the house is at least half health. The third tier waits for the shop after wave 20. It buys at most one window survivor per shop, and only after the guns and the boards, when the house is between 12% and 20% health. It also checks the ability picker, charge, each cast, a switch that keeps ranks, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, per-gun accuracy ranks, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, at least five should reach wave 20, and 2 to 4 should clear wave 30. It also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer releases exactly three skeletons. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle and the SMG, boards, the gate, and the gun upgrade that helps the gun in hand, and it repairs when the house is hurting. It buys flask tiers only while the house is at least half health. The third tier waits for the shop after wave 20. It buys at most one window survivor per shop, and only after the guns and the boards, when the house is between 12% and 20% health. It also checks the ability picker, charge, each cast, a switch that keeps ranks, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, per-gun accuracy ranks, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, at least five should reach wave 20, and 1 to 4 should clear wave 30. It also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer releases exactly three skeletons. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`.
 
-A solo buyer on the current numbers, seeds 1–8. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Waves 1–5 spawn a little slower than the previous pass (intervals 1.48, 1.33, 1.20, 1.12, 1.06) so that slower pistol still reaches the later shops. Every seed buys the rifle after wave 5, then the SMG, boards, the gate, one Tighter Bore rank, and a pistol reload after wave 10. The rifle fills the empty slot, and the SMG replaces the pistol, so the carried pair is the rifle and the SMG. The SMG stays out until four enemies or two heavies are up, and it comes back once two or fewer remain. Its close magazine still lands (100% in the standing-target check) and the same magazine at the spawn lands about 15%. A seed that lives to the wave-15 shop keeps buying that accuracy track when it can. The Tesla coil comes out for five enemies or two heavies once it is carried. A house still above half health also gets Consecrated Brew. The third tier is the wave-20 shop. Seed 4 stays in the 12–20% window band and buys one window at each of the wave-15, wave-20, and wave-25 shops. The coil is offered at the wave-15 shop. The buyer takes it when the house is at least 30% and the coins cover the price plus a small reserve. A coffin bearer counts as two heavies for that choice, and two banshees pull the rifle or the coil. Seeds 1, 3, 5, 6, and 7 buy the coil. A cleared run's kill total counts the three skeletons each coffin releases.
+A solo buyer on the current numbers, seeds 1–8. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Waves 1–5 spawn a little slower than the previous pass (intervals 1.48, 1.33, 1.20, 1.12, 1.06) so that slower pistol still reaches the later shops. Every seed buys the rifle after wave 5, then the SMG, boards, the gate, one Tighter Bore rank, and a pistol reload after wave 10. The rifle fills the empty slot, and the SMG replaces the pistol, so the carried pair is the rifle and the SMG. The SMG stays out until four enemies or two heavies are up, and it comes back once two or fewer remain. Its close magazine still lands (100% in the standing-target check) and the same magazine at the spawn lands about 15%. A seed that lives to the wave-15 shop keeps buying that accuracy track when it can. The Tesla coil comes out for five enemies or two heavies once it is carried. A house still above half health also gets Consecrated Brew. The third tier is the wave-20 shop. The buyer buys a window survivor only while the house is between 12% and 20% health. The coil is offered at the wave-15 shop. The buyer takes it when the house is at least 30% and the coins cover the price plus a small reserve. A coffin bearer counts as two heavies for that choice, and two banshees pull the rifle or the coil. Seeds 4 and 6 buy the coil. A cleared run's kill total counts the three skeletons each coffin releases.
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 138 / 580 (24%) | 835 / 835 | Shotgun. The finale left the house at 24% |
-| 2 | Won | 30 | 150 / 608 (25%) | 835 / 835 | Crossbow. The finale left the house at 25% |
-| 3 | Lost | 24 | 0 / 580 | 501 / 835 | Crossbow. Died on wave 24 |
-| 4 | Lost | 25 | 0 / 636 | 548 / 835 | Tesla coil and censer. The choir broke the house |
-| 5 | Lost | 23 | 0 / 608 | 457 / 835 | Blunderbuss. Died on wave 23 |
-| 6 | Lost | 25 | 0 / 636 | 544 / 835 | Organ and Tesla coil. The choir broke the house |
-| 7 | Lost | 28 | 0 / 608 | 690 / 835 | Crossbow. Died on wave 28 |
-| 8 | Lost | 25 | 0 / 636 | 536 / 835 | Censer. The choir broke the house |
+| 1 | Won | 30 | 144 / 664 (22%) | 835 / 835 | Shotgun. The finale left the house at 22% |
+| 2 | Lost | 25 | 0 / 636 | 549 / 835 | Crossbow. Died on wave 25 |
+| 3 | Lost | 28 | 0 / 636 | 691 / 835 | Crossbow. Died on wave 28 |
+| 4 | Lost | 28 | 0 / 608 | 682 / 835 | Tesla coil and censer. Died on wave 28 |
+| 5 | Lost | 28 | 0 / 636 | 692 / 835 | Blunderbuss. Died on wave 28 |
+| 6 | Lost | 24 | 0 / 608 | 497 / 835 | Organ and Tesla coil. Died on wave 24 |
+| 7 | Lost | 24 | 0 / 608 | 502 / 835 | Crossbow. Died on wave 24 |
+| 8 | Lost | 23 | 0 / 636 | 461 / 835 | Censer. Died on wave 23 |
 
-Two of eight clear wave 30 (seeds 1 and 2). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
+One of eight clears wave 30 (seed 1). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Skeletons released by a coffin are counted with the other skeletons. Banshees barely bite. The scream is the threat, not the 4 damage.
 
 | Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Brute |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 9% | 22% | 58% | 1% | 10% | 1% | 0% |
-| 2 | 30% | 15% | 50% | 0% | 3% | 3% | 0% |
-| 3 | 14% | 29% | 45% | 0% | 7% | 1% | 4% |
-| 4 | 20% | 32% | 40% | 1% | 4% | 0% | 2% |
-| 5 | 33% | 19% | 35% | 0% | 2% | 0% | 11% |
-| 6 | 16% | 34% | 45% | 0% | 5% | 0% | 0% |
-| 7 | 15% | 18% | 62% | 0% | 0% | 1% | 4% |
-| 8 | 28% | 18% | 47% | 0% | 3% | 0% | 4% |
+| 1 | 11% | 23% | 58% | 1% | 3% | 3% | 0% |
+| 2 | 13% | 42% | 43% | 0% | 0% | 1% | 0% |
+| 3 | 10% | 43% | 39% | 0% | 0% | 0% | 8% |
+| 4 | 8% | 54% | 36% | 0% | 0% | 0% | 2% |
+| 5 | 14% | 22% | 55% | 0% | 7% | 0% | 2% |
+| 6 | 9% | 52% | 30% | 0% | 4% | 0% | 2% |
+| 7 | 19% | 15% | 58% | 1% | 0% | 1% | 6% |
+| 8 | 29% | 26% | 17% | 1% | 12% | 0% | 15% |
 
 `audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
 

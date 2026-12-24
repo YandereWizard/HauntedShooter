@@ -825,6 +825,9 @@ func _move_enemies(delta: float) -> void:
 		# Climb at full move_speed. Close the slot sideways over the same
 		# climb so reaching the house does not add a long detour, and so they
 		# are spread across the front when they get there.
+		# Step climbers keep that sideways close aimed at the old step front,
+		# then walk the last stretch up to the door.
+		var path_span := enemy.y - _path_line_y(enemy, data, goal)
 		if y_left <= step:
 			enemy.y = goal.y
 			if absf(x_left) <= step:
@@ -836,7 +839,10 @@ func _move_enemies(delta: float) -> void:
 				enemy.x += signf(x_left) * step
 		else:
 			enemy.y -= step
-			enemy.x += x_left * (step / y_left)
+			if path_span > 0.5:
+				enemy.x += x_left * (step / path_span)
+			elif absf(x_left) > 0.01:
+				enemy.x += signf(x_left) * minf(step, absf(x_left))
 		AbilityRules.hold_salt(self, enemy)
 
 func _enemy_attacks(delta: float) -> void:
@@ -1148,8 +1154,23 @@ func _approach_velocity(enemy: EnemyState) -> Vector2:
 		return Vector2(signf(x_left) * speed, 0.0)
 	# Full speed up the slope, and inward only as fast as that climb needs.
 	# The cap keeps a nearly-arrived flanker from darting sideways along the wall.
-	var vx := clampf(x_left / y_left * speed, -speed * 1.75, speed * 1.75)
+	var path_span := maxf(enemy.y - _path_line_y(enemy, data, goal), 0.5)
+	var vx := clampf(x_left / path_span * speed, -speed * 1.75, speed * 1.75)
 	return Vector2(vx, -speed)
+
+## Sideways closing stays aimed at the old step front while a porch climber is
+## still on the hill. Past that line the remaining span is the door itself.
+func _path_line_y(enemy: EnemyState, data: EnemyData, goal: Vector2) -> float:
+	if _gate_up() or data == null:
+		return goal.y
+	var reach := maxf(data.attack_range, 0.0)
+	var contact := goal.y - reach
+	if contact > config.house_door_y + 0.5:
+		return goal.y
+	var step_front := config.attack_line_y + reach
+	if enemy.y > step_front:
+		return step_front
+	return goal.y
 
 func _aim_velocity(muzzle: Vector2, enemy: EnemyState, speed: float) -> Vector2:
 	var center := _body_center(enemy)
