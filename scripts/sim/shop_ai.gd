@@ -287,8 +287,10 @@ static func _buy_ability(sim: GameSimulation, player: PlayerState) -> bool:
 
 
 static func _buy_masonry(sim: GameSimulation, player: PlayerState) -> bool:
-	# Porch climbers reach the door once the fence falls, so a hurt house
-	# gets masonry before another gun or window.
+	# The wave-10 shop still has to finish the second gun. From the wave-15
+	# shop, a hurt house gets masonry before another window.
+	if sim.wave_index < 14:
+		return false
 	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
 	if ratio >= 0.42:
 		return false
