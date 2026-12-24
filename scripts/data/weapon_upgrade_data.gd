@@ -36,3 +36,9 @@ enum Effect { DAMAGE, FIRE_RATE, MAGAZINE, RELOAD, PIERCE, SPREAD, ACCURACY, SPE
 @export var fork_id: String = ""
 ## Key the gun's own rules read. Flat tracks leave this empty and use [member effect].
 @export var behavior: String = ""
+## Wave this rank becomes legal. 0 means no extra gate.
+@export var wave_gate: int = 0
+## True when this rank is the shop-forged Masterwork, not a level-up card.
+@export var is_masterwork: bool = false
+## Rank 3 Keystone: also grants +15% gun damage.
+@export var keystone: bool = false

@@ -18,6 +18,10 @@ static func settle(sim: GameSimulation, player_id: int) -> bool:
 	if player == null:
 		return false
 	_prefer_gun(sim, player, true)
+	if player.owned_weapons.has("rifle"):
+		sim.command_focus(player.id, "rifle")
+	elif player.weapon_id != "":
+		sim.command_focus(player.id, player.weapon_id)
 	var guard := 0
 	while guard < 14:
 		guard += 1
@@ -25,6 +29,8 @@ static func settle(sim: GameSimulation, player_id: int) -> bool:
 			break
 		player = sim.player_by_id(player_id)
 		_prefer_gun(sim, player, true)
+	if player.owned_weapons.has("rifle"):
+		sim.command_focus(player.id, "rifle")
 	return sim.command_shop_ready(player_id, true)
 
 
@@ -127,11 +133,13 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 			want = "tesla"
 		elif rifle_slot >= 0 and (heavies >= 2 or alive >= 4 or banshees >= 2):
 			want = "rifle"
-		elif smg_slot >= 0 and heavies == 0 and alive <= 2:
+		elif smg_slot >= 0 and heavies == 0 and alive <= 2 and rifle_slot < 0:
 			want = "smg"
 		elif smg_slot >= 0:
 			if _is_special(player.weapon_id):
 				want = "smg"
+			elif rifle_slot >= 0:
+				want = "rifle"
 			else:
 				return
 		elif rifle_slot >= 0:
@@ -153,12 +161,27 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 
 static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
+	# The first real gun has to land before boards spend the wave-5 strongbox.
+	if player.owned_weapons.size() <= 1:
+		if _offered(player, "rifle") and _pay_weapon(sim, player, "rifle", 0):
+			return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
+		if _offered(player, "smg") and _pay_weapon(sim, player, "smg", 0):
+			return sim.command_buy_weapon(player.id, "smg", _drop_slot(player))
+		for offer_id in player.gun_offers:
+			if _pay_weapon(sim, player, str(offer_id), 0):
+				return sim.command_buy_weapon(player.id, str(offer_id), _drop_slot(player))
 	if ratio < 0.62 and not sim.defense_owned("boards") and _pay(sim, player, "boards"):
 		return sim.command_buy_defense(player.id, "boards")
 	if ratio < 0.48 and sim.defense_owned("boards") and not sim.defense_owned("gate") and _pay(sim, player, "gate"):
 		return sim.command_buy_defense(player.id, "gate")
 	if _repair(sim, player, ratio < 0.55):
 		return true
+	if _buy_masterwork(sim, player):
+		return true
+	if not sim.defense_owned("boards") and _pay_keep(sim, player, "boards", 6):
+		return sim.command_buy_defense(player.id, "boards")
+	if sim.defense_owned("boards") and not sim.defense_owned("gate") and _pay_keep(sim, player, "gate", 4):
+		return sim.command_buy_defense(player.id, "gate")
 	var reserve := 8 if ratio >= 0.45 else 0
 	# A featured specialty is bought before the second core gun, and that core
 	# stays off the counter afterwards so the specialty keeps its slot.
@@ -181,10 +204,6 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 				return sim.command_buy_weapon(player.id, "smg", _drop_slot(player))
 		if not _owns_special(player) and _offered(player, "rifle") and not player.owned_weapons.has("rifle") and player.owned_weapons.has("smg") and _pay_weapon(sim, player, "rifle", reserve):
 			return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
-	if not sim.defense_owned("boards") and _pay_keep(sim, player, "boards", 6):
-		return sim.command_buy_defense(player.id, "boards")
-	if sim.defense_owned("boards") and not sim.defense_owned("gate") and _pay_keep(sim, player, "gate", 4):
-		return sim.command_buy_defense(player.id, "gate")
 	if _repair(sim, player, true):
 		return true
 	if _buy_survivor(sim, player):
@@ -212,11 +231,10 @@ static func _buy_survivor(sim: GameSimulation, player: PlayerState) -> bool:
 		return false
 	if not sim.defense_owned("boards"):
 		return false
-	# Repairs already ran. Buy a window when the hill is getting through,
-	# and leave the coins in the gun track when the house is comfortable.
-	# A house already under 12% will not be saved by one more pistol.
+	# A window is a shared pistol. Buy one when the house is already scratched,
+	# and leave the coins alone only while the house is still comfortable.
 	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
-	if ratio > 0.20 or ratio < 0.12:
+	if ratio > 0.55:
 		return false
 	# The third window waits for the last shop, so it does not eat the rifle track.
 	if sim.survivor_count() >= 2 and sim.wave_index < 14:
@@ -238,15 +256,13 @@ static func _survivors_this_shop(sim: GameSimulation) -> int:
 		var line := str(sim.purchase_log[i])
 		if line.begins_with("shop after"):
 			break
-		if line.begins_with("buy survivor"):
+		if line.begins_with("buy survivor") or line.begins_with("house survivors"):
 			count += 1
 	return count
 
 
 static func _buy_ability(sim: GameSimulation, player: PlayerState) -> bool:
 	if player.ability_id == "":
-		return false
-	if sim.house_hp / maxf(sim.house_max(), 1.0) < 0.5:
 		return false
 	var data := AbilityRules.upgrade_for(sim, player.ability_id)
 	if data == null:
@@ -282,6 +298,25 @@ static func _repair(sim: GameSimulation, player: PlayerState, allow: bool) -> bo
 		var half := sim.repair_price(id, false)
 		if half > 0 and player.coins >= half:
 			return sim.command_repair(player.id, id, false)
+	return false
+
+
+static func _buy_masterwork(sim: GameSimulation, player: PlayerState) -> bool:
+	if sim.reached_wave() < RunRules.MASTERWORK_SHOP_WAVE or player.forged_this_shop:
+		return false
+	for weapon_id in player.loadout:
+		var id := str(weapon_id)
+		if id == "":
+			continue
+		var mw := WeaponPaths.masterwork_of(player, id, sim.weapon_upgrades)
+		if mw == null or int(player.gun_ranks.get(mw.id, 0)) > 0:
+			continue
+		if not WeaponPaths.path_complete(player, id, sim.weapon_upgrades):
+			continue
+		var price := RunRules.masterwork_price(id, player.masterworks_forged)
+		if player.coins < price:
+			continue
+		return sim.command_buy_upgrade(player.id, mw.id)
 	return false
 
 

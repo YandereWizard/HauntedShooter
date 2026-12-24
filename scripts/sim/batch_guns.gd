@@ -696,6 +696,8 @@ static func _spawn(sim: GameSimulation, owner_id: int, weapon_id: String, origin
 	var weapon: WeaponData = sim.weapons.get(weapon_id)
 	if weapon != null:
 		shot.max_range = weapon.max_range
+	if owner != null and weapon != null:
+		Masterworks.modify_shot(sim, owner, weapon, shot)
 	sim.projectiles.append(shot)
 
 

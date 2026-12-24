@@ -15,3 +15,5 @@ path_id = "crowd_breaker"
 path_name = "Crowd Breaker"
 path_rank = 2
 behavior = "extra_pellets"
+wave_gate = 3
+is_masterwork = false

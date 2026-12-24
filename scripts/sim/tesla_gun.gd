@@ -35,7 +35,7 @@ const FRANKEN_SPEED := 78.0
 const HAIR_PAUSE := 0.2
 const HEAVY_STUN := 0.4
 const CONDUCT_TIME := 2.0
-const CONDUCT_BONUS := 0.2
+const CONDUCT_BONUS := 0.08
 const ARC_FADE := 0.12
 const BOLT_VARIANTS := 3
 const BOLT_SEGMENTS := 6
@@ -111,13 +111,13 @@ static func sprite_tint(sim: GameSimulation, enemy: EnemyState) -> Color:
 	return Color(0, 0, 0, 0)
 
 
-static func taken_multiplier(sim: GameSimulation, enemy: EnemyState) -> float:
+static func taken_multiplier(sim: GameSimulation, enemy: EnemyState, attacker_id: int = -1) -> float:
 	if enemy == null:
 		return 1.0
 	var row: Dictionary = _state(sim)["zap"].get(str(enemy.id), {})
 	if row.is_empty() or float(row.get("t", 0.0)) <= 0.0:
 		return 1.0
-	return 1.0 + float(row.get("amt", 0.0))
+	return 1.0
 
 
 static func spare(sim: GameSimulation, enemy_id: int) -> void:
@@ -221,6 +221,7 @@ static func on_kill(sim: GameSimulation, enemy: EnemyState, owner_id: int) -> vo
 	var player := sim.player_by_id(owner_id)
 	if player == null or not has_behavior(sim, player, "frankenstein"):
 		return
+	Masterworks.note_frank_kill(sim, player)
 	if sim.rng.randf() > FRANKEN_CHANCE:
 		return
 	var pals: Array = _state(sim)["pals"]
@@ -386,11 +387,21 @@ static func _zap(sim: GameSimulation, player: PlayerState, enemy: EnemyState, am
 	if has_behavior(sim, player, "static_hair"):
 		_state(sim)["frazzle"][str(enemy.id)] = HAIR_PAUSE
 		enemy.stun_left = maxf(enemy.stun_left, HAIR_PAUSE)
-	if has_behavior(sim, player, "grounded") and enemy.type_id == "heavy_zombie":
+	if has_behavior(sim, player, "static_hair") and enemy.type_id == "heavy_zombie":
 		enemy.stun_left = maxf(enemy.stun_left, HEAVY_STUN)
 	if has_behavior(sim, player, "conductive"):
-		_state(sim)["zap"][str(enemy.id)] = {"t": CONDUCT_TIME, "amt": CONDUCT_BONUS}
+		_state(sim)["zap"][str(enemy.id)] = {"t": CONDUCT_TIME, "amt": CONDUCT_BONUS, "owner": player.id}
+		StatusRules.mark_status(sim, enemy, "charged", CONDUCT_TIME, player)
+	var extra_hop := StatusRules.combo_ready(sim, enemy, "conduct") and float(StatusRules.row(sim, enemy).get("charged", 0.0)) > 0.0 and enemy.slow_left > 0.0
+	if extra_hop:
+		StatusRules.consume_combo(sim, enemy, "conduct")
+		sim.events.append({"kind": "combo", "id": "conduct", "pos": Vector2(enemy.x, enemy.y)})
 	sim.hurt_enemy(enemy, amount, player.id, at, WEAPON_ID)
+	Masterworks.heal_monster(sim, player)
+	if extra_hop:
+		var nxt := _nearest_from(sim, sim._body_center(enemy), [enemy.id], CHAIN_RANGE)
+		if nxt != null:
+			sim.hurt_enemy(nxt, amount * 0.7, player.id, sim._body_center(nxt), WEAPON_ID)
 
 
 static func _release_if_held(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> void:

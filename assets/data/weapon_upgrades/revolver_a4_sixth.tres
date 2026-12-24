@@ -6,12 +6,14 @@
 script = ExtResource("1_up")
 id = "revolver_a4_sixth"
 weapon_id = "revolver"
-display_name = "Sixth Shot"
-effect_text = "The last round in the cylinder deals double damage"
+display_name = "SILVER DUEL"
+effect_text = "The first five shots plant silver tags. The sixth is an instant shot at the most-tagged enemy."
 max_stacks = 1
 effect = 7
 price = 62
 path_id = "duelist"
 path_name = "Duelist"
 path_rank = 4
-behavior = "sixth_shot"
+behavior = "silver_duel"
+is_masterwork = true
+wave_gate = 15

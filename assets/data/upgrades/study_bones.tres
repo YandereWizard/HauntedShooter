@@ -4,11 +4,12 @@
 
 [resource]
 script = ExtResource("1_up")
-id = "smg_focus"
-display_name = "Tight Burst"
-effect_text = "SMG spread tightens while it is out"
-icon = "smg_focus"
+id = "study_bones"
+display_name = "Study the Bones"
+effect_text = "Consecutive hits on one elite add +3% each, up to 15%"
+icon = "study_bones"
 max_stacks = 2
-stat = 11
-amount = -1.4
-requires_weapon = "smg"
+stat = 0
+amount = 0.0
+kind = "calling"
+calling_id = "exorcist"

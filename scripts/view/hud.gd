@@ -178,7 +178,11 @@ func refresh(sim: GameSimulation) -> void:
 				_swap_flash = 0.34
 			_shown_weapon = shooter.weapon_id
 		_paint_ammo_flash()
-		_coins_label.text = "Coins  %d" % shooter.coins
+		var calling := Callings.title(shooter.calling) if shooter.calling != "" else "No Calling"
+		var tithe := ""
+		if sim.reached_wave() >= 26:
+			tithe = "   Tithe %d/%d" % [int(round(sim.tithe_healed)), RunRules.tithe_cap(sim.players.size())]
+		_coins_label.text = "Coins  %d   %s%s" % [shooter.coins, calling, tithe]
 	_refresh_ability(sim, shooter)
 	_refresh_level_up(sim)
 	if shop_panel != null:
@@ -880,7 +884,10 @@ func _refresh_level_up(sim: GameSimulation) -> void:
 	var key := "%d|%s|%s|%s|%s" % [sim.level, "1" if player.reroll_available else "0", "|".join(player.offer_ids), "1" if player.choosing else "0", waiting]
 	_level_title.text = "Level %d" % sim.level
 	if player.choosing:
-		_level_sub.text = "Pick one reward. Character or weapon. The hill waits."
+		var focus_id := player.focus_gun if player.focus_gun != "" else player.weapon_id
+		var focus_gun: WeaponData = sim.weapons.get(focus_id)
+		var focus_name := focus_gun.display_name if focus_gun != null else "your gun"
+		_level_sub.text = "Focus: %s. Gun, tactic, then a stat. The hill waits." % focus_name
 	else:
 		_level_sub.text = "Your upgrade is locked in."
 	_waiting.text = waiting

@@ -15,3 +15,5 @@ price = 14
 path_id = "deadly_precision"
 path_name = "Deadly Precision"
 path_rank = 1
+wave_gate = 1
+is_masterwork = false

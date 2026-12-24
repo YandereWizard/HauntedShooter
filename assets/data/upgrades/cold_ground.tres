@@ -4,10 +4,12 @@
 
 [resource]
 script = ExtResource("1_up")
-id = "repair"
-display_name = "House Repair"
-effect_text = "Restore 28 house HP"
-icon = "repair"
-max_stacks = 3
-stat = 7
-amount = 28.0
+id = "cold_ground"
+display_name = "Cold Ground"
+effect_text = "Your hits slow 8% for 1 s"
+icon = "cold_ground"
+max_stacks = 2
+stat = 0
+amount = 0.0
+kind = "calling"
+calling_id = "gravekeeper"

@@ -16,3 +16,5 @@ path_id = "demolition"
 path_name = "Demolition"
 path_rank = 2
 behavior = "wider_burst"
+wave_gate = 8
+is_masterwork = false

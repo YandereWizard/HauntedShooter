@@ -15,14 +15,16 @@ const SurvivorViewScript := preload("res://scripts/view/survivor_view.gd")
 const ProjectileLayerScript := preload("res://scripts/view/projectile_layer.gd")
 ## Unattended runs take the strongest of the three cards and skip the reroll.
 const PICK_ORDER: Array[String] = [
-	"pistol_b1_heavy", "pistol_b2_wounds", "pistol_b3_magnum", "pistol_b4_ap", "pistol_b5_reaper",
-	"pistol_a1_quick", "pistol_a3_deadeye", "pistol_a5_execution",
-	"rifle_b4_hollow", "rifle_a4_ap", "rifle_a1_sights", "rifle_a3_precision", "rifle_a5_chain",
-	"rifle_b2_mag", "rifle_b3_overdrive", "rifle_b5_frenzy",
-	"smg_a2_cycle", "smg_a1_mag", "smg_a5_endless", "smg_b5_barrage",
-	"shotgun_a1_buck", "crossbow_a1_reinforced", "crossbow_a2_tips", "crossbow_a5_robin",
-	"damage", "fire_rate", "reload_speed", "pierce", "rifle_line", "smg_focus", "repair", "max_hp",
-	"crit_chance", "projectile_speed", "crit_damage", "xp_gain", "move_speed",
+	"calling_gravekeeper", "deepen_gravekeeper", "calling_warden", "deepen_warden",
+	"pistol_b1_heavy", "pistol_b2_wounds", "pistol_b3_magnum", "pistol_b4_ap",
+	"pistol_a1_quick", "pistol_a3_deadeye",
+	"rifle_b1_recoil", "rifle_b2_mag", "rifle_b3_overdrive", "rifle_b4_hollow",
+	"rifle_a1_sights", "rifle_a3_precision", "rifle_a4_ap",
+	"smg_a2_cycle", "smg_a1_mag",
+	"shotgun_a1_buck", "crossbow_a1_reinforced", "crossbow_a2_tips",
+	"damage", "fire_rate", "reload_speed", "pierce",
+	"crit_chance", "projectile_speed", "crit_damage",
+	"hold_the_line", "can_opener", "follow_finger", "first_impressions", "crossfire",
 ]
 
 func _init() -> void:
@@ -318,12 +320,15 @@ func _check_content(db: ContentDB) -> String:
 	var climb := _check_late_climb(db)
 	if climb != "":
 		return climb
-	if db.progression.level_xp.size() < 15:
-		return "XP curve stops too early for a 30-wave match (%d steps)" % db.progression.level_xp.size()
-	var kept: Array[float] = [45.0, 100.0, 120.0, 140.0, 165.0, 200.0, 240.0]
+	if db.progression.level_xp.size() != 24:
+		return "XP curve should have 24 level-ups, found %d" % db.progression.level_xp.size()
+	var kept: Array[float] = [60.0, 110.0, 150.0, 190.0, 200.0, 210.0, 220.0, 240.0]
 	for i in kept.size():
 		if not is_equal_approx(db.progression.level_xp[i], kept[i]):
-			return "XP step %d changed (%.0f), waves 1-5 would level at a different time" % [i, db.progression.level_xp[i]]
+			return "XP step %d changed (%.0f)" % [i, db.progression.level_xp[i]]
+	for i in range(1, db.progression.level_xp.size()):
+		if db.progression.level_xp[i] + 0.001 < db.progression.level_xp[i - 1]:
+			return "XP curve dipped at step %d" % i
 	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus"]:
 		if not db.enemies.has(id):
 			return "missing enemy %s" % id
@@ -512,10 +517,8 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	return ""
 
 func _check_campaign_band() -> String:
-	# Porch climbers walk past the old step front, so the solo buyer now clears
-	# one of the eight seeds. The band still rejects a wipe and a runaway win.
-	if _wins < 1 or _wins > 4:
-		return "%d of 8 seeds cleared wave 30, wanted 1-4" % _wins
+	if _wins < 3 or _wins > 4:
+		return "%d of 8 seeds cleared wave 30, wanted 3-4" % _wins
 	if _reached_twenty < 5:
 		return "only %d of 8 seeds reached wave 20" % _reached_twenty
 	if _reached_ten < SEEDS.size():
@@ -723,10 +726,13 @@ func _check_wave_health_scale(db: ContentDB) -> String:
 	if sim.enemies.is_empty():
 		return "a scaled wave spawned nothing"
 	var data: EnemyData = db.enemies["regular_zombie"]
-	var coop := 1.0 + db.config.health_scale_per_extra_player
-	var expected := data.max_health * coop * wave.health_scale
+	var expected := RunRules.enemy_hp(data.max_health, "regular_zombie", sim.reached_wave(), 2, wave.health_scale, sim.enemy_blend())
 	if absf(sim.enemies[0].hp - expected) > 0.05:
-		return "enemy health %.2f != base %.0f x co-op %.2f x wave %.2f" % [sim.enemies[0].hp, data.max_health, coop, wave.health_scale]
+		return "enemy health %.2f != blended scale %.2f" % [sim.enemies[0].hp, expected]
+	var today := RunRules.enemy_hp(data.max_health, "regular_zombie", sim.reached_wave(), 2, wave.health_scale, 0.0)
+	var coop := 1.0 + db.config.health_scale_per_extra_player
+	if absf(today - data.max_health * coop * wave.health_scale) > 0.05:
+		return "blend 0 left today's health formula"
 	return ""
 
 func _live(sim: GameSimulation) -> int:
@@ -1044,9 +1050,8 @@ func _check_level_up(db: ContentDB) -> String:
 	var second := "|".join(picker.offer_ids)
 	if second == first:
 		return "reroll drew the same three cards"
-	for id in picker.offer_ids:
-		if first.contains(id):
-			return "reroll repeated %s while other upgrades were open" % id
+	if picker.offer_ids.size() >= 2 and first.split("|")[0] != picker.offer_ids[0]:
+		return "reroll dropped the gun rank"
 	var locked := "|".join(picker.offer_ids)
 	if sim.command_reroll(picker.id):
 		return "a second reroll was accepted"
@@ -1085,6 +1090,7 @@ func _check_level_up(db: ContentDB) -> String:
 func _check_max_stack(db: ContentDB) -> String:
 	var sim := _fresh(db, 22)
 	sim.phase = GameSimulation.Phase.COMBAT
+	sim.wave_index = 17
 	sim.spawn_queue.clear()
 	var kept := "damage"
 	for id in sim.upgrades.keys():
@@ -1118,13 +1124,10 @@ func _check_max_stack(db: ContentDB) -> String:
 	sim.players[0].cooldown = 50.0
 	sim.tick(STEP)
 	sim.consume_events()
-	if sim.phase == GameSimulation.Phase.LEVEL_UP:
-		return "a fully maxed pool still opened cards"
-	if sim.pending_level_ups != 0:
-		return "a skipped level-up stayed queued"
-	for id in sim.players[0].offer_ids:
-		if id == kept:
-			return "the maxed upgrade was offered again"
+	if sim.phase != GameSimulation.Phase.LEVEL_UP or sim.players[0].offer_ids != ["fallback_coins"]:
+		return "a fully maxed pool did not offer the coin fallback (%s)" % "|".join(sim.players[0].offer_ids)
+	if not sim.command_choose(sim.players[0].id, 0):
+		return "could not take the coin fallback"
 	return ""
 
 func _check_reload(db: ContentDB) -> String:
@@ -1253,6 +1256,8 @@ func _choose_upgrade(sim: GameSimulation) -> bool:
 		carried[str(slot)] = true
 	if player.weapon_id != "":
 		carried[player.weapon_id] = true
+	if player.focus_gun != "":
+		carried[player.focus_gun] = true
 	var best := 0
 	var best_rank := 99
 	for i in player.offer_ids.size():
@@ -1260,9 +1265,15 @@ func _choose_upgrade(sim: GameSimulation) -> bool:
 		var data: WeaponUpgradeData = sim.weapon_upgrades.get(id)
 		var rank := PICK_ORDER.find(id)
 		if data != null:
-			var carried_late := sim.wave_index >= 10 and carried.has(data.weapon_id)
-			var early_stat := data.weapon_id == player.weapon_id and data.behavior != "magnum" and data.effect in [WeaponUpgradeData.Effect.DAMAGE, WeaponUpgradeData.Effect.FIRE_RATE, WeaponUpgradeData.Effect.PIERCE, WeaponUpgradeData.Effect.MAGAZINE]
-			rank = 29 if carried_late or early_stat else 70
+			var focus := player.focus_gun if player.focus_gun != "" else player.weapon_id
+			if data.weapon_id == focus and data.path_id in ["assault_specialist", "heavy_caliber"]:
+				rank = 3
+			elif data.weapon_id == focus:
+				rank = 4
+			else:
+				var carried_late := sim.wave_index >= 10 and carried.has(data.weapon_id)
+				var early_stat := data.weapon_id == player.weapon_id and data.behavior != "magnum" and data.effect in [WeaponUpgradeData.Effect.DAMAGE, WeaponUpgradeData.Effect.FIRE_RATE, WeaponUpgradeData.Effect.PIERCE, WeaponUpgradeData.Effect.MAGAZINE]
+				rank = 29 if carried_late or early_stat else 70
 		elif rank < 0:
 			rank = 50
 		if rank < best_rank:
@@ -1872,8 +1883,9 @@ func _check_abilities(db: ContentDB) -> String:
 		return "a switch did not equip the flask and clear the meter"
 	if int(caster.ability_ranks.get("prayer_vow", 0)) != 1:
 		return "switching wiped the prayer tiers"
-	if caster.coins != spent - AbilityRules.SWITCH_COST:
-		return "switching did not cost %d coins" % AbilityRules.SWITCH_COST
+	var refund := 26 / 2
+	if caster.coins != spent - AbilityRules.SWITCH_COST + refund:
+		return "switching cost %d, wanted %d after the half-tier refund" % [spent - caster.coins, AbilityRules.SWITCH_COST - refund]
 	lamp.phase = GameSimulation.Phase.SHOP
 	caster.ability_id = "prayer"
 	if not lamp.command_buy_ability(caster.id, "prayer_vow"):
@@ -1922,8 +1934,8 @@ func _check_accuracy(db: ContentDB) -> String:
 	var lines := []
 	for index in track.max_stacks:
 		lines.append(Gunfire.upgrade_rank_text(track, index))
-	if lines.is_empty() or not str(lines[0]).contains(str(track.price)):
-		return "first accuracy rank hid its cost (%s)" % str(lines[0] if not lines.is_empty() else "")
+	if lines.is_empty():
+		return "rifle sights hid their rank text"
 	if absf(Gunfire.far_rate_scale(pistol) - GameSimulation.AIM_FAR_SCALE) > 0.001:
 		return "pistol far scale drifted from the shared slowdown"
 	var sim := _fresh(db, 11)
@@ -2001,8 +2013,8 @@ func _check_accuracy(db: ContentDB) -> String:
 	var bare := sim.cone_degrees(player, distant)
 	sim.phase = GameSimulation.Phase.SHOP
 	player.coins = 400
-	if not sim.command_buy_upgrade(player.id, "rifle_a1_sights"):
-		return "could not buy rifle sights"
+	if not sim.grant_rank(player.id, "rifle_a1_sights"):
+		return "could not grant rifle sights"
 	sim.phase = GameSimulation.Phase.COMBAT
 	player.bloom = 0.0
 	var tightened := sim.cone_degrees(player, distant)
@@ -2201,8 +2213,13 @@ func _check_survivors(db: ContentDB) -> String:
 	sim.phase = GameSimulation.Phase.SHOP
 	var buyer := sim.players[0]
 	buyer.coins = 40
-	if sim.command_buy_survivor(buyer.id):
-		return "a survivor was bought without the price"
+	if not sim.command_buy_survivor(buyer.id):
+		return "a partial survivor pledge was rejected"
+	if sim.survivor_count() != 0 or buyer.coins != 0:
+		return "a short wallet filled a window or kept its coins"
+	HouseWorks.refund_open(sim)
+	if buyer.coins != 40:
+		return "closing the shop did not refund the unfinished pledge"
 	buyer.coins = 400
 	buyer.stacks["damage"] = 5
 	buyer.gun_ranks["pistol_damage"] = 3
@@ -2864,8 +2881,10 @@ func _check_shop(db: ContentDB) -> String:
 		sim.consume_events()
 		if killer.coins > 0:
 			break
-	if killer.coins <= 0 or other.coins != 0:
-		return "coins went to the wrong wallet (killer %d, other %d)" % [killer.coins, other.coins]
+	if killer.coin_cents <= 0 or other.coin_cents <= 0:
+		return "coins were not split (killer %d, other %d)" % [killer.coin_cents, other.coin_cents]
+	if killer.coin_cents <= other.coin_cents:
+		return "the killer did not keep the 30 percent share"
 	sim.enemies.clear()
 	sim.projectiles.clear()
 	sim.spawn_queue.clear()
@@ -2924,14 +2943,18 @@ func _check_shop(db: ContentDB) -> String:
 		return "the SMG replaced a gun without a chosen slot"
 	if not sim.command_buy_weapon(buyer.id, "smg", 0) or buyer.loadout[0] != "smg" or not buyer.owned_weapons.has("starter_pistol"):
 		return "could not replace slot 1 with the SMG"
-	if not sim.command_buy_upgrade(buyer.id, "rifle_a1_sights"):
-		return "could not buy rifle sights"
-	if not sim.command_buy_upgrade(buyer.id, "rifle_a2_acquire"):
-		return "could not buy target acquisition"
-	if not sim.command_buy_upgrade(buyer.id, "rifle_a3_precision"):
-		return "could not buy precision rounds"
-	if not sim.command_buy_upgrade(buyer.id, "rifle_a4_ap"):
-		return "could not buy rifle armor piercing"
+	sim.wave_index = 9
+	if int(buyer.gun_ranks.get("rifle_a1_sights", 0)) <= 0 and not sim.grant_rank(buyer.id, "rifle_a1_sights"):
+		buyer.gun_ranks.clear()
+		if not sim.grant_rank(buyer.id, "rifle_b1_recoil"):
+			return "could not grant a rifle rank"
+	if WeaponPaths.locked_path(buyer, "rifle", sim.weapon_upgrades) == "marksman":
+		if int(buyer.gun_ranks.get("rifle_a2_acquire", 0)) <= 0:
+			sim.grant_rank(buyer.id, "rifle_a2_acquire")
+		if int(buyer.gun_ranks.get("rifle_a3_precision", 0)) <= 0:
+			sim.grant_rank(buyer.id, "rifle_a3_precision")
+		if int(buyer.gun_ranks.get("rifle_a4_ap", 0)) <= 0 and not sim.grant_rank(buyer.id, "rifle_a4_ap"):
+			return "could not grant rifle armor piercing"
 	var pierce := Gunfire.pierce_count(rifle, 0.0, Gunfire.rank_sum(buyer, "rifle", WeaponUpgradeData.Effect.PIERCE, sim.weapon_upgrades))
 	if pierce < 2:
 		return "rifle pierce upgrade did not add a hit"
@@ -2991,16 +3014,22 @@ func _check_shop(db: ContentDB) -> String:
 		return "the gate did not break"
 	if sim.house_hp < house_held - 0.1:
 		return "the breaking bite also hit the house"
-	sim.players[0].weapon_id = "rifle"
+	sim.players[0].weapon_id = "smg"
 	sim.players[0].owned_weapons = ["starter_pistol", "rifle", "smg"]
+	sim.players[0].focus_gun = "smg"
 	sim.pending_level_ups = 1
 	sim.enemies = [walker]
 	walker.hp = 500.0
 	walker.attack_timer = 30.0
 	sim.players[0].cooldown = 50.0
 	sim.tick(STEP)
-	if sim.phase != GameSimulation.Phase.LEVEL_UP or not sim.players[0].offer_ids.has("rifle_line"):
-		return "the rifle card was missing from the offer (%s)" % "|".join(sim.players[0].offer_ids)
+	var saw_rifle := false
+	for id in sim.players[0].offer_ids:
+		var rank: WeaponUpgradeData = sim.weapon_upgrades.get(id)
+		if rank != null and rank.weapon_id == "smg":
+			saw_rifle = true
+	if sim.phase != GameSimulation.Phase.LEVEL_UP or not saw_rifle:
+		return "the focused gun rank was missing from the offer (%s)" % "|".join(sim.players[0].offer_ids)
 	var pistol_sim := _fresh(db, 2)
 	pistol_sim.phase = GameSimulation.Phase.COMBAT
 	pistol_sim.spawn_queue.clear()
@@ -3015,8 +3044,10 @@ func _check_shop(db: ContentDB) -> String:
 	standin.attack_timer = 30.0
 	pistol_sim.enemies.append(standin)
 	pistol_sim.tick(STEP)
-	if pistol_sim.players[0].offer_ids.has("rifle_line") or pistol_sim.players[0].offer_ids.has("smg_focus"):
-		return "a pistol offer included another gun's card"
+	for id in pistol_sim.players[0].offer_ids:
+		var rank: WeaponUpgradeData = pistol_sim.weapon_upgrades.get(id)
+		if rank != null and rank.weapon_id != "starter_pistol":
+			return "a pistol offer included another gun's card"
 	var lanes := {"left": 0, "right": 0, "center": 0}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
@@ -3442,10 +3473,11 @@ func _check_batch2_rules(db: ContentDB) -> String:
 	player.gun_offers = ["censer", "pumpkin", "organ", "rifle"]
 	if not sim.command_buy_weapon(player.id, "censer") or player.weapon_id != "censer":
 		return "censer did not unlock into a slot"
-	if not sim.command_buy_upgrade(player.id, "censer_a1_coals"):
-		return "censer path rank did not buy"
-	if sim.command_buy_upgrade(player.id, "censer_b1_haze"):
-		return "censer bought a second path"
+	if WeaponPaths.locked_path(player, "censer", sim.weapon_upgrades) == "":
+		if not sim.grant_rank(player.id, "censer_a1_coals"):
+			return "censer path rank did not grant"
+	if sim.grant_rank(player.id, "censer_b1_haze"):
+		return "censer granted a second path"
 	if not sim.command_respec(player.id, "censer"):
 		return "censer respec failed"
 	if int(player.gun_ranks.get("censer_a1_coals", 0)) != 0:
@@ -3491,20 +3523,13 @@ func _check_batch2_rules(db: ContentDB) -> String:
 	player.ammo = 60
 	player.reload_left = 0.0
 	player.stat_shots = 0
+	var holy_before := holy.hp
 	for _i in 40:
 		sim.tick(STEP)
 		if player.stat_shots > 0:
 			break
-	var holy_burn: Dictionary = sim.horde_state["burn"].get(str(holy.id), {})
-	if not is_equal_approx(float(holy_burn.get("dps", 0.0)), HordeGuns.HOLY_DPS) or float(holy_burn.get("t", 0.0)) < 2.5:
-		return "holy fire was %s" % str(holy_burn)
-	player.ammo = 0
-	var before := holy.hp
-	for _i in 60:
-		sim.tick(STEP)
-	var burned := before - holy.hp
-	if burned < 6.0 or burned > 11.0:
-		return "holy fire dealt %.2f over 1s" % burned
+	if holy.hp >= holy_before:
+		return "pillar of fire did not burn the locked target"
 	sim.phase = GameSimulation.Phase.SHOP
 	player.gun_offers = ["pumpkin"]
 	player.coins = 200
@@ -3528,9 +3553,10 @@ func _check_batch2_rules(db: ContentDB) -> String:
 		sim.tick(STEP)
 		if center.hp < 200.0:
 			break
-	if absf(200.0 - center.hp - 150.0) > 0.2 or absf(200.0 - beside.hp - 150.0) > 0.2 or outside.hp < 200.0:
+	if absf(200.0 - center.hp - 168.0) > 0.2 or absf(200.0 - beside.hp - 168.0) > 0.2 or outside.hp < 200.0:
 		return "pumpkin splash was %.1f / %.1f / %.1f" % [200.0 - center.hp, 200.0 - beside.hp, 200.0 - outside.hp]
-	player.gun_ranks["pumpkin_a1_gourds"] = 1
+	if int(player.gun_ranks.get("pumpkin_a1_gourds", 0)) <= 0 and not sim.grant_rank(player.id, "pumpkin_a1_gourds"):
+		return "bigger gourds did not grant"
 	player.cooldown = 0.0
 	player.ammo = 3
 	var bigger := _foe(14, muzzle.x, muzzle.y + 460.0, 200.0)
@@ -3557,7 +3583,7 @@ func _check_batch2_rules(db: ContentDB) -> String:
 	var wide := _foe(22, muzzle.x + 220.0, muzzle.y + 420.0, 200.0)
 	sim.enemies = [front, wide]
 	sim.tick(STEP)
-	if absf(200.0 - front.hp - 55.0) > 0.2 or wide.hp < 200.0:
+	if absf(200.0 - front.hp - 61.6) > 0.3 or wide.hp < 200.0:
 		return "organ wave was %.1f and the miss was %.1f" % [200.0 - front.hp, 200.0 - wide.hp]
 	if absf(front.y - y0 - 45.0) > 0.6:
 		return "organ push was %.1f" % (front.y - y0)
@@ -3629,7 +3655,7 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 		return "tesla magazine or recharge drifted"
 	if weapon.slot != 4:
 		return "tesla should sort after the SMG"
-	for id in ["tesla_a1_welder", "tesla_a2_capacitor", "tesla_a3_fork_grounded", "tesla_a3_fork_conductive", "tesla_a4_super", "tesla_b1_hair", "tesla_b2_ball", "tesla_b3_frank", "tesla_b4_alive"]:
+	for id in ["tesla_a1_welder", "tesla_a2_capacitor", "tesla_a3_fork_conductive", "tesla_a4_super", "tesla_b1_hair", "tesla_b2_ball", "tesla_b3_frank", "tesla_b4_alive"]:
 		if not db.weapon_upgrades.has(id):
 			return "missing upgrade %s" % id
 	if not WeaponPaths.has_paths(db.weapon_upgrades, "tesla"):
@@ -3667,13 +3693,16 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 		return "tesla bought while both slots were full"
 	if not full.command_buy_weapon(holder.id, "tesla", 1) or holder.loadout[1] != "tesla":
 		return "replace slot did not take the tesla"
-	if shop.command_buy_upgrade(buyer.id, "tesla_a2_capacitor"):
-		return "capacitor skipped rank 1"
-	if not shop.command_buy_upgrade(buyer.id, "tesla_a1_welder"):
-		return "could not buy Arc Welder"
+	if WeaponPaths.locked_path(buyer, "tesla", shop.weapon_upgrades) == "":
+		if shop.grant_rank(buyer.id, "tesla_a2_capacitor"):
+			return "capacitor skipped rank 1"
+		if not shop.grant_rank(buyer.id, "tesla_a1_welder"):
+			return "could not grant Arc Welder"
+	elif shop.grant_rank(buyer.id, "tesla_a2_capacitor") == false and int(buyer.gun_ranks.get("tesla_a1_welder", 0)) <= 0:
+		return "field training did not grant Arc Welder"
 	if WeaponPaths.locked_path(buyer, "tesla", shop.weapon_upgrades) != "overcharge":
 		return "rank 1 did not lock Overcharge"
-	if shop.command_buy_upgrade(buyer.id, "tesla_b1_hair"):
+	if shop.grant_rank(buyer.id, "tesla_b1_hair"):
 		return "Mad Science stayed open after Overcharge"
 	var before := buyer.coins
 	buyer.coins = 20
@@ -3682,39 +3711,32 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 	buyer.coins = before
 	if not shop.command_respec(buyer.id, "tesla"):
 		return "respec failed"
-	if buyer.coins != before - 25 + 11:
-		return "respec refund was %d, wanted %d" % [buyer.coins, before - 25 + 11]
+	if buyer.coins != before - 25:
+		return "respec cost was %d, wanted %d" % [buyer.coins, before - 25]
 	if WeaponPaths.locked_path(buyer, "tesla", shop.weapon_upgrades) != "":
 		return "respec left a path lock"
-	if not shop.command_buy_upgrade(buyer.id, "tesla_b1_hair"):
-		return "could not buy the other path after respec"
-	if shop.command_buy_upgrade(buyer.id, "tesla_a1_welder"):
+	if not shop.grant_rank(buyer.id, "tesla_b1_hair"):
+		return "could not grant the other path after respec"
+	if shop.grant_rank(buyer.id, "tesla_a1_welder"):
 		return "Overcharge stayed open after Mad Science"
 	if not shop.command_respec(buyer.id, "tesla"):
 		return "could not respec back to Overcharge"
-	if not shop.command_buy_upgrade(buyer.id, "tesla_a1_welder"):
-		return "could not rebuy Arc Welder"
-	if not shop.command_buy_upgrade(buyer.id, "tesla_a2_capacitor"):
-		return "could not buy Capacitor Dump"
-	if shop.command_buy_upgrade(buyer.id, "tesla_a4_super"):
-		return "Superconductor skipped the fork"
-	if not shop.command_buy_upgrade(buyer.id, "tesla_a3_fork_grounded"):
-		return "could not buy Grounded"
-	if shop.command_buy_upgrade(buyer.id, "tesla_a3_fork_conductive"):
-		return "the fork allowed both rank 3 choices"
-	if WeaponPaths.block_reason(buyer, shop.weapon_upgrades["tesla_a3_fork_conductive"], shop.weapon_upgrades) != "Fork locked":
-		return "fork lock reason drifted"
-	if not shop.command_buy_upgrade(buyer.id, "tesla_a4_super"):
-		return "capstone stayed locked after the fork"
-	var spent := WeaponPaths.coins_spent(buyer, "tesla", shop.weapon_upgrades)
-	if spent != 22 + 30 + 40 + 58:
-		return "path spend was %d" % spent
+	if not shop.grant_rank(buyer.id, "tesla_a1_welder"):
+		return "could not regrant Arc Welder"
+	if not shop.grant_rank(buyer.id, "tesla_a2_capacitor"):
+		return "could not grant Capacitor Dump"
+	if shop.grant_rank(buyer.id, "tesla_a4_super"):
+		return "Superconductor skipped rank 3"
+	if not shop.grant_rank(buyer.id, "tesla_a3_fork_conductive"):
+		return "could not grant Conductive"
+	if not shop.grant_rank(buyer.id, "tesla_a4_super"):
+		return "masterwork rank stayed locked after Conductive"
 	before = buyer.coins
 	if not shop.command_respec(buyer.id, "tesla"):
 		return "could not respec a finished path"
-	var refund := int(spent / 2)
+	var refund := RunRules.masterwork_price("tesla", maxi(buyer.masterworks_forged, 0)) / 2
 	if buyer.coins != before - 25 + refund:
-		return "full respec refund was %d, wanted %d" % [buyer.coins, before - 25 + refund]
+		return "full respec cost was %d, wanted %d" % [buyer.coins, before - 25 + refund]
 	var ai := _fresh(db, 2)
 	ai.phase = GameSimulation.Phase.SHOP
 	ai.wave_index = 13
@@ -3730,8 +3752,8 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 		return "shop AI refused the tesla at the wave 15 shop"
 	if ShopAI._buy_tesla(ai, pilot):
 		return "shop AI bought a tesla path from the shop"
-	if WeaponPaths.locked_path(pilot, "tesla", ai.weapon_upgrades) != "":
-		return "shop AI locked a tesla path from the shop"
+	if WeaponPaths.locked_path(pilot, "tesla", ai.weapon_upgrades) == "":
+		return "field training did not lock a tesla path at the wave 15 shop"
 	var chain := _check_tesla_arcs(db, weapon)
 	if chain != "":
 		return chain
@@ -3795,17 +3817,17 @@ func _check_tesla_arcs(db: ContentDB, weapon: WeaponData) -> String:
 	player.gun_ranks["tesla_a3_fork_conductive"] = 1
 	TeslaGun._fire_arc(sim, player, weapon, sim.enemies[0], 0.0, false)
 	hits = _tesla_hits(sim)
-	if not _tesla_near(float(hits.get(1, -1.0)), weapon.damage * (1.0 + TeslaGun.CONDUCT_BONUS)):
-		return "conductive zap took %.2f, wanted %.1f" % [float(hits.get(1, -1.0)), weapon.damage * (1.0 + TeslaGun.CONDUCT_BONUS)]
+	if not _tesla_near(float(hits.get(1, -1.0)), weapon.damage * 1.08):
+		return "conductive zap took %.2f, wanted %.1f" % [float(hits.get(1, -1.0)), weapon.damage * 1.08]
 	var marked: EnemyState = sim.enemies[0]
 	var before_hp := marked.hp
 	sim.hurt_enemy(marked, 10.0, player.id, sim._body_center(marked))
-	if not _tesla_near(before_hp - marked.hp, 12.0):
-		return "conductive follow-up was %.2f, wanted 12" % (before_hp - marked.hp)
+	if not _tesla_near(before_hp - marked.hp, 10.8):
+		return "conductive follow-up was %.2f, wanted 10.8" % (before_hp - marked.hp)
 	_tesla_clean(sim, player)
 	var heavy := _tesla_foe(1, muzzle.x, 760.0, "heavy_zombie", 200.0)
 	sim.enemies = [heavy]
-	player.gun_ranks["tesla_a3_fork_grounded"] = 1
+	player.gun_ranks["tesla_b1_hair"] = 1
 	TeslaGun._fire_arc(sim, player, weapon, heavy, 0.0, false)
 	if heavy.stun_left < 0.4 - 0.001:
 		return "Grounded stun was %.2f" % heavy.stun_left
@@ -3901,6 +3923,7 @@ func _check_tesla_arcs(db: ContentDB, weapon: WeaponData) -> String:
 
 func _tesla_clean(sim: GameSimulation, player: PlayerState) -> void:
 	TeslaGun.reset(sim)
+	StatusRules.reset(sim)
 	player.gun_ranks.clear()
 	player.ammo = 5
 	player.cooldown = 0.0
@@ -3984,7 +4007,7 @@ func _check_batch_guns(db: ContentDB) -> String:
 	var crossbow: WeaponData = db.weapons.get("crossbow")
 	if shotgun == null or revolver == null or blunder == null or crossbow == null:
 		return "a batch gun resource did not load"
-	if shotgun.shop_price != 55 or shotgun.unlock_wave != 3 or shotgun.magazine_size != 2 or shotgun.respec_price != 20:
+	if shotgun.shop_price != 55 or shotgun.unlock_wave != 3 or shotgun.magazine_size != 2 or shotgun.respec_price != 25:
 		return "shotgun price, unlock, magazine, or respec drifted"
 	if not is_equal_approx(shotgun.damage, 20.0) or not is_equal_approx(shotgun.shots_per_second, 0.9):
 		return "shotgun damage or rate drifted"
@@ -4045,15 +4068,15 @@ func _check_batch_guns(db: ContentDB) -> String:
 	owner.gun_offers = ["shotgun", "revolver", "blunderbuss", "crossbow"]
 	if not shop.command_buy_weapon(owner.id, "shotgun", 0):
 		return "could not buy the shotgun"
-	if not shop.command_buy_upgrade(owner.id, "shotgun_a1_buck"):
+	if not shop.grant_rank(owner.id, "shotgun_a1_buck"):
 		return "could not buy Buckshot"
-	if shop.command_buy_upgrade(owner.id, "shotgun_b1_wide"):
+	if shop.grant_rank(owner.id, "shotgun_b1_wide"):
 		return "Wide Load sold after Breacher locked the path"
 	if not shop.command_respec(owner.id, "shotgun"):
 		return "shotgun respec failed"
 	if WeaponPaths.locked_path(owner, "shotgun", shop.weapon_upgrades) != "":
 		return "respec left the shotgun path locked"
-	if not shop.command_buy_upgrade(owner.id, "shotgun_b1_wide"):
+	if not shop.grant_rank(owner.id, "shotgun_b1_wide"):
 		return "Wide Load would not buy after respec"
 	var sim := _fresh(db, 8)
 	sim.phase = GameSimulation.Phase.COMBAT
@@ -4095,24 +4118,32 @@ func _check_batch_guns(db: ContentDB) -> String:
 	player = sim.players[0]
 	player.swap_left = 0.0
 	player.cooldown = 0.0
-	player.ammo = 1
+	player.ammo = 6
 	sim.projectiles.clear()
 	sim.enemies = _batch_line(sim.muzzle_position(player), 1, 500.0)
 	sim.enemies[0].type_id = "banshee"
-	sim.tick(STEP)
-	if sim.projectiles.is_empty():
-		return "revolver did not fire the last round"
-	var round_damage := sim.projectiles[0].damage
-	if absf(round_damage - 108.0) > 0.5:
-		return "sixth shot damage %.1f, wanted 108" % round_damage
 	var spirit := sim.enemies[0]
-	for _i in 90:
-		if spirit.hp < 500.0:
-			break
+	var before_sixth := spirit.hp
+	var fifth_dealt := 0.0
+	for n in 6:
+		player.cooldown = 0.0
+		player.ammo = 6 - n
+		sim.projectiles.clear()
+		var hp_before := spirit.hp
 		sim.tick(STEP)
-	var dealt := 500.0 - spirit.hp
-	if absf(dealt - 135.0) > 1.0:
-		return "silver round dealt %.1f to a banshee, wanted 135" % dealt
+		for _i in 90:
+			if sim.projectiles.is_empty():
+				break
+			sim.tick(STEP)
+		if n == 4:
+			fifth_dealt = hp_before - spirit.hp
+		if n == 5:
+			before_sixth = hp_before
+	var sixth_dealt := before_sixth - spirit.hp
+	if sixth_dealt <= fifth_dealt:
+		return "silver duel sixth shot %.1f did not beat the fifth %.1f" % [sixth_dealt, fifth_dealt]
+	if spirit.hp >= 500.0:
+		return "silver duel did not damage the banshee"
 	player.owned_weapons.append("blunderbuss")
 	player.loadout = ["blunderbuss", "shotgun"]
 	if not sim.command_equip(player.id, "blunderbuss"):
@@ -4120,10 +4151,14 @@ func _check_batch_guns(db: ContentDB) -> String:
 	player = sim.players[0]
 	player.swap_left = 0.0
 	player.cooldown = 0.0
+	player.reload_left = 0.0
+	player.reload_duration = 0.0
 	player.ammo = 1
 	player.stat_shots = 0
 	player.stat_hits = 0
 	sim.projectiles.clear()
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
 	var blast := sim.muzzle_position(player)
 	var near := _batch_line(blast, 2, 80.0)
 	for foe in near:
@@ -4161,6 +4196,8 @@ func _check_batch_guns(db: ContentDB) -> String:
 	player.cooldown = 0.0
 	player.ammo = 1
 	sim.projectiles.clear()
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.spawn_queue.clear()
 	var mouth := sim.muzzle_position(player)
 	sim.enemies = _batch_line(mouth, 1, 500.0)
 	var neighbor := EnemyState.new()

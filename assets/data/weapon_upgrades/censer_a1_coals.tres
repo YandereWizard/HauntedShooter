@@ -16,3 +16,5 @@ path_id = "consecrated"
 path_name = "Consecrated Flame"
 path_rank = 1
 behavior = "hotter_coals"
+wave_gate = 1
+is_masterwork = false

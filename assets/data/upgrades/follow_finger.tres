@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "follow_finger"
+display_name = "Follow the Finger"
+effect_text = "+10% damage to any marked target, including allies' marks"
+icon = "follow_finger"
+max_stacks = 2
+stat = 0
+amount = 0.0
+kind = "tactic"
+calling_id = ""

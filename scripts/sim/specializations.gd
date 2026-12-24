@@ -65,9 +65,13 @@ static func eligible_weapon_upgrades(sim: GameSimulation, player: PlayerState) -
 		var data: WeaponUpgradeData = sim.weapon_upgrades[id]
 		if data == null or not player.owned_weapons.has(data.weapon_id):
 			continue
+		if data.is_masterwork:
+			continue
 		if int(player.gun_ranks.get(data.id, 0)) >= data.max_stacks:
 			continue
 		if WeaponPaths.block_reason(player, data, sim.weapon_upgrades) != "":
+			continue
+		if data.wave_gate > 0 and sim.reached_wave() < data.wave_gate:
 			continue
 		out.append(str(id))
 	out.sort()
@@ -92,10 +96,23 @@ static func crit_chance_bonus(sim: GameSimulation, player: PlayerState, weapon: 
 	var bonus := 0.0
 	var same := _same_hits(sim, player, weapon.id)
 	if has_behavior(sim, player, weapon.id, "steady_hands"):
-		bonus += minf(float(same) * 0.07, 0.35)
+		bonus += minf(float(same) * 0.03, 0.15)
 	if has_behavior(sim, player, weapon.id, "target_acquisition"):
-		bonus += minf(float(same) * 0.08, 0.40)
+		bonus += minf(float(same) * 0.03, 0.15)
+	if has_behavior(sim, player, weapon.id, "perfect_aim"):
+		bonus += 0.20
+	if has_behavior(sim, player, weapon.id, "improved_sights") or has_behavior(sim, player, weapon.id, ""):
+		pass
+	if _has_rank(sim, player, weapon.id, "rifle_a1_sights"):
+		bonus += 0.05
 	return bonus
+
+
+static func _has_rank(sim: GameSimulation, player: PlayerState, weapon_id: String, rank_id: String) -> bool:
+	if player == null or int(player.gun_ranks.get(rank_id, 0)) <= 0:
+		return false
+	var data: WeaponUpgradeData = sim.weapon_upgrades.get(rank_id)
+	return data != null and data.weapon_id == weapon_id
 
 
 static func crit_damage_bonus(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> float:
@@ -122,7 +139,7 @@ static func rate_scale(sim: GameSimulation, player: PlayerState, weapon: WeaponD
 		scale *= 1.30
 	if has_behavior(sim, player, weapon.id, "overdrive"):
 		var sustain := int(row.get("sustain", 0))
-		scale *= 1.0 + minf(float(sustain) * 0.04, 0.40)
+		scale *= 1.0 + minf(float(sustain) * 0.03, 0.18)
 	return scale
 
 
@@ -168,7 +185,7 @@ static func bonus_pierce(sim: GameSimulation, player: PlayerState, weapon: Weapo
 static func armor_factor(sim: GameSimulation, owner: PlayerState, weapon_id: String, enemy: EnemyState) -> float:
 	if enemy == null or weapon_id == "":
 		return 1.0
-	var armor := _armor_rating(sim, enemy)
+	var armor := StatusRules.armor_points(sim, enemy)
 	if armor <= 0.0:
 		return 1.0
 	var ignore := 0.0
@@ -176,7 +193,8 @@ static func armor_factor(sim: GameSimulation, owner: PlayerState, weapon_id: Str
 		if has_behavior(sim, owner, weapon_id, "ap_pistol"):
 			ignore = maxf(ignore, 0.30)
 		if has_behavior(sim, owner, weapon_id, "ap_rifle"):
-			ignore = maxf(ignore, 0.45)
+			ignore = maxf(ignore, 0.50)
+		ignore = maxf(ignore, 0.30 * float(int(owner.stacks.get("can_opener", 0))))
 	var effective := armor * (1.0 - clampf(ignore, 0.0, 1.0))
 	return 1.0 - clampf(effective, 0.0, 0.75)
 
@@ -187,8 +205,8 @@ static func projectile_bonus(sim: GameSimulation, shot: ProjectileState, enemy: 
 	var mult := 1.0
 	if bool(shot.extra.get("heavy_bolts", false)):
 		mult *= 1.0 + 0.28 * float(int(shot.extra.get("pass_hits", 0)))
-	if bool(shot.extra.get("hollow", false)) and enemy != null and enemy.type_id == "regular_zombie":
-		mult *= 1.40
+	if bool(shot.extra.get("hollow", false)) and enemy != null and not RunRules.is_elite(enemy.type_id):
+		mult *= 1.20
 	return mult
 
 

@@ -6,12 +6,14 @@
 script = ExtResource("1_up")
 id = "pistol_a5_execution"
 weapon_id = "starter_pistol"
-display_name = "QUICKDRAW EXECUTION"
-effect_text = "Every crit kill reloads one bullet. Three crit kills in a row arm a massive explosive round."
+display_name = "HIGH NOON"
+effect_text = "Reloading becomes a 1.5 s showdown. Locks up to 4 shots onto visible enemies, then fires them as certain crits."
 max_stacks = 1
 effect = 7
 price = 40
 path_id = "gunslinger"
 path_name = "Gunslinger"
 path_rank = 5
-behavior = "quickdraw"
+behavior = "high_noon"
+is_masterwork = true
+wave_gate = 15

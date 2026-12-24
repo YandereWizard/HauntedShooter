@@ -61,7 +61,23 @@ const _LEVEL_SUMMARY := {
 	"crit_chance": "Crits and headshots land more often",
 	"crit_damage": "Crits and headshots hit harder",
 	"pierce": "Bullets pierce one more",
-	"projectile_speed": "Bullets cross the hill faster",
+	"projectile_speed": "Steady Aim: faster bullets, tighter cone",
+	"quick_hands": "Swapping reloads part of the stowed gun",
+	"follow_finger": "Marked targets take more from you",
+	"first_impressions": "First hit on a fresh enemy hits harder",
+	"hold_the_line": "Enemies on the house take more",
+	"crossfire": "Allies' recent hits make yours harder",
+	"can_opener": "Armor matters less",
+	"overflow": "Ready abilities still bank some kills",
+	"deaf_wail": "Banshee screams slow you less",
+	"cold_ground": "Your hits chill the crowd",
+	"chain_gang": "A stagger jumps to a neighbour",
+	"study_bones": "Elites take more as you keep hitting",
+	"final_rites": "Wounded elites take more",
+	"handyman": "Boards and gate mend after the wave",
+	"shared_prayers": "Your cast charges the others",
+	"pickpocket": "Elites you hurt drop more coins",
+	"coin_shot": "Earned coins briefly raise damage",
 	"move_speed": "You cross the deck faster",
 	"repair": "The house heals a little",
 	"max_hp": "The house can take more",
@@ -174,6 +190,11 @@ static func gun(sim: GameSimulation, player: PlayerState, data: WeaponData) -> D
 		action = "Not enough coins"
 		price = str(data.shop_price)
 	var lines := _gun_lines(sim, player, data)
+	lines.append(_gun_tier(data))
+	if sim != null and not owned:
+		var trained := RunRules.field_training_ranks(sim.reached_wave())
+		if trained > 0:
+			lines.append("Field Training includes rank %d" % trained if trained == 1 else "Field Training includes ranks 1–%d" % trained)
 	if state == "buy" and data.shop_price > 0:
 		lines.append("Price %d" % data.shop_price)
 	elif state == "broke":
@@ -345,6 +366,34 @@ static func ability_switch(sim: GameSimulation, player: PlayerState, data: Abili
 
 
 static func level_card(sim: GameSimulation, player: PlayerState, id: String) -> Dictionary:
+	if id.begins_with("calling_") or id.begins_with("deepen_") or id == "fallback_coins":
+		var title := id
+		var summary := "Fallback: 10 coins"
+		if id.begins_with("calling_"):
+			title = Callings.title(id.substr(8))
+			summary = str(Callings.BLURBS.get(id.substr(8), ""))
+		elif id.begins_with("deepen_"):
+			title = "Deepen %s" % Callings.title(id.substr(7))
+			summary = str(Callings.DEEPEN.get(id.substr(7), ""))
+		return {
+			"title": title,
+			"summary": summary,
+			"rank": 0,
+			"max_rank": 1,
+			"state": "buy",
+			"action": "Choose",
+			"price": "",
+			"capstone": false,
+			"stats": PackedStringArray([summary]),
+			"heading": title,
+			"accent": Color("C47A32"),
+			"glyph": "damage",
+			"min_size": Vector2(360, 300),
+			"title_size": 30,
+			"summary_size": 22,
+			"action_size": 22,
+			"center": true,
+		}
 	var gun: WeaponUpgradeData = sim.weapon_upgrades.get(id)
 	if gun != null:
 		return _weapon_level_card(sim, player, gun)
@@ -383,6 +432,10 @@ static func _weapon_level_card(sim: GameSimulation, player: PlayerState, data: W
 	var side_b := "_b" in data.id
 	var title := data.display_name
 	var summary := "%s · %s · Rank %d" % [weapon_name, path_name, rank]
+	if data.keystone:
+		summary += " · Keystone"
+	if data.is_masterwork:
+		summary = "%s · %s · Masterwork" % [weapon_name, path_name]
 	if data.effect_text != "":
 		summary += "\n" + data.effect_text
 	return {
@@ -393,7 +446,7 @@ static func _weapon_level_card(sim: GameSimulation, player: PlayerState, data: W
 		"state": "buy",
 		"action": "Choose",
 		"price": "",
-		"capstone": rank >= 5,
+		"capstone": data.keystone or data.is_masterwork,
 		"stats": PackedStringArray([summary]),
 		"heading": "%s · %s" % [weapon_name, path_name],
 		"accent": Color("2F4C6E") if side_b else Color("8C2F39"),
@@ -874,6 +927,18 @@ static func _summary(table: Dictionary, id: String, fallback: String) -> String:
 	if dot > 0:
 		line = line.substr(0, dot)
 	return line
+
+
+static func _gun_tier(data: WeaponData) -> String:
+	if data == null:
+		return ""
+	if data.shop_price >= 90:
+		return "Tier III · whole-hill weapon"
+	if data.shop_price >= 60:
+		return "Tier II · specialist"
+	if data.shop_price > 0:
+		return "Tier I · first real gun"
+	return "Starter sidearm"
 
 
 static func _gun_accent(weapon_id: String) -> Color:

@@ -116,33 +116,78 @@ static func block_reason(player: PlayerState, data: WeaponUpgradeData, catalog: 
 	return ""
 
 
+static func keystone_bonus(player: PlayerState, weapon_id: String, catalog: Dictionary) -> float:
+	if player == null:
+		return 0.0
+	for id in player.gun_ranks.keys():
+		if int(player.gun_ranks[id]) <= 0:
+			continue
+		var data: WeaponUpgradeData = catalog.get(str(id))
+		if data != null and data.weapon_id == weapon_id and data.keystone:
+			return RunRules.KEYSTONE_DAMAGE
+	return 0.0
+
+
+static func path_complete(player: PlayerState, weapon_id: String, catalog: Dictionary) -> bool:
+	var locked := locked_path(player, weapon_id, catalog)
+	if locked == "":
+		return false
+	var need := RunRules.path_rank_count(weapon_id)
+	for rank in range(1, need + 1):
+		if not _rank_owned(player, weapon_id, locked, rank, catalog):
+			return false
+	return true
+
+
+static func masterwork_of(player: PlayerState, weapon_id: String, catalog: Dictionary) -> WeaponUpgradeData:
+	var locked := locked_path(player, weapon_id, catalog)
+	if locked == "":
+		return null
+	for id in catalog.keys():
+		var data: WeaponUpgradeData = catalog[id]
+		if data != null and data.weapon_id == weapon_id and data.path_id == locked and data.is_masterwork:
+			return data
+	return null
+
+
 static func respec(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> bool:
-	if sim == null or player == null or weapon == null or weapon.respec_price <= 0:
+	if sim == null or player == null or weapon == null:
 		return false
 	var locked := locked_path(player, weapon.id, sim.weapon_upgrades)
 	if locked == "":
 		return false
-	if player.coins < weapon.respec_price:
+	if player.coins < RunRules.RESPEC_COST:
 		return false
-	var spent := coins_spent(player, weapon.id, sim.weapon_upgrades)
-	var refund := int(spent / REFUND_DIVISOR)
-	sim._spend(player, weapon.respec_price)
-	player.coins += refund
-	player.stat_coins_earned += refund
+	var refund_ranks := 0
+	var masterwork_refund := 0
 	var drop: Array[String] = []
 	for id in player.gun_ranks.keys():
 		var data: WeaponUpgradeData = sim.weapon_upgrades.get(str(id))
-		if data != null and data.weapon_id == weapon.id and data.path_id != "":
-			drop.append(str(id))
+		if data == null or data.weapon_id != weapon.id or data.path_id == "":
+			continue
+		drop.append(str(id))
+		if data.is_masterwork:
+			masterwork_refund = RunRules.masterwork_price(weapon.id, maxi(player.masterworks_forged - 1, 0)) / 2
+			player.masterworks_forged = maxi(player.masterworks_forged - 1, 0)
+		else:
+			refund_ranks += 1
+	sim._spend(player, RunRules.RESPEC_COST)
+	if masterwork_refund > 0:
+		player.coins += masterwork_refund
+		player.coin_cents += masterwork_refund * 100
+		player.stat_coins_earned += masterwork_refund
+	player.pending_picks += refund_ranks
 	for id in drop:
 		player.gun_ranks.erase(id)
+	sim.pending_level_ups += player.pending_picks
+	player.pending_picks = 0
 	sim.purchase_log.append("respec %s" % weapon.id)
 	sim.events.append({
 		"kind": "purchase",
 		"player_id": player.id,
 		"id": weapon.id,
 		"what": "respec",
-		"refund": refund,
+		"refund": masterwork_refund,
 	})
 	return true
 

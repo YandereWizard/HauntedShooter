@@ -56,7 +56,7 @@ func refresh(sim: GameSimulation, local_id: int) -> void:
 	var limit := sim.config.shop_timeout_seconds
 	var left := maxf(limit - sim.shop_time, 0.0)
 	_title.text = "The Armory"
-	_sub.text = "Wave %d is clear.  %d coins.  Next wave in %d." % [sim.wave_index + 1, player.coins, maxi(ceili(left), 1)]
+	_sub.text = "Levels teach your hands. Coins arm the house.  Wave %d clear.  %d coins.  Next wave in %d." % [sim.wave_index + 1, player.coins, maxi(ceili(left), 1)]
 	var key := page + "|" + _fingerprint(player, left)
 	_ready_button.text = "Ready" if not player.shop_ready else "Waiting"
 	_ready_button.disabled = player.shop_ready
@@ -109,6 +109,9 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 	parts.append(str(int(left)))
 	parts.append("pin:" + pinned_title)
 	parts.append("offers:" + ",".join(player.gun_offers))
+	parts.append("focus:" + player.focus_gun)
+	parts.append("layaway:" + player.layaway_gun)
+	parts.append("field:" + player.field_path_choice)
 	parts.append("replace:" + _replace_weapon_id)
 	var lock_ids: Array = preview_locks.keys()
 	lock_ids.sort()
@@ -271,6 +274,8 @@ func _fill_guns(player: PlayerState) -> void:
 	var holster_index := 1 - hand_index
 	var carrying := _label("In hand  %s     Holster  %s" % [_weapon_name(_loadout_id(player, hand_index)), _weapon_name(_loadout_id(player, holster_index))], 22, Color("5C4030"))
 	_guns.add_child(carrying)
+	var focus_name := _weapon_name(player.focus_gun if player.focus_gun != "" else player.weapon_id)
+	_guns.add_child(_label("Focus gun: %s. Level-ups teach this gun's next path rank." % focus_name, 18, Color("6B4A28")))
 	var hand_id := _loadout_id(player, hand_index)
 	var holster_id := _loadout_id(player, holster_index)
 	# Two carried guns sit on one row so the replace prompt still leaves Ready on screen.
@@ -322,12 +327,38 @@ func _held_card(player: PlayerState, data: WeaponData, in_hand: bool, narrow: bo
 		spec["state"] = "owned"
 		spec["action"] = "In hand"
 		spec["price"] = ""
-		return _offer(spec, "equip", data.id, false)
+		var held := _offer(spec, "equip", data.id, false)
+		var box := VBoxContainer.new()
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_theme_constant_override("separation", 4)
+		box.add_child(held)
+		var focus := Button.new()
+		var focused := player.focus_gun == data.id or (player.focus_gun == "" and data.id == player.weapon_id)
+		focus.text = "Focus" if not focused else "Focused"
+		focus.disabled = focused
+		focus.focus_mode = Control.FOCUS_NONE
+		var gun_id := data.id
+		focus.pressed.connect(func() -> void: _emit("focus", gun_id, true))
+		box.add_child(focus)
+		return box
 	spec["state"] = "buy"
 	spec["action"] = "Draw"
 	spec["price"] = ""
 	var slot := player.loadout.find(data.id)
-	return _offer(spec, "equip", data.id, true, slot)
+	var card := _offer(spec, "equip", data.id, true, slot)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 4)
+	box.add_child(card)
+	var focus := Button.new()
+	var focused := player.focus_gun == data.id or (player.focus_gun == "" and data.id == player.weapon_id)
+	focus.text = "Focus" if not focused else "Focused"
+	focus.disabled = focused
+	focus.focus_mode = Control.FOCUS_NONE
+	var gun_id := data.id
+	focus.pressed.connect(func() -> void: _emit("focus", gun_id, true))
+	box.add_child(focus)
+	return box
 
 
 func _offer_block(player: PlayerState, data: WeaponData) -> Control:
@@ -351,7 +382,34 @@ func _offer_block(player: PlayerState, data: WeaponData) -> Control:
 		)
 	if buyable and _replace_weapon_id == data.id and not _has_open_slot(player):
 		block.add_child(_replace_row(player, data, owned))
+	if not owned:
+		block.add_child(_offer_extras(player, data))
 	return block
+
+
+func _offer_extras(player: PlayerState, data: WeaponData) -> Control:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	var ranks := RunRules.field_training_ranks(_sim.reached_wave())
+	if ranks > 0 and WeaponPaths.has_paths(_sim.weapon_upgrades, data.id):
+		for path_id in WeaponPaths.path_ids(_sim.weapon_upgrades, data.id):
+			var path := str(path_id)
+			var button := Button.new()
+			var chosen := player.field_path_choice == path
+			button.text = ("Field: %s" % WeaponPaths.path_name(_sim.weapon_upgrades, data.id, path)) if not chosen else ("Training %s" % WeaponPaths.path_name(_sim.weapon_upgrades, data.id, path))
+			button.focus_mode = Control.FOCUS_NONE
+			button.pressed.connect(func() -> void: _emit("field_path", path, true))
+			row.add_child(button)
+		row.add_child(_label("Includes rank %d" % ranks if ranks == 1 else "Includes ranks 1–%d" % ranks, 16, Color("6B4A28")))
+	var lay := Button.new()
+	lay.text = "Layaway held" if player.layaway_gun == data.id else "Layaway"
+	lay.focus_mode = Control.FOCUS_NONE
+	lay.disabled = player.layaway_gun == data.id
+	var gun_id := data.id
+	lay.pressed.connect(func() -> void: _emit("layaway", gun_id, true))
+	row.add_child(lay)
+	return row
 
 
 func _choose_offer(player: PlayerState, weapon_id: String, kind: String) -> void:
@@ -510,7 +568,8 @@ func _fill_upgrades(player: PlayerState) -> void:
 	if weapon != null:
 		title = "%s paths" % weapon.display_name
 	_upgrades.add_child(_label(title, 26, Color("2A1C16")))
-	_upgrades.add_child(_label("Weapon upgrades are earned on the level-up screen. This counter sells guns, boards, and survivors.", 20, Color("6B4A28")))
+	_upgrades.add_child(_label("Weapon upgrades are earned on the level-up screen. Coins buy guns, Masterworks, and House Works.", 20, Color("6B4A28")))
+	_fill_masterwork(player)
 	if weapon != null and WeaponPaths.has_paths(_sim.weapon_upgrades, weapon.id):
 		var locked := WeaponPaths.locked_path(player, weapon.id, _sim.weapon_upgrades)
 		if locked == "":
@@ -527,10 +586,61 @@ func _fill_upgrades(player: PlayerState) -> void:
 				if int(player.gun_ranks.get(data.id, 0)) > 0:
 					rank = maxi(rank, data.path_rank)
 			_upgrades.add_child(_label("%s, rank %d." % [path_name, rank], 20, Color("5C4030")))
+			if rank >= 3:
+				_upgrades.add_child(_label("Keystone learned: +15% gun damage.", 18, Color("8C2F39")))
+
+
+func _fill_masterwork(player: PlayerState) -> void:
+	if _sim.reached_wave() < RunRules.MASTERWORK_SHOP_WAVE:
+		_upgrades.add_child(_label("The Forge opens at the wave 15 shop.", 18, Color("6B4A28")))
+		return
+	var shown := false
+	for weapon_id in player.owned_weapons:
+		var mw := WeaponPaths.masterwork_of(player, str(weapon_id), _sim.weapon_upgrades)
+		if mw == null:
+			continue
+		shown = true
+		var ready := WeaponPaths.path_complete(player, str(weapon_id), _sim.weapon_upgrades) and not player.forged_this_shop
+		var price := RunRules.masterwork_price(str(weapon_id), player.masterworks_forged)
+		var owned := int(player.gun_ranks.get(mw.id, 0)) > 0
+		var line := "%s — %s" % [mw.display_name, mw.effect_text]
+		if owned:
+			_upgrades.add_child(_label("Forged: %s" % mw.display_name, 18, Color("2F4C6E")))
+			continue
+		_upgrades.add_child(_label(line, 16, Color("5C4030")))
+		var button := Button.new()
+		button.text = "Forge %s  %d" % [mw.display_name, price]
+		button.disabled = not ready or player.coins < price
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(func() -> void: _emit("masterwork", mw.id, true))
+		_upgrades.add_child(button)
+	if not shown:
+		_upgrades.add_child(_label("Finish a path to forge its Masterwork.", 18, Color("6B4A28")))
 
 
 func _fill_defenses(player: PlayerState) -> void:
 	_clear(_defenses)
+	_defenses.add_child(_label("House Works", 26, Color("2A1C16")))
+	_defenses.add_child(_label("Shared. Anyone can pledge. Unfinished pledges refund when the shop closes.", 16, Color("6B4A28")))
+	for id in ["foundations", "drill", "lantern"]:
+		var price := HouseWorks.next_price(_sim, id)
+		if price <= 0:
+			continue
+		var pledged := HouseWorks.pledged(_sim, id)
+		var button := Button.new()
+		button.text = "%s  %d/%d" % [str(HouseWorks.PROJECTS[id]["title"]), pledged, price]
+		button.disabled = player.coins <= 0
+		button.focus_mode = Control.FOCUS_NONE
+		var project: String = id
+		button.pressed.connect(func() -> void: _emit("pledge", project, true))
+		_defenses.add_child(button)
+	var masonry := HouseWorks.masonry_price(_sim)
+	var mason := Button.new()
+	mason.text = "Masonry  %d" % masonry
+	mason.disabled = player.coins < masonry or _sim.masonry_shop >= 2
+	mason.focus_mode = Control.FOCUS_NONE
+	mason.pressed.connect(func() -> void: _emit("masonry", "", true))
+	_defenses.add_child(mason)
 	_defenses.add_child(_label("Defenses", 26, Color("2A1C16")))
 	for id in ["boards", "gate"]:
 		var data: DefenseData = _sim.defense_defs.get(id)

@@ -6,8 +6,8 @@
 script = ExtResource("1_up")
 id = "pumpkin_b4_great"
 weapon_id = "pumpkin"
-display_name = "The Great Pumpkin"
-effect_text = "Every 4th shot is a giant"
+display_name = "THE GREAT PUMPKIN"
+effect_text = "The magazine becomes 1 giant that rolls downhill, crushing and slowing, then bursts."
 max_stacks = 1
 effect = 7
 amount = 0
@@ -16,3 +16,5 @@ path_id = "harvest"
 path_name = "Haunted Harvest"
 path_rank = 4
 behavior = "great_pumpkin"
+is_masterwork = true
+wave_gate = 15

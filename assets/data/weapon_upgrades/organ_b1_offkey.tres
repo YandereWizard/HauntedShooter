@@ -16,3 +16,5 @@ path_id = "hymnal"
 path_name = "Haunted Hymnal"
 path_rank = 1
 behavior = "off_key"
+wave_gate = 1
+is_masterwork = false

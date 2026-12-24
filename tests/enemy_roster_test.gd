@@ -111,7 +111,7 @@ func _check_troll_regen(db: ContentDB) -> String:
 		sim.tick(STEP)
 	if troll.hp < wounded + 2.0:
 		return "troll did not regenerate after the quiet delay (%.1f -> %.1f)" % [wounded, troll.hp]
-	var cap: float = db.enemies["troll"].max_health * sim._wave_health_scale()
+	var cap: float = sim._enemy_health_cap(troll)
 	if troll.hp > cap + 0.05:
 		return "troll regenerated past its health cap"
 	return ""

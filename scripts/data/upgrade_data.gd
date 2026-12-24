@@ -35,3 +35,7 @@ enum Stat {
 ## Empty means any gun. Otherwise the card is offered only while that gun is out,
 ## and the stack applies only while that gun is out.
 @export var requires_weapon: String = ""
+## fundamental, tactic, or calling. Empty is treated as fundamental.
+@export var kind: String = "fundamental"
+## Calling this card belongs to. Empty for tactics and fundamentals.
+@export var calling_id: String = ""
