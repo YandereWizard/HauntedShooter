@@ -6,7 +6,7 @@
 script = ExtResource("1_def")
 id = "gate"
 display_name = "Gate"
-blurb = "Blocks the front steps. The horde stops and bites it first."
+blurb = "An iron fence around the house. The horde stops and bites it first."
 max_hp = 160.0
 price = 48
 repair_per_hp = 0.055

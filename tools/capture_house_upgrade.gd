@@ -40,7 +40,11 @@ func _ready() -> void:
 	await _shot_low_hp_steps(field)
 	await _save(field, "house_low_hp_porch_climb")
 	await _shot_gate_boards(field)
-	await _save(field, "house_gate_boards_helpers")
+	await _save(field, "house_fence_intact")
+	await _shot_fence_damaged(field)
+	await _save(field, "house_fence_damaged")
+	await _shot_fence_broken(field)
+	await _save(field, "house_fence_broken_climb")
 	print("HOUSE_CAPTURE_DONE")
 	get_tree().quit(0)
 
@@ -103,6 +107,40 @@ func _shot_gate_boards(field: Node) -> void:
 	_add(field, 2, "heavy_zombie", 980.0, gate_y, true)
 	_add(field, 3, "regular_zombie", 1050.0, gate_y + 4.0, true)
 	_add(field, 4, "fast_skeleton", 940.0, gate_y + 36.0, false)
+	_add(field, 5, "regular_zombie", 760.0, gate_y, true)
+	_add(field, 6, "ghoul", 1188.0, gate_y, true)
+	_add(field, 7, "heavy_zombie", 700.0, gate_y + 6.0, true)
+	_sync(field)
+	await _settle()
+
+
+func _shot_fence_damaged(field: Node) -> void:
+	_clear_defs(field)
+	field.sim.house_hp = field.sim.house_max()
+	field.sim.defense_state["gate"] = {"owned": true, "hp": 48.0}
+	field.sim.defense_state["boards"] = {"owned": true, "hp": 140.0}
+	for survivor in field.sim.survivors:
+		survivor.owned = true
+		survivor.buyer_id = 1
+	var gate_y := DefenseLayout.gate_feet_y(field.sim.config)
+	_add(field, 1, "regular_zombie", 930.0, gate_y, true)
+	_add(field, 2, "heavy_zombie", 1000.0, gate_y, true)
+	_add(field, 3, "regular_zombie", 760.0, gate_y, true)
+	_add(field, 4, "ghoul", 1188.0, gate_y, true)
+	_sync(field)
+	await _settle()
+
+
+func _shot_fence_broken(field: Node) -> void:
+	_clear_defs(field)
+	field.sim.house_hp = field.sim.house_max() * 0.22
+	field.sim.defense_state["gate"] = {"owned": true, "hp": 0.0}
+	var door: float = field.sim.config.house_door_y
+	_add(field, 1, "regular_zombie", 930.0, door, true)
+	_add(field, 2, "heavy_zombie", 1000.0, door + 2.0, true)
+	_add(field, 3, "regular_zombie", 960.0, 478.0, false)
+	_add(field, 4, "regular_zombie", 780.0, field.sim.config.house_contact_y(780.0), true)
+	_add(field, 5, "ghoul", 1160.0, field.sim.config.house_contact_y(1160.0), true)
 	_sync(field)
 	await _settle()
 

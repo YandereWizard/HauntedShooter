@@ -81,6 +81,18 @@ func _check_step_climbing(db: ContentDB) -> String:
 	if gate_walker.y < config.attack_line_y + 20.0:
 		return "gate up let a walker onto the steps (y=%.1f)" % gate_walker.y
 
+	var fenced := _fresh(db, 7)
+	fenced.defense_state["gate"] = {"owned": true, "hp": 160.0}
+	var flanker := _walker(8, 780.0, config.spawn_y, 780.0)
+	fenced.enemies = [flanker]
+	if not _await_attack(fenced, flanker, 2400):
+		return "fenced flanker never reached the side fence"
+	var flank_goal := DefenseLayout.gate_goal(config, 780.0, 0.0)
+	if absf(flanker.x - 780.0) > 1.5 or absf(flanker.y - flank_goal.y) > 1.5:
+		return "fenced flanker stopped at (%.1f, %.1f), fence is (%.1f, %.1f)" % [flanker.x, flanker.y, 780.0, flank_goal.y]
+	if flanker.y < config.house_wall_y + 20.0:
+		return "fenced flanker walked through the side fence (y=%.1f)" % flanker.y
+
 	var open := _fresh(db, 4)
 	var climber := _walker(2, 980.0, config.spawn_y, 980.0)
 	open.enemies = [climber]
