@@ -161,25 +161,121 @@ func _draw() -> void:
 	_draw_hill(width, height)
 
 func _draw_hill(width: float, height: float) -> void:
-	# One smooth ridge, shaded with a vertical gradient. No second polygon,
-	# so there is no horizontal seam across the slope.
-	var light := Color("2C9A4A")
-	var dark := Color("0C421C")
-	var columns := 56
+	# Moonlit graveyard slope: desaturated slate-moss, darker toward the camera.
+	# Columns keep the ridge smooth. Texture is layered on top at low contrast
+	# so the ground reads as earth without competing with the sprites.
+	var columns := 72
 	var left := -40.0
 	var right := width + 40.0
 	var bottom := height + 30.0
 	for i in columns:
 		var x0 := lerpf(left, right, float(i) / float(columns))
 		var x1 := lerpf(left, right, float(i + 1) / float(columns))
+		var y0 := ridge_y(x0)
+		var y1 := ridge_y(x1)
 		var quad := PackedVector2Array([
-			Vector2(x0, ridge_y(x0)),
-			Vector2(x1, ridge_y(x1)),
+			Vector2(x0, y0),
+			Vector2(x1, y1),
 			Vector2(x1, bottom),
 			Vector2(x0, bottom),
 		])
-		draw_polygon(quad, PackedColorArray([light, light, dark, dark]))
-	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0, 0, 0, 0.16))
+		draw_polygon(quad, PackedColorArray([
+			_hill_tone(x0, y0, y0, bottom),
+			_hill_tone(x1, y1, y1, bottom),
+			_hill_tone(x1, bottom, y1, bottom),
+			_hill_tone(x0, bottom, y0, bottom),
+		]))
+	_draw_hill_crest(left, right, bottom)
+	_draw_dirt_path(bottom)
+	_draw_hill_wear()
+	_draw_grass_blades(width, height)
+	_draw_foreground_falloff(width, height)
+	DrawUtil.ellipse(self, Vector2(config.mansion_center_x, config.mansion_bottom_y + 4.0), 260.0, 14.0, Color(0.02, 0.03, 0.03, 0.28))
+
+func _hill_tone(x: float, y: float, ridge: float, bottom: float) -> Color:
+	var depth := clampf((y - ridge) / maxf(bottom - ridge, 1.0), 0.0, 1.0)
+	var crest := Color("3A4742")
+	var mid := Color("27332F")
+	var low := Color("121817")
+	var tone := crest.lerp(mid, clampf(depth * 1.28, 0.0, 1.0))
+	tone = tone.lerp(low, clampf((depth - 0.34) * 1.42, 0.0, 1.0))
+	# Cool moon wash from the left, strongest on the crest.
+	var moon := clampf(1.0 - x / 1500.0, 0.0, 1.0) * (1.0 - depth) * 0.10
+	return tone.lerp(Color("4C5A56"), moon)
+
+func _draw_hill_crest(left: float, right: float, _bottom: float) -> void:
+	var steps := 64
+	var ribbon := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in steps + 1:
+		var x := lerpf(left, right, float(i) / float(steps))
+		ribbon.append(Vector2(x, ridge_y(x)))
+	for i in range(steps, -1, -1):
+		var x := lerpf(left, right, float(i) / float(steps))
+		ribbon.append(Vector2(x, ridge_y(x) + 26.0))
+	for i in ribbon.size():
+		var along := float(i if i <= steps else ribbon.size() - 1 - i) / float(steps)
+		var moon := clampf(1.0 - lerpf(left, right, along) / 1500.0, 0.0, 1.0)
+		var fade := 0.11 if i <= steps else 0.0
+		colors.append(Color(0.62, 0.70, 0.72, fade * lerpf(0.55, 1.0, moon)))
+	draw_polygon(ribbon, colors)
+
+func _draw_dirt_path(bottom: float) -> void:
+	# Worn track from the porch down the middle of the hill. Nested bands
+	# feather the edge so it reads as packed earth instead of a hard wedge.
+	var top_y := config.mansion_bottom_y + 8.0
+	_path_band(top_y, bottom, 78.0, 360.0, Color(0.20, 0.19, 0.16, 0.16))
+	_path_band(top_y, bottom, 48.0, 280.0, Color(0.18, 0.16, 0.14, 0.22))
+	_path_band(top_y + 6.0, bottom, 28.0, 150.0, Color(0.14, 0.13, 0.11, 0.26))
+
+func _path_band(top_y: float, bottom: float, top_half: float, bot_half: float, color: Color) -> void:
+	var cx := config.mansion_center_x
+	var path := PackedVector2Array([
+		Vector2(cx - top_half, top_y),
+		Vector2(cx + top_half, top_y),
+		Vector2(cx + bot_half, bottom),
+		Vector2(cx - bot_half, bottom),
+	])
+	draw_polygon(path, PackedColorArray([color, color, color, color]))
+
+func _draw_hill_wear() -> void:
+	# A few quiet moss hollows. Seeded so a seek or a redraw does not crawl.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 53
+	for _i in 11:
+		var x := rng.randf_range(180.0, 1740.0)
+		var y := rng.randf_range(ridge_y(x) + 36.0, 980.0)
+		var rx := rng.randf_range(28.0, 74.0)
+		var ry := rng.randf_range(7.0, 16.0)
+		DrawUtil.ellipse(self, Vector2(x, y), rx, ry, Color(0.06, 0.08, 0.07, rng.randf_range(0.08, 0.14)), 16)
+
+func _draw_grass_blades(width: float, height: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	for _i in 90:
+		var x := rng.randf_range(48.0, width - 48.0)
+		var ridge := ridge_y(x)
+		var y := rng.randf_range(ridge + 14.0, height - 22.0)
+		# Keep the porch track quieter than the open moss.
+		if absf(x - config.mansion_center_x) < 86.0 and y > config.mansion_bottom_y + 20.0 and rng.randf() < 0.7:
+			continue
+		var depth := clampf((y - ridge) / maxf(height - ridge, 1.0), 0.0, 1.0)
+		var alpha := lerpf(0.42, 0.18, depth)
+		var tip := Color(0.52, 0.60, 0.54, alpha)
+		for blade_i in 4:
+			var ox := float(blade_i - 1) * 2.2
+			var blade := rng.randf_range(5.0, 9.0) - float(blade_i) * 0.4
+			var lean := rng.randf_range(-2.4, 2.4)
+			draw_line(Vector2(x + ox, y), Vector2(x + ox + lean, y - blade), tip, 1.35, true)
+
+func _draw_foreground_falloff(width: float, height: float) -> void:
+	var bands := 10
+	var start := height * 0.78
+	for i in bands:
+		var t := float(i) / float(bands - 1)
+		var y := lerpf(start, height + 8.0, float(i) / float(bands))
+		var band_h := (height + 8.0 - start) / float(bands) + 1.0
+		draw_rect(Rect2(0.0, y, width, band_h), Color(0.03, 0.04, 0.04, t * 0.28))
 
 func _build_stars() -> void:
 	var star_rng := RandomNumberGenerator.new()
