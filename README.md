@@ -96,35 +96,35 @@ godot --headless --path . -s res://tests/hold_test.gd
 godot --headless --path . -s res://tests/night_sky_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle, focuses that rifle, learns its Assault Specialist ranks, forges Bullet Frenzy when the path is done, and buys boards, the gate, flask tiers, and window survivors. It also checks the ability picker, charge, each cast, a switch that keeps ranks and refunds half the old tiers, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, at least five should reach wave 20, and 3 to 4 should clear wave 30. `test_rules.gd` checks the XP curve, co-op XP normalization, the 30/70 coin split, card slots, path gates, Masterworks, and enemy scaling. A passing run prints `RULES PASS`. The smoke suite also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer releases exactly three skeletons. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle, focuses that rifle, learns its Assault Specialist ranks, forges Bullet Frenzy when the path is done, and buys boards, the gate, flask tiers, and window survivors. The wave-25 shop can spend leftover coins on masonry when the house is still under 42%. It also checks the ability picker, charge, each cast, a switch that keeps ranks and refunds half the old tiers, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, at least five should reach wave 20, and 3 to 4 should clear wave 30. `test_rules.gd` checks the XP curve, co-op XP normalization, the 30/70 coin split, card slots, path gates, Masterworks, and enemy scaling. A passing run prints `RULES PASS`. The smoke suite also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer releases exactly three skeletons. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`.
 
-A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Every seed buys the rifle after wave 5, focuses that rifle, and learns Assault Specialist. The wave-15 shop forges Bullet Frenzy when the path is done. Boards, the gate, flask tiers, and window survivors come from the same shops. A cleared run's kill total counts the three skeletons each coffin releases.
+A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Every seed buys the rifle after wave 5, focuses that rifle, and learns Assault Specialist. The wave-15 shop forges Bullet Frenzy when the path is done. Boards, the gate, flask tiers, and window survivors come from the same shops. The wave-25 shop patches a house under 42% with masonry. A cleared run's kill total counts the three skeletons each coffin releases.
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 100 / 580 (17%) | 835 / 835 | Rifle and shotgun. The finale left the house at 17% |
-| 2 | Won | 30 | 152 / 580 (26%) | 835 / 835 | Rifle and revolver. The finale left the house at 26% |
-| 3 | Lost | 14 | 0 / 580 | 196 / 835 | Crossbow. Died on wave 14 |
-| 4 | Won | 30 | 154 / 580 (27%) | 835 / 835 | Rifle, SMG, and censer. The finale left the house at 27% |
-| 5 | Lost | 30 | 0 / 580 | 817 / 835 | Blunderbuss. Died on wave 30 |
-| 6 | Lost | 22 | 0 / 580 | 418 / 835 | Tesla coil. Died on wave 22 |
-| 7 | Lost | 30 | 0 / 580 | 800 / 835 | Crossbow. Died on wave 30 |
-| 8 | Lost | 15 | 0 / 580 | 224 / 835 | SMG. Died on wave 15 |
+| 1 | Won | 30 | 107 / 580 (18%) | 835 / 835 | Rifle and shotgun. The finale left the house at 18% |
+| 2 | Won | 30 | 343 / 580 (59%) | 835 / 835 | Rifle and revolver. The finale left the house at 59% |
+| 3 | Lost | 12 | 0 / 580 | 160 / 835 | Crossbow. Died on wave 12 |
+| 4 | Lost | 25 | 0 / 580 | 547 / 835 | Censer. Died on wave 25 |
+| 5 | Lost | 30 | 0 / 580 | 803 / 835 | Blunderbuss. Died on wave 30 |
+| 6 | Lost | 22 | 0 / 580 | 408 / 835 | Tesla coil. Died on wave 22 |
+| 7 | Lost | 14 | 0 / 580 | 201 / 835 | Crossbow. Died on wave 14 |
+| 8 | Won | 30 | 306 / 580 (53%) | 835 / 835 | Rifle, pumpkin, and Tesla coil. The finale left the house at 53% |
 
-Three of eight clear wave 30 (seeds 1, 2, and 4). Six reach wave 20 and all eight reach wave 12. The smoke log prints each seed's purchases on the same line.
+Three of eight clear wave 30 (seeds 1, 2, and 8). Six reach wave 20 and all eight reach wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Skeletons released by a coffin are counted with the other skeletons. Banshees barely bite. The scream is the threat, not the 4 damage.
 
 | Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Brute |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 18% | 31% | 48% | 0% | 3% | 0% | 0% |
-| 2 | 92% | 2% | 5% | 0% | 0% | 0% | 0% |
-| 3 | 65% | 16% | 16% | 1% | 0% | 3% | 0% |
-| 4 | 40% | 18% | 39% | 0% | 0% | 0% | 0% |
-| 5 | 36% | 23% | 39% | 0% | 2% | 0% | 0% |
-| 6 | 23% | 32% | 31% | 1% | 5% | 0% | 2% |
-| 7 | 40% | 19% | 41% | 0% | 0% | 0% | 0% |
-| 8 | 71% | 5% | 23% | 0% | 0% | 1% | 0% |
+| 1 | 31% | 19% | 48% | 1% | 0% | 1% | 0% |
+| 2 | 88% | 8% | 5% | 0% | 0% | 0% | 0% |
+| 3 | 55% | 25% | 20% | 0% | 0% | 0% | 0% |
+| 4 | 26% | 18% | 37% | 0% | 13% | 0% | 7% |
+| 5 | 34% | 37% | 27% | 0% | 2% | 0% | 0% |
+| 6 | 18% | 19% | 59% | 1% | 3% | 1% | 0% |
+| 7 | 41% | 21% | 38% | 0% | 0% | 0% | 0% |
+| 8 | 78% | 2% | 20% | 0% | 0% | 0% | 0% |
 
 `audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
 
