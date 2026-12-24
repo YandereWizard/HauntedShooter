@@ -621,12 +621,12 @@ static func _gun_lines(sim: GameSimulation, player: PlayerState, data: WeaponDat
 		lines.append("Far cone %s%s%s" % [_pm(), _fmt(far_cone, 2, false), _deg()])
 	if data.id == "shotgun":
 		lines.append("Pellets 7")
-		lines.append("Fades past mid-lane")
+		lines.append("Any range. Spread opens and pellet damage falls off down the hill")
 	elif data.id == "revolver":
 		lines.append("Spirit bonus +25%")
 	elif data.id == "blunderbuss":
 		lines.append("Cone blast, stagger 0.3s")
-		lines.append("Covers the steps, the wall, and the rank behind")
+		lines.append("Any range. Full salt on the steps; weaker and less steady far down the hill")
 	elif data.id == "crossbow":
 		lines.append("Stake flies straight")
 	return lines

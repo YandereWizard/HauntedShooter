@@ -183,8 +183,8 @@ func _fill_detail() -> void:
 	_pair(grid, "Magazine", "%d" % data.magazine_size)
 	_pair(grid, "Reload", "%.2fs" % data.reload_seconds)
 	_pair(grid, "Pierce", "%d" % data.base_pierce)
-	if data.id == "blunderbuss":
-		_pair(grid, "Range", "Steps, wall, and the rank behind")
+	if data.id == "blunderbuss" or data.id == "shotgun":
+		_pair(grid, "Range", "Any range, falloff down the hill")
 	else:
 		_pair(grid, "Range", "%.0f" % data.max_range)
 	if data.id == "censer":

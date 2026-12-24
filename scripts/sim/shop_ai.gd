@@ -92,7 +92,7 @@ static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bo
 			var center := sim._body_center(enemy)
 			var dist := muzzle.distance_to(center)
 			# Full pellet damage reaches the porch, the wall, and the rank on the steps.
-			if shotgun_slot >= 0 and dist <= BatchGuns.PELLET_FADE_START:
+			if shotgun_slot >= 0 and dist <= BatchGuns.PELLET_FULL:
 				in_shot += 1
 			if blast > 0.0 and dist <= blast:
 				in_blast += 1
