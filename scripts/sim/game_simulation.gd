@@ -117,6 +117,12 @@ var defenses_bought: int = 0
 var match_time: float = 0.0
 var spawn_timer: float = 0.0
 var spawn_queue: Array[String] = []
+## Bodies already released in the current squad. Squads of 3-4 keep the
+## wave's average spawn interval, with a short gap inside and a breath after.
+var spawn_in_squad: int = 0
+var spawn_squad_size: int = 3
+## Boss waves hold the hill quiet for 6 s before the Colossus walks on.
+var boss_quiet_done: bool = false
 var next_enemy_id: int = 1
 var next_projectile_id: int = 1
 
@@ -192,6 +198,9 @@ func setup(
 	match_time = 0.0
 	spawn_timer = 0.0
 	spawn_queue = []
+	spawn_in_squad = 0
+	spawn_squad_size = 3
+	boss_quiet_done = false
 	next_enemy_id = 1
 	next_projectile_id = 1
 	players = []
@@ -607,6 +616,9 @@ func snapshot() -> Dictionary:
 		"match_time": match_time,
 		"spawn_timer": spawn_timer,
 		"spawn_queue": spawn_queue.duplicate(),
+		"spawn_in_squad": spawn_in_squad,
+		"spawn_squad_size": spawn_squad_size,
+		"boss_quiet_done": boss_quiet_done,
 		"next_enemy_id": next_enemy_id,
 		"next_projectile_id": next_projectile_id,
 		"rng_seed": rng.seed,
@@ -674,6 +686,9 @@ func apply_snapshot(data: Dictionary) -> void:
 	spawn_queue = []
 	for entry in data["spawn_queue"]:
 		spawn_queue.append(str(entry))
+	spawn_in_squad = int(data.get("spawn_in_squad", 0))
+	spawn_squad_size = int(data.get("spawn_squad_size", 3))
+	boss_quiet_done = bool(data.get("boss_quiet_done", false))
 	next_enemy_id = int(data["next_enemy_id"])
 	next_projectile_id = int(data["next_projectile_id"])
 	rng.seed = int(data["rng_seed"])
@@ -750,6 +765,9 @@ func _enter_prep() -> void:
 	phase_time = 0.0
 	spawn_queue = []
 	spawn_timer = 0.0
+	spawn_in_squad = 0
+	spawn_squad_size = 3
+	boss_quiet_done = false
 	_reset_streaks()
 	AbilityRules.clear_effects(self)
 	events.append({"kind": "prep", "wave": wave_index + 1})
@@ -762,7 +780,12 @@ func _begin_combat() -> void:
 	spawn_queue = _build_queue(wave)
 	wave_size = spawn_queue.size()
 	wave_killed = 0
+	spawn_in_squad = 0
+	spawn_squad_size = 3 + (wave_index % 2)
+	boss_quiet_done = false
 	spawn_timer = 0.0
+	if not spawn_queue.is_empty() and spawn_queue[0] == "grave_colossus":
+		spawn_timer = 6.0
 	events.append({"kind": "wave_started", "wave": wave_index + 1, "size": wave_size})
 
 func _build_queue(wave: WaveData) -> Array[String]:
@@ -805,10 +828,20 @@ func _spawn(delta: float) -> void:
 	if spawn_queue.is_empty():
 		return
 	var wave: WaveData = waves[wave_index]
-	spawn_timer -= delta
+	if spawn_queue[0] == "grave_colossus" and not boss_quiet_done:
+		spawn_timer -= delta
+		if spawn_timer > 0.0:
+			return
+		boss_quiet_done = true
+		spawn_timer = 0.0
+	else:
+		spawn_timer -= delta
 	var guard := 0
 	var cap := live_cap()
 	while spawn_timer <= 0.0 and not spawn_queue.is_empty() and guard < 6:
+		if spawn_queue[0] == "grave_colossus" and not boss_quiet_done:
+			spawn_timer = 6.0
+			return
 		if _live_enemy_count() >= cap:
 			# The interval already elapsed. Hold the next body until a slot
 			# opens, without letting a long wait dump several at once.
@@ -816,9 +849,24 @@ func _spawn(delta: float) -> void:
 			return
 		guard += 1
 		_spawn_one(spawn_queue.pop_front())
-		spawn_timer += wave.spawn_interval
+		spawn_timer += _next_spawn_gap(wave)
 	if spawn_timer < 0.0:
 		spawn_timer = 0.0
+
+
+func _next_spawn_gap(wave: WaveData) -> float:
+	var average := wave.spawn_interval if wave != null else 0.8
+	if average <= 0.12:
+		return average
+	spawn_in_squad += 1
+	var size := clampi(spawn_squad_size, 3, 4)
+	if spawn_in_squad < size and not spawn_queue.is_empty():
+		return minf(0.42, maxf(average * 0.32, 0.16))
+	spawn_in_squad = 0
+	spawn_squad_size = 4 if size == 3 else 3
+	var intra := minf(0.42, maxf(average * 0.32, 0.16))
+	var gap := float(size) * average - float(size - 1) * intra
+	return maxf(gap, intra)
 
 func _live_enemy_count() -> int:
 	var alive := 0
@@ -1565,7 +1613,7 @@ func _grant_xp(enemy: EnemyState, _owner_id: int) -> float:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	if data == null:
 		return 0.0
-	var gained := data.xp_reward * 10.0 / float(RunRules.count_tenths(wave_players))
+	var gained := data.xp_reward * _wave_xp_mult() * 10.0 / float(RunRules.count_tenths(wave_players))
 	xp += gained
 	if progression == null:
 		return gained
@@ -2131,17 +2179,31 @@ func _rate_bonus(player: PlayerState, weapon: WeaponData) -> float:
 	return _stat_sum(player, UpgradeData.Stat.FIRE_RATE) + Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.FIRE_RATE, weapon_upgrades)
 
 
+func _wave_xp_mult() -> float:
+	if wave_index < 0 or wave_index >= waves.size():
+		return 1.0
+	var wave: WaveData = waves[wave_index]
+	return wave.xp_mult if wave.xp_mult > 0.0 else 1.0
+
+
+func _wave_coin_mult() -> float:
+	if wave_index < 0 or wave_index >= waves.size():
+		return 1.0
+	var wave: WaveData = waves[wave_index]
+	return wave.coin_mult if wave.coin_mult > 0.0 else 1.0
+
+
 func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
-	var amount := Economy.coins_for(data, wave_index)
-	if amount <= 0:
+	var amount := float(Economy.coins_for(data, wave_index)) * _wave_coin_mult()
+	if amount <= 0.0:
 		return 0
 	var killer := _coin_player(owner_id)
 	if killer != null and Callings.has_calling(killer, "scavenger"):
-		amount = int(round(float(amount) * 1.10))
+		amount *= 1.10
 	var bonus := Callings.coin_bonus(self)
 	if bonus > 0.0:
-		amount = int(round(float(amount) * (1.0 + minf(bonus, RunRules.COIN_BONUS_CAP))))
+		amount *= 1.0 + minf(bonus, RunRules.COIN_BONUS_CAP)
 	if RunRules.is_elite(enemy.type_id):
 		for player in players:
 			var stacks := int(player.stacks.get("pickpocket", 0))
@@ -2149,11 +2211,12 @@ func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 				continue
 			var touch: Dictionary = StatusRules.row(self, enemy).get("touch", {})
 			if float(touch.get(str(player.id), 0.0)) > 0.0:
-				amount += stacks
+				amount += float(stacks)
 	var killer_index := -1
 	if killer != null and player_by_id(owner_id) != null:
 		killer_index = _player_index(killer)
-	var shares := RunRules.split_coins(amount, killer_index, players.size())
+	var cents := int(round(amount * 100.0))
+	var shares := RunRules.split_coin_cents(cents, killer_index, players.size())
 	var shown := 0
 	for i in players.size():
 		var player := players[i]
@@ -2165,7 +2228,7 @@ func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 		Callings.on_coins(self, player, before)
 		shown += int(shares[i]) if i < shares.size() else 0
 	HouseWorks.apply_tithe(self, shown)
-	return amount
+	return int(round(amount))
 
 
 ## A survivor's kill pays the defender who bought that window. Ability charge

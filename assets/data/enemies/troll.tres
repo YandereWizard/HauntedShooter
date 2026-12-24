@@ -6,8 +6,8 @@
 script = ExtResource("1_enemy")
 id = "troll"
 display_name = "Troll"
-max_health = 148.0
-move_speed = 26.0
+max_health = 195.0
+move_speed = 24.0
 attack_damage = 16.0
 attack_interval = 1.85
 attack_windup = 0.42

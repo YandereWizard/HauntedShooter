@@ -6,8 +6,8 @@
 script = ExtResource("1_enemy")
 id = "crawler"
 display_name = "Crawler"
-max_health = 28.0
-move_speed = 88.0
+max_health = 34.0
+move_speed = 68.0
 attack_damage = 6.0
 attack_interval = 0.95
 attack_windup = 0.12

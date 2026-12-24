@@ -36,7 +36,7 @@ In a co-op match, Esc or the gear opens the same pause menu, and the host pauses
 
 Settings are shared by the title screen and the in-match menu, and they are saved in `user://settings.cfg`: master, music, and SFX volume, fullscreen, VSync, screen shake, damage numbers (off by default), an FPS counter (off by default), Testing (off by default), and test speed. The last name, port, and join address are saved there too. Testing is the loud debug look. Off, which is the default, hides the accuracy cone and the "F2: speed" hint, and draws thin short tracers with a small bright head, a quick fade, a smaller muzzle flash, and smaller impact sparks. Each defender's tracers pick up a little of that defender's coat color. The Tesla chain stays readable and gets thinner and less glowy. On puts back today's cone, tracers, flashes, and the F2 hint. F3 does the same switch from the title screen or a match.
 
-Everyone starts with the pistol. It hits for 24, so a regular zombie still dies in two shots and a heavy takes four. The close rate, stored as `shots_per_second`, is 2.55 shots per second when a target is at the house. At the far spawn the pistol waits about 1.09 seconds between shots (about 0.92 shots per second): that is the old 2.55 × 0.67 interval, plus half a second. The wait eases between those two intervals with a smoothstep on the distance from the muzzle to the target, and anything closer than the house stays at the fast end. The rifle and the SMG still blend a rate scale, not an added wait. Most shots in a wave happen near the house, so the close rate is the one that matters and the far rate is the slow one. The first shot's cone is ±1.50° up close and ±3.40° at the spawn line, and sustained fire adds up to +1.60° (0.72° a shot, recovering at 1.20°/s when you pause). A close magazine still lands. The pistol tips down the hill toward a far target, and, while Testing is on, a cone on the body shows the spread of the next shot: gold and tight when you have paused, orange and wider after a burst. The magazine is 8 rounds and a reload takes 2.3 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Quick Trigger is +6% fire rate a stack and multiplies both ends (five stacks is about 3.32 close and 1.20 far). Slick Mag is −10% reload a stack, max 2, on the 2.3s base. Character Reload Speed is still 12% a stack (four stacks cuts 2.3s to about 1.2s). Pistol upgrades stay percent bonuses on this base. Window survivors use this same base pistol and never take those upgrades.
+Everyone starts with the pistol. It hits for 24, so a regular zombie takes three shots and a heavy takes five. The close rate, stored as `shots_per_second`, is 2.55 shots per second when a target is at the house. At the far spawn the pistol waits about 1.09 seconds between shots (about 0.92 shots per second): that is the old 2.55 × 0.67 interval, plus half a second. The wait eases between those two intervals with a smoothstep on the distance from the muzzle to the target, and anything closer than the house stays at the fast end. The rifle and the SMG still blend a rate scale, not an added wait. Most shots in a wave happen near the house, so the close rate is the one that matters and the far rate is the slow one. The first shot's cone is ±1.50° up close and ±3.40° at the spawn line, and sustained fire adds up to +1.60° (0.72° a shot, recovering at 1.20°/s when you pause). A close magazine still lands. The pistol tips down the hill toward a far target, and, while Testing is on, a cone on the body shows the spread of the next shot: gold and tight when you have paused, orange and wider after a burst. The magazine is 8 rounds and a reload takes 2.3 seconds. The reload bar fills across that whole interval: a click when it starts, a clack when the magazine seats. Reserve ammo does not run out. Quick Trigger is +6% fire rate a stack and multiplies both ends (five stacks is about 3.32 close and 1.20 far). Slick Mag is −10% reload a stack, max 2, on the 2.3s base. Character Reload Speed is still 12% a stack (four stacks cuts 2.3s to about 1.2s). Pistol upgrades stay percent bonuses on this base. Window survivors use this same base pistol and never take those upgrades.
 
 ### Coins
 
@@ -63,7 +63,7 @@ Every shot is offset inside a cone. The half-angle is the close cone at the hous
 | SMG | 7.50 | 7.50 | 10 | 28 | 1.8s | ±2.15° | ±12.00° | +0.55° / shot, cap +1.70°, recover 2.80°/s. Range 1200. No range slowdown. The cone opens smoothly down the hill, so a magazine by the house still lands and most shots at the spawn miss. Bloom stacks a little on that cone |
 | Tesla coil | 2.00 | 2.00 | 52 | 5 | 3.5s | ±1.15° | ±2.60° | +0.40° / shot, cap +1.10°, recover 2.40°/s. Hitscan, chains 2, range 1500. No range slowdown. 100 coins from wave 12. Idle recharge starts after 3.2s |
 
-A regular zombie (44 health) takes two rifle shots. A heavy (84) takes three. Each gun keeps its own magazine, so a swap is not a free reload. Swapping cancels a reload that was in progress on the gun you put away, clears bloom, and holds the next shot for about 0.35 seconds. The rifle and the SMG have their own held sprite, muzzle flash, and shot sound.
+A regular zombie (54 health) takes two rifle shots. A heavy (105) takes three. Each gun keeps its own magazine, so a swap is not a free reload. Swapping cancels a reload that was in progress on the gun you put away, clears bloom, and holds the next shot for about 0.35 seconds. The rifle and the SMG have their own held sprite, muzzle flash, and shot sound.
 
 ### Boards and the gate
 
@@ -71,7 +71,7 @@ Boards are planks over the windows. A neighbour's window is left open, and the n
 
 ### Spawns
 
-Enemies appear a little below the screen, at the bottom-left, the bottom-right, or the center band. They still only walk up the hill. A flanker eases inward toward a slot in front of the house while climbing, and arrives at that slot as their feet reach the attack line. With the gate down, a climber on the steps keeps that same approach, then walks up to the front door. They do not walk sideways along the roof. The walk cycle is still driven by distance, so the feet stay planted, and the shadow stays under the soles. A defender does not pick a target whose head is still below the screen.
+Enemies appear a little below the screen, at the bottom-left, the bottom-right, or the center band. They arrive in squads of three or four, with a short gap inside the squad and a longer pause after it, and the wave's average spawn interval stays the same. A Grave Colossus waits six seconds after the rest of its wave before it walks on. They still only walk up the hill. A flanker eases inward toward a slot in front of the house while climbing, and arrives at that slot as their feet reach the attack line. With the gate down, a climber on the steps keeps that same approach, then walks up to the front door. They do not walk sideways along the roof. The walk cycle is still driven by distance, so the feet stay planted, and the shadow stays under the soles. A defender does not pick a target whose head is still below the screen.
 
 ### Adding a gun's tracer
 
@@ -102,29 +102,29 @@ A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. Th
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 107 / 580 (18%) | 835 / 835 | Rifle and shotgun. The finale left the house at 18% |
-| 2 | Won | 30 | 343 / 580 (59%) | 835 / 835 | Rifle and revolver. The finale left the house at 59% |
-| 3 | Lost | 12 | 0 / 580 | 160 / 835 | Crossbow. Died on wave 12 |
-| 4 | Lost | 25 | 0 / 580 | 547 / 835 | Censer. Died on wave 25 |
-| 5 | Lost | 30 | 0 / 580 | 803 / 835 | Blunderbuss. Died on wave 30 |
-| 6 | Lost | 22 | 0 / 580 | 408 / 835 | Tesla coil. Died on wave 22 |
-| 7 | Lost | 14 | 0 / 580 | 201 / 835 | Crossbow. Died on wave 14 |
-| 8 | Won | 30 | 306 / 580 (53%) | 835 / 835 | Rifle, pumpkin, and Tesla coil. The finale left the house at 53% |
+| 1 | Won | 30 | 134 / 580 (23%) | 717 / 717 | Rifle and shotgun. The finale left the house at 23% |
+| 2 | Won | 30 | 260 / 580 (45%) | 717 / 717 | Rifle and revolver. The finale left the house at 45% |
+| 3 | Lost | 25 | 0 / 580 | 461 / 717 | Crossbow. Died on wave 25 |
+| 4 | Lost | 29 | 0 / 580 | 627 / 717 | Censer and SMG. Died on wave 29 |
+| 5 | Lost | 23 | 0 / 580 | 385 / 717 | Blunderbuss. Died on wave 23 |
+| 6 | Lost | 22 | 0 / 580 | 350 / 717 | Tesla coil. Died on wave 22 |
+| 7 | Won | 30 | 159 / 580 (27%) | 717 / 717 | Rifle and crossbow. The finale left the house at 27% |
+| 8 | Lost | 27 | 0 / 580 | 531 / 717 | Censer and Tesla coil. Died on wave 27 |
 
-Three of eight clear wave 30 (seeds 1, 2, and 8). Six reach wave 20 and all eight reach wave 12. The smoke log prints each seed's purchases on the same line.
+Three of eight clear wave 30 (seeds 1, 2, and 7). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Skeletons released by a coffin are counted with the other skeletons. Banshees barely bite. The scream is the threat, not the 4 damage.
 
-| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Brute |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 31% | 19% | 48% | 1% | 0% | 1% | 0% |
-| 2 | 88% | 8% | 5% | 0% | 0% | 0% | 0% |
-| 3 | 55% | 25% | 20% | 0% | 0% | 0% | 0% |
-| 4 | 26% | 18% | 37% | 0% | 13% | 0% | 7% |
-| 5 | 34% | 37% | 27% | 0% | 2% | 0% | 0% |
-| 6 | 18% | 19% | 59% | 1% | 3% | 1% | 0% |
-| 7 | 41% | 21% | 38% | 0% | 0% | 0% | 0% |
-| 8 | 78% | 2% | 20% | 0% | 0% | 0% | 0% |
+| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Troll | Brute | Colossus |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0% | 44% | 44% | 1% | 3% | 0% | 0% | 5% | 3% |
+| 2 | 3% | 63% | 25% | 0% | 0% | 0% | 0% | 3% | 7% |
+| 3 | 1% | 47% | 27% | 0% | 18% | 0% | 0% | 7% | 0% |
+| 4 | 0% | 40% | 44% | 0% | 11% | 0% | 0% | 4% | 0% |
+| 5 | 10% | 60% | 24% | 0% | 0% | 1% | 6% | 0% | 0% |
+| 6 | 1% | 67% | 11% | 3% | 0% | 0% | 8% | 10% | 0% |
+| 7 | 6% | 37% | 42% | 1% | 15% | 0% | 0% | 0% | 0% |
+| 8 | 1% | 50% | 42% | 1% | 0% | 0% | 5% | 2% | 0% |
 
 `audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
 
@@ -136,16 +136,16 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 
 | File | What it changes |
 | --- | --- |
-| `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed (82), and bite |
-| `assets/data/enemies/heavy_zombie.tres` | Heavy zombie (speed 53, 84 health) |
-| `assets/data/enemies/fast_skeleton.tres` | Fast skeleton (speed 116) |
-| `assets/data/enemies/banshee.tres` | Banshee (36 health, speed 102, floats, phases, scream) |
-| `assets/data/enemies/coffin_bearer.tres` | Coffin bearer (118 health, speed 40, releases 3 skeletons) |
-| `assets/data/enemies/crawler.tres` | Crawler (28 health, speed 88, height 70, lunges the last stretch) |
-| `assets/data/enemies/ghoul.tres` | Ghoul (34 health, speed 100, frenzy after a hit) |
-| `assets/data/enemies/troll.tres` | Troll (148 health, speed 26, height 184, regenerates) |
-| `assets/data/enemies/grave_brute.tres` | Grave brute (132 health, speed 44, height 150, shovel hits defenses harder) |
-| `assets/data/enemies/grave_colossus.tres` | Grave Colossus boss (260 health in the data file; `enemy_blend` raises spawned HP toward 800) |
+| `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed (64), and bite |
+| `assets/data/enemies/heavy_zombie.tres` | Heavy zombie (speed 45, 105 health) |
+| `assets/data/enemies/fast_skeleton.tres` | Fast skeleton (37 health, speed 88) |
+| `assets/data/enemies/banshee.tres` | Banshee (44 health, speed 78, floats, phases, scream) |
+| `assets/data/enemies/coffin_bearer.tres` | Coffin bearer (155 health, speed 35, releases 3 skeletons) |
+| `assets/data/enemies/crawler.tres` | Crawler (34 health, speed 68, height 70, lunges the last stretch) |
+| `assets/data/enemies/ghoul.tres` | Ghoul (42 health, speed 76, frenzy after a hit) |
+| `assets/data/enemies/troll.tres` | Troll (195 health, speed 24, height 184, regenerates) |
+| `assets/data/enemies/grave_brute.tres` | Grave brute (175 health, speed 38, height 150, shovel hits defenses harder) |
+| `assets/data/enemies/grave_colossus.tres` | Grave Colossus boss (700 health, speed 22) |
 | `assets/data/weapons/starter_pistol.tres` | Pistol damage, close fire rate, far interval penalty, cones, bloom, magazine size, and reload time |
 | `assets/data/weapons/rifle.tres` | Rifle damage, close rate, far falloff, cones, bloom, pierce, magazine, reload, and shop price |
 | `assets/data/weapons/smg.tres` | SMG damage, flat fire rate (`range_slowdown` off), cones, bloom, magazine, reload, and shop price |
@@ -155,10 +155,10 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 | `assets/data/ability_upgrades/*.tres` | The three-tier Armory track for each ability |
 | `assets/data/upgrades/*.tres` | Per-defender level-up cards: effect, amount per stack, and max stacks |
 | `assets/data/progression.tres` | Base crit multiplier. Level costs come from the 24-step curve in `scripts/sim/run_rules.gd` |
-| `assets/data/waves/wave_01.tres` … `wave_30.tres` | Who spawns, how many, the pause between spawns, and that wave's health and speed multipliers. `live_cap` and `set_piece` mark the choir and the finale |
+| `assets/data/waves/wave_01.tres` … `wave_30.tres` | Who spawns, how many, the pause between spawns, and that wave's health and speed multipliers. `xp_mult` and `coin_mult` keep each wave's payout near the old total. `live_cap` and `set_piece` mark the choir and the finale |
 | `assets/data/match_config.tres` | House HP, prep countdown, walk lane, how enemy count and health grow with extra players, the cap on enemies alive at once, the shop timeout, and `enemy_blend` |
 
-Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Each wave's `health_scale` multiplies enemy health before the co-op player-count scale, and `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` raises that for a set piece, and the rest of the wave waits in the spawn queue. A coffin that bursts can step past the cap, because the three skeletons appear where it fell. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. Waves 1–5 stay on the original roster. A crawler joins on wave 6, a ghoul on wave 9, a troll on wave 12, and a grave brute on wave 16. The banshee first shows up on wave 10, one of her, and the coffin bearer on wave 14. Wave 20 is the first Grave Colossus encounter. Wave 25 is the choir. Wave 30 is the finale, and the colossus leads it.
+Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Spawned health comes from `HEALTH_SCALE` in `scripts/sim/run_rules.gd`: 1.00 through wave 11, 1.20 at wave 20, and 1.60 at wave 30, holding flat on the wave after each shop. `enemy_blend` no longer raises base health; it only adds elite health and late bonus armor. Each wave's `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1, then it climbs by 0.01 a wave to 1.10 at wave 30. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` overrides that, and the rest of the wave waits in the spawn queue. Waves 25–27 and 30 hold 15, and waves 28–29 hold 17. A coffin that bursts can step past the cap, because the three skeletons appear where it fell. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. Wave 1 is regulars only. A skeleton joins on wave 2, one heavy on wave 3, a crawler on wave 6, a ghoul on wave 10, a banshee on wave 12, a troll on wave 14, a coffin bearer on wave 16, and a grave brute on wave 18. Each of those first appearances leads the wave. Wave 20 is the first Grave Colossus encounter. Wave 21 leaves the brute out. Wave 25 is the choir. Wave 30 is the finale, about 55 bodies, and the colossus leads it. The troll and the grave brute sit that wave out.
 
 ## Screenshots
 

@@ -4,9 +4,11 @@
 
 [resource]
 script = ExtResource("1_wave")
-enemy_ids = PackedStringArray("regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "crawler")
-enemy_counts = PackedInt32Array(6, 4, 6, 1, 1)
-spawn_interval = 0.64
-health_scale = 1.02
+enemy_ids = PackedStringArray("regular_zombie", "heavy_zombie", "fast_skeleton", "crawler", "ghoul")
+enemy_counts = PackedInt32Array(2, 4, 6, 1, 1)
+spawn_interval = 0.86
+health_scale = 1.00
 speed_scale = 1.00
-lead_with = "heavy_zombie"
+lead_with = "ghoul"
+xp_mult = 1.2386
+coin_mult = 1.1892

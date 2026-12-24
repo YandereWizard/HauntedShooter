@@ -6,8 +6,8 @@
 script = ExtResource("1_enemy")
 id = "grave_colossus"
 display_name = "Grave Colossus"
-max_health = 260.0
-move_speed = 24.0
+max_health = 700.0
+move_speed = 22.0
 attack_damage = 18.0
 attack_interval = 2.05
 attack_windup = 0.55
