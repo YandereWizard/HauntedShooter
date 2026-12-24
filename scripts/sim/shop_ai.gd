@@ -176,8 +176,6 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 		return sim.command_buy_defense(player.id, "gate")
 	if _repair(sim, player, ratio < 0.55):
 		return true
-	if _buy_masonry(sim, player):
-		return true
 	if _buy_masterwork(sim, player):
 		return true
 	if not sim.defense_owned("boards") and _pay_keep(sim, player, "boards", 6):
@@ -208,8 +206,6 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 			return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
 	if _repair(sim, player, true):
 		return true
-	if _buy_masonry(sim, player):
-		return true
 	if _buy_survivor(sim, player):
 		return true
 	if sim.wave_index >= 9 and _buy_ability(sim, player):
@@ -223,6 +219,8 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 	var upgrade := _best_upgrade(sim, player)
 	if upgrade != "":
 		return sim.command_buy_upgrade(player.id, upgrade)
+	if _buy_masonry(sim, player):
+		return true
 	return false
 
 
@@ -287,8 +285,8 @@ static func _buy_ability(sim: GameSimulation, player: PlayerState) -> bool:
 
 
 static func _buy_masonry(sim: GameSimulation, player: PlayerState) -> bool:
-	# The wave-10 shop still has to finish the second gun. From the wave-15
-	# shop, a hurt house gets masonry before another window.
+	# Spend leftover coins on the house after guns, repairs, and windows.
+	# The wave-10 shop still finishes the second gun first.
 	if sim.wave_index < 14:
 		return false
 	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
