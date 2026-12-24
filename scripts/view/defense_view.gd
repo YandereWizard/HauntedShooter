@@ -2,11 +2,12 @@ extends Node2D
 
 ## Boards sit on the mansion windows. An empty window is fully planked. A
 ## window with a neighbour is left open, so the helper is not standing on the
-## planks. The gate stands on the same line the simulation uses, just in front
-## of the steps.
+## planks. The wrought-iron fence stands on the same line the simulation uses,
+## wrapping the house, with the center gate just in front of the steps.
 
 var config: MatchConfig
 var _boards: Node2D
+var _returns: Node2D
 var _gate: Node2D
 var _bar: Node2D
 var _sim: GameSimulation
@@ -19,7 +20,7 @@ const PLANK_OUTLINE := 1.5
 ## Occupied windows draw no planks. first == PLANK_COUNT means the window is open.
 const WINDOW_OPEN := PLANK_COUNT
 
-# Texture pixels on mansion.png. Each rect covers one window, frame included.
+# Texture pixels on mansion_v2.png. Each rect covers one window, frame included.
 const WINDOWS: Array[Rect2] = [
 	Rect2(68, 360, 84, 160),
 	Rect2(368, 392, 92, 148),
@@ -37,6 +38,15 @@ func build(match_config: MatchConfig) -> void:
 	_boards.z_index = BOARD_Z
 	_boards.set_script(_draw_script("boards"))
 	add_child(_boards)
+	# Side returns sit behind the mansion so the house edge covers the wrap.
+	_returns = Node2D.new()
+	_returns.name = "FenceReturns"
+	_returns.z_as_relative = false
+	# Above the yard and the mansion base so the side wrap stays visible,
+	# and still behind enemies standing on the front fence line.
+	_returns.z_index = 4
+	_returns.set_script(_draw_script("returns"))
+	add_child(_returns)
 	_gate = Node2D.new()
 	_gate.name = "Gate"
 	_gate.z_as_relative = false
@@ -54,6 +64,7 @@ func build(match_config: MatchConfig) -> void:
 func sync(sim: GameSimulation) -> void:
 	_sim = sim
 	_boards.queue_redraw()
+	_returns.queue_redraw()
 	_gate.queue_redraw()
 	_bar.queue_redraw()
 
@@ -64,6 +75,8 @@ func _draw_script(kind: String) -> GDScript:
 		source = "extends Node2D\nfunc _draw():\n\tget_parent()._draw_boards()\n"
 	elif kind == "gate":
 		source = "extends Node2D\nfunc _draw():\n\tget_parent()._draw_gate()\n"
+	elif kind == "returns":
+		source = "extends Node2D\nfunc _draw():\n\tget_parent()._draw_returns()\n"
 	else:
 		source = "extends Node2D\nfunc _draw():\n\tget_parent()._draw_bar()\n"
 	var script := GDScript.new()
@@ -89,7 +102,7 @@ func _mansion() -> Dictionary:
 
 
 static func house_frame(match_config: MatchConfig) -> Dictionary:
-	var tex := load("res://assets/art/mansion.png") as Texture2D
+	var tex := load("res://assets/art/mansion_v2.png") as Texture2D
 	var height := 963.0
 	var width := 980.0
 	if tex != null:
@@ -221,124 +234,273 @@ func _splinters(rect: Rect2) -> void:
 	_boards.draw_line(Vector2(rect.position.x + 10, rect.end.y - 6), Vector2(rect.end.x - 16, rect.end.y - 2), Color("4A2A14"), 3.0)
 
 
+func _iron_palette(stage: int) -> Dictionary:
+	if stage == 1:
+		return {
+			"ink": Color("10141A"),
+			"iron": Color("3A342E"),
+			"mid": Color("5A5248"),
+			"shine": Color("8A8478"),
+			"stone": Color("4E4A44"),
+			"stone_hi": Color("6E6860"),
+		}
+	return {
+		"ink": Color("10141A"),
+		"iron": Color("2A313A"),
+		"mid": Color("3E4854"),
+		"shine": Color("9AABBE"),
+		"stone": Color("5C5850"),
+		"stone_hi": Color("847E74"),
+	}
+
+
+func _draw_returns() -> void:
+	var stage := _stage("gate")
+	if stage < 0:
+		return
+	var palette := _iron_palette(stage)
+	var feet := DefenseLayout.gate_feet_y(config)
+	# Feet stay on the grass beside the house and stop at the rear ground line.
+	_draw_side_return(DefenseLayout.fence_left(config), feet, 698.0, 508.0, stage, palette)
+	_draw_side_return(DefenseLayout.fence_right(config), feet, 1262.0, 508.0, stage, palette)
+
+
+func _draw_side_return(front_x: float, front_y: float, back_x: float, back_y: float, stage: int, palette: Dictionary) -> void:
+	var steps := 7
+	var feet: Array[Vector2] = []
+	var tops: Array[Vector2] = []
+	for i in steps + 1:
+		var t := float(i) / float(steps)
+		var foot := Vector2(lerpf(front_x, back_x, t), lerpf(front_y, back_y, t))
+		var height := lerpf(DefenseLayout.FENCE_HEIGHT, 74.0, t)
+		feet.append(foot)
+		tops.append(foot + Vector2(0, -height))
+	var ground := PackedVector2Array()
+	for foot in feet:
+		ground.append(foot + Vector2(0, 3))
+	_returns.draw_polyline(ground, Color(0.05, 0.06, 0.07, 0.55), 8.0, true)
+	if stage == 2:
+		_returns.draw_line(feet[0], feet[2] + Vector2(0, -10), palette["ink"], 5.0)
+		_returns.draw_line(feet[3], feet[4] + Vector2(10, -6), palette["iron"], 3.0)
+		_returns.draw_rect(Rect2(feet[steps].x - 6, feet[steps].y - 18, 12, 18), palette["ink"])
+		_returns.draw_rect(Rect2(feet[steps].x - 4, feet[steps].y - 16, 8, 14), palette["stone"])
+		return
+	for rail in [0.18, 0.52, 0.86]:
+		var rail_pts := PackedVector2Array()
+		for i in steps + 1:
+			rail_pts.append(feet[i].lerp(tops[i], rail))
+		_returns.draw_polyline(rail_pts, palette["ink"], 7.0, true)
+		_returns.draw_polyline(rail_pts, palette["mid"], 3.4, true)
+	for i in steps + 1:
+		var bent := stage == 1 and (i == 2 or i == 5)
+		var tip := tops[i]
+		if bent:
+			_returns.draw_line(feet[i], feet[i] + Vector2(14, -28), palette["ink"], 5.0)
+			_returns.draw_line(feet[i] + Vector2(14, -28), tip + Vector2(18, 16), palette["iron"], 2.5)
+			continue
+		_returns.draw_line(feet[i], tip, palette["ink"], 6.5)
+		_returns.draw_line(feet[i], tip, palette["iron"], 3.2)
+		_returns.draw_line(tip + Vector2(-1, 0), tip + Vector2(-1, -8), palette["shine"], 1.4)
+		_returns.draw_colored_polygon(PackedVector2Array([
+			tip + Vector2(-3.5, 0), tip + Vector2(0, -11), tip + Vector2(3.5, 0)
+		]), palette["ink"])
+		_returns.draw_colored_polygon(PackedVector2Array([
+			tip + Vector2(-1.8, 0), tip + Vector2(0, -8), tip + Vector2(1.8, 0)
+		]), palette["shine"])
+	_returns.draw_rect(Rect2(feet[steps].x - 8, tops[steps].y - 8, 16, feet[steps].y - tops[steps].y + 12), palette["ink"])
+	_returns.draw_rect(Rect2(feet[steps].x - 6, tops[steps].y - 4, 12, feet[steps].y - tops[steps].y + 6), palette["stone"])
+	_returns.draw_rect(Rect2(feet[steps].x - 6, tops[steps].y - 4, 4, feet[steps].y - tops[steps].y + 6), palette["stone_hi"])
+	if stage == 1:
+		_returns.draw_line(feet[1] + Vector2(0, -36), feet[4] + Vector2(8, -18), palette["shine"], 2.0)
+
+
 func _draw_gate() -> void:
 	var stage := _stage("gate")
 	if stage < 0:
 		return
-	var left := DefenseLayout.gate_left(config)
-	var right := DefenseLayout.gate_right(config)
+	var palette := _iron_palette(stage)
 	var feet := DefenseLayout.gate_feet_y(config)
-	var top := feet - DefenseLayout.GATE_HEIGHT
 	if stage == 2:
-		_draw_gate_broken(left, right, feet, top)
+		_draw_fence_broken(feet, palette)
 		return
-	_draw_gate_standing(left, right, feet, top, stage == 1)
+	_draw_fence_wing(DefenseLayout.fence_left(config), DefenseLayout.gate_left(config), feet, stage == 1, palette)
+	_draw_fence_wing(DefenseLayout.gate_right(config), DefenseLayout.fence_right(config), feet, stage == 1, palette)
+	_draw_gate_standing(DefenseLayout.gate_left(config), DefenseLayout.gate_right(config), feet, stage == 1, palette)
 
 
-func _arch_point(left: float, right: float, top: float, t: float) -> Vector2:
-	var x := lerpf(left + 10.0, right - 10.0, t)
-	var lift := sin(t * PI) * 26.0
-	return Vector2(x, top + 8.0 - lift)
+func _arch_point(left: float, right: float, crown_y: float, t: float) -> Vector2:
+	var x := lerpf(left + 18.0, right - 18.0, t)
+	var lift := sin(t * PI) * 22.0
+	return Vector2(x, crown_y - lift)
 
 
 func _spike(at: Vector2, height: float, iron: Color, ink: Color) -> void:
 	var tip := at + Vector2(0, -height)
 	_gate.draw_colored_polygon(PackedVector2Array([
-		at + Vector2(-5, 2), tip, at + Vector2(5, 2)
+		at + Vector2(-4, 1), tip, at + Vector2(4, 1)
 	]), ink)
 	_gate.draw_colored_polygon(PackedVector2Array([
-		at + Vector2(-3, 1), tip + Vector2(0, 3), at + Vector2(3, 1)
+		at + Vector2(-2.2, 0), tip + Vector2(0, 2.5), at + Vector2(2.2, 0)
 	]), iron)
 
 
-func _iron_bar(x: float, y0: float, y1: float, iron: Color, ink: Color, bent: bool) -> void:
+func _iron_bar(x: float, y0: float, y1: float, palette: Dictionary, bent: bool) -> void:
 	if bent:
-		var mid := Vector2(x + 16.0, (y0 + y1) * 0.55)
-		_gate.draw_line(Vector2(x, y0), mid, ink, 8.0)
-		_gate.draw_line(mid, Vector2(x + 28.0, y1 - 6.0), ink, 8.0)
-		_gate.draw_line(Vector2(x, y0), mid, iron, 4.0)
-		_gate.draw_line(mid, Vector2(x + 28.0, y1 - 6.0), Color("8A5A32"), 4.0)
-		_gate.draw_line(mid, mid + Vector2(10, -8), Color("C9A27A"), 3.0)
+		var mid := Vector2(x + 12.0, (y0 + y1) * 0.55)
+		_gate.draw_line(Vector2(x, y0), mid, palette["ink"], 6.0)
+		_gate.draw_line(mid, Vector2(x + 22.0, y1 - 4.0), palette["ink"], 6.0)
+		_gate.draw_line(Vector2(x, y0), mid, palette["iron"], 3.0)
+		_gate.draw_line(mid, Vector2(x + 22.0, y1 - 4.0), palette["mid"], 3.0)
 		return
-	_gate.draw_line(Vector2(x, y0), Vector2(x, y1), ink, 8.0)
-	_gate.draw_line(Vector2(x, y0), Vector2(x, y1), iron, 4.0)
-	_gate.draw_line(Vector2(x - 1, y0 + 4), Vector2(x - 1, y1 - 4), Color("9AA4B2"), 1.5)
+	_gate.draw_line(Vector2(x, y0), Vector2(x, y1), palette["ink"], 6.0)
+	_gate.draw_line(Vector2(x, y0), Vector2(x, y1), palette["iron"], 3.0)
+	_gate.draw_line(Vector2(x - 1, y0 + 3), Vector2(x - 1, y1 - 3), palette["shine"], 1.2)
 
 
-func _draw_gate_standing(left: float, right: float, feet: float, top: float, cracked: bool) -> void:
-	var ink := Color("1A120C")
-	var iron := Color("6A5648") if cracked else Color("3A414C")
-	var wood := Color("6B4424")
-	_gate.draw_rect(Rect2(left - 2, top + 6, 18, feet - top - 4), ink)
-	_gate.draw_rect(Rect2(left, top + 8, 14, feet - top - 8), wood)
-	_gate.draw_rect(Rect2(right - 16, top + 6, 18, feet - top - 4), ink)
-	_gate.draw_rect(Rect2(right - 14, top + 8, 14, feet - top - 8), wood)
+func _draw_fence_wing(x0: float, x1: float, feet: float, cracked: bool, palette: Dictionary) -> void:
+	var top := feet - DefenseLayout.FENCE_HEIGHT
+	_gate.draw_line(Vector2(x0, top + 16), Vector2(x1, top + 16), palette["ink"], 6.0)
+	_gate.draw_line(Vector2(x0, top + 16), Vector2(x1, top + 16), palette["mid"], 3.0)
+	_gate.draw_line(Vector2(x0, feet - 28), Vector2(x1, feet - 28), palette["ink"], 6.0)
+	_gate.draw_line(Vector2(x0, feet - 28), Vector2(x1, feet - 28), palette["iron"], 3.0)
+	_gate.draw_line(Vector2(x0, feet - 8), Vector2(x1, feet - 8), palette["ink"], 5.0)
+	_gate.draw_line(Vector2(x0, feet - 8), Vector2(x1, feet - 8), palette["mid"], 2.5)
+	var span := x1 - x0
+	var count := maxi(int(span / 14.0), 2)
+	for i in count + 1:
+		var x := lerpf(x0, x1, float(i) / float(count))
+		var bent := cracked and (i % 4 == 1)
+		var missing := cracked and (i % 5 == 3)
+		if missing:
+			_gate.draw_line(Vector2(x - 6, feet - 6), Vector2(x + 16, feet - 22), palette["iron"], 3.0)
+			_gate.draw_line(Vector2(x + 4, top + 20), Vector2(x + 18, top + 48), palette["mid"], 2.5)
+			continue
+		_iron_bar(x, top + 8.0, feet - 6.0, palette, bent)
+		if not bent:
+			_spike(Vector2(x, top + 8.0), 13.0 if i % 3 != 0 else 18.0, palette["shine"], palette["ink"])
+	_draw_corner_post(x0 if x0 < x1 else x1, feet, palette)
+	if cracked:
+		_gate.draw_line(Vector2(x0 + 18, top + 22), Vector2(x0 + 70, top + 46), palette["shine"], 2.0)
+		_gate.draw_line(Vector2(x1 - 80, feet - 40), Vector2(x1 - 28, feet - 18), palette["ink"], 3.0)
+
+
+func _draw_corner_post(x: float, feet: float, palette: Dictionary) -> void:
+	var top := feet - DefenseLayout.FENCE_HEIGHT - 10.0
+	_gate.draw_rect(Rect2(x - 7, top, 14, feet - top), palette["ink"])
+	_gate.draw_rect(Rect2(x - 5, top + 2, 10, feet - top - 4), palette["stone"])
+	_gate.draw_rect(Rect2(x - 5, top + 2, 3, feet - top - 4), palette["stone_hi"])
+	_spike(Vector2(x, top + 2), 14.0, palette["shine"], palette["ink"])
+
+
+func _draw_pillar(x: float, feet: float, palette: Dictionary) -> void:
+	var top := feet - DefenseLayout.GATE_HEIGHT + 8.0
+	_gate.draw_rect(Rect2(x - 11, top, 22, feet - top + 2), palette["ink"])
+	_gate.draw_rect(Rect2(x - 8, top + 8, 16, feet - top - 8), palette["stone"])
+	_gate.draw_rect(Rect2(x - 8, top + 8, 4, feet - top - 8), palette["stone_hi"])
+	_gate.draw_rect(Rect2(x - 10, top, 20, 10), palette["iron"])
+	_gate.draw_rect(Rect2(x - 10, top, 20, 10), palette["ink"], false, 1.5)
+	_spike(Vector2(x, top + 2), 16.0, palette["shine"], palette["ink"])
+
+
+func _draw_gate_standing(left: float, right: float, feet: float, cracked: bool, palette: Dictionary) -> void:
+	_draw_pillar(left, feet, palette)
+	_draw_pillar(right, feet, palette)
+	var crown_y := feet - DefenseLayout.GATE_HEIGHT + 28.0
 	var arch: PackedVector2Array = []
-	for i in 13:
-		arch.append(_arch_point(left, right, top, float(i) / 12.0))
-	_gate.draw_polyline(arch, ink, 10.0, true)
-	_gate.draw_polyline(arch, iron, 5.0, true)
-	for i in 6:
-		var at := _arch_point(left, right, top, float(i + 1) / 7.0)
-		var spike_h := 16.0
-		if cracked and i == 4:
-			spike_h = 6.0
-		_spike(at, spike_h, iron, ink)
-	var rail_y := top + 46.0
-	_gate.draw_line(Vector2(left + 8, rail_y), Vector2(right - 8, rail_y), ink, 8.0)
-	_gate.draw_line(Vector2(left + 8, rail_y), Vector2(right - 8, rail_y), wood, 4.0)
-	_gate.draw_line(Vector2(left + 8, feet - 8), Vector2(right - 8, feet - 8), ink, 8.0)
-	_gate.draw_line(Vector2(left + 8, feet - 8), Vector2(right - 8, feet - 8), wood, 4.0)
-	var bars := 8
+	for i in 15:
+		arch.append(_arch_point(left, right, crown_y, float(i) / 14.0))
+	_gate.draw_polyline(arch, palette["ink"], 8.0, true)
+	_gate.draw_polyline(arch, palette["mid"], 4.0, true)
+	_gate.draw_polyline(arch, palette["shine"], 1.4, true)
+	for i in 7:
+		var at := _arch_point(left, right, crown_y, float(i + 1) / 8.0)
+		var spike_h := 14.0
+		if cracked and i == 5:
+			spike_h = 5.0
+		_spike(at, spike_h, palette["shine"], palette["ink"])
+	var rail_y := feet - 46.0
+	_gate.draw_line(Vector2(left + 12, rail_y), Vector2(right - 12, rail_y), palette["ink"], 6.0)
+	_gate.draw_line(Vector2(left + 12, rail_y), Vector2(right - 12, rail_y), palette["iron"], 3.0)
+	_gate.draw_line(Vector2(left + 12, feet - 10), Vector2(right - 12, feet - 10), palette["ink"], 6.0)
+	_gate.draw_line(Vector2(left + 12, feet - 10), Vector2(right - 12, feet - 10), palette["mid"], 3.0)
+	var mid := (left + right) * 0.5
+	_gate.draw_line(Vector2(mid, crown_y - 4), Vector2(mid, feet - 8), palette["ink"], 5.0)
+	_gate.draw_line(Vector2(mid, crown_y - 4), Vector2(mid, feet - 8), palette["shine"], 1.5)
+	var bars := 10
 	for i in bars:
 		var t := float(i + 1) / float(bars + 1)
-		var x := lerpf(left + 16.0, right - 16.0, t)
-		var crown := _arch_point(left, right, top, t)
-		var missing := cracked and i == 5
-		var bent := cracked and i == 2
-		if missing:
-			_gate.draw_line(Vector2(x - 10, feet - 4), Vector2(x + 18, feet - 16), iron, 5.0)
-			_gate.draw_line(Vector2(x - 8, feet - 4), Vector2(x + 16, feet - 16), ink, 2.0)
+		var x := lerpf(left + 20.0, right - 20.0, t)
+		if absf(x - mid) < 6.0:
 			continue
-		_iron_bar(x, crown.y + 6.0, feet - 10.0, iron, ink, bent)
+		var crown := _arch_point(left, right, crown_y, t)
+		var missing := cracked and (i == 3 or i == 7)
+		var bent := cracked and (i == 1 or i == 5 or i == 8)
+		if missing:
+			_gate.draw_line(Vector2(x - 8, feet - 6), Vector2(x + 16, feet - 18), palette["iron"], 3.0)
+			continue
+		_iron_bar(x, crown.y + 4.0, feet - 8.0, palette, bent)
 		if not bent:
-			_spike(Vector2(x, crown.y + 4.0), 11.0, iron, ink)
+			_spike(Vector2(x, crown.y + 2.0), 10.0, palette["shine"], palette["ink"])
 	if cracked:
-		_gate.draw_line(Vector2(left + 28, rail_y - 2), Vector2(left + 78, rail_y + 16), ink, 4.0)
-		_gate.draw_line(Vector2(right - 90, top + 18), Vector2(right - 48, top + 52), Color("C9A27A"), 3.0)
+		_gate.draw_line(Vector2(left + 36, rail_y - 2), Vector2(left + 88, rail_y + 14), palette["ink"], 3.0)
+		_gate.draw_line(Vector2(right - 96, crown_y + 8), Vector2(right - 52, crown_y + 36), palette["shine"], 2.0)
 
 
-func _draw_gate_broken(left: float, right: float, feet: float, top: float) -> void:
-	var ink := Color("1A120C")
-	var iron := Color("5C5148")
-	var wood := Color("6B4424")
-	_gate.draw_line(Vector2(left + 6, top + 20), Vector2(left + 18, feet), ink, 16.0)
-	_gate.draw_line(Vector2(left + 6, top + 20), Vector2(left + 18, feet), wood, 10.0)
-	_gate.draw_rect(Rect2(right - 8, feet - 16, 22, 16), ink)
-	_gate.draw_rect(Rect2(right - 6, feet - 14, 18, 12), wood)
-	_gate.draw_line(Vector2(left + 24, feet - 6), Vector2(left + 150, feet - 28), ink, 8.0)
-	_gate.draw_line(Vector2(left + 24, feet - 6), Vector2(left + 150, feet - 28), iron, 4.0)
-	_gate.draw_line(Vector2(left + 70, feet - 4), Vector2(left + 130, feet - 36), ink, 6.0)
-	_gate.draw_line(Vector2(left + 90, feet - 8), Vector2(left + 40, feet - 22), wood, 5.0)
-	var hang := Vector2((left + right) * 0.5, top + 24.0)
-	_gate.draw_line(Vector2(left + 16, top + 18), hang, ink, 8.0)
-	_gate.draw_line(hang, Vector2(hang.x + 36, feet - 20), ink, 7.0)
-	_gate.draw_line(Vector2(left + 16, top + 18), hang, iron, 4.0)
-	_gate.draw_line(hang, Vector2(hang.x + 36, feet - 20), iron, 4.0)
-	_gate.draw_line(Vector2(right - 40, feet - 10), Vector2(right - 120, feet - 34), ink, 7.0)
-	_gate.draw_line(Vector2(right - 40, feet - 10), Vector2(right - 120, feet - 34), wood, 4.0)
-	_spike(Vector2(left + 150, feet - 30), 14.0, iron, ink)
+func _draw_fence_broken(feet: float, palette: Dictionary) -> void:
+	var left := DefenseLayout.gate_left(config)
+	var right := DefenseLayout.gate_right(config)
+	_draw_pillar(left, feet, palette)
+	_gate.draw_rect(Rect2(right - 16, feet - 22, 30, 20), palette["ink"])
+	_gate.draw_rect(Rect2(right - 12, feet - 18, 22, 14), palette["stone"])
+	# Leaves hang open off the pillars so the porch steps stay clear.
+	_draw_fallen_leaf(left + 16, feet, 1.0, palette)
+	_draw_fallen_leaf(right - 16, feet, -1.0, palette)
+	_draw_broken_wing(DefenseLayout.fence_left(config), left, feet, palette)
+	_draw_broken_wing(right, DefenseLayout.fence_right(config), feet, palette)
+
+
+func _draw_fallen_leaf(hinge_x: float, feet: float, dir: float, palette: Dictionary) -> void:
+	var hinge := Vector2(hinge_x, feet - 78)
+	var tip := Vector2(hinge_x + dir * 54, feet - 16)
+	_gate.draw_line(hinge, tip, palette["ink"], 7.0)
+	_gate.draw_line(hinge, tip, palette["iron"], 3.5)
+	for i in 4:
+		var t := float(i + 1) / 5.0
+		var at := hinge.lerp(tip, t)
+		_gate.draw_line(at, at + Vector2(dir * 8, 22), palette["ink"], 4.0)
+		_gate.draw_line(at, at + Vector2(dir * 8, 22), palette["mid"], 2.0)
+	_spike(tip + Vector2(0, 4), 10.0, palette["shine"], palette["ink"])
+
+
+func _draw_broken_wing(x0: float, x1: float, feet: float, palette: Dictionary) -> void:
+	var outer := x0 if x0 < x1 else x1
+	var inner := x1 if x0 < x1 else x0
+	_draw_corner_post(outer, feet, palette)
+	# A short standing stub at each end, then a collapsed panel in the gap.
+	_gate.draw_line(Vector2(outer + 8, feet - 54), Vector2(inner - 8, feet - 50), palette["ink"], 4.0)
+	_gate.draw_line(Vector2(outer + 10, feet - 28), Vector2(outer + 46, feet - 26), palette["mid"], 3.0)
+	for i in 3:
+		var x := lerpf(outer + 16, outer + 48, float(i) / 2.0)
+		_gate.draw_line(Vector2(x, feet - 6), Vector2(x, feet - 52), palette["ink"], 4.0)
+		_gate.draw_line(Vector2(x, feet - 6), Vector2(x, feet - 52), palette["iron"], 2.0)
+	var panel_a := Vector2((outer + inner) * 0.5 - 28, feet - 8)
+	var panel_b := Vector2((outer + inner) * 0.5 + 36, feet - 26)
+	_gate.draw_line(panel_a, panel_b, palette["ink"], 6.0)
+	_gate.draw_line(panel_a, panel_b, palette["iron"], 3.0)
+	_gate.draw_line(panel_a + Vector2(8, -2), panel_a + Vector2(18, -24), palette["mid"], 2.5)
+	_gate.draw_line(panel_b + Vector2(-10, 2), panel_b + Vector2(-2, -20), palette["mid"], 2.5)
 
 
 func _draw_bar() -> void:
 	if _stage("gate") < 0 or _stage("gate") == 2:
 		return
-	var left := DefenseLayout.gate_left(config)
-	var right := DefenseLayout.gate_right(config)
-	var top := DefenseLayout.gate_feet_y(config) - DefenseLayout.GATE_HEIGHT - 36.0
+	var left := DefenseLayout.gate_left(config) + 28.0
+	var right := DefenseLayout.gate_right(config) - 28.0
+	# Above the gate arch and the door threshold, clear of the porch rail.
+	var top := config.house_door_y - 34.0
 	var width := right - left
 	var bar := Rect2(left, top, width, 10)
-	_bar.draw_rect(bar, Color(0.08, 0.05, 0.04, 0.9))
+	_bar.draw_rect(bar, Color(0.06, 0.07, 0.09, 0.92))
 	var ratio := clampf(_sim.defense_hp("gate") / maxf(_sim.defense_max("gate"), 1.0), 0.0, 1.0)
 	var fill := bar
 	fill.size.x = width * ratio
@@ -348,6 +510,6 @@ func _draw_bar() -> void:
 	elif ratio <= 0.66:
 		color = Color("E0A03A")
 	_bar.draw_rect(fill, color)
-	_bar.draw_rect(bar, Color("E7D3A1"), false, 1.0)
+	_bar.draw_rect(bar, Color("D5DDE6"), false, 1.0)
 	var font := ThemeDB.fallback_font
 	_bar.draw_string(font, Vector2(left, top - 4), "Gate", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("F6EBD4"))

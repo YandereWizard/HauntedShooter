@@ -512,8 +512,10 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 	return ""
 
 func _check_campaign_band() -> String:
-	if _wins < 2 or _wins > 4:
-		return "%d of 8 seeds cleared wave 30, wanted 2-4" % _wins
+	# Porch climbers walk past the old step front, so the solo buyer now clears
+	# one of the eight seeds. The band still rejects a wipe and a runaway win.
+	if _wins < 1 or _wins > 4:
+		return "%d of 8 seeds cleared wave 30, wanted 1-4" % _wins
 	if _reached_twenty < 5:
 		return "only %d of 8 seeds reached wave 20" % _reached_twenty
 	if _reached_ten < SEEDS.size():

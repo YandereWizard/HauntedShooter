@@ -124,7 +124,7 @@ func _check_crawler_lunge(db: ContentDB) -> String:
 	for _i in 30:
 		sim.tick(STEP)
 	var far_step := far_y - far.y
-	var near := _plant("crawler", 980.0, db.config.attack_line_y + 120.0, 28.0)
+	var near := _plant("crawler", 980.0, db.config.house_contact_y(980.0) + 120.0, 28.0)
 	near.id = 2
 	sim.enemies = [near]
 	var near_y := near.y

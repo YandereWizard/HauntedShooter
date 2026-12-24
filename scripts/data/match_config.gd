@@ -18,6 +18,8 @@ class_name MatchConfig
 @export var walk_x_max: float = 1354.0
 ## Feet y at the front of the porch steps (the part of the house closest to the camera).
 @export var attack_line_y: float = 514.0
+## Feet y at the front-door threshold, at the top of the porch steps.
+@export var house_door_y: float = 456.0
 ## Feet y on the grass just beside the steps, before the hill crest rises.
 @export var house_shoulder_y: float = 502.0
 ## Feet y on the grass at the outer corners of the front wall.
@@ -67,15 +69,29 @@ func depth_scale(y: float) -> float:
 func walk_center() -> float:
 	return (walk_x_min + walk_x_max) * 0.5
 
+## House damage overlay stage from remaining HP.
+## >75% -> 0, >50% -> 1, >25% -> 2, otherwise 3.
+static func house_damage_stage(hp: float, max_hp: float) -> int:
+	var ratio := hp / maxf(max_hp, 1.0)
+	if ratio > 0.75:
+		return 0
+	if ratio > 0.50:
+		return 1
+	if ratio > 0.25:
+		return 2
+	return 3
+
+
 ## Where feet should plant for an attacker whose slot is at [param x].
-## In front of the steps that is [member attack_line_y]. Toward the corners it
-## eases back to [member house_wall_y] so they meet the foundation instead of
-## stopping on open grass.
+## Inside the porch-step span that is [member house_door_y], so they climb to
+## the door. Toward the corners it eases from [member attack_line_y] back to
+## [member house_wall_y] so they meet the foundation instead of stopping on
+## open grass. The gate, while it stands, still holds them at the step front.
 func house_contact_y(x: float) -> float:
 	if house_steps_x_max <= house_steps_x_min:
-		return attack_line_y
+		return house_door_y
 	if x >= house_steps_x_min and x <= house_steps_x_max:
-		return attack_line_y
+		return house_door_y
 	var edge := house_steps_x_min if x < house_steps_x_min else house_steps_x_max
 	var dist := absf(x - edge)
 	# The grass beside the steps is only a little higher than the step front.

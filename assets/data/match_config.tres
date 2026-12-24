@@ -13,6 +13,7 @@ player_feet_y = 136.0
 walk_x_min = 846.0
 walk_x_max = 1354.0
 attack_line_y = 514.0
+house_door_y = 456.0
 house_shoulder_y = 502.0
 house_wall_y = 496.0
 house_front_x_min = 734.0
