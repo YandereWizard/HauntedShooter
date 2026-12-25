@@ -443,8 +443,8 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		for enemy in sim.enemies:
 			if enemy.hp > 0.0:
 				alive += 1
-		# Coffin bursts release three skeletons on the spot, so a death can
-		# step past the spawn cap. The dedicated cap test still guards the spawner.
+		# A coffin that spills at the gate can step past the spawn cap.
+		# The dedicated cap test still guards the spawner.
 		if alive > peak_live:
 			peak_live = alive
 		if sim.wave_index == 5 and sim.phase == GameSimulation.Phase.PREP and wave5_hp < 0.0:
