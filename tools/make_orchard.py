@@ -20,13 +20,26 @@ INK = (16, 12, 18, 255)
 PLASTER = (214, 186, 142, 255)
 PLASTER_MID = (176, 142, 104, 255)
 PLASTER_DARK = (122, 90, 64, 255)
+PLASTER_LIT = (232, 206, 162, 255)
+PLASTER_SHADE = (156, 118, 82, 255)
+CLAP = (198, 164, 118, 255)
+CLAP_LIT = (224, 192, 146, 255)
+CLAP_SHADE = (148, 112, 76, 255)
 TIMBER = (92, 52, 34, 255)
 TIMBER_DARK = (52, 28, 20, 255)
 TIMBER_HI = (148, 92, 58, 255)
+TIMBER_RIM = (186, 128, 78, 255)
 ROOF = (92, 36, 58, 255)
 ROOF_HI = (148, 62, 86, 255)
 ROOF_DARK = (58, 22, 38, 255)
+ROOF_LIT = (168, 74, 98, 255)
 MOON_RIM = (236, 214, 168, 255)
+STONE_HI = (156, 144, 126, 255)
+LEAF_LIT = (128, 158, 78, 255)
+LEAF_MID = (78, 118, 58, 255)
+BARK = (78, 46, 30, 255)
+BARK_HI = (122, 76, 46, 255)
+BARK_DARK = (42, 24, 16, 255)
 AMBER = (246, 176, 64, 255)
 AMBER_DEEP = (206, 112, 36, 255)
 ROSE = (214, 78, 96, 255)
@@ -65,16 +78,115 @@ def draw_poly(draw: ImageDraw.ImageDraw, pts, fill, outline=INK, width=5):
         draw.line(closed, fill=outline, width=width, joint="curve")
 
 
-def timber_frame(draw, box, step=36):
+def clapboard(draw, box, lit_left=True):
     x0, y0, x1, y1 = box
-    y = y0 + step
-    while y < y1 - 6:
-        draw.line([(x0 + 4, y), (x1 - 4, y)], fill=TIMBER, width=4)
-        y += step
-    x = x0 + step
-    while x < x1 - 6:
-        draw.line([(x, y0 + 4), (x, y1 - 4)], fill=TIMBER_DARK, width=3)
-        x += step
+    y = y0
+    row = 0
+    while y < y1:
+        h = 11 if row % 3 else 12
+        shade = CLAP_LIT if (lit_left and row % 2 == 0) else (CLAP if row % 2 == 0 else CLAP_SHADE)
+        draw.rectangle([x0, y, x1, min(y + h, y1)], fill=shade)
+        draw.line([(x0, min(y + h, y1)), (x1, min(y + h, y1))], fill=TIMBER_DARK, width=1)
+        # Weather nicks so the siding does not read as a flat wash.
+        if row % 4 == 1:
+            nx = x0 + 18 + (row * 17) % max(12, x1 - x0 - 36)
+            draw.line([(nx, y + 3), (nx + 16, y + 4)], fill=PLASTER_SHADE, width=2)
+        y += h
+        row += 1
+    # Warm moon wash on the left face, cooler shade on the right.
+    wash = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    wdraw = ImageDraw.Draw(wash)
+    if lit_left:
+        wdraw.rectangle([x0, y0, x0 + 28, y1], fill=(255, 220, 160, 28))
+        wdraw.rectangle([x1 - 26, y0, x1, y1], fill=(40, 22, 16, 36))
+    return wash
+
+
+def timber_posts(draw, xs, y0, y1, width=14):
+    for x in xs:
+        draw.rectangle([x, y0, x + width, y1], fill=TIMBER, outline=INK, width=3)
+        draw.line([(x + 4, y0 + 6), (x + 4, y1 - 6)], fill=TIMBER_RIM, width=2)
+        draw.line([(x + width - 3, y0 + 6), (x + width - 3, y1 - 6)], fill=TIMBER_DARK, width=2)
+
+
+def timber_band(draw, box):
+    draw.rectangle(box, fill=TIMBER, outline=INK, width=3)
+    x0, y0, x1, y1 = box
+    draw.line([(x0 + 4, y0 + 4), (x1 - 4, y0 + 4)], fill=TIMBER_HI, width=2)
+
+
+def brace(draw, a, b):
+    draw.line([a, b], fill=INK, width=7)
+    draw.line([a, b], fill=TIMBER_HI, width=3)
+
+
+def _rake_x(peak, eave, y):
+    px, py = peak
+    ex, ey = eave
+    if ey == py:
+        return float(ex)
+    t = (y - py) / float(ey - py)
+    return px + (ex - px) * t
+
+
+def shingle_gable(im, draw, peak, left, right, eave_y):
+    # Paint shingles on a mask clipped to the gable so arcs cannot float into the sky.
+    px, py = peak
+    lx, ly = left
+    rx, ry = right
+    body = [left, peak, right, (rx, eave_y), (lx, eave_y)]
+    draw.polygon(body, fill=ROOF)
+
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    y = py + 18
+    row = 0
+    while y < eave_y - 6:
+        x_left = _rake_x(peak, left, y) + 10
+        x_right = _rake_x(peak, right, y) - 10
+        x_left = max(x_left, min(lx, rx) + 8)
+        x_right = min(x_right, max(lx, rx) - 8)
+        if x_right - x_left > 16:
+            color = ROOF_LIT if row % 2 == 0 else ROOF_HI
+            odraw.line([(x_left, y), (x_right, y)], fill=color, width=3)
+            step = 22
+            x = x_left + (10 if row % 2 else 0)
+            while x < x_right - 10:
+                odraw.arc([x, y - 6, x + 14, y + 6], 200, 340, fill=ROOF_DARK, width=2)
+                x += step
+        y += 12
+        row += 1
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).polygon(body, fill=255)
+    clipped = Image.new("L", (W, H), 0)
+    clipped.paste(overlay.split()[-1], mask=mask)
+    overlay.putalpha(clipped)
+    im.alpha_composite(overlay)
+
+    draw.line([left, peak], fill=INK, width=5)
+    draw.line([peak, right], fill=INK, width=5)
+    draw.line([left, (lx, eave_y)], fill=INK, width=4)
+    draw.line([right, (rx, eave_y)], fill=INK, width=4)
+    draw.line([(lx, eave_y), (rx, eave_y)], fill=INK, width=5)
+    # Moon rim stays on the left rake only.
+    draw.line([(lx + 6, ly - 4), (px - 4, py + 6)], fill=MOON_RIM, width=4)
+
+
+def stone_foundation(draw, box):
+    x0, y0, x1, y1 = box
+    draw.rectangle(box, fill=STONE, outline=INK, width=4)
+    y = y0 + 16
+    row = 0
+    while y < y1 - 4:
+        draw.line([(x0 + 3, y), (x1 - 3, y)], fill=STONE_DARK, width=2)
+        offset = 0 if row % 2 == 0 else 22
+        x = x0 + offset
+        while x < x1:
+            draw.line([(x, y - 16), (x, y)], fill=STONE_DARK, width=2)
+            x += 44
+        y += 16
+        row += 1
+    draw.line([(x0 + 4, y0 + 4), (x1 - 4, y0 + 4)], fill=STONE_HI, width=2)
 
 
 def gothic_arch(draw, rect, fill, outline=INK, width=4):
@@ -118,80 +230,113 @@ def orchard_window(draw, rect, warm=True, flicker=0.0):
 
 
 def paint_wheel(draw, cx, cy, radius):
-    draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=WHEEL, outline=INK, width=5)
+    # Outer rim with a warm moon lip so the wheel reads against the night yard.
+    draw.ellipse([cx - radius - 6, cy - radius - 6, cx + radius + 6, cy + radius + 6], fill=INK)
+    draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=WHEEL, outline=INK, width=6)
+    draw.arc([cx - radius + 2, cy - radius + 2, cx + radius - 2, cy + radius - 2], 190, 350, fill=MOON_RIM, width=6)
+    draw.arc([cx - radius + 8, cy - radius + 8, cx + radius - 8, cy + radius - 8], 200, 340, fill=TIMBER_RIM, width=4)
     draw.ellipse(
-        [cx - radius + 16, cy - radius + 16, cx + radius - 16, cy + radius - 16],
+        [cx - radius + 20, cy - radius + 20, cx + radius - 20, cy + radius - 20],
         fill=TIMBER_DARK,
         outline=INK,
         width=3,
     )
-    for i in range(8):
-        ang = math.radians(i * 45)
-        x2 = cx + math.cos(ang) * (radius - 8)
-        y2 = cy + math.sin(ang) * (radius - 8)
-        draw.line([(cx, cy), (x2, y2)], fill=WHEEL_HI, width=5)
-        draw.line([(cx, cy), (x2, y2)], fill=INK, width=2)
-    draw.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], fill=TIMBER_HI, outline=INK, width=3)
-    # Paddle buckets
-    for i in range(8):
-        ang = math.radians(i * 45 + 18)
-        px = cx + math.cos(ang) * (radius - 4)
-        py = cy + math.sin(ang) * (radius - 4)
-        draw.rectangle([px - 8, py - 6, px + 8, py + 6], fill=WHEEL_HI, outline=INK, width=2)
+    for i in range(10):
+        ang = math.radians(i * 36 - 8)
+        x2 = cx + math.cos(ang) * (radius - 12)
+        y2 = cy + math.sin(ang) * (radius - 12)
+        draw.line([(cx, cy), (x2, y2)], fill=INK, width=10)
+        draw.line([(cx, cy), (x2, y2)], fill=TIMBER_HI, width=5)
+        draw.line([(cx - 2, cy - 2), (x2 - 2, y2 - 2)], fill=MOON_RIM, width=2)
+    draw.ellipse([cx - 18, cy - 18, cx + 18, cy + 18], fill=TIMBER, outline=INK, width=4)
+    draw.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=TIMBER_RIM, outline=INK, width=2)
+    for i in range(10):
+        ang = math.radians(i * 36 + 10)
+        px = cx + math.cos(ang) * (radius - 2)
+        py = cy + math.sin(ang) * (radius - 2)
+        draw.polygon(
+            [(px - 9, py - 5), (px + 9, py - 5), (px + 7, py + 8), (px - 7, py + 8)],
+            fill=WHEEL_HI,
+            outline=INK,
+        )
+        draw.line([(px - 5, py - 2), (px + 5, py - 2)], fill=TIMBER_RIM, width=2)
 
 
 def paint_mill() -> Image.Image:
     im = new_canvas()
     draw = ImageDraw.Draw(im)
+    washes = []
 
     draw.ellipse([210, 900, 790, 958], fill=(18, 12, 10, 90))
 
     # Left mill tower with the waterwheel landmark.
-    draw_poly(draw, [(28, 268), (188, 248), (198, 930), (22, 930)], PLASTER_MID)
-    timber_frame(draw, (36, 268, 190, 920), 34)
-    draw_poly(draw, [(18, 268), (108, 92), (198, 258)], ROOF)
+    draw_poly(draw, [(28, 268), (188, 248), (198, 868), (22, 868)], PLASTER_MID)
+    washes.append(clapboard(draw, (36, 268, 190, 868), True))
+    timber_posts(draw, [30, 176], 258, 868, 16)
+    timber_band(draw, (28, 318, 192, 338))
+    timber_band(draw, (28, 848, 198, 872))
+    stone_foundation(draw, (22, 868, 200, 932))
+    shingle_gable(im, draw, (108, 92), (18, 268), (198, 258), 268)
+    draw = ImageDraw.Draw(im)
     draw.line([(108, 92), (108, 48)], fill=INK, width=5)
     draw.polygon([(108, 28), (96, 54), (120, 54)], fill=FRUIT, outline=INK)
-    # Wheel sits in front of the tower so the silhouette reads at a glance.
-    paint_wheel(draw, 108, 620, 92)
-    draw.rectangle([96, 700, 120, 900], fill=TIMBER, outline=INK, width=3)
+    draw.rectangle([94, 708, 122, 868], fill=TIMBER, outline=INK, width=3)
+    draw.line([(100, 716), (100, 860)], fill=TIMBER_RIM, width=2)
 
     # Right cider-press wing.
-    draw_poly(draw, [(786, 338), (952, 368), (958, 930), (778, 930)], PLASTER_DARK)
-    timber_frame(draw, (792, 378, 948, 920), 32)
-    draw_poly(draw, [(770, 348), (868, 214), (962, 368), (940, 382), (868, 246), (790, 382)], ROOF_DARK)
+    draw_poly(draw, [(786, 338), (952, 368), (958, 868), (778, 868)], PLASTER_DARK)
+    washes.append(clapboard(draw, (792, 378, 948, 868), False))
+    timber_posts(draw, [786, 936], 348, 868, 14)
+    stone_foundation(draw, (776, 868, 960, 932))
+    shingle_gable(im, draw, (868, 214), (770, 348), (962, 368), 368)
+    draw = ImageDraw.Draw(im)
 
-    # Main mill house.
-    draw_poly(draw, [(168, 308), (812, 308), (830, 932), (150, 932)], PLASTER)
-    timber_frame(draw, (176, 328, 808, 920), 38)
+    # Main mill house: clapboard field, corner posts, mid posts, braces.
+    draw_poly(draw, [(168, 308), (812, 308), (830, 868), (150, 868)], PLASTER)
+    washes.append(clapboard(draw, (176, 328, 808, 868), True))
+    timber_posts(draw, [156, 348, 500, 640, 800], 318, 868, 16)
+    timber_band(draw, (160, 318, 820, 342))
+    timber_band(draw, (154, 560, 826, 582))
+    timber_band(draw, (150, 848, 830, 872))
+    brace(draw, (176, 342), (348, 430))
+    brace(draw, (348, 342), (176, 430))
+    brace(draw, (656, 342), (800, 430))
+    brace(draw, (800, 342), (656, 430))
+    stone_foundation(draw, (146, 868, 834, 934))
 
-    # Gable roof with comic tile bands.
-    draw_poly(draw, [(148, 320), (490, 108), (832, 320), (802, 340), (490, 148), (178, 340)], ROOF)
-    for i, y in enumerate(range(160, 318, 18)):
-        inset = 18 + i * 16
-        draw.line([(180 + inset, y), (800 - inset, y)], fill=ROOF_HI, width=2)
-    draw.line([(490, 108), (490, 148)], fill=ROOF_HI, width=4)
-    draw.line([(154, 316), (488, 112)], fill=MOON_RIM, width=4)
-    draw.polygon([(478, 98), (490, 68), (502, 98)], fill=FRUIT, outline=INK)
+    # Gable roof with clipped shingles and a clean eave above the loft.
+    shingle_gable(im, draw, (490, 108), (148, 320), (832, 320), 328)
+    draw = ImageDraw.Draw(im)
+    draw.polygon([(478, 110), (490, 78), (502, 110)], fill=FRUIT, outline=INK)
+    draw.polygon([(156, 328), (824, 328), (812, 352), (168, 352)], fill=(28, 16, 18, 160))
+    draw.rectangle([160, 328, 820, 348], fill=TIMBER_HI, outline=INK, width=4)
+    draw.line([(166, 332), (814, 332)], fill=TIMBER_RIM, width=2)
 
-    # Harvest wreath in the gable.
+    # Harvest wreath in the gable, kept above the eave.
     draw.ellipse([448, 188, 532, 272], fill=TIMBER_DARK, outline=INK, width=5)
-    draw.ellipse([460, 200, 520, 260], fill=LEAF, outline=INK, width=3)
+    draw.ellipse([460, 200, 520, 260], fill=LEAF_MID, outline=INK, width=3)
     draw.ellipse([478, 218, 502, 242], fill=FRUIT, outline=INK, width=2)
     for ang in range(0, 360, 45):
         rad = math.radians(ang)
         draw.ellipse(
             [
-                490 + math.cos(rad) * 26 - 6,
-                230 + math.sin(rad) * 26 - 6,
-                490 + math.cos(rad) * 26 + 6,
-                230 + math.sin(rad) * 26 + 6,
+                490 + math.cos(rad) * 26 - 7,
+                230 + math.sin(rad) * 26 - 7,
+                490 + math.cos(rad) * 26 + 7,
+                230 + math.sin(rad) * 26 + 7,
             ],
             fill=LEAF_DARK,
             outline=INK,
         )
-
-    draw.rectangle([160, 292, 820, 318], fill=TIMBER_HI, outline=INK, width=4)
+        draw.ellipse(
+            [
+                490 + math.cos(rad) * 26 - 3,
+                230 + math.sin(rad) * 26 - 4,
+                490 + math.cos(rad) * 26 + 2,
+                230 + math.sin(rad) * 26 + 1,
+            ],
+            fill=LEAF_LIT,
+        )
 
     glows = []
     for i, rect in enumerate(WINDOWS):
@@ -201,32 +346,50 @@ def paint_mill() -> Image.Image:
     dx, dy, dw, dh = DOOR
     draw.rectangle([dx + 16, dy + 70, dx + dw - 16, dy + dh - 8], fill=TIMBER, outline=INK, width=4)
     draw.line([(dx + dw // 2, dy + 74), (dx + dw // 2, dy + dh - 12)], fill=TIMBER_DARK, width=4)
+    for plank_y in range(dy + 86, dy + dh - 20, 22):
+        draw.line([(dx + 20, plank_y), (dx + dw - 20, plank_y)], fill=TIMBER_HI, width=2)
     draw.ellipse([dx + dw // 2 + 18, dy + 150, dx + dw // 2 + 32, dy + 164], fill=LANTERN, outline=INK, width=2)
     draw.pieslice([dx + 18, dy + 10, dx + dw - 18, dy + 78], 180, 360, fill=AMBER, outline=INK)
 
     for i, step in enumerate([(400, 900, 580, 932), (384, 918, 596, 948), (368, 936, 612, 962)]):
         draw.rectangle(step, fill=STONE if i % 2 == 0 else STONE_DARK, outline=INK, width=3)
+        draw.line([(step[0] + 6, step[1] + 4), (step[2] - 6, step[1] + 4)], fill=STONE_HI, width=2)
 
     for lx in (392, 572):
         draw.rectangle([lx, 760, lx + 10, 900], fill=TIMBER_DARK, outline=INK, width=3)
         draw.polygon([(lx - 10, 760), (lx + 20, 760), (lx + 16, 732), (lx - 6, 732)], fill=INK)
         draw.rectangle([lx - 6, 736, lx + 16, 762], fill=LANTERN, outline=INK, width=3)
 
-    # Cider barrels flanking the steps, kept off the door climb lane.
     for bx, by in ((318, 868), (640, 868)):
         draw.ellipse([bx, by, bx + 54, by + 22], fill=TIMBER_HI, outline=INK, width=3)
         draw.rectangle([bx, by + 10, bx + 54, by + 58], fill=TIMBER, outline=INK, width=3)
         draw.ellipse([bx, by + 46, bx + 54, by + 68], fill=TIMBER_DARK, outline=INK, width=3)
-        draw.arc([bx + 4, by + 18, bx + 50, by + 50], 20, 160, fill=TIMBER_HI, width=3)
+        draw.arc([bx + 4, by + 18, bx + 50, by + 50], 20, 160, fill=TIMBER_RIM, width=3)
 
-    draw_poly(draw, [(150, 528), (196, 508), (196, 930), (142, 930)], TIMBER)
-    draw_poly(draw, [(784, 508), (830, 528), (838, 930), (784, 930)], TIMBER)
+    # Keep the left buttress on the mill corner so it does not cover the wheel.
+    draw_poly(draw, [(188, 528), (228, 512), (228, 868), (184, 868)], TIMBER)
+    draw_poly(draw, [(784, 508), (830, 528), (838, 868), (784, 868)], TIMBER)
+    draw.line([(196, 530), (196, 860)], fill=TIMBER_RIM, width=2)
+    draw.line([(822, 530), (822, 860)], fill=TIMBER_DARK, width=2)
 
-    draw.polygon([(228, 648), (246, 632), (258, 658), (236, 666)], fill=PLASTER_DARK)
-    draw.polygon([(704, 548), (726, 534), (734, 560)], fill=PLASTER_MID)
+    draw.line([(36, 274), (44, 860)], fill=MOON_RIM, width=3)
 
-    draw.line([(36, 274), (44, 920)], fill=MOON_RIM, width=3)
-
+    for wash in washes:
+        im = Image.alpha_composite(im, wash)
+    draw = ImageDraw.Draw(im)
+    # Wheel sits in front of the tower; windows are redrawn so boards stay aligned.
+    # Keep the full rim on the mill texture so the left spokes are not clipped.
+    paint_wheel(draw, 118, 630, 98)
+    for i, rect in enumerate(WINDOWS):
+        orchard_window(draw, rect, warm=(i % 2 == 0))
+    gothic_arch(draw, DOOR, TIMBER_DARK, INK, 6)
+    dx, dy, dw, dh = DOOR
+    draw.rectangle([dx + 16, dy + 70, dx + dw - 16, dy + dh - 8], fill=TIMBER, outline=INK, width=4)
+    draw.line([(dx + dw // 2, dy + 74), (dx + dw // 2, dy + dh - 12)], fill=TIMBER_DARK, width=4)
+    for plank_y in range(dy + 86, dy + dh - 20, 22):
+        draw.line([(dx + 20, plank_y), (dx + dw - 20, plank_y)], fill=TIMBER_HI, width=2)
+    draw.ellipse([dx + dw // 2 + 18, dy + 150, dx + dw // 2 + 32, dy + 164], fill=LANTERN, outline=INK, width=2)
+    draw.pieslice([dx + 18, dy + 10, dx + dw - 18, dy + 78], 180, 360, fill=AMBER, outline=INK)
     for glow in glows:
         im = Image.alpha_composite(im, glow)
     return im
@@ -317,57 +480,104 @@ def paint_damage(kind: str, stage: int) -> Image.Image:
     return im
 
 
+def bark_trunk(draw, x0, x1, y0, y1, flare=46):
+    mid = (x0 + x1) // 2
+    draw.polygon([(x0, y0), (x1, y0), (x1 + 18, y1), (x0 - 18, y1)], fill=BARK, outline=INK)
+    draw.line([(mid - 4, y0 + 12), (mid - 10, y1 - 16)], fill=BARK_HI, width=4)
+    draw.line([(mid + 8, y0 + 18), (mid + 12, y1 - 20)], fill=BARK_DARK, width=3)
+    for i, y in enumerate(range(y0 + 28, y1 - 24, 26)):
+        wobble = 6 if i % 2 == 0 else -5
+        draw.arc([x0 - 4, y, x1 + 6, y + 18], 200, 340, fill=BARK_DARK, width=2)
+        draw.line([(mid + wobble, y + 4), (mid + wobble + 10, y + 10)], fill=BARK_HI, width=2)
+    draw.polygon([(x0 - 18, y1 - 28), (x0 - flare, y1 + 8), (mid - 8, y1 - 4)], fill=BARK_DARK, outline=INK)
+    draw.polygon([(x1 + 18, y1 - 28), (x1 + flare, y1 + 8), (mid + 8, y1 - 4)], fill=BARK_DARK, outline=INK)
+    draw.polygon([(x0 - 10, y1 - 18), (x0 - flare + 16, y1 + 2), (mid - 16, y1 - 2)], fill=BARK, outline=INK)
+
+
+def leaf_cluster(draw, cx, cy, rx, ry, fill, hi=None):
+    draw.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=fill, outline=INK, width=3)
+    if hi is not None:
+        draw.ellipse([cx - rx + 10, cy - ry + 8, cx + rx - 16, cy + 4], fill=hi)
+    # A few pointed comic leaves on the rim so the mass is not a plain oval.
+    for ang, scale in ((-40, 0.72), (20, 0.8), (80, 0.66), (150, 0.7), (210, 0.62)):
+        rad = math.radians(ang)
+        lx = cx + math.cos(rad) * rx * scale
+        ly = cy + math.sin(rad) * ry * scale
+        draw.polygon(
+            [(lx, ly - 10), (lx + 9, ly + 2), (lx, ly + 11), (lx - 8, ly + 1)],
+            fill=hi or fill,
+            outline=INK,
+        )
+
+
 def paint_weeping_tree() -> Image.Image:
     im = Image.new("RGBA", (541, 802), (0, 0, 0, 0))
     draw = ImageDraw.Draw(im)
-    # Trunk sits in the same lower band the planter expects.
-    draw.polygon([(248, 430), (292, 430), (318, 790), (222, 790)], fill=TIMBER, outline=INK)
-    draw.line([(268, 450), (262, 770)], fill=TIMBER_HI, width=4)
-    # Root flare
-    draw.polygon([(222, 760), (168, 798), (248, 790)], fill=TIMBER_DARK, outline=INK)
-    draw.polygon([(318, 760), (372, 798), (292, 790)], fill=TIMBER_DARK, outline=INK)
-    # Weeping canopy: hanging comic strands, readable against the plum sky.
-    canopy = [
-        (270, 86, 210),
-        (168, 150, 150),
-        (372, 156, 148),
-        (120, 250, 120),
-        (420, 248, 118),
-        (210, 210, 130),
-        (330, 214, 128),
+    bark_trunk(draw, 248, 292, 430, 790, 52)
+    # Layered canopy masses, dark behind and lit in front.
+    clusters = [
+        (270, 92, 168, 78, LEAF_DARK, LEAF_MID),
+        (168, 148, 118, 70, LEAF_DARK, LEAF),
+        (374, 154, 116, 68, LEAF_DARK, LEAF_MID),
+        (118, 236, 92, 62, LEAF_MID, LEAF_LIT),
+        (424, 232, 90, 60, LEAF, LEAF_LIT),
+        (214, 198, 104, 64, LEAF_MID, LEAF_LIT),
+        (332, 206, 102, 62, LEAF, LEAF_LIT),
+        (270, 168, 90, 54, LEAF_LIT, None),
     ]
-    for cx, cy, r in canopy:
-        draw.ellipse([cx - r, cy - r * 0.72, cx + r, cy + r * 0.72], fill=LEAF_DARK, outline=INK, width=4)
-        draw.ellipse(
-            [cx - r + 18, cy - r * 0.72 + 12, cx + r - 22, cy + r * 0.42],
-            fill=LEAF,
-        )
-    rng_x = [86, 118, 150, 184, 220, 256, 292, 328, 364, 400, 436, 468]
-    for i, x in enumerate(rng_x):
-        top = 168 + (i % 3) * 18
-        length = 210 + (i % 4) * 28
-        sway = 10 if i % 2 == 0 else -12
-        draw.line([(x, top), (x + sway, top + length)], fill=LEAF_DARK, width=5)
-        draw.line([(x + 2, top), (x + sway + 2, top + length)], fill=LEAF, width=2)
+    for cx, cy, rx, ry, fill, hi in clusters:
+        leaf_cluster(draw, cx, cy, rx, ry, fill, hi)
+    # Willow vines with leaf ticks and hanging fruit.
+    vine_x = [78, 108, 138, 168, 198, 228, 258, 288, 318, 348, 378, 408, 438, 468]
+    for i, x in enumerate(vine_x):
+        top = 156 + (i % 4) * 14
+        length = 230 + (i % 5) * 22
+        sway = 14 if i % 2 == 0 else -16
+        draw.line([(x, top), (x + sway, top + length)], fill=INK, width=5)
+        draw.line([(x + 1, top), (x + sway + 1, top + length)], fill=LEAF_MID, width=2)
+        for step in range(4):
+            ly = top + 36 + step * 42
+            lx = x + int(sway * (ly - top) / max(1, length))
+            side = 11 if step % 2 == 0 else -11
+            draw.polygon(
+                [(lx, ly), (lx + side, ly + 8), (lx + side // 2, ly + 16), (lx - 2, ly + 8)],
+                fill=LEAF_LIT if step % 2 == 0 else LEAF,
+                outline=INK,
+            )
         if i % 2 == 0:
-            fy = top + length - 8
-            draw.ellipse([x + sway - 7, fy, x + sway + 7, fy + 14], fill=FRUIT, outline=INK, width=2)
+            fy = top + length - 6
+            fx = x + sway
+            draw.ellipse([fx - 8, fy, fx + 8, fy + 16], fill=FRUIT, outline=INK, width=2)
+            draw.ellipse([fx - 3, fy + 3, fx + 2, fy + 8], fill=WARM)
     return im
 
 
 def paint_fruit_tree() -> Image.Image:
     im = Image.new("RGBA", (466, 802), (0, 0, 0, 0))
     draw = ImageDraw.Draw(im)
-    draw.polygon([(214, 470), (252, 470), (270, 790), (196, 790)], fill=TIMBER, outline=INK)
-    draw.polygon([(196, 762), (150, 798), (230, 790)], fill=TIMBER_DARK, outline=INK)
-    draw.polygon([(270, 762), (316, 798), (236, 790)], fill=TIMBER_DARK, outline=INK)
-    blobs = [(233, 210, 150), (150, 280, 110), (316, 276, 112), (233, 320, 128)]
-    for cx, cy, r in blobs:
-        draw.ellipse([cx - r, cy - r, cx + r, cy + int(r * 0.86)], fill=LEAF_DARK, outline=INK, width=4)
-        draw.ellipse([cx - r + 16, cy - r + 14, cx + r - 18, cy + int(r * 0.5)], fill=LEAF)
-    for fx, fy in ((168, 250), (214, 188), (268, 206), (312, 258), (196, 312), (270, 330), (240, 268)):
+    bark_trunk(draw, 214, 252, 468, 790, 44)
+    # Forked limbs into the crown.
+    draw.line([(233, 500), (168, 360)], fill=INK, width=8)
+    draw.line([(233, 500), (168, 360)], fill=BARK, width=4)
+    draw.line([(233, 492), (308, 352)], fill=INK, width=8)
+    draw.line([(233, 492), (308, 352)], fill=BARK_HI, width=4)
+    clusters = [
+        (233, 196, 128, 96, LEAF_DARK, LEAF_MID),
+        (148, 268, 96, 78, LEAF_DARK, LEAF),
+        (318, 262, 98, 80, LEAF_MID, LEAF_LIT),
+        (233, 292, 110, 82, LEAF, LEAF_LIT),
+        (188, 214, 70, 54, LEAF_MID, LEAF_LIT),
+        (286, 208, 68, 52, LEAF, LEAF_LIT),
+    ]
+    for cx, cy, rx, ry, fill, hi in clusters:
+        leaf_cluster(draw, cx, cy, rx, ry, fill, hi)
+    for fx, fy in (
+        (156, 246), (198, 176), (248, 188), (302, 236), (176, 304),
+        (268, 318), (228, 248), (214, 286), (292, 286), (168, 278),
+    ):
         draw.ellipse([fx, fy, fx + 16, fy + 16], fill=FRUIT, outline=INK, width=2)
         draw.ellipse([fx + 4, fy + 3, fx + 9, fy + 8], fill=WARM)
+        draw.line([(fx + 8, fy), (fx + 10, fy - 7)], fill=BARK_DARK, width=2)
     return im
 
 
@@ -396,27 +606,34 @@ def paint_prop(kind: int) -> Image.Image:
 
 
 def paint_gallery() -> Image.Image:
+    # Keep the walk deck in the upper band so the loft sits on the eave
+    # and stops above the mill's upper windows.
     im = Image.new("RGBA", (1128, 168), (0, 0, 0, 0))
     draw = ImageDraw.Draw(im)
-    draw.rectangle([8, 48, 1120, 150], fill=TIMBER, outline=INK, width=5)
-    for x in range(24, 1100, 42):
-        draw.rectangle([x, 56, x + 28, 142], fill=TIMBER_HI if (x // 42) % 2 == 0 else TIMBER, outline=INK, width=2)
-    draw.rectangle([8, 40, 1120, 62], fill=TIMBER_HI, outline=INK, width=4)
+    draw.rectangle([8, 36, 1120, 108], fill=TIMBER, outline=INK, width=5)
+    for x in range(20, 1104, 36):
+        shade = TIMBER_HI if (x // 36) % 2 == 0 else TIMBER
+        draw.rectangle([x, 42, x + 30, 102], fill=shade, outline=INK, width=2)
+        draw.line([(x + 4, 48), (x + 26, 48)], fill=TIMBER_RIM, width=2)
+    draw.rectangle([8, 28, 1120, 48], fill=TIMBER_HI, outline=INK, width=4)
+    draw.rectangle([8, 100, 1120, 114], fill=TIMBER_DARK, outline=INK, width=3)
     for x in range(28, 1100, 46):
-        draw.rectangle([x, 18, x + 18, 48], fill=TIMBER, outline=INK, width=3)
-        draw.ellipse([x + 2, 8, x + 16, 22], fill=FRUIT, outline=INK, width=2)
-    draw.rectangle([420, 70, 700, 96], fill=(255, 186, 90, 55))
+        draw.rectangle([x, 10, x + 16, 36], fill=TIMBER, outline=INK, width=3)
+        draw.ellipse([x + 1, 2, x + 15, 16], fill=FRUIT, outline=INK, width=2)
+    draw.rectangle([420, 54, 700, 78], fill=(255, 186, 90, 55))
     return im
 
 
 def paint_rail() -> Image.Image:
     im = Image.new("RGBA", (1216, 123), (0, 0, 0, 0))
     draw = ImageDraw.Draw(im)
-    draw.rectangle([0, 18, 1216, 34], fill=TIMBER, outline=INK, width=3)
+    draw.rectangle([0, 18, 1216, 36], fill=TIMBER, outline=INK, width=3)
+    draw.line([(4, 22), (1212, 22)], fill=TIMBER_RIM, width=2)
     draw.rectangle([0, 96, 1216, 118], fill=TIMBER_DARK, outline=INK, width=3)
     for x in range(16, 1216, 28):
-        draw.rectangle([x, 22, x + 8, 108], fill=TIMBER_HI, outline=INK, width=2)
-        draw.polygon([(x - 2, 22), (x + 4, 6), (x + 10, 22)], fill=FRUIT, outline=INK)
+        draw.rectangle([x, 24, x + 9, 108], fill=TIMBER_HI, outline=INK, width=2)
+        draw.line([(x + 3, 28), (x + 3, 102)], fill=TIMBER_RIM, width=1)
+        draw.polygon([(x - 2, 24), (x + 4, 6), (x + 11, 24)], fill=FRUIT, outline=INK)
     return im
 
 
