@@ -254,25 +254,38 @@ static func detonate(sim: GameSimulation, source: EnemyState, owner_id: int, wea
 	source.rind_phase = BURNED_OUT
 	source.lit_left = 0.0
 	var duet := _duet(sim, source, owner_id, weapon_id)
+	var salted := AbilityRules.on_salt_line(sim, source)
 	var dealt := burst_damage(sim) * (DUET_SCALE if duet else 1.0)
+	var radius := BURST_RADIUS
+	if salted:
+		dealt *= AbilityRules.SALT_BURST_DAMAGE
+		radius *= AbilityRules.SALT_BURST_RADIUS
 	var at := Vector2(source.x, source.y)
 	sim.events.append({
 		"kind": "rind_burst",
 		"enemy_id": source.id,
 		"pos": at,
-		"radius": BURST_RADIUS,
+		"radius": radius,
 		"damage": dealt,
 		"duet": duet,
 		"chain": chain,
 		"combo": duet,
+		"salted": salted,
 		"callout": burst_callout(duet, chain),
 	})
+	if salted:
+		sim.events.append({
+			"kind": "salt_flash",
+			"enemy_id": source.id,
+			"pos": at,
+			"radius": radius,
+		})
 	var previous := _burst_chain
 	_burst_chain = chain + 1
 	for other in sim.enemies:
 		if other.id == source.id or other.hp <= 0.0 or sim.is_untargetable(other):
 			continue
-		if Vector2(other.x, other.y).distance_to(at) > BURST_RADIUS:
+		if Vector2(other.x, other.y).distance_to(at) > radius:
 			continue
 		sim.hurt_enemy(other, dealt, owner_id, Vector2(other.x, other.y), weapon_id, "rind_burst")
 	Traps.on_rind_burst(sim, at, owner_id)

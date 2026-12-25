@@ -15,7 +15,7 @@ var _key: Control
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	custom_minimum_size = Vector2(220, 36)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL

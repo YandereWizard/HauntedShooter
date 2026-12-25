@@ -1793,7 +1793,7 @@ func _check_abilities(db: ContentDB) -> String:
 		return "the ghost round did not pierce"
 	var pistol_data: WeaponData = db.weapons["starter_pistol"]
 	var plain := pistol_data.damage
-	if ghost.projectiles[0].damage < plain * 1.17:
+	if ghost.projectiles[0].damage < plain * 1.24:
 		return "ghost damage was not raised"
 	var lamp := GameSimulation.new()
 	lamp.setup(db.config, db.enemies, db.weapons, db.waves, 2, 1, {}, db.progression, {}, {}, db.abilities, db.ability_upgrades)
@@ -1804,7 +1804,7 @@ func _check_abilities(db: ContentDB) -> String:
 	lamp.house_hp = lamp.house_max()
 	if not lamp.command_cast(caster.id):
 		return "holy prayer did not raise the ward"
-	var want_shield := lamp.house_max() * 0.12
+	var want_shield := lamp.house_max() * 0.16
 	if absf(lamp.house_shield - want_shield) > 0.2 or lamp.house_shield_left < 8.8:
 		return "holy prayer shield %.1f / %.2fs, wanted %.1f / 9.0s" % [lamp.house_shield, lamp.house_shield_left, want_shield]
 	var bite := EnemyState.new()
@@ -1849,7 +1849,7 @@ func _check_abilities(db: ContentDB) -> String:
 	if not lamp.command_buy_ability(caster.id, "prayer_vow"):
 		return "the prayer upgrade did not buy"
 	var upgraded: Dictionary = AbilityRules.stats_for(lamp, caster)
-	if int(upgraded["cost"]) != 13 or float(upgraded["shield"]) < 0.149 or float(upgraded["duration"]) < 9.6:
+	if int(upgraded["cost"]) != 13 or float(upgraded["shield"]) < 0.189 or float(upgraded["duration"]) < 9.6:
 		return "tier 1 did not cut the charge cost and grow the ward"
 	if float(upgraded["slow"]) < 0.11 or float(upgraded["repair"]) < 5.5:
 		return "tier 1 did not add recoil and held repair"

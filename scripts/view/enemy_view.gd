@@ -149,6 +149,8 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 		tint = Color(1.45, 1.2, 0.5)
 	elif enemy.slow_left > 0.0:
 		tint = Color(0.7, 0.86, 1.2)
+	elif StatusRules.consecrated_left(sim, enemy) > 0.0:
+		tint = Color(0.82, 0.94, 1.18)
 	elif enemy.haste_left > 0.0:
 		tint = Color(1.18, 1.28, 0.92)
 	if flash > 0.0 and _hurt.is_empty():

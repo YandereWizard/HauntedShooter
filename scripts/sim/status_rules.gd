@@ -45,6 +45,8 @@ static func row(sim: GameSimulation, enemy: EnemyState) -> Dictionary:
 			"colossus_control": 0.0,
 			"armor_strip": 0,
 			"armor_strip_left": 0.0,
+			"consecrated": 0.0,
+			"consecrated_taken": 0.0,
 			"combo": {},
 			"touch": {},
 		}
@@ -60,10 +62,12 @@ static func tick(sim: GameSimulation, delta: float) -> void:
 	var drop: Array[String] = []
 	for key in table.keys():
 		var data: Dictionary = table[key]
-		for field in ["salted", "lit", "charged", "pinned", "burn", "marked", "control_immune", "colossus_control", "armor_strip_left"]:
+		for field in ["salted", "lit", "charged", "pinned", "burn", "marked", "control_immune", "colossus_control", "armor_strip_left", "consecrated"]:
 			data[field] = maxf(float(data.get(field, 0.0)) - delta, 0.0)
 		if float(data.get("armor_strip_left", 0.0)) <= 0.0:
 			data["armor_strip"] = 0
+		if float(data.get("consecrated", 0.0)) <= 0.0:
+			data["consecrated_taken"] = 0.0
 		var combo: Dictionary = data.get("combo", {})
 		for combo_id in combo.keys():
 			combo[combo_id] = maxf(float(combo[combo_id]) - delta, 0.0)
@@ -157,6 +161,33 @@ static func mark_status(sim: GameSimulation, enemy: EnemyState, field: String, t
 	data[field] = maxf(float(data.get(field, 0.0)), time)
 	write(sim, enemy, data)
 	note_touch(sim, enemy, owner.id if owner != null else 0, field)
+
+
+static func apply_consecrated(sim: GameSimulation, enemy: EnemyState, taken: float, time: float, owner: PlayerState) -> void:
+	if enemy == null or enemy.hp <= 0.0 or taken <= 0.0 or time <= 0.0:
+		return
+	var data := row(sim, enemy)
+	data["consecrated"] = maxf(float(data.get("consecrated", 0.0)), time)
+	data["consecrated_taken"] = maxf(float(data.get("consecrated_taken", 0.0)), taken)
+	write(sim, enemy, data)
+	note_touch(sim, enemy, owner.id if owner != null else 0, "consecrated")
+
+
+static func consecrated_left(sim: GameSimulation, enemy: EnemyState) -> float:
+	if enemy == null or sim.status_state.is_empty():
+		return 0.0
+	var table: Dictionary = sim.status_state.get("enemies", {})
+	var data: Dictionary = table.get(str(enemy.id), {})
+	return float(data.get("consecrated", 0.0))
+
+
+static func consecrated_bonus(sim: GameSimulation, enemy: EnemyState) -> float:
+	if enemy == null:
+		return 0.0
+	var data := row(sim, enemy)
+	if float(data.get("consecrated", 0.0)) <= 0.0:
+		return 0.0
+	return maxf(float(data.get("consecrated_taken", 0.0)), 0.0)
 
 
 static func taken_bonus(sim: GameSimulation, enemy: EnemyState, attacker: PlayerState) -> float:

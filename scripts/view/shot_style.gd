@@ -53,7 +53,8 @@ static func quiet_metrics(look: Dictionary, kind: String, spectral: bool, owner_
 		length = clampf(loud_length * 0.8, 12.0, 16.0)
 		width = clampf(loud_width * 0.4, 1.2, 1.55)
 	if spectral:
-		length = minf(length + 4.0, 36.0)
+		length = minf(length + 18.0, 52.0)
+		width = minf(width + 1.4, 3.6)
 	var coat := coat_for(sim, owner_id)
 	var color: Color = look.get("color", Color("FFF6D0"))
 	color = color.lerp(coat, 0.28)
@@ -61,6 +62,9 @@ static func quiet_metrics(look: Dictionary, kind: String, spectral: bool, owner_
 	color.a = 0.84 if spectral else 0.8
 	var tip := Color(1.0, 0.99, 0.96).lerp(coat, 0.16)
 	tip.a = 0.98
+	if spectral:
+		color = Color(0.36, 0.9, 0.94, 0.9)
+		tip = Color(0.86, 0.76, 1.0, 0.98)
 	if bool(build.get("active", false)):
 		var trail: Color = build.get("trail", color)
 		var intensity := float(build.get("intensity", 0.6))

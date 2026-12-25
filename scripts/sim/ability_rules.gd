@@ -9,6 +9,20 @@ const DEFAULT_ID := "flask"
 const SALT_AHEAD := 168.0
 const MIN_CHARGE := 8
 const SHIELD_SLOW_TIME := 1.4
+const CONSECRATED_TAKEN := 0.22
+const CONSECRATED_TIME := 3.5
+const PUDDLE_RADIUS := 85.0
+const PUDDLE_TIME := 3.0
+const PUDDLE_SLOW_REFRESH := 0.45
+const PRAYER_PORCH := 176.0
+const PRAYER_STAGGER := 0.45
+const SALT_SNAG := 0.55
+const SPECTRAL_EXTEND := 0.25
+const SPECTRAL_EXTEND_CAP := 2.0
+const SPECTRAL_RIND := 1.35
+const SPECTRAL_CRACK := 1.22
+const SALT_BURST_RADIUS := 1.32
+const SALT_BURST_DAMAGE := 1.38
 
 static func charge_value(type_id: String) -> int:
 	if type_id == "grave_colossus":
@@ -92,6 +106,10 @@ static func stats_for(sim: GameSimulation, player: PlayerState) -> Dictionary:
 		"repair": data.repair + bonus_repair,
 		"flight": data.flight,
 		"arc": data.arc,
+		"puddle_radius": data.puddle_radius if data.puddle_radius > 0.0 else (PUDDLE_RADIUS if data.id == "flask" else 0.0),
+		"puddle_duration": data.puddle_duration if data.puddle_duration > 0.0 else (PUDDLE_TIME if data.id == "flask" else 0.0),
+		"taken": data.taken if data.taken > 0.0 else (CONSECRATED_TAKEN if data.id == "flask" else 0.0),
+		"taken_time": data.taken_time if data.taken_time > 0.0 else (CONSECRATED_TIME if data.id == "flask" else 0.0),
 		"stacks": stacks,
 	}
 
@@ -103,6 +121,30 @@ static func charge_cost(sim: GameSimulation, player: PlayerState) -> int:
 
 static func spectral_on(player: PlayerState) -> bool:
 	return player != null and player.ability_id == "spectral" and player.ability_left > 0.02
+
+
+static func extend_spectral(player: PlayerState) -> void:
+	if not spectral_on(player):
+		return
+	var room := SPECTRAL_EXTEND_CAP - player.spectral_extra
+	if room <= 0.0:
+		return
+	var add := minf(SPECTRAL_EXTEND, room)
+	player.spectral_extra += add
+	player.ability_left += add
+
+
+static func spectral_punch(sim: GameSimulation, enemy: EnemyState, owner_id: int, weapon_id: String) -> float:
+	if enemy == null or weapon_id == "" or not Rindwalker.is_rindwalker(enemy):
+		return 1.0
+	var owner := sim.player_by_id(owner_id)
+	if not spectral_on(owner):
+		return 1.0
+	if Rindwalker.is_shut(enemy):
+		return SPECTRAL_RIND
+	if Rindwalker.is_cracked(enemy):
+		return SPECTRAL_CRACK
+	return 1.0
 
 
 static func grant_charge(sim: GameSimulation, enemy: EnemyState, owner_id: int) -> void:
@@ -201,6 +243,9 @@ static func auto_cast(sim: GameSimulation, player: PlayerState) -> bool:
 		if origin.distance_to(_body_point(sim, enemy)) <= reach:
 			in_reach += 1
 	var ok := alive >= 6
+	if player.ability_id == "flask":
+		# Puddle slow holds a porch pack, so the buyer waits for a thicker crowd.
+		ok = alive >= 8
 	if player.ability_id == "prayer":
 		var biting := 0
 		for enemy in sim.enemies:
@@ -247,6 +292,7 @@ static func hold_salt(sim: GameSimulation, enemy: EnemyState) -> void:
 		if enemy.y <= gate_y + 3.0:
 			line["pressed"] = int(line.get("pressed", 0)) + 1
 			var owner := sim.player_by_id(int(line.get("owner_id", line.get("owner", 0))))
+			_snag_banshee(sim, enemy, owner)
 			if owner != null:
 				var up := upgrade_for(sim, "salt")
 				if stacks_of(owner, up) >= 3:
@@ -264,12 +310,7 @@ static func tick_effects(sim: GameSimulation, delta: float) -> void:
 	_tick_flasks(sim, delta)
 	_tick_salts(sim, delta)
 	_tick_shield(sim, delta)
-	var splashes: Array = []
-	for splash in sim.splashes:
-		splash["time_left"] = float(splash["time_left"]) - delta
-		if float(splash["time_left"]) > 0.0:
-			splashes.append(splash)
-	sim.splashes = splashes
+	_tick_puddles(sim, delta)
 
 
 static func clear_effects(sim: GameSimulation) -> void:
@@ -279,6 +320,7 @@ static func clear_effects(sim: GameSimulation) -> void:
 	sim.clear_house_shield(false)
 	for player in sim.players:
 		player.ability_left = 0.0
+		player.spectral_extra = 0.0
 
 
 static func effect_snapshot(sim: GameSimulation) -> Dictionary:
@@ -330,6 +372,10 @@ static func _throw_flask(sim: GameSimulation, player: PlayerState, stats: Dictio
 		"damage": float(stats["damage"]),
 		"slow": float(stats["slow"]),
 		"slow_time": float(stats["duration"]),
+		"puddle_radius": float(stats.get("puddle_radius", PUDDLE_RADIUS)),
+		"puddle_duration": float(stats.get("puddle_duration", PUDDLE_TIME)),
+		"taken": float(stats.get("taken", CONSECRATED_TAKEN)),
+		"taken_time": float(stats.get("taken_time", CONSECRATED_TIME)),
 	}
 	_place_flask(row)
 	sim.flasks.append(row)
@@ -354,6 +400,7 @@ static func _lay_salt(sim: GameSimulation, player: PlayerState, stats: Dictionar
 
 static func _open_spectral(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
 	player.ability_left = float(stats["duration"])
+	player.spectral_extra = 0.0
 	var weapon: WeaponData = sim.weapons.get(player.weapon_id)
 	if weapon != null and player.reload_left > 0.0:
 		player.reload_left = 0.0
@@ -371,6 +418,7 @@ static func _pray(sim: GameSimulation, player: PlayerState, stats: Dictionary) -
 	sim.house_shield_slow = maxf(sim.house_shield_slow, float(stats.get("slow", 0.0)))
 	sim.house_shield_stun = maxf(sim.house_shield_stun, float(stats.get("stun", 0.0)))
 	sim.house_shield_repair = maxf(sim.house_shield_repair, float(stats.get("repair", 0.0)))
+	_prayer_pulse(sim, player, stats)
 	sim.events.append({
 		"kind": "house_shield",
 		"player_id": player.id,
@@ -402,6 +450,7 @@ static func absorb_house_hit(sim: GameSimulation, enemy: EnemyState, amount: flo
 		})
 	if sim.house_shield <= 0.05:
 		sim.clear_house_shield(false)
+		_prayer_stagger(sim)
 		sim.events.append({
 			"kind": "house_shield_break",
 			"pos": Vector2(sim.config.mansion_center_x, sim.config.mansion_bottom_y - 80.0),
@@ -420,6 +469,7 @@ static func _tick_shield(sim: GameSimulation, delta: float) -> void:
 	var held := sim.house_shield > 0.05
 	var repair := sim.house_shield_repair
 	sim.clear_house_shield(held)
+	_prayer_stagger(sim)
 	if held and repair > 0.0:
 		sim.house_hp = minf(sim.house_hp + repair, sim.house_max())
 		sim.events.append({
@@ -449,19 +499,28 @@ static func _tick_flasks(sim: GameSimulation, delta: float) -> void:
 static func _splash(sim: GameSimulation, row: Dictionary) -> void:
 	var at := Vector2(float(row["tx"]), float(row["ty"]))
 	var radius := float(row["radius"])
+	var owner := sim.player_by_id(int(row["owner_id"]))
+	var taken := float(row.get("taken", CONSECRATED_TAKEN))
+	var taken_time := float(row.get("taken_time", CONSECRATED_TIME))
 	for enemy in sim.enemies:
 		if enemy.hp <= 0.0:
 			continue
 		if _distance_to_body(sim, at, enemy) > radius:
 			continue
 		_apply_slow(enemy, float(row["slow"]), float(row["slow_time"]))
+		StatusRules.apply_consecrated(sim, enemy, taken, taken_time, owner)
 		sim.hurt_enemy(enemy, float(row["damage"]), int(row["owner_id"]), at)
-	var linger := maxf(float(row["slow_time"]), 0.4)
+	var puddle_radius := maxf(float(row.get("puddle_radius", PUDDLE_RADIUS)), radius)
+	var linger := maxf(float(row.get("puddle_duration", PUDDLE_TIME)), 0.4)
 	sim.splashes.append({
 		"id": _next_id(sim),
+		"owner_id": int(row["owner_id"]),
 		"x": at.x,
 		"y": at.y,
-		"radius": radius,
+		"radius": puddle_radius,
+		"slow": float(row["slow"]),
+		"taken": taken,
+		"taken_time": taken_time,
 		"time_left": linger,
 		"duration": linger,
 		"kind": "flask",
@@ -470,7 +529,7 @@ static func _splash(sim: GameSimulation, row: Dictionary) -> void:
 		"kind": "ability",
 		"id": "flask_splash",
 		"player_id": int(row["owner_id"]),
-		"sound": "ability_flask",
+		"sound": "flask_shatter",
 		"pos": at,
 	})
 
@@ -492,8 +551,123 @@ static func _tick_salts(sim: GameSimulation, delta: float) -> void:
 			if enemy.y > gate_y + 4.0 or enemy.y < gate_y - 2.0:
 				continue
 			sim.hurt_enemy(enemy, float(line["dps"]) * delta, int(line["owner_id"]), Vector2(enemy.x, enemy.y))
+			_snag_banshee(sim, enemy, sim.player_by_id(int(line["owner_id"])))
 		keep.append(line)
 	sim.salts = keep
+
+
+static func on_salt_line(sim: GameSimulation, enemy: EnemyState) -> bool:
+	if enemy == null:
+		return false
+	for line in sim.salts:
+		var half := float(line["half_width"])
+		if enemy.x < float(line["x"]) - half or enemy.x > float(line["x"]) + half:
+			continue
+		var gate_y := float(line["y"]) + 12.0
+		if enemy.y > gate_y + 8.0 or enemy.y < gate_y - 10.0:
+			continue
+		return true
+	return false
+
+
+static func salt_holds_banshee(sim: GameSimulation, enemy: EnemyState) -> bool:
+	return enemy != null and enemy.type_id == "banshee" and on_salt_line(sim, enemy)
+
+
+static func _tick_puddles(sim: GameSimulation, delta: float) -> void:
+	var keep: Array = []
+	for splash in sim.splashes:
+		splash["time_left"] = float(splash["time_left"]) - delta
+		if float(splash["time_left"]) <= 0.0:
+			continue
+		if str(splash.get("kind", "")) == "flask":
+			_soak_puddle(sim, splash)
+		keep.append(splash)
+	sim.splashes = keep
+
+
+static func _soak_puddle(sim: GameSimulation, splash: Dictionary) -> void:
+	var at := Vector2(float(splash["x"]), float(splash["y"]))
+	var radius := float(splash["radius"])
+	var owner := sim.player_by_id(int(splash.get("owner_id", 0)))
+	var slow := float(splash.get("slow", 0.4))
+	var taken := float(splash.get("taken", CONSECRATED_TAKEN))
+	var taken_time := float(splash.get("taken_time", CONSECRATED_TIME))
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		if _distance_to_body(sim, at, enemy) > radius:
+			continue
+		_apply_slow(enemy, slow, PUDDLE_SLOW_REFRESH)
+		StatusRules.apply_consecrated(sim, enemy, taken, taken_time, owner)
+
+
+static func _prayer_pulse(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
+	var knock := maxf(float(stats.get("knock", 0.0)), 64.0)
+	var porch := sim.config.attack_line_y + PRAYER_PORCH
+	var cleansed := 0
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		if enemy.haste_left > 0.0:
+			enemy.haste_left = 0.0
+			enemy.haste_amount = 0.0
+			cleansed += 1
+		if enemy.y > porch:
+			continue
+		var push := knock
+		if enemy.type_id == "grave_colossus":
+			push *= 0.35
+		enemy.y = minf(enemy.y + push, sim.config.spawn_y - 4.0)
+		enemy.attacking = false
+		enemy.swing = 0.0
+		enemy.attack_timer = 0.35
+	sim.porch_dim_left = 0.0
+	sim.events.append({
+		"kind": "prayer_pulse",
+		"player_id": player.id,
+		"cleansed": cleansed,
+		"pos": Vector2(sim.config.mansion_center_x, sim.config.attack_line_y + 12.0),
+		"radius": 260.0,
+	})
+
+
+static func _prayer_stagger(sim: GameSimulation) -> void:
+	var porch := sim.config.attack_line_y + PRAYER_PORCH
+	var staggered := 0
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or enemy.y > porch:
+			continue
+		enemy.stun_left = maxf(enemy.stun_left, PRAYER_STAGGER)
+		enemy.attacking = false
+		enemy.swing = 0.0
+		staggered += 1
+	sim.events.append({
+		"kind": "prayer_stagger",
+		"count": staggered,
+		"pos": Vector2(sim.config.mansion_center_x, sim.config.attack_line_y + 8.0),
+		"radius": 240.0,
+	})
+
+
+static func _snag_banshee(sim: GameSimulation, enemy: EnemyState, owner: PlayerState) -> void:
+	if enemy == null or enemy.type_id != "banshee" or enemy.hp <= 0.0:
+		return
+	var interrupted := enemy.shriek_windup > 0.0
+	var fresh := enemy.stun_left < SALT_SNAG * 0.45
+	enemy.shriek_windup = 0.0
+	enemy.shriek_gap = maxf(enemy.shriek_gap, 1.6)
+	enemy.stun_left = maxf(enemy.stun_left, SALT_SNAG)
+	enemy.attacking = false
+	enemy.swing = 0.0
+	if owner != null:
+		StatusRules.note_touch(sim, enemy, owner.id, "salt")
+	if interrupted or fresh:
+		sim.events.append({
+			"kind": "salt_snag",
+			"enemy_id": enemy.id,
+			"pos": Vector2(enemy.x, enemy.y),
+		})
 
 
 static func _apply_slow(enemy: EnemyState, amount: float, time: float) -> void:

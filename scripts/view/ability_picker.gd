@@ -275,9 +275,9 @@ func _card(player: PlayerState, data: AbilityData) -> Button:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(title)
-	var body := _label(data.blurb, 16, Color("D4C8DC"))
+	var body := _label(data.blurb, 15, Color("D4C8DC"))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(360, 64)
+	body.custom_minimum_size = Vector2(360, 88)
 	box.add_child(body)
 	var stats := HBoxContainer.new()
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -311,8 +311,9 @@ func _stat_lines(data: AbilityData) -> PackedStringArray:
 	match data.id:
 		"flask":
 			lines.append("%d px" % int(round(data.radius)))
-			lines.append("%.1fs" % data.duration)
+			lines.append("%.1fs Puddle" % (data.puddle_duration if data.puddle_duration > 0.0 else 3.0))
 			lines.append("%d%% Slow" % int(round(data.slow * 100.0)))
+			lines.append("+%d%% Taken" % int(round((data.taken if data.taken > 0.0 else 0.22) * 100.0)))
 		"salt":
 			lines.append("%d px" % int(round(data.width)))
 			lines.append("%.1fs" % data.duration)
@@ -324,6 +325,7 @@ func _stat_lines(data: AbilityData) -> PackedStringArray:
 		"prayer":
 			lines.append("%.1fs" % data.duration)
 			lines.append("%d%% Ward" % int(round(data.shield * 100.0)))
+			lines.append("Knockback")
 			if data.repair > 0.0:
 				lines.append("%d Repair" % int(round(data.repair)))
 		_:

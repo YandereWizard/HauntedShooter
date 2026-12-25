@@ -60,6 +60,9 @@ func _draw() -> void:
 	for shot in sim.projectiles:
 		var look := _look(shot)
 		var build := BuildLook.profile_for_shot(sim, shot)
+		if bool(shot.spectral):
+			_draw_spectral_tracer(shot, look)
+			continue
 		if _draw_hold_shot(shot):
 			# Hold guns draw a bullet sprite. A Keystone or Masterwork still
 			# needs the path trail so the evolved shot reads on the hill.
@@ -121,10 +124,10 @@ func _look(shot) -> Dictionary:
 		color = Color("C4A574")
 		tip = Color("6A4020")
 	if shot.spectral:
-		length += 52.0
-		width += 5.0
-		color = Color("9EE7FF")
-		tip = Color("F4FEFF")
+		length += 58.0
+		width += 5.5
+		color = Color("5CE1E6")
+		tip = Color("E8D8FF")
 	return {
 		"length": length,
 		"width": width,
@@ -133,6 +136,21 @@ func _look(shot) -> Dictionary:
 		"trail": trail,
 		"spectral": bool(shot.spectral),
 	}
+
+
+func _draw_spectral_tracer(shot, look: Dictionary) -> void:
+	var pos := visual_point(shot)
+	var vel := Vector2(shot.vx, shot.vy)
+	var dir := Vector2.DOWN
+	if vel.length_squared() > 1.0:
+		dir = vel.normalized()
+	var length := maxf(float(look.get("length", 22.0)) + 58.0, 78.0)
+	var tail := pos - dir * length
+	draw_line(tail, pos, Color(0.62, 0.38, 0.95, 0.34), 11.0, true)
+	draw_line(tail, pos, Color(0.32, 0.94, 0.98, 0.72), 5.4, true)
+	draw_line(pos - dir * (length * 0.45), pos, Color(0.86, 0.98, 1.0, 0.95), 2.4, true)
+	draw_circle(pos, 4.6, Color(0.9, 0.8, 1.0, 0.98))
+	draw_circle(pos, 2.2, Color(1, 1, 1, 0.95))
 
 
 func _draw_hold_shot(shot) -> bool:
@@ -202,7 +220,8 @@ func _draw_testing(shot, look: Dictionary, build: Dictionary = {}) -> void:
 			accent.a = 0.5
 			draw_line(pos - vel.normalized() * (length + 18.0), pos, accent, width + 2.0, true)
 	if bool(look["spectral"]):
-		draw_line(tail, pos, Color(0.45, 0.75, 0.95, 0.45), width + 6.0, true)
+		draw_line(tail, pos, Color(0.35, 0.92, 0.95, 0.5), width + 6.0, true)
+		draw_line(tail, pos, Color(0.62, 0.42, 0.95, 0.28), width + 10.0, true)
 	draw_line(tail, pos, color, width, true)
 	draw_circle(pos, width, tip)
 

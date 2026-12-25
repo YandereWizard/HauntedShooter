@@ -46,6 +46,7 @@ func _draw() -> void:
 			_splash(splash)
 		for line in sim.salts:
 			_salt(line)
+			_salt_embers(line)
 		return
 	for player in sim.players:
 		if player.ability_id == "spectral" and player.ability_left > 0.02:
@@ -60,7 +61,11 @@ func _salt(line: Dictionary) -> void:
 	var half := float(line["half_width"])
 	var left := origin + Vector2(-half, 0)
 	var right := origin + Vector2(half, 0)
-	var life := clampf(float(line["time_left"]) / maxf(float(line["duration"]), 0.05), 0.0, 1.0)
+	var duration := maxf(float(line["duration"]), 0.05)
+	var life := clampf(float(line["time_left"]) / duration, 0.0, 1.0)
+	var age := duration - float(line["time_left"])
+	if age < 0.48:
+		_salt_pour(left, right, age)
 	# A wide warm glow so the barrier reads at 1080p, then the salt itself.
 	draw_line(left + Vector2(0, 4), right + Vector2(0, 4), Color(1.0, 0.9, 0.55, 0.28 * life), 34.0, true)
 	draw_line(left, right, Color(1.0, 0.97, 0.82, 0.55 * life), 16.0, true)
@@ -79,6 +84,37 @@ func _salt(line: Dictionary) -> void:
 			_sparkle(at, 6.0 + float(i % 3), Color(1, 1, 1, 0.85))
 	_stake(left)
 	_stake(right)
+
+
+func _salt_pour(left: Vector2, right: Vector2, age: float) -> void:
+	var fall := clampf(age / 0.48, 0.0, 1.0)
+	var grains := 16
+	for i in grains:
+		var t := float(i) / float(grains - 1)
+		var drop := lerpf(-62.0, 0.0, fall) + float(i % 3) * 4.0
+		var at := left.lerp(right, t) + Vector2(sin(float(i) * 1.7) * 6.0, drop)
+		draw_circle(at, 2.6 + float(i % 3) * 0.6, Color(1.0, 0.98, 0.9, 0.85 * (1.0 - fall * 0.35)))
+		draw_line(at + Vector2(0, -10.0), at, Color(1.0, 0.95, 0.75, 0.35), 1.4, true)
+
+
+func _salt_embers(line: Dictionary) -> void:
+	if sim == null:
+		return
+	var half := float(line["half_width"])
+	var gate_y := float(line["y"]) + 12.0
+	var twinkle := Time.get_ticks_msec() / 70.0
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		if enemy.x < float(line["x"]) - half or enemy.x > float(line["x"]) + half:
+			continue
+		if enemy.y > gate_y + 10.0 or enemy.y < gate_y - 8.0:
+			continue
+		var at := Vector2(enemy.x, enemy.y - 8.0)
+		for i in 5:
+			var spark := at + Vector2(sin(twinkle + float(i) * 1.3) * 12.0, -6.0 - float(i) * 5.0 - fmod(twinkle * 8.0 + float(i) * 3.0, 10.0))
+			draw_circle(spark, 2.2, Color(1.0, 0.86, 0.42, 0.85))
+			draw_circle(spark, 1.1, Color(1.0, 0.98, 0.9, 0.95))
 
 
 func _sparkle(at: Vector2, arm: float, color: Color) -> void:
@@ -105,10 +141,13 @@ func _flask(row: Dictionary) -> void:
 		draw_polyline(points, Color(0.62, 0.88, 1.0, 0.45), 4.0, true)
 	for i in range(0, steps, 2):
 		draw_circle(points[i], 4.0, Color(0.75, 0.94, 1.0, 0.35 + 0.4 * float(i) / float(steps)))
-	# One tumble across the flight, so the cork and the glass read as a thrown bottle.
-	var spin := t * TAU
+	# Two tumbles across the flight, plus a glass glint that rides the spin.
+	var spin := t * TAU * 2.0
 	draw_set_transform(pos, spin, Vector2.ONE)
 	_flask_sprite()
+	var glint := 0.55 + 0.45 * sin(t * TAU * 6.0)
+	draw_circle(Vector2(-6.0, 1.0), 3.6, Color(1, 1, 1, 0.55 + 0.4 * glint))
+	draw_line(Vector2(-10.0, -4.0), Vector2(-2.0, 6.0), Color(1, 1, 1, 0.35 + 0.45 * glint), 1.8, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -141,6 +180,15 @@ func _splash(row: Dictionary) -> void:
 	DrawUtil.ellipse(self, ground + Vector2(0, 4), rx * 1.08, ry * 1.15, Color(0.08, 0.28, 0.48, 0.45 * life), 24)
 	DrawUtil.ellipse(self, ground, rx, ry, Color(0.25, 0.78, 1.0, 0.62 + 0.2 * life), 24)
 	DrawUtil.ellipse(self, ground + Vector2(0, 4), rx * 0.55, ry * 0.5, Color(0.85, 0.97, 1.0, 0.55 * life), 16)
+	# Pale-blue wisps keep rising while the puddle sizzles.
+	var wisp_clock := Time.get_ticks_msec() / 1000.0
+	for i in 7:
+		var drift := sin(wisp_clock * 1.6 + float(i) * 0.9) * rx * 0.28
+		var rise := fmod(wisp_clock * 28.0 + float(i) * 11.0, 46.0)
+		var wisp := ground + Vector2(-rx * 0.45 + float(i) * rx * 0.15 + drift, -8.0 - rise)
+		var fade := (1.0 - rise / 46.0) * life
+		draw_circle(wisp, 5.5 + float(i % 3), Color(0.72, 0.9, 1.0, 0.28 * fade))
+		draw_circle(wisp + Vector2(0, -6.0), 3.2, Color(0.88, 0.97, 1.0, 0.34 * fade))
 	if burst <= 0.02:
 		return
 	for i in 8:
@@ -171,10 +219,21 @@ func _ward() -> void:
 	DrawUtil.ellipse(self, Vector2(cx, base - 28.0), 268.0 + 22.0 * pulse, 64.0 + 8.0 * pulse, Color(1.0, 0.93, 0.62, 0.22 + 0.28 * pulse), 28)
 	var ring := Color(1.0, 0.84, 0.32, 0.55 * life + 0.35 * pulse)
 	var pale := Color(1.0, 0.97, 0.82, 0.42 * life + 0.4 * pulse)
+	var twinkle := Time.get_ticks_msec() / 90.0
 	draw_arc(Vector2(cx, base - 18.0), 248.0 + 16.0 * pulse, PI + 0.18, TAU - 0.18, 36, ring, 6.0 + 3.0 * pulse, true)
 	draw_arc(Vector2(cx, base - 18.0), 214.0 + 10.0 * pulse, PI + 0.28, TAU - 0.28, 32, pale, 3.0, true)
+	# Gold gate filigree while the ward holds.
+	if on:
+		var filigree := Color(1.0, 0.86, 0.38, 0.55 * life + 0.25 * pulse)
+		for i in 9:
+			var t := float(i) / 8.0
+			var ang := lerpf(PI + 0.24, TAU - 0.24, t)
+			var origin := Vector2(cx, base - 18.0) + Vector2(cos(ang), sin(ang) * 0.28) * 228.0
+			var tip := origin + Vector2(cos(ang), sin(ang) * 0.28) * (16.0 + 6.0 * sin(twinkle * 0.08 + float(i)))
+			draw_line(origin, tip, filigree, 2.0, true)
+			draw_arc(origin, 7.0, ang - 0.8, ang + 0.8, 8, filigree, 1.6, true)
+			draw_circle(tip, 2.2, Color(1.0, 0.96, 0.78, 0.8 * life))
 	draw_arc(Vector2(cx, base - 210.0), 168.0 + 12.0 * pulse, -0.35, PI + 0.35, 28, Color(1.0, 0.9, 0.5, 0.28 * life + 0.3 * pulse), 4.0, true)
-	var twinkle := Time.get_ticks_msec() / 90.0
 	for i in 10:
 		var t := float(i) / 9.0
 		var ang := lerpf(PI + 0.22, TAU - 0.22, t)
@@ -192,8 +251,12 @@ func _aura(player: PlayerState) -> void:
 	if sim == null:
 		return
 	var pos := Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.42)
-	draw_arc(pos, 36.0, 0.0, TAU, 24, Color(0.7, 0.92, 1.0, 0.85), 4.0, true)
-	draw_circle(pos, 8.0, Color(0.9, 0.98, 1.0, 0.8))
+	var barrel := Vector2(player.x + 18.0, sim.config.player_feet_y - sim.config.player_height * 0.52)
+	draw_arc(pos, 36.0, 0.0, TAU, 24, Color(0.45, 0.92, 0.96, 0.85), 4.0, true)
+	draw_circle(pos, 8.0, Color(0.78, 0.96, 1.0, 0.8))
+	draw_circle(barrel, 11.0, Color(0.35, 0.95, 0.98, 0.28))
+	draw_arc(barrel, 13.0, 0.0, TAU, 18, Color(0.55, 0.98, 1.0, 0.9), 2.4, true)
+	draw_circle(barrel, 4.0, Color(0.86, 0.78, 1.0, 0.75))
 
 
 func _along(row: Dictionary, t: float) -> Vector2:

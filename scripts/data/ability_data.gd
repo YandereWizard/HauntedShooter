@@ -29,3 +29,9 @@ class_name AbilityData
 @export var flight: float = 0.5
 @export var arc: float = 90.0
 @export var sound: String = ""
+## Lingering holy-water puddle after the splash. 0 keeps the old splash-only flask.
+@export var puddle_radius: float = 0.0
+@export var puddle_duration: float = 0.0
+## Extra damage taken while Consecrated. 0.22 is +22%.
+@export var taken: float = 0.0
+@export var taken_time: float = 0.0

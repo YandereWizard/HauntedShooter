@@ -84,6 +84,150 @@ func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pis
 		"look": look,
 	})
 
+func flask_shatter(at: Vector2) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.38,
+		"radius": 78.0,
+		"pin": false,
+		"color": Color(0.72, 0.92, 1.0, 1.0),
+	})
+	var glass: Array[Color] = [Color("E8F7FF"), Color("9ED8FF"), Color("4FA8E0"), Color("F4FEFF")]
+	for i in 16:
+		var angle := randf() * TAU
+		var speed := randf_range(80.0, 240.0)
+		_bits.append({
+			"pos": at + Vector2(randf_range(-8.0, 8.0), randf_range(-10.0, 6.0)),
+			"vel": Vector2(cos(angle), sin(angle)) * speed,
+			"t": 0.0,
+			"life": randf_range(0.22, 0.42),
+			"color": glass[i % glass.size()],
+			"r": randf_range(2.4, 5.2),
+			"grav": 260.0,
+			"chip": i % 2 == 0,
+		})
+	for i in 8:
+		_bits.append({
+			"pos": at + Vector2(randf_range(-18.0, 18.0), randf_range(-6.0, 8.0)),
+			"vel": Vector2(randf_range(-16.0, 16.0), randf_range(-70.0, -28.0)),
+			"t": 0.0,
+			"life": randf_range(0.4, 0.7),
+			"color": Color(0.78, 0.92, 1.0, 0.55),
+			"r": randf_range(5.0, 9.0),
+			"grav": -18.0,
+			"chip": false,
+		})
+
+
+func prayer_pulse(at: Vector2, radius: float) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.48,
+		"radius": radius,
+		"pin": false,
+		"color": Color(1.0, 0.88, 0.42, 1.0),
+	})
+	for i in 14:
+		var angle := PI + float(i) / 13.0 * PI
+		_bits.append({
+			"pos": at + Vector2(cos(angle), sin(angle) * 0.35) * 40.0,
+			"vel": Vector2(cos(angle), sin(angle) * 0.4) * randf_range(80.0, 160.0),
+			"t": 0.0,
+			"life": randf_range(0.28, 0.46),
+			"color": Color(1.0, 0.92, 0.55, 0.9),
+			"r": randf_range(3.0, 5.4),
+			"grav": 20.0,
+			"chip": false,
+		})
+
+
+func prayer_stagger(at: Vector2, radius: float) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.42,
+		"radius": radius * 0.82,
+		"pin": false,
+		"color": Color(1.0, 0.94, 0.62, 1.0),
+	})
+
+
+func salt_pour(at: Vector2) -> void:
+	for i in 18:
+		_bits.append({
+			"pos": at + Vector2(randf_range(-90.0, 90.0), randf_range(-70.0, -18.0)),
+			"vel": Vector2(randf_range(-12.0, 12.0), randf_range(40.0, 110.0)),
+			"t": 0.0,
+			"life": randf_range(0.28, 0.5),
+			"color": Color("FFFDF4") if i % 2 == 0 else Color("FFE08A"),
+			"r": randf_range(2.2, 4.0),
+			"grav": 180.0,
+			"chip": false,
+		})
+
+
+func salt_snag(at: Vector2) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.28,
+		"radius": 36.0,
+		"pin": false,
+		"color": Color(1.0, 0.96, 0.78, 1.0),
+	})
+	for i in 8:
+		_bits.append({
+			"pos": at + Vector2(randf_range(-10.0, 10.0), randf_range(-16.0, 4.0)),
+			"vel": Vector2(randf_range(-40.0, 40.0), randf_range(-50.0, -8.0)),
+			"t": 0.0,
+			"life": randf_range(0.18, 0.32),
+			"color": Color("FFF8DC"),
+			"r": randf_range(2.0, 3.6),
+			"grav": 40.0,
+			"chip": false,
+		})
+
+
+func salt_flash(at: Vector2, radius: float) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.4,
+		"radius": radius,
+		"pin": false,
+		"color": Color(1.0, 0.98, 0.86, 1.0),
+	})
+	for i in 20:
+		var angle := randf() * TAU
+		_bits.append({
+			"pos": at,
+			"vel": Vector2(cos(angle), sin(angle)) * randf_range(90.0, 240.0),
+			"t": 0.0,
+			"life": randf_range(0.22, 0.4),
+			"color": Color("FFFDF4") if i % 3 != 0 else Color("FFE08A"),
+			"r": randf_range(2.6, 5.0),
+			"grav": 30.0,
+			"chip": i % 2 == 0,
+		})
+
+
+func spirit_puff(at: Vector2, direction: Vector2) -> void:
+	var dir := direction.normalized() if direction.length_squared() > 0.01 else Vector2.DOWN
+	for i in 6:
+		_bits.append({
+			"pos": at + dir * 6.0 + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0)),
+			"vel": dir * randf_range(18.0, 46.0) + Vector2(randf_range(-22.0, 22.0), randf_range(-28.0, -6.0)),
+			"t": 0.0,
+			"life": randf_range(0.32, 0.55),
+			"color": Color(0.55, 0.92, 0.96, 0.78) if i % 2 == 0 else Color(0.72, 0.55, 0.95, 0.7),
+			"r": randf_range(5.5, 10.0),
+			"grav": -12.0,
+			"chip": false,
+		})
+
+
 func splinters(at: Vector2) -> void:
 	# Chips leave the boards beside the body, not a cloud over the shoes.
 	var woods: Array[Color] = [
