@@ -5,17 +5,25 @@ class_name EnemyBadge
 ## draws a moonlit plate with the enemy's initials so a new roster id shows.
 
 const SIZE := Vector2(78, 86)
+const COMPACT_SIZE := Vector2(54, 60)
 
 var enemy_id := ""
 var title := ""
 var count := 1
 var boss := false
 var portrait: Texture2D
+var compact := false
 
 
 func _init() -> void:
 	custom_minimum_size = SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func set_compact(on: bool = true) -> void:
+	compact = on
+	custom_minimum_size = COMPACT_SIZE if compact else SIZE
+	queue_redraw()
 
 
 func setup(row: Dictionary, tex: Texture2D) -> void:
@@ -29,25 +37,31 @@ func setup(row: Dictionary, tex: Texture2D) -> void:
 
 
 func _draw() -> void:
-	var plate := Rect2(Vector2(2, 2), SIZE - Vector2(4, 4))
+	var plate_size := size if size.x >= 8.0 and size.y >= 8.0 else (COMPACT_SIZE if compact else SIZE)
+	var plate := Rect2(Vector2(2, 2), plate_size - Vector2(4, 4))
 	var fill := Color(0.05, 0.04, 0.08, 0.88)
 	var edge := Color("E7D3A1") if not boss else Color("F0C14A")
 	draw_rect(plate, fill, true)
 	draw_rect(plate, edge, false, 2.0)
-	var inner := Rect2(Vector2(8, 6), Vector2(62, 54))
+	var inner := Rect2(Vector2(6, 5), Vector2(plate_size.x - 12, plate_size.y - 22))
+	if not compact:
+		inner = Rect2(Vector2(8, 6), Vector2(62, 54))
 	if portrait != null:
 		draw_texture_rect(portrait, inner, false)
 	else:
 		_draw_fallback(inner)
 	var font := ThemeDB.fallback_font
 	var label := title
-	if label.length() > 11:
-		label = label.substr(0, 10) + "."
-	draw_string(font, Vector2(6, 76), label, HORIZONTAL_ALIGNMENT_CENTER, 66, 11, Color("F6EBD4"))
+	var max_chars := 9 if compact else 11
+	if label.length() > max_chars:
+		label = label.substr(0, max_chars - 1) + "."
+	var name_y := plate_size.y - 8.0
+	var name_w := plate_size.x - 8.0
+	draw_string(font, Vector2(4, name_y), label, HORIZONTAL_ALIGNMENT_CENTER, name_w, 10 if compact else 11, Color("F6EBD4"))
 	if count > 1:
-		var pip := Vector2(SIZE.x - 14, 14)
-		draw_circle(pip, 9.0, Color("3A2418"))
-		draw_arc(pip, 9.0, 0.0, TAU, 16, Color("F0D48A"), 1.5, true)
+		var pip := Vector2(plate_size.x - 12, 12)
+		draw_circle(pip, 8.0 if compact else 9.0, Color("3A2418"))
+		draw_arc(pip, 8.0 if compact else 9.0, 0.0, TAU, 16, Color("F0D48A"), 1.5, true)
 		draw_string(font, pip + Vector2(-8, 4), str(count), HORIZONTAL_ALIGNMENT_CENTER, 16, 11, Color("F6EBD4"))
 
 

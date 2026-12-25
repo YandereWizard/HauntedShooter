@@ -788,8 +788,8 @@ func _trap_card(player: PlayerState, row: Dictionary) -> Control:
 	var spec := {
 		"title": str(row.get("name", trap_id)),
 		"summary": str(row.get("summary", "")),
-		"price": "%d for %d" % [price, pack],
-		"action": "Buy pack",
+		"price": "%d coins · %d traps" % [price, pack],
+		"action": "Buy pack (%d coins, x%d)" % [price, pack],
 		"state": "buy",
 		"min_size": Vector2(280, 0),
 		"compact": true,
@@ -808,6 +808,8 @@ func _trap_card(player: PlayerState, row: Dictionary) -> Control:
 		spec["price"] = ""
 	elif player.coins < price:
 		spec["state"] = "broke"
+		spec["action"] = "Not enough coins"
+		spec["price"] = "%d coins · %d traps" % [price, pack]
 	elif player.trap_id == trap_id and player.trap_charges >= Traps.CHARGE_CAP:
 		spec["state"] = "owned"
 		spec["action"] = "Slot full"

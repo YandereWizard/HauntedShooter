@@ -42,11 +42,14 @@ func refresh(sim: GameSimulation) -> void:
 func _build() -> void:
 	if _mast != null:
 		return
-	custom_minimum_size = Vector2(0, 108)
+	custom_minimum_size = Vector2(0, 162)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	clip_contents = true
 	var paper := PanelContainer.new()
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	paper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	paper.clip_contents = true
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("F4E6C4")
 	style.border_color = Color("2A1C16")
@@ -55,7 +58,7 @@ func _build() -> void:
 	style.content_margin_left = 10
 	style.content_margin_right = 10
 	style.content_margin_top = 6
-	style.content_margin_bottom = 6
+	style.content_margin_bottom = 8
 	paper.add_theme_stylebox_override("panel", style)
 	add_child(paper)
 	var column := VBoxContainer.new()
@@ -72,6 +75,7 @@ func _build() -> void:
 	_deck = Label.new()
 	_deck.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_deck.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_deck.clip_text = true
 	_deck.add_theme_font_size_override("font_size", 13)
 	_deck.add_theme_color_override("font_color", Color("6B4A28"))
 	column.add_child(_deck)
@@ -133,7 +137,7 @@ func _chip(row: Dictionary) -> Control:
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.add_theme_constant_override("separation", 0)
 	var badge = _Badge.new()
-	badge.custom_minimum_size = Vector2(52, 58)
+	badge.set_compact(true)
 	var tex: Texture2D = null
 	if _art != null and _art.has_method("portrait"):
 		tex = _art.portrait(str(row.get("id", "")))

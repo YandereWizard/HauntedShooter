@@ -91,7 +91,7 @@ func _shot_traps(field: Node, _chapel: bool, shot_name: String) -> void:
 	field.sim.command_place_trap(player.id, 1140.0, 770.0)
 	player.trap_place_cd = 0.0
 	player.trap_id = Traps.GOURD
-	player.trap_charges = 2
+	player.trap_charges = 3
 	field.sim.command_place_trap(player.id, 900.0, 900.0)
 	_spawn_prop(field, "regular_zombie", 860.0, 820.0)
 	_spawn_prop(field, "heavy_zombie", 1040.0, 860.0)

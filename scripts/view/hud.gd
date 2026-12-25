@@ -77,6 +77,7 @@ var _remote_root: Control
 var _remote_title: Label
 var _shown_speed := 1
 var _coins_label: Label
+var _trap_label: Label
 var _level_label: Label
 var _xp_line: Control
 var _xp_ratio := 0.0
@@ -197,6 +198,9 @@ func refresh(sim: GameSimulation) -> void:
 		_show_reload(false, 0.0, "")
 		_holster_label.text = ""
 		_coins_label.text = "Coins  0"
+		if _trap_label != null:
+			_trap_label.visible = false
+			_trap_label.text = ""
 	else:
 		var gun: WeaponData = sim.weapons.get(shooter.weapon_id)
 		var gun_name := gun.display_name if gun != null else "Gun"
@@ -212,10 +216,11 @@ func refresh(sim: GameSimulation) -> void:
 		var tithe := ""
 		if sim.reached_wave() >= 26:
 			tithe = "   Tithe %d/%d" % [int(round(sim.tithe_healed)), RunRules.tithe_cap(sim.players.size())]
-		var trap_line := ""
-		if shooter.trap_id != "" and shooter.trap_charges > 0:
-			trap_line = "   %s x%d  T plants" % [Traps.display_name(shooter.trap_id), shooter.trap_charges]
-		_coins_label.text = "Coins  %d   %s%s%s" % [shooter.coins, calling, tithe, trap_line]
+		_coins_label.text = "Coins  %d   %s%s" % [shooter.coins, calling, tithe]
+		if _trap_label != null:
+			var holding := shooter.trap_id != "" and shooter.trap_charges > 0
+			_trap_label.visible = holding
+			_trap_label.text = "[T] %s (x%d)" % [Traps.display_name(shooter.trap_id), shooter.trap_charges] if holding else ""
 	_refresh_ability(sim, shooter)
 	_refresh_level_up(sim)
 	if shop_panel != null:
@@ -351,10 +356,10 @@ func _build_top_bar() -> void:
 	var right := _hud_right
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right.offset_left = -300.0
+	right.offset_left = -360.0
 	right.offset_top = 8.0
 	right.offset_right = -68.0
-	right.offset_bottom = 240.0
+	right.offset_bottom = 260.0
 	right.add_theme_constant_override("separation", 2)
 	add_child(right)
 	var wave_head := HBoxContainer.new()
@@ -395,8 +400,14 @@ func _build_top_bar() -> void:
 	right.add_child(_kills_label)
 	_coins_label = _label("Coins  0", 20)
 	_coins_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_coins_label.add_theme_color_override("font_color", Color("F0C14A"))
 	right.add_child(_coins_label)
+	_trap_label = _label("", 16, Color("E7D3A1"))
+	_trap_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_trap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_trap_label.visible = false
+	right.add_child(_trap_label)
 	_hint_speed = _label("F2: speed", 16, Color("E7D3A1"))
 	_hint_speed.size_flags_horizontal = Control.SIZE_SHRINK_END
 	right.add_child(_hint_speed)
