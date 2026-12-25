@@ -102,14 +102,14 @@ A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. Th
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 134 / 580 (23%) | 717 / 717 | Rifle and shotgun. The finale left the house at 23% |
-| 2 | Won | 30 | 260 / 580 (45%) | 717 / 717 | Rifle and revolver. The finale left the house at 45% |
-| 3 | Lost | 25 | 0 / 580 | 461 / 717 | Crossbow. Died on wave 25 |
-| 4 | Lost | 29 | 0 / 580 | 627 / 717 | Censer and SMG. Died on wave 29 |
-| 5 | Lost | 23 | 0 / 580 | 385 / 717 | Blunderbuss. Died on wave 23 |
-| 6 | Lost | 22 | 0 / 580 | 350 / 717 | Tesla coil. Died on wave 22 |
-| 7 | Won | 30 | 159 / 580 (27%) | 717 / 717 | Rifle and crossbow. The finale left the house at 27% |
-| 8 | Lost | 27 | 0 / 580 | 531 / 717 | Censer and Tesla coil. Died on wave 27 |
+| 1 | Won | 30 | 378 / 580 (65%) | 711 / 711 | Rifle and shotgun. The finale left the house at 65% |
+| 2 | Won | 30 | 257 / 580 (44%) | 711 / 711 | Rifle and revolver. The finale left the house at 44% |
+| 3 | Lost | 29 | 0 / 580 | 636 / 711 | Crossbow. Died on wave 29 |
+| 4 | Lost | 30 | 0 / 580 | 693 / 711 | Censer and SMG. Died on wave 30 |
+| 5 | Lost | 30 | 0 / 580 | 696 / 711 | Blunderbuss. Died on wave 30 |
+| 6 | Lost | 22 | 0 / 580 | 350 / 711 | Tesla coil. Died on wave 22 |
+| 7 | Won | 30 | 6 / 580 (1%) | 711 / 711 | Rifle and crossbow. The finale left the house at 1% |
+| 8 | Lost | 30 | 0 / 580 | 697 / 711 | Censer and SMG. Died on wave 30 |
 
 Three of eight clear wave 30 (seeds 1, 2, and 7). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
@@ -117,14 +117,14 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 
 | Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Troll | Brute | Colossus |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 0% | 44% | 44% | 1% | 3% | 0% | 0% | 5% | 3% |
-| 2 | 3% | 63% | 25% | 0% | 0% | 0% | 0% | 3% | 7% |
-| 3 | 1% | 47% | 27% | 0% | 18% | 0% | 0% | 7% | 0% |
-| 4 | 0% | 40% | 44% | 0% | 11% | 0% | 0% | 4% | 0% |
-| 5 | 10% | 60% | 24% | 0% | 0% | 1% | 6% | 0% | 0% |
+| 1 | 3% | 56% | 39% | 2% | 0% | 0% | 0% | 0% | 0% |
+| 2 | 3% | 67% | 21% | 0% | 0% | 0% | 0% | 3% | 7% |
+| 3 | 2% | 53% | 34% | 1% | 0% | 0% | 0% | 11% | 0% |
+| 4 | 0% | 48% | 36% | 1% | 9% | 0% | 0% | 2% | 5% |
+| 5 | 8% | 26% | 50% | 0% | 7% | 1% | 0% | 0% | 8% |
 | 6 | 1% | 67% | 11% | 3% | 0% | 0% | 8% | 10% | 0% |
-| 7 | 6% | 37% | 42% | 1% | 15% | 0% | 0% | 0% | 0% |
-| 8 | 1% | 50% | 42% | 1% | 0% | 0% | 5% | 2% | 0% |
+| 7 | 5% | 52% | 41% | 0% | 2% | 0% | 0% | 0% | 0% |
+| 8 | 1% | 59% | 20% | 0% | 15% | 0% | 0% | 0% | 4% |
 
 `audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
 
@@ -158,7 +158,7 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 | `assets/data/waves/wave_01.tres` … `wave_30.tres` | Who spawns, how many, the pause between spawns, and that wave's health and speed multipliers. `xp_mult` and `coin_mult` keep each wave's payout near the old total. `live_cap` and `set_piece` mark the choir and the finale |
 | `assets/data/match_config.tres` | House HP, prep countdown, walk lane, how enemy count and health grow with extra players, the cap on enemies alive at once, the shop timeout, and `enemy_blend` |
 
-Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Spawned health comes from `HEALTH_SCALE` in `scripts/sim/run_rules.gd`: 1.00 through wave 11, 1.20 at wave 20, and 1.60 at wave 30, holding flat on the wave after each shop. `enemy_blend` no longer raises base health; it only adds elite health and late bonus armor. Each wave's `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1, then it climbs by 0.01 a wave to 1.10 at wave 30. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` overrides that, and the rest of the wave waits in the spawn queue. Waves 25–27 and 30 hold 15, and waves 28–29 hold 17. A coffin that bursts can step past the cap, because the three skeletons appear where it fell. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. Wave 1 is regulars only. A skeleton joins on wave 2, one heavy on wave 3, a crawler on wave 6, a ghoul on wave 10, a banshee on wave 12, a troll on wave 14, a coffin bearer on wave 16, and a grave brute on wave 18. Each of those first appearances leads the wave. Wave 20 is the first Grave Colossus encounter. Wave 21 leaves the brute out. Wave 25 is the choir. Wave 30 is the finale, about 55 bodies, and the colossus leads it. The troll and the grave brute sit that wave out.
+Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Spawned health comes from `HEALTH_SCALE` in `scripts/sim/run_rules.gd`: 1.00 through wave 11, 1.20 at wave 20, 1.32 on the wave-25 choir, and 1.54 at wave 30, holding flat on the wave after each shop. `enemy_blend` no longer raises base health; it only adds elite health and late bonus armor. Each wave's `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1, then it climbs by 0.01 a wave to 1.10 at wave 30. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` overrides that, and the rest of the wave waits in the spawn queue. Waves 25–27 hold 15, waves 28–29 hold 17, and wave 30 holds 13. A coffin that bursts can step past the cap, because the three skeletons appear where it fell. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. Wave 1 is regulars only. A skeleton joins on wave 2, one heavy on wave 3, a crawler on wave 6, a ghoul on wave 10, a banshee on wave 12, a troll on wave 14, a coffin bearer on wave 16, and a grave brute on wave 18. Each of those first appearances leads the wave. Wave 20 is the first Grave Colossus encounter. Wave 21 leaves the brute out. Wave 25 is the choir: three banshees lead it. Wave 30 is the finale, 49 bodies, spawn interval 0.26, and the colossus leads it. The troll and the grave brute sit that wave out.
 
 ## Screenshots
 

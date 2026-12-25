@@ -12,10 +12,10 @@ class_name BatchGuns
 const IDS: Array[String] = ["shotgun", "revolver", "blunderbuss", "crossbow"]
 const PELLET_COUNT := 7
 ## Full pellet damage through the porch, the wall, and the first ranks on the hill.
-const PELLET_FULL := 720.0
+const PELLET_FULL := 860.0
 ## Falloff finishes around the hidden spawn. Hits past this keep the floor.
 const PELLET_FALL := 1200.0
-const PELLET_FLOOR := 0.22
+const PELLET_FLOOR := 0.32
 const PELLET_CHOKE_FULL := 100.0
 const PELLET_CHOKE_FALL := 80.0
 const PELLET_CHOKE_FLOOR := 0.28

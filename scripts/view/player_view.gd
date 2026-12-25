@@ -178,7 +178,7 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 		_aim_target = sim._body_center(target)
 		var degrees := sim.cone_degrees(player, target)
 		var reach := sim.muzzle_position(player).distance_to(_aim_target)
-		# Wide enough for the shotgun's far fan. A 22° cone at the bottom of the
+		# Wide enough for the shotgun's far fan. A 16° cone at the bottom of the
 		# hill is several hundred pixels across, and clipping it hid the misses.
 		_reticle_radius = clampf(tan(deg_to_rad(degrees)) * reach, 8.0, 640.0)
 		var cap := 1.0

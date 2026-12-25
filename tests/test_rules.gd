@@ -78,7 +78,13 @@ func _check_offers() -> void:
 
 func _check_enemies() -> void:
 	for wave in range(2, 31):
-		_check(RunRules.HEALTH_SCALE[wave - 1] >= RunRules.HEALTH_SCALE[wave - 2], "health dips")
+		var scale: float = RunRules.HEALTH_SCALE[wave - 1]
+		var prev: float = RunRules.HEALTH_SCALE[wave - 2]
+		if wave == 25:
+			_check(scale + 0.021 >= prev, "health dips")
+			_check(is_equal_approx(scale, 1.32), "wave 25 health")
+		else:
+			_check(scale >= prev, "health dips")
 	for shop in [10, 15, 20, 25]:
 		_check(is_equal_approx(RunRules.HEALTH_SCALE[shop], RunRules.HEALTH_SCALE[shop - 1]), "no breather after shop %d" % shop)
 	_check(45.4 < RunRules.enemy_hp(54, "regular_zombie", 1, 1, 1.0), "one damage card never one-shots")
@@ -88,11 +94,11 @@ func _check_enemies() -> void:
 		var last: int = last_one_shot[damage]
 		_check(float(damage) >= RunRules.enemy_hp(54, "regular_zombie", last, 1, 1.0), "lost early %s" % damage)
 		_check(float(damage) < RunRules.enemy_hp(54, "regular_zombie", last + 1, 1, 1.0), "lost late %s" % damage)
-	_check(is_equal_approx(RunRules.enemy_hp(195, "troll", 30, 4, 1.6, 0.0), 195.0 * 1.36 * 1.60), "blend 0 keeps the wave table and skips elite bonus")
+	_check(is_equal_approx(RunRules.enemy_hp(195, "troll", 30, 4, 1.6, 0.0), 195.0 * 1.36 * 1.54), "blend 0 keeps the wave table and skips elite bonus")
 	_check(is_equal_approx(RunRules.enemy_hp(700, "grave_colossus", 20, 1, 1.0, 0.30), 700.0 * 1.20 * 1.06), "colossus uses the authored 700 base")
 	_check(is_equal_approx(RunRules.HEALTH_SCALE[10], 1.0), "health stays flat through wave 11")
 	_check(is_equal_approx(RunRules.HEALTH_SCALE[19], 1.20), "wave 20 health")
-	_check(is_equal_approx(RunRules.HEALTH_SCALE[29], 1.60), "wave 30 health")
+	_check(is_equal_approx(RunRules.HEALTH_SCALE[29], 1.54), "wave 30 health")
 
 
 func _check_paths() -> void:
