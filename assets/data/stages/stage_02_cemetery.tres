@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="StageData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/stage_data.gd" id="1_stage"]
+
+[resource]
+script = ExtResource("1_stage")
+id = "cemetery"
+display_name = "Moonlit Cemetery Chapel"
+subtitle = "Hold the chapel gallery."
+flavor = "A stone chapel on Old Crypt Hill. Stained glass, iron gates, and the dead coming up the cobbles."
+card_kicker = "Level 2"
+health_label = "Chapel"
+structure_texture = "res://assets/art/chapel/chapel.png"
+overlay_dir = "res://assets/art/chapel/"
+window_glow = "window_glow_sheet.png"
+lantern_sheet = "porch_lantern_sheet.png"
+attic_pulse = "attic_pulse_sheet.png"
+fanlight_glow = "door_fanlight_glow.png"
+damage_w5_prefix = "damage_w5_stage"
+damage_w6_prefix = "damage_w6_stage"
+damage_door_prefix = "damage_door_stage"
+use_mansion_roof = false
+roof_deck = "res://assets/art/chapel/chapel_gallery.png"
+roof_spill = ""
+roof_dormer = ""
+roof_rail = "res://assets/art/chapel/chapel_rail.png"
+sky_top = Color(0.035, 0.055, 0.11, 1)
+sky_mid = Color(0.09, 0.14, 0.24, 1)
+sky_low = Color(0.16, 0.22, 0.34, 1)
+hill_crest = Color(0.30, 0.38, 0.42, 1)
+hill_mid = Color(0.18, 0.24, 0.28, 1)
+hill_low = Color(0.08, 0.11, 0.14, 1)
+hill_moon = Color(0.42, 0.52, 0.58, 1)
+crest_wash = Color(0.70, 0.80, 0.86, 1)
+path_style = "cobble"
+path_outer = Color(0.22, 0.24, 0.26, 0.20)
+path_mid = Color(0.28, 0.30, 0.32, 0.28)
+path_inner = Color(0.18, 0.20, 0.22, 0.34)
+grass_tip = Color(0.48, 0.58, 0.62, 1)
+wear_color = Color(0.08, 0.10, 0.12, 1)
+falloff_color = Color(0.04, 0.06, 0.08, 1)
+moon_modulate = Color(0.86, 0.92, 1.0, 1)
+moon_glow = Color(0.78, 0.88, 1.0, 1)
+ambient_tint = Color(0.92, 0.96, 1.0, 1)
+wisp_tint = Color(0.62, 0.74, 0.82, 1)
+star_tint = Color(0.90, 0.95, 1.0, 1)
+prop_layout = "cemetery"
+gate_style = "cemetery"
+wave_health_mult = 1.0
+wave_speed_mult = 1.0
+house_max_hp_mult = 1.0

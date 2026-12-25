@@ -190,6 +190,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_sky_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "cemetery" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_cemetery_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -294,11 +298,11 @@ func _build_tree() -> void:
 	add_child(_world)
 	_environment = preload("res://scripts/view/environment_view.gd").new()
 	_environment.name = "Environment"
-	_environment.build(_db.config)
+	_environment.build(_db.config, Net.current_stage())
 	_world.add_child(_environment)
 	_defenses = preload("res://scripts/view/defense_view.gd").new()
 	_defenses.name = "Defenses"
-	_defenses.build(_db.config)
+	_defenses.build(_db.config, Net.current_stage())
 	_world.add_child(_defenses)
 	_survivors = preload("res://scripts/view/survivor_view.gd").new()
 	_survivors.name = "Survivors"
@@ -783,6 +787,37 @@ func _enemy_at(point: Vector2) -> int:
 			best_d = distance
 			best = enemy.id
 	return best
+
+func _run_cemetery_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_sync_views()
+	_hud.refresh(sim)
+	_fast_forward(func() -> bool:
+		if sim.phase != GameSimulation.Phase.COMBAT or sim.enemies.size() < 4:
+			return false
+		var climbed := 0
+		for foe in sim.enemies:
+			if foe.y < 860.0:
+				climbed += 1
+		return climbed >= 3
+	)
+	await _shot_artifact("level2_gameplay")
+	print("CEMETERY_CAPTURE_DONE enemies=", sim.enemies.size(), " stage=", Net.current_stage().id)
+	get_tree().quit(0)
+
+
+func _shot_artifact(name: String) -> void:
+	_sync_views()
+	_hud.refresh(sim)
+	await get_tree().process_frame
+	_hud.refresh(sim)
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var path := "/opt/cursor/artifacts/%s.png" % name
+	var err := image.save_png(path)
+	print("shot ", name, " ", image.get_width(), "x", image.get_height(), " err=", err)
+
 
 func _run_capture() -> void:
 	await get_tree().process_frame

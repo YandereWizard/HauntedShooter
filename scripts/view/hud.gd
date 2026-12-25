@@ -108,7 +108,11 @@ func refresh(sim: GameSimulation) -> void:
 	var ratio := clampf(sim.house_hp / max_hp, 0.0, 1.0)
 	_house_bar.max_value = max_hp
 	_house_bar.value = sim.house_hp
-	_house_label.text = "House  %d / %d" % [int(round(sim.house_hp)), int(round(max_hp))]
+	var house_name := "House"
+	var stage := Net.current_stage()
+	if stage != null and str(stage.health_label) != "":
+		house_name = str(stage.health_label)
+	_house_label.text = "%s  %d / %d" % [house_name, int(round(sim.house_hp)), int(round(max_hp))]
 	var hp_color := Color("3EBE4A")
 	if ratio <= 0.3:
 		hp_color = Color("D6453D")

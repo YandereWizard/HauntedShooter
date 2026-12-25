@@ -32,13 +32,15 @@ var _address_edit: LineEdit
 var _name_edit: LineEdit
 var _codex: Control
 var _testing_toast: Label
+var _backdrop: Node2D
+var _stage_box: Control
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
-	var backdrop := preload("res://scripts/view/menu_backdrop.gd").new()
-	backdrop.name = "Backdrop"
-	backdrop.build(_db.config)
-	add_child(backdrop)
+	_backdrop = preload("res://scripts/view/menu_backdrop.gd").new()
+	_backdrop.name = "Backdrop"
+	_backdrop.build(_db.config)
+	add_child(_backdrop)
 	_build_ui()
 	if Net.notice != "":
 		_notice_text = Net.notice
@@ -56,6 +58,12 @@ func _ready() -> void:
 	elif OS.get_environment("HAUNTED_CAPTURE") == "tesla_menu":
 		_capture = true
 		_tour_tesla()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "stages":
+		_capture = true
+		_tour_stages()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "cemetery":
+		Net.set_stage("cemetery")
+		call_deferred("_play_solo")
 	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla" or OS.get_environment("HAUNTED_CAPTURE") == "offers" or OS.get_environment("HAUNTED_CAPTURE") == "boards" or OS.get_environment("HAUNTED_CAPTURE") == "smg" or OS.get_environment("HAUNTED_CAPTURE") == "finale" or OS.get_environment("HAUNTED_CAPTURE") == "testing" or OS.get_environment("HAUNTED_CAPTURE") == "batch1" or OS.get_environment("HAUNTED_CAPTURE") == "batch2" or OS.get_environment("HAUNTED_CAPTURE") == "warden" or OS.get_environment("HAUNTED_CAPTURE") == "holds" or OS.get_environment("HAUNTED_CAPTURE") == "survivor" or OS.get_environment("HAUNTED_CAPTURE") == "survivor_motion" or OS.get_environment("HAUNTED_CAPTURE") == "goth" or OS.get_environment("HAUNTED_CAPTURE") == "combined" or OS.get_environment("HAUNTED_CAPTURE") == "sky":
 		call_deferred("_play_solo")
 
@@ -97,7 +105,7 @@ func _build_ui() -> void:
 	_title.position = Vector2(160, -18)
 	_title.size = Vector2(1600, 96)
 	_ui.add_child(_title)
-	_subtitle = UiKit.label("Hold the rooftop.", 28, Color("FFF6E0"))
+	_subtitle = UiKit.label(Net.current_stage().subtitle, 28, Color("FFF6E0"))
 	_subtitle.position = Vector2(160, 62)
 	_subtitle.size = Vector2(1600, 48)
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -142,6 +150,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_testing()
 		get_viewport().set_input_as_handled()
 		return
+	if _screen == "stages":
+		if event.is_action_pressed("ui_cancel"):
+			_show_title()
+			get_viewport().set_input_as_handled()
+		return
 	if _screen == "weapons":
 		if event.is_action_pressed("ui_cancel"):
 			_show_title()
@@ -178,12 +191,16 @@ func _show_title() -> void:
 	_panel.visible = true
 	if _codex != null:
 		_codex.visible = false
+	_hide_stage_box()
 	_notice.visible = _notice_text != ""
 	_notice.text = _notice_text
+	_hide_stage_box()
+	_refresh_stage_copy()
 	_fill([
 		UiKit.button("Play Solo", _play_solo),
 		UiKit.button("Host Co-op", _open_host),
 		UiKit.button("Join Co-op", _show_join),
+		UiKit.button("Stage Select", _show_stages),
 		UiKit.button("Settings", _show_settings),
 		UiKit.button("Weapons", _show_weapons),
 		UiKit.button("Quit", _quit_game),
@@ -201,6 +218,7 @@ func _show_weapons() -> void:
 		_codex = preload("res://scripts/view/weapons_codex.gd").new()
 		_codex.back_pressed.connect(_show_title)
 		_ui.add_child(_codex)
+	_hide_stage_box()
 	_codex.visible = true
 	_codex.call("open", _db)
 	var focus := get_viewport().gui_get_focus_owner()
@@ -228,6 +246,7 @@ func _show_settings() -> void:
 	var form := VBoxContainer.new()
 	form.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	preload("res://scripts/view/settings_form.gd").populate(form, false, Net.test_speed)
+	_hide_stage_box()
 	_fill([heading, form, UiKit.button("Back", _show_title)])
 
 func _open_host() -> void:
@@ -241,6 +260,7 @@ func _open_host() -> void:
 			_show_title()
 			return
 		Net.session = session
+		Net.session.set_stage(Net.stage_id)
 	_show_host()
 
 func _show_host() -> void:
@@ -277,7 +297,8 @@ func _show_host() -> void:
 	var ready := UiKit.button("Ready", _toggle_ready)
 	var start := UiKit.button("Start", _start_match)
 	var back := UiKit.button("Back", _leave_lobby)
-	_fill([heading, _name_edit, _port_edit, ips, hint, _roster_box, _host_status, ready, start, back])
+	_hide_stage_box()
+	_fill([heading, _name_edit, _port_edit, ips, hint, _host_stage_row(), _roster_box, _host_status, ready, start, back])
 	_sync_roster()
 
 func _show_join() -> void:
@@ -300,6 +321,7 @@ func _show_join() -> void:
 	_join_status.custom_minimum_size = Vector2(440, 0)
 	var connect := UiKit.button("Connect", _connect)
 	var back := UiKit.button("Back", _show_title)
+	_hide_stage_box()
 	_fill([heading, _name_edit, _address_edit, _join_status, connect, back])
 
 func _show_client_lobby() -> void:
@@ -319,8 +341,10 @@ func _show_client_lobby() -> void:
 	_host_status = UiKit.label("The host starts the match. Mark ready when you are.", 22, Color("E7D3A1"))
 	_host_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_host_status.custom_minimum_size = Vector2(440, 0)
+	_hide_stage_box()
 	_fill([
 		heading,
+		_client_stage_label(),
 		_roster_box,
 		_host_status,
 		UiKit.button("Ready", _toggle_ready),
@@ -430,6 +454,7 @@ func _sync_roster() -> void:
 		key += "%s|%s|%s|%s;" % [str(slot["slot"]), str(slot["name"]), "1" if slot["ready"] else "0", "1" if slot["active"] else "0"]
 	if Net.session.notice != "":
 		key += Net.session.notice
+	key += "|%s" % Net.session.stage_id
 	if key == _roster_key:
 		return
 	_roster_key = key
@@ -472,6 +497,142 @@ func _forward_hint() -> String:
 func _set_join_status(text: String) -> void:
 	if _join_status != null:
 		_join_status.text = text
+
+func _show_stages() -> void:
+	_screen = "stages"
+	_title.visible = true
+	_subtitle.visible = true
+	_sync_best_wave()
+	_notice.visible = false
+	_panel.visible = false
+	if _codex != null:
+		_codex.visible = false
+	_refresh_stage_copy()
+	_build_stage_box(true)
+
+
+func _pick_stage(stage_id: String) -> void:
+	Net.set_stage(stage_id)
+	_refresh_stage_copy()
+	_rebuild_backdrop()
+	if _screen == "stages":
+		_build_stage_box(true)
+	elif _screen == "host":
+		_show_host()
+
+
+func _refresh_stage_copy() -> void:
+	var stage := Net.current_stage()
+	if _subtitle != null and stage != null:
+		_subtitle.text = stage.subtitle
+
+
+func _rebuild_backdrop() -> void:
+	if _backdrop != null:
+		_backdrop.queue_free()
+	_backdrop = preload("res://scripts/view/menu_backdrop.gd").new()
+	_backdrop.name = "Backdrop"
+	_backdrop.build(_db.config)
+	add_child(_backdrop)
+	move_child(_backdrop, 0)
+
+
+func _hide_stage_box() -> void:
+	if _stage_box != null:
+		_stage_box.visible = false
+
+
+func _build_stage_box(interactive: bool) -> void:
+	if _stage_box != null:
+		_stage_box.queue_free()
+		_stage_box = null
+	_stage_box = Control.new()
+	_stage_box.name = "StageSelect"
+	_stage_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stage_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_stage_box)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 28)
+	row.position = Vector2(220, 250)
+	row.size = Vector2(1480, 520)
+	_stage_box.add_child(row)
+	var current := Net.current_stage()
+	for stage in StageCatalog.all():
+		row.add_child(_stage_card(stage, current != null and str(stage.id) == str(current.id), interactive))
+	if interactive:
+		var back := UiKit.button("Back", _show_title, 280.0)
+		back.position = Vector2(820, 800)
+		_stage_box.add_child(back)
+		back.grab_focus()
+	_stage_box.visible = true
+
+
+func _stage_card(stage: StageData, selected: bool, interactive: bool) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(700, 420)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP if interactive else Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.05, 0.07, 0.90)
+	style.border_color = Color("F0A030") if selected else Color("E7D3A1")
+	style.set_border_width_all(4 if selected else 3)
+	style.set_corner_radius_all(18)
+	style.content_margin_left = 28
+	style.content_margin_right = 28
+	style.content_margin_top = 24
+	style.content_margin_bottom = 24
+	card.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 12)
+	card.add_child(box)
+	var kicker := UiKit.label(stage.card_kicker, 22, Color("F0D48A"))
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(kicker)
+	var name := UiKit.label(stage.display_name, 36, Color("FFF6E0"))
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(name)
+	var flavor := UiKit.label(stage.flavor, 22, Color("E7D3A1"))
+	flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	flavor.custom_minimum_size = Vector2(620, 120)
+	box.add_child(flavor)
+	var state := "Selected" if selected else ("Choose this stage" if interactive else "Host picks the stage")
+	box.add_child(UiKit.label(state, 22, Color("FFF6E0") if selected else Color("CDB892")))
+	if interactive:
+		var pick := UiKit.button("Play %s" % stage.display_name, _pick_stage.bind(str(stage.id)), 620.0)
+		box.add_child(pick)
+	return card
+
+
+func _host_stage_row() -> Control:
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 8)
+	var stage := Net.current_stage()
+	var label := UiKit.label("Stage  ·  %s" % (stage.display_name if stage != null else "Northgate Mansion"), 22, Color("E7D3A1"))
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(440, 0)
+	box.add_child(label)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10)
+	for entry in StageCatalog.all():
+		var id := str(entry.id)
+		var caption := "Level 1" if id == "northgate" else ("Level 2" if id == "cemetery" else str(entry.card_kicker))
+		row.add_child(UiKit.button(caption, _pick_stage.bind(id), 210.0))
+	box.add_child(row)
+	return box
+
+
+func _client_stage_label() -> Label:
+	var stage := Net.current_stage()
+	var text := "Stage  ·  %s" % (stage.display_name if stage != null else "Northgate Mansion")
+	var label := UiKit.label(text, 22, Color("E7D3A1"))
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(440, 0)
+	return label
+
 
 func _fill(nodes: Array) -> void:
 	for child in _body.get_children():
@@ -549,6 +710,29 @@ func _buttons_eat_input(node: Node) -> bool:
 		if _buttons_eat_input(child):
 			return true
 	return false
+
+func _tour_stages() -> void:
+	_frame_window()
+	await _frames(10)
+	_show_stages()
+	await _frames(4)
+	await _shot_artifact("stage_select")
+	_pick_stage("cemetery")
+	_show_title()
+	await _frames(6)
+	await _shot_artifact("stage_select_cemetery_title")
+	print("STAGE_SELECT_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
+func _shot_artifact(name: String) -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var path := "/opt/cursor/artifacts/%s.png" % name
+	var err := image.save_png(path)
+	print("shot ", name, " ", image.get_width(), "x", image.get_height(), " err=", err)
+
 
 func _tour_best() -> void:
 	_frame_window()

@@ -6,6 +6,7 @@ extends Node2D
 ## wrapping the house, with the center gate just in front of the steps.
 
 var config: MatchConfig
+var stage: StageData
 var _boards: Node2D
 var _returns: Node2D
 var _gate: Node2D
@@ -30,8 +31,9 @@ const WINDOWS: Array[Rect2] = [
 	Rect2(798, 640, 96, 160),
 ]
 
-func build(match_config: MatchConfig) -> void:
+func build(match_config: MatchConfig, stage_data: StageData = null) -> void:
 	config = match_config
+	stage = stage_data if stage_data != null else StageCatalog.default_stage()
 	_boards = Node2D.new()
 	_boards.name = "Boards"
 	_boards.z_as_relative = false
@@ -98,11 +100,15 @@ func _stage(id: String) -> int:
 
 
 func _mansion() -> Dictionary:
-	return house_frame(config)
+	return house_frame(config, stage)
 
 
-static func house_frame(match_config: MatchConfig) -> Dictionary:
-	var tex := load("res://assets/art/mansion_v2.png") as Texture2D
+static func house_frame(match_config: MatchConfig, stage_data: StageData = null) -> Dictionary:
+	var path := "res://assets/art/mansion_v2.png"
+	var stage := stage_data if stage_data != null else StageCatalog.default_stage()
+	if stage != null and stage.structure_texture != "":
+		path = stage.structure_texture
+	var tex := load(path) as Texture2D
 	var height := 963.0
 	var width := 980.0
 	if tex != null:
@@ -234,8 +240,18 @@ func _splinters(rect: Rect2) -> void:
 	_boards.draw_line(Vector2(rect.position.x + 10, rect.end.y - 6), Vector2(rect.end.x - 16, rect.end.y - 2), Color("4A2A14"), 3.0)
 
 
-func _iron_palette(stage: int) -> Dictionary:
-	if stage == 1:
+func _iron_palette(stage_level: int) -> Dictionary:
+	var cemetery := stage != null and stage.gate_style == "cemetery"
+	if stage_level == 1:
+		if cemetery:
+			return {
+				"ink": Color("10141A"),
+				"iron": Color("3A3834"),
+				"mid": Color("5C5850"),
+				"shine": Color("9AA4A8"),
+				"stone": Color("6A6E72"),
+				"stone_hi": Color("8A9094"),
+			}
 		return {
 			"ink": Color("10141A"),
 			"iron": Color("3A342E"),
@@ -243,6 +259,15 @@ func _iron_palette(stage: int) -> Dictionary:
 			"shine": Color("8A8478"),
 			"stone": Color("4E4A44"),
 			"stone_hi": Color("6E6860"),
+		}
+	if cemetery:
+		return {
+			"ink": Color("10141A"),
+			"iron": Color("2C343C"),
+			"mid": Color("46525C"),
+			"shine": Color("B4C4D0"),
+			"stone": Color("6E7478"),
+			"stone_hi": Color("9AA2A6"),
 		}
 	return {
 		"ink": Color("10141A"),

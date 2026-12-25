@@ -51,6 +51,8 @@ var _ping_accum := 0.0
 var pause_slots: Array[int] = []
 ## Host-authoritative test speed. 1 or 2.
 var sim_speed := 1
+## Host-selected stage. Clients mirror this from the roster and the start packet.
+var stage_id := "northgate"
 
 func host_lobby(port_value: int, player_name: String, db: ContentDB) -> String:
 	leave()
@@ -70,6 +72,7 @@ func host_lobby(port_value: int, player_name: String, db: ContentDB) -> String:
 	close_reason = ""
 	return_to_menu = false
 	slots = [_slot(1, 1, local_name, false, true, 0)]
+	stage_id = StageCatalog.resolve_id(stage_id)
 	return ""
 
 func join_lobby(address: String, port_value: int, player_name: String, db: ContentDB) -> String:
@@ -159,6 +162,13 @@ func rename_local(raw_name: String) -> void:
 	if is_host:
 		_send_roster()
 
+func set_stage(next_id: String) -> void:
+	if not is_host or phase != PHASE_LOBBY:
+		return
+	stage_id = StageCatalog.resolve_id(next_id)
+	_send_roster()
+
+
 func set_ready(ready: bool) -> void:
 	if phase != PHASE_LOBBY and phase != PHASE_PLAYING:
 		return
@@ -188,7 +198,7 @@ func start_match(seed_value: int = -1) -> String:
 	phase = PHASE_PLAYING
 	_snap_accum = 0.0
 	_held_events.clear()
-	_broadcast({"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed}, true)
+	_broadcast({"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed, "stage": stage_id}, true)
 	_broadcast_snapshot(true, [])
 	restarted.emit()
 	return ""
@@ -207,7 +217,7 @@ func restart_match() -> void:
 	_snap_accum = 0.0
 	_held_events.clear()
 	snapshot_buffer.clear()
-	_broadcast({"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed}, true)
+	_broadcast({"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed, "stage": stage_id}, true)
 	_broadcast_snapshot(true, [])
 	restarted.emit()
 
@@ -445,6 +455,8 @@ func _on_message(from_id: int, msg: Dictionary) -> void:
 			_fail(str(msg.get("reason", "The host refused the connection.")))
 		"roster":
 			_apply_roster(msg.get("slots", []))
+			if msg.has("stage"):
+				stage_id = StageCatalog.resolve_id(str(msg.get("stage", stage_id)))
 			if phase == PHASE_CONNECTING:
 				phase = PHASE_LOBBY
 		"start":
@@ -466,7 +478,7 @@ func _host_hello(peer_id: int, raw_name: String) -> void:
 			_send(peer_id, {"type": "welcome", "slot": int(slot["slot"])})
 			_send_roster_to(peer_id)
 			if phase == PHASE_PLAYING:
-				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed})
+				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed, "stage": stage_id})
 				_send_snapshot_to(peer_id, true, [])
 			return
 	if phase == PHASE_PLAYING:
@@ -481,7 +493,7 @@ func _host_hello(peer_id: int, raw_name: String) -> void:
 						player.coat = int(slot["coat"])
 					sim.set_player_active(int(slot["slot"]), true)
 				_send(peer_id, {"type": "welcome", "slot": int(slot["slot"])})
-				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed})
+				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed, "stage": stage_id})
 				_send_roster()
 				_broadcast_snapshot(true, [])
 				return
@@ -579,6 +591,8 @@ func _client_start(msg: Dictionary) -> void:
 	sim_speed = 2 if int(msg.get("speed", 1)) >= 2 else 1
 	pause_slots.clear()
 	_apply_roster(msg.get("slots", []))
+	if msg.has("stage"):
+		stage_id = StageCatalog.resolve_id(str(msg.get("stage", stage_id)))
 	replica = GameSimulation.new()
 	var count := maxi(slots.size(), 1)
 	replica.setup(content.config, content.enemies, content.weapons, content.waves, match_seed, count, content.upgrades, content.progression, content.weapon_upgrades, content.defenses, content.abilities, content.ability_upgrades)
@@ -663,10 +677,10 @@ func _send_snapshot_to(peer_id: int, reliable: bool, ev: Array) -> void:
 	}, reliable)
 
 func _send_roster() -> void:
-	_broadcast({"type": "roster", "slots": _public_slots()}, true)
+	_broadcast({"type": "roster", "slots": _public_slots(), "stage": stage_id}, true)
 
 func _send_roster_to(peer_id: int) -> void:
-	_send(peer_id, {"type": "roster", "slots": _public_slots()}, true)
+	_send(peer_id, {"type": "roster", "slots": _public_slots(), "stage": stage_id}, true)
 
 func _public_slots() -> Array:
 	var rows: Array = []

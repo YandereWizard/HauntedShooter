@@ -11,7 +11,7 @@ var _fog: Array = []
 func build(config: MatchConfig) -> void:
 	_config = config
 	_environment = preload("res://scripts/view/environment_view.gd").new()
-	_environment.build(config)
+	_environment.build(config, Net.current_stage())
 	add_child(_environment)
 	var cloud_layer := preload("res://scripts/view/menu_fog.gd").new()
 	cloud_layer.z_as_relative = false
