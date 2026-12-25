@@ -734,6 +734,7 @@ static func _ignite(sim: GameSimulation, enemy: EnemyState, owner: int, dps: flo
 		"owner": owner if row.is_empty() else int(row.get("owner", owner)),
 		"weapon": weapon_id,
 	}
+	Rindwalker.relight(sim, enemy)
 
 
 static func _burn_profile(sim: GameSimulation, player: PlayerState) -> Vector2:

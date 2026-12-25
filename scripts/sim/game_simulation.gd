@@ -381,6 +381,7 @@ func tick(delta: float) -> void:
 	_spawn(delta)
 	_tick_banshees(delta)
 	_tick_roster(delta)
+	Rindwalker.tick(self, delta)
 	AbilityRules.tick_status(self, delta)
 	StatusRules.tick(self, delta)
 	Callings.tick(self, delta)
@@ -842,6 +843,9 @@ func _spawn(delta: float) -> void:
 		if spawn_queue[0] == "grave_colossus" and not boss_quiet_done:
 			spawn_timer = 6.0
 			return
+		if not _promote_spawnable():
+			spawn_timer = 0.0
+			return
 		if _live_enemy_count() >= cap:
 			# The interval already elapsed. Hold the next body until a slot
 			# opens, without letting a long wait dump several at once.
@@ -875,6 +879,25 @@ func _live_enemy_count() -> int:
 			alive += 1
 	return alive
 
+
+## Keep a Rindwalker waiting when two (three from wave 21) are already walking.
+## Later bodies in the queue can still come out, so the hill does not stall.
+func _promote_spawnable() -> bool:
+	if spawn_queue.is_empty():
+		return false
+	if spawn_queue[0] != Rindwalker.ID:
+		return true
+	if Rindwalker.live_count(self) < Rindwalker.live_cap(reached_wave()):
+		return true
+	for i in range(1, spawn_queue.size()):
+		if spawn_queue[i] == Rindwalker.ID:
+			continue
+		var pick := spawn_queue[i]
+		spawn_queue.remove_at(i)
+		spawn_queue.insert(0, pick)
+		return true
+	return false
+
 func _spawn_one(type_id: String) -> void:
 	var data: EnemyData = enemy_defs.get(type_id)
 	if data == null:
@@ -889,6 +912,7 @@ func _spawn_one(type_id: String) -> void:
 	enemy.hp = _spawn_hp(data, type_id)
 	enemy.slot_x = _pick_slot_x()
 	_arm_special(enemy)
+	Rindwalker.arm(self, enemy)
 	enemies.append(enemy)
 	events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": type_id})
 
@@ -1469,10 +1493,31 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	amount *= 1.0 + StatusRules.taken_bonus(self, enemy, player_by_id(owner_id))
 	amount *= _flask_ally_scale(enemy, owner_id)
 	amount *= Specializations.armor_factor(self, player_by_id(owner_id), weapon_id, enemy)
+	if style != "rind_burst":
+		amount *= Rindwalker.shelter_factor(self, enemy)
 	if owner_id != 0:
 		StatusRules.note_touch(self, enemy, owner_id, "hit")
 		Callings.armor_strip(self, player_by_id(owner_id), enemy)
 	if amount <= 0.0:
+		return
+	if Rindwalker.is_shut(enemy):
+		var soaked := Rindwalker.absorb_rind(self, enemy, amount, owner_id, weapon_id)
+		var rind_shooter := player_by_id(owner_id)
+		if rind_shooter != null:
+			rind_shooter.stat_damage += soaked
+			if weapon_id != "":
+				rind_shooter.stat_weapon_damage[weapon_id] = float(rind_shooter.stat_weapon_damage.get(weapon_id, 0.0)) + soaked
+		if weapon_id != "":
+			damage_by_weapon[weapon_id] = float(damage_by_weapon.get(weapon_id, 0.0)) + soaked
+		events.append({
+			"kind": "hit",
+			"enemy_id": enemy.id,
+			"pos": at,
+			"amount": amount,
+			"killed": false,
+			"style": style,
+			"weapon_id": weapon_id,
+		})
 		return
 	var applied := minf(amount, enemy.hp)
 	enemy.hp -= applied
@@ -1544,6 +1589,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "") -> voi
 			"y": enemy.y,
 			"slot_x": enemy.slot_x,
 		})
+	Rindwalker.on_death(self, enemy, owner_id, weapon_id)
 
 
 func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
@@ -1575,6 +1621,8 @@ func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
 			player.stat_kills_brute += 1
 		"grave_colossus":
 			player.stat_kills_colossus += 1
+		"rindwalker":
+			player.stat_kills_rindwalker += 1
 	if weapon_id != "":
 		player.stat_weapon_kills[weapon_id] = int(player.stat_weapon_kills.get(weapon_id, 0)) + 1
 	player.stat_streak += 1

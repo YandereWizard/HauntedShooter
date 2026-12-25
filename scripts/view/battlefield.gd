@@ -719,6 +719,12 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						_sfx.play_varied(spec_sound)
 			"coffin_burst":
 				_fx.coffin_burst(event["pos"])
+			"rind_crack":
+				_fx.rind_crack(event["pos"], float(event.get("radius", 150.0)))
+			"rind_burst":
+				_fx.rind_burst(event["pos"], float(event.get("radius", 110.0)))
+			"rind_relight":
+				_fx.rind_crack(event["pos"], float(event.get("radius", 150.0)))
 			"house_hit":
 				_environment.hurt()
 				_shake = 1.0

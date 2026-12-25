@@ -193,6 +193,52 @@ func hold_death(tex: Texture2D, at: Vector2, fitted_scale: float) -> void:
 	})
 
 
+func rind_crack(at: Vector2, radius: float) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.55,
+		"radius": radius,
+		"pin": false,
+	})
+	for i in 12:
+		var angle := randf() * TAU
+		_bits.append({
+			"pos": at + Vector2(0.0, -36.0),
+			"vel": Vector2(cos(angle), sin(angle) * 0.6) * randf_range(40.0, 140.0),
+			"t": 0.0,
+			"life": randf_range(0.22, 0.4),
+			"color": Color("F0A040") if i % 2 == 0 else Color("F6D27A"),
+			"r": randf_range(2.4, 4.8),
+			"grav": 180.0,
+			"chip": true,
+		})
+
+
+func rind_burst(at: Vector2, radius: float) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.7,
+		"radius": radius,
+		"pin": false,
+	})
+	var pulp: Array[Color] = [Color("F08A28"), Color("F6C15A"), Color("C45A18"), Color("FFE7A8")]
+	for i in 22:
+		var angle := randf() * TAU
+		var speed := randf_range(70.0, 240.0)
+		_bits.append({
+			"pos": at + Vector2(randf_range(-16.0, 16.0), randf_range(-40.0, 4.0)),
+			"vel": Vector2(cos(angle), sin(angle)) * speed,
+			"t": 0.0,
+			"life": randf_range(0.28, 0.55),
+			"color": pulp[i % pulp.size()],
+			"r": randf_range(3.0, 6.8),
+			"grav": 240.0,
+			"chip": i % 2 == 0,
+		})
+
+
 func coffin_burst(at: Vector2) -> void:
 	var woods: Array[Color] = [Color("E7C48A"), Color("C48A48"), Color("8A5A30"), Color("F3E6C8")]
 	for i in 18:

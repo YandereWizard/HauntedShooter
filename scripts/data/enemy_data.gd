@@ -6,6 +6,9 @@ class_name EnemyData
 @export var id: String = ""
 @export var display_name: String = ""
 @export var max_health: float = 30.0
+## Extra shell health. While this is above zero the body is not damaged.
+## The Rindwalker uses 80 rind on top of 70 body health.
+@export var rind_health: float = 0.0
 @export var move_speed: float = 40.0
 @export var attack_damage: float = 8.0
 @export var attack_interval: float = 1.0

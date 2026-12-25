@@ -26,6 +26,7 @@ const ATTACK_SCALE := {
 	"ghoul": 1.0,
 	"grave_brute": 1.0,
 	"grave_colossus": 1.0,
+	"rindwalker": 1.06,
 }
 
 const _FILES := {
@@ -191,6 +192,13 @@ const _FILES := {
 		],
 		"attack": ["res://assets/art/characters/grave_colossus_attack.png"],
 		"death": ["res://assets/art/characters/grave_colossus_death.png"],
+	},
+	"rindwalker": {
+		"walk": [
+			"res://assets/art/characters/rindwalker_walk_a.png",
+			"res://assets/art/characters/rindwalker_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/rindwalker_attack.png"],
 	},
 }
 
