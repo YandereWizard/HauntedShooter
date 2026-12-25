@@ -501,13 +501,12 @@ func _set_join_status(text: String) -> void:
 func _show_stages() -> void:
 	_screen = "stages"
 	_title.visible = true
-	_subtitle.visible = true
+	_subtitle.visible = false
 	_sync_best_wave()
 	_notice.visible = false
 	_panel.visible = false
 	if _codex != null:
 		_codex.visible = false
-	_refresh_stage_copy()
 	_build_stage_box(true)
 
 
@@ -554,15 +553,15 @@ func _build_stage_box(interactive: bool) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 28)
-	row.position = Vector2(220, 250)
-	row.size = Vector2(1480, 520)
+	row.position = Vector2(220, 540)
+	row.size = Vector2(1480, 380)
 	_stage_box.add_child(row)
 	var current := Net.current_stage()
 	for stage in StageCatalog.all():
 		row.add_child(_stage_card(stage, current != null and str(stage.id) == str(current.id), interactive))
 	if interactive:
 		var back := UiKit.button("Back", _show_title, 280.0)
-		back.position = Vector2(820, 800)
+		back.position = Vector2(820, 948)
 		_stage_box.add_child(back)
 		back.grab_focus()
 	_stage_box.visible = true
@@ -570,10 +569,10 @@ func _build_stage_box(interactive: bool) -> void:
 
 func _stage_card(stage: StageData, selected: bool, interactive: bool) -> Control:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(700, 420)
+	card.custom_minimum_size = Vector2(700, 320)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP if interactive else Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.05, 0.07, 0.90)
+	style.bg_color = Color(0.08, 0.05, 0.07, 0.94)
 	style.border_color = Color("F0A030") if selected else Color("E7D3A1")
 	style.set_border_width_all(4 if selected else 3)
 	style.set_corner_radius_all(18)
@@ -584,23 +583,23 @@ func _stage_card(stage: StageData, selected: bool, interactive: bool) -> Control
 	card.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 10)
 	card.add_child(box)
-	var kicker := UiKit.label(stage.card_kicker, 22, Color("F0D48A"))
+	var kicker := UiKit.label(stage.card_kicker, 24, Color("F0D48A"))
 	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(kicker)
 	var name := UiKit.label(stage.display_name, 36, Color("FFF6E0"))
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(name)
-	var flavor := UiKit.label(stage.flavor, 22, Color("E7D3A1"))
+	var flavor := UiKit.label(stage.flavor, 26, Color("E7D3A1"))
 	flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	flavor.custom_minimum_size = Vector2(620, 120)
+	flavor.custom_minimum_size = Vector2(620, 72)
 	box.add_child(flavor)
 	var state := "Selected" if selected else ("Choose this stage" if interactive else "Host picks the stage")
-	box.add_child(UiKit.label(state, 22, Color("FFF6E0") if selected else Color("CDB892")))
+	box.add_child(UiKit.label(state, 24, Color("FFF6E0") if selected else Color("CDB892")))
 	if interactive:
-		var pick := UiKit.button("Play %s" % stage.display_name, _pick_stage.bind(str(stage.id)), 620.0)
+		var pick := UiKit.button("Choose %s" % stage.display_name, _pick_stage.bind(str(stage.id)), 620.0)
 		box.add_child(pick)
 	return card
 
