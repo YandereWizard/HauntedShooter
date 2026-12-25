@@ -1614,6 +1614,8 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 		return
 	amount *= TeslaGun.taken_multiplier(self, enemy, owner_id)
 	amount *= 1.0 + StatusRules.taken_bonus(self, enemy, player_by_id(owner_id))
+	amount *= 1.0 + StatusRules.consecrated_bonus(self, enemy)
+	amount *= AbilityRules.spectral_punch(self, enemy, owner_id, weapon_id)
 	amount *= _flask_ally_scale(enemy, owner_id)
 	amount *= Specializations.armor_factor(self, player_by_id(owner_id), weapon_id, enemy)
 	if style != "rind_burst":
@@ -1687,6 +1689,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "", style:
 	var gained := _grant_xp(enemy, owner_id)
 	var coins := _grant_coins(enemy, owner_id)
 	AbilityRules.grant_charge(self, enemy, owner_id)
+	AbilityRules.extend_spectral(player_by_id(owner_id))
 	var shown := owner_id
 	var payer := _coin_player(owner_id)
 	if payer != null:
@@ -2187,6 +2190,10 @@ func _tick_banshees(delta: float) -> void:
 
 
 func _tick_shriek(enemy: EnemyState, delta: float) -> void:
+	if AbilityRules.salt_holds_banshee(self, enemy):
+		enemy.shriek_windup = 0.0
+		enemy.shriek_gap = maxf(enemy.shriek_gap, 1.2)
+		return
 	if enemy.shriek_windup > 0.0:
 		enemy.shriek_windup = maxf(enemy.shriek_windup - delta, 0.0)
 		if enemy.shriek_windup <= 0.0:

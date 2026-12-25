@@ -64,6 +64,8 @@ var ability_charge: int = 0
 ## Seconds left on Spectral Rounds. Other abilities keep this at 0.
 ## Holy Prayer's ward lives on the house, not on this timer.
 var ability_left: float = 0.0
+## Extra Spectral seconds already granted by kills this cast. Caps at 2.0.
+var spectral_extra: float = 0.0
 ## Ability upgrade id -> stacks. Kept per ability when the player switches.
 var ability_ranks: Dictionary = {}
 ## True after they confirm the pre-wave ability card.
@@ -208,6 +210,7 @@ func to_dict() -> Dictionary:
 		"ability_id": ability_id,
 		"ability_charge": ability_charge,
 		"ability_left": ability_left,
+		"spectral_extra": spectral_extra,
 		"ability_rank_ids": ability_ids,
 		"ability_rank_stacks": ability_stacks,
 		"pick_ready": pick_ready,
@@ -322,6 +325,7 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.ability_id = str(data.get("ability_id", ""))
 	state.ability_charge = int(data.get("ability_charge", 0))
 	state.ability_left = float(data.get("ability_left", 0.0))
+	state.spectral_extra = float(data.get("spectral_extra", 0.0))
 	state.pick_ready = bool(data.get("pick_ready", false))
 	state.ability_ranks = {}
 	var ability_ids: Array = data.get("ability_rank_ids", [])

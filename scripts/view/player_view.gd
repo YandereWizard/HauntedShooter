@@ -37,6 +37,7 @@ var _show_tags := false
 var _tag_name := ""
 var _tag_color := Color.WHITE
 var _tag_status := ""
+var _spectral := false
 var _skin: DefenderSkin
 var _catalog: DefenderCatalog
 var _anim: Dictionary = {}
@@ -138,6 +139,7 @@ func _apply_art(art: Dictionary) -> void:
 
 func sync(player: PlayerState, sim: GameSimulation) -> void:
 	_active = player.active
+	_spectral = AbilityRules.spectral_on(player)
 	_show_tags = sim.players.size() > 1 and player.display_name != ""
 	_tag_name = player.display_name
 	_tag_color = _readable_coat(COAT_COLORS[posmod(player.coat, COAT_COLORS.size())])
@@ -521,6 +523,11 @@ func _draw() -> void:
 	# and in front, so the shadow stays on the deck instead of the roof slope.
 	var shadow := 0.34 if _active else 0.14
 	DrawUtil.ellipse(self, Vector2(0.0, -14.0), _height * 0.12, 3.0, Color(0, 0, 0, shadow))
+	if _spectral:
+		var barrel := Vector2(16.0, -_height * 0.52)
+		draw_circle(barrel, 12.0, Color(0.32, 0.94, 0.98, 0.28))
+		draw_arc(barrel, 14.0, 0.0, TAU, 18, Color(0.55, 0.98, 1.0, 0.88), 2.2, true)
+		draw_circle(barrel, 4.2, Color(0.84, 0.76, 1.0, 0.8))
 	if _show_reticle:
 		_draw_reticle(_muzzle_local(), _aim_target - position)
 	if _reloading and not _show_tags:

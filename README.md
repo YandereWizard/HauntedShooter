@@ -103,37 +103,38 @@ godot --headless --path . -s res://tests/stage_test.gd
 godot --headless --path . -s res://tests/build_look_test.gd
 godot --headless --path . -s res://tests/disruption_test.gd
 godot --headless --path . -s res://tests/shop_additions_test.gd
+godot --headless --path . -s res://tests/ability_upgrade_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle, focuses that rifle, learns its Assault Specialist ranks, forges Bullet Frenzy when the path is done, and buys boards, the gate, flask tiers, and window survivors. The wave-25 shop can spend leftover coins on masonry when the house is still under 42%. It also checks the ability picker, charge, each cast, a switch that keeps ranks and refunds half the old tiers, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, every seed should reach wave 20, and 3 to 4 should clear wave 30. `test_rules.gd` checks the XP curve, co-op XP normalization, the 30/70 coin split, card slots, path gates, Masterworks, and enemy scaling. A passing run prints `RULES PASS`. The smoke suite also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer killed downrange shatters without spilling. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`. `rindwalker_test.gd` checks the rind and body split, the 15% shelter, the 6-second Lit burst, the co-op and gun-swap bonus, the burned-out state, the shield-drop event, the Lit escalation hooks, combo and chain callouts, and the procedural rind audio streams. A passing run prints `RINDWALKER PASS`. `disruption_test.gd` checks the banshee shriek telegraph, the non-stacking haste, the porch-light dim, and the coffin gate spill against an early kill. A passing run prints `DISRUPTION PASS`. `shop_additions_test.gd` checks Potting Shed trap purchases, placement, cooldowns, snare/salt/scarecrow/gourd triggers, the co-op Carved bonus, Rindwalker gourd pops, Obituaries previews, stage-shared hills, and trap snapshots. A passing run prints `SHOP ADDITIONS PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when eight or more enemies are up, takes the rifle, focuses that rifle, learns its Assault Specialist ranks, forges Bullet Frenzy when the path is done, and buys boards, the gate, flask tiers, and window survivors. The wave-25 shop can spend leftover coins on masonry when the house is still under 42%. It also checks the ability picker, charge, each cast, a switch that keeps ranks and refunds half the old tiers, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, every seed should reach wave 20, and 3 to 4 should clear wave 30. `test_rules.gd` checks the XP curve, co-op XP normalization, the 30/70 coin split, card slots, path gates, Masterworks, and enemy scaling. A passing run prints `RULES PASS`. The smoke suite also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer killed downrange shatters without spilling. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`. `rindwalker_test.gd` checks the rind and body split, the 15% shelter, the 6-second Lit burst, the co-op and gun-swap bonus, the burned-out state, the shield-drop event, the Lit escalation hooks, combo and chain callouts, and the procedural rind audio streams. A passing run prints `RINDWALKER PASS`. `disruption_test.gd` checks the banshee shriek telegraph, the non-stacking haste, the porch-light dim, and the coffin gate spill against an early kill. A passing run prints `DISRUPTION PASS`. `shop_additions_test.gd` checks Potting Shed trap purchases, placement, cooldowns, snare/salt/scarecrow/gourd triggers, the co-op Carved bonus, Rindwalker gourd pops, Obituaries previews, stage-shared hills, and trap snapshots. A passing run prints `SHOP ADDITIONS PASS`. `ability_upgrade_test.gd` checks the Consecrated flask puddle, Holy Prayer knockback, cleanse, and stagger, Salt Line banshee snag and Lit Rindwalker amplification, and Spectral Rounds kill extension and rind punch-through. A passing run prints `ABILITY UPGRADE PASS`.
 
 A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Every seed buys the rifle after wave 5, focuses that rifle, and learns Assault Specialist. The wave-15 shop forges Bullet Frenzy when the path is done. Boards, the gate, flask tiers, and window survivors come from the same shops. The wave-25 shop patches a house under 42% with masonry. A cleared run's kill total counts any crawler or skeleton a coffin spills at the gate. A coffin killed downrange adds none.
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 379 / 580 (65%) | 591 / 591 | Rifle and shotgun. The finale left the house at 65% |
-| 2 | Lost | 29 | 0 / 580 | 534 / 551 | Rifle and revolver. Died on wave 29 |
-| 3 | Won | 30 | 580 / 580 (100%) | 587 / 587 | Organ and Tesla. The finale left the house at 100% |
-| 4 | Lost | 30 | 0 / 580 | 569 / 583 | Censer and SMG. Died on wave 30 |
-| 5 | Won | 30 | 113 / 580 (19%) | 597 / 597 | Rifle and blunderbuss. The finale left the house at 19% |
-| 6 | Lost | 24 | 0 / 580 | 355 / 369 | Tesla coil. Died on wave 24 |
-| 7 | Lost | 23 | 0 / 580 | 316 / 332 | Censer and Tesla coil. Died on wave 23 |
-| 8 | Lost | 27 | 0 / 580 | 458 / 465 | Censer and Tesla coil. Died on wave 27 |
+| 1 | Won | 30 | 261 / 580 (45%) | 595 / 595 | Rifle and shotgun. The finale left the house at 45% |
+| 2 | Won | 30 | 237 / 580 (41%) | 597 / 597 | Rifle and revolver. The finale left the house at 41% |
+| 3 | Lost | 27 | 0 / 580 | 462 / 467 | Organ and Tesla. Died on wave 27 |
+| 4 | Lost | 29 | 0 / 580 | 524 / 542 | Censer and SMG. Died on wave 29 |
+| 5 | Won | 30 | 370 / 580 (64%) | 593 / 593 | Rifle and blunderbuss. The finale left the house at 64% |
+| 6 | Lost | 24 | 0 / 580 | 358 / 369 | Tesla coil. Died on wave 24 |
+| 7 | Lost | 23 | 0 / 580 | 324 / 337 | Censer and Tesla coil. Died on wave 23 |
+| 8 | Lost | 27 | 0 / 580 | 462 / 467 | Censer and Tesla coil. Died on wave 27 |
 
-Three of eight clear wave 30 (seeds 1, 3, and 5). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
+Three of eight clear wave 30 (seeds 1, 2, and 5). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Coffin spills are counted with the crawlers and skeletons they become. Banshees barely bite. The shriek and the close scream are the threat, not the 4 damage.
 
 | Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Ghoul | Troll | Brute | Colossus | Rindwalker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 0% | 73% | 27% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
-| 2 | 2% | 48% | 13% | 1% | 5% | 6% | 0% | 10% | 2% | 0% | 13% |
-| 3 | 28% | 0% | 72% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
-| 4 | 0% | 68% | 7% | 0% | 2% | 2% | 0% | 20% | 0% | 0% | 2% |
-| 5 | 10% | 63% | 7% | 1% | 2% | 5% | 0% | 0% | 0% | 0% | 12% |
-| 6 | 6% | 48% | 12% | 1% | 3% | 9% | 0% | 0% | 7% | 0% | 14% |
-| 7 | 7% | 25% | 6% | 1% | 3% | 8% | 0% | 8% | 12% | 0% | 31% |
-| 8 | 1% | 59% | 10% | 0% | 0% | 0% | 1% | 18% | 9% | 0% | 2% |
+| 1 | 0% | 48% | 22% | 1% | 3% | 10% | 0% | 3% | 0% | 13% | 0% |
+| 2 | 4% | 53% | 9% | 0% | 0% | 8% | 0% | 0% | 4% | 10% | 13% |
+| 3 | 1% | 64% | 12% | 2% | 2% | 7% | 0% | 5% | 0% | 0% | 6% |
+| 4 | 0% | 86% | 4% | 0% | 3% | 1% | 0% | 3% | 4% | 0% | 0% |
+| 5 | 18% | 74% | 2% | 1% | 0% | 0% | 0% | 0% | 0% | 0% | 4% |
+| 6 | 1% | 53% | 6% | 1% | 1% | 3% | 0% | 0% | 21% | 0% | 14% |
+| 7 | 9% | 63% | 2% | 0% | 0% | 1% | 0% | 5% | 2% | 0% | 16% |
+| 8 | 7% | 85% | 2% | 0% | 0% | 1% | 0% | 5% | 0% | 0% | 0% |
 
 `audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
 

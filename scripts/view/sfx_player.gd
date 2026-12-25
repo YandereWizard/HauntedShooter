@@ -30,6 +30,12 @@ func setup() -> void:
 	_streams["trap_snare"] = _trap_snare_stream()
 	_streams["gourd_burst"] = _burst_stream(false)
 	_streams["gourd_carved"] = _burst_stream(true)
+	_streams["flask_shatter"] = _synth_flask_shatter()
+	_streams["flask_hiss"] = _synth_flask_hiss()
+	_streams["prayer_bell"] = _synth_prayer_bell()
+	_streams["prayer_stagger"] = _synth_prayer_stagger()
+	_streams["salt_snag"] = _synth_salt_snag()
+	_streams["salt_flash"] = _synth_salt_flash()
 	for _i in 8:
 		var voice := AudioStreamPlayer.new()
 		voice.bus = "SFX"
@@ -262,6 +268,101 @@ func _make_harmonic(pitch: float) -> AudioStreamWAV:
 	stream.stereo = false
 	stream.data = data
 	return stream
+
+
+func _synth_flask_shatter() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.28)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 16.0)
+		var ceramic := sin(TAU * 2140.0 * t) * exp(-t * 42.0)
+		var glass := sin(TAU * 3280.0 * t) * exp(-t * 55.0)
+		var body := sin(TAU * 420.0 * t) * exp(-t * 18.0)
+		var grit := (rng.randf() * 2.0 - 1.0) * exp(-t * 22.0)
+		samples[i] = clampf(ceramic * 0.55 + glass * 0.38 + body * 0.28 + grit * 0.42, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _synth_flask_hiss() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.46)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 104
+	var hiss := 0.0
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var noise := rng.randf() * 2.0 - 1.0
+		hiss = hiss * 0.68 + noise * 0.32
+		var env := sin(clampf(t / 0.46, 0.0, 1.0) * PI)
+		var steam := hiss * 0.55
+		var holy := sin(TAU * 980.0 * t) * 0.08 * exp(-t * 4.0)
+		samples[i] = clampf((steam + holy) * env, -1.0, 1.0)
+	return _wav(samples, false)
+
+
+func _synth_prayer_bell() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.72)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 3.4)
+		var bell := sin(TAU * 392.0 * t) * 0.42
+		bell += sin(TAU * 784.0 * t) * 0.22
+		bell += sin(TAU * 1176.0 * t) * 0.12
+		var choir := sin(TAU * 261.6 * t) * 0.16 + sin(TAU * 329.6 * t) * 0.14 + sin(TAU * 392.0 * t) * 0.12
+		choir *= clampf(t / 0.08, 0.0, 1.0)
+		samples[i] = clampf((bell + choir) * env, -1.0, 1.0)
+	return _wav(samples, false)
+
+
+func _synth_prayer_stagger() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.32)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 9.0)
+		var thud := sin(TAU * 92.0 * t) * exp(-t * 10.0)
+		var gold := sin(TAU * 660.0 * t) * exp(-t * 14.0)
+		samples[i] = clampf(thud * 0.55 + gold * 0.38, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _synth_salt_snag() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.22)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 63
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 18.0)
+		var grit := (rng.randf() * 2.0 - 1.0) * exp(-t * 16.0)
+		var tick := sin(TAU * 1480.0 * t) * exp(-t * 36.0)
+		samples[i] = clampf(grit * 0.5 + tick * 0.42, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _synth_salt_flash() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.36)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 8.5)
+		var crack := sin(TAU * 1860.0 * t) * exp(-t * 28.0)
+		var boom := sin(TAU * 110.0 * t) * exp(-t * 9.0)
+		var grit := (rng.randf() * 2.0 - 1.0) * exp(-t * 14.0)
+		samples[i] = clampf(crack * 0.48 + boom * 0.4 + grit * 0.36, -1.0, 1.0) * env
+	return _wav(samples, false)
 
 
 ## Thin rising wail with a noisy edge. Built in code so the shriek needs no wav.

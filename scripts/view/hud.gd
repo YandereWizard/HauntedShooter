@@ -270,7 +270,17 @@ func _refresh_ability(sim: GameSimulation, shooter: PlayerState) -> void:
 		_ability_meter.caption = "%s   %.1fs" % [short_name, shooter.ability_left]
 	else:
 		_ability_meter.caption = "%s   %d / %d" % [short_name, shooter.ability_charge, cost]
+	_ability_meter.tooltip_text = _ability_tooltip(sim, shooter, stats)
 	_ability_meter.queue_redraw()
+
+
+func _ability_tooltip(sim: GameSimulation, shooter: PlayerState, stats: Dictionary) -> String:
+	var data: AbilityData = sim.abilities.get(shooter.ability_id)
+	var blurb := data.blurb if data != null else ""
+	var name := str(stats.get("name", "Ability"))
+	if blurb == "":
+		return name
+	return "%s\n%s" % [name, blurb]
 
 
 ## Parents the meter into AbilityGap, under the ammo, holster, and level lines.

@@ -747,6 +747,8 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				var look := _build_look(shooter, str(event.get("weapon_id", "")))
 				if shooter < 0 or HoldBank.hold_id(str(event.get("weapon_id", ""))) == "" or bool(look.get("active", false)):
 					_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), shooter, look)
+				if bool(event.get("spectral", false)):
+					_fx.spirit_puff(event["pos"], event.get("dir", Vector2.DOWN))
 				if audio:
 					var sound := str(event.get("sound", "shot"))
 					_sfx.play_varied(sound if sound != "" else "shot")
@@ -890,6 +892,24 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.splinters(event["pos"])
 				if audio:
 					_sfx.play_varied("house")
+			"prayer_pulse":
+				if _ability_air != null:
+					_ability_air.pulse_ward()
+				_fx.prayer_pulse(event["pos"], float(event.get("radius", 260.0)))
+				_shake = maxf(_shake, 0.42)
+			"prayer_stagger":
+				_fx.prayer_stagger(event["pos"], float(event.get("radius", 240.0)))
+				if audio:
+					_sfx.play("prayer_stagger", 1.0, -6.5)
+			"salt_snag":
+				_fx.salt_snag(event["pos"])
+				if audio:
+					_sfx.play_varied("salt_snag", 1.05)
+			"salt_flash":
+				_fx.salt_flash(event["pos"], float(event.get("radius", 140.0)))
+				_shake = maxf(_shake, 0.48)
+				if audio:
+					_sfx.play("salt_flash", 1.0, -4.5)
 			"house_shield":
 				if _ability_air != null:
 					_ability_air.pulse_ward()
@@ -915,6 +935,14 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if audio:
 					_sfx.play_varied("house", 1.2)
 			"ability":
+				var ability_id := str(event.get("id", ""))
+				if ability_id == "flask_splash":
+					_fx.flask_shatter(event["pos"])
+					if audio:
+						_sfx.play("flask_shatter", 1.0, -4.5)
+						_sfx.play("flask_hiss", 1.0, -8.0)
+				elif ability_id == "salt":
+					_fx.salt_pour(event["pos"])
 				if audio:
 					var sound := str(event.get("sound", ""))
 					if sound != "":

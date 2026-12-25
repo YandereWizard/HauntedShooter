@@ -44,10 +44,10 @@ const _UPGRADE_SUMMARY := {
 	"smg_accuracy": "SMG aims tighter",
 }
 const _ABILITY_SUMMARY := {
-	"flask": "A splash that slows the crowd",
-	"salt": "A barrier the horde cannot cross",
-	"spectral": "Ghost rounds that pierce",
-	"prayer": "A ward that shields the house",
+	"flask": "Splash, Consecrate, and leave a holy puddle",
+	"salt": "A barrier that snags banshees and feeds Lit bursts",
+	"spectral": "Ghost rounds that pierce rind and grow on kills",
+	"prayer": "A ward that knocks back, cleanses, and staggers",
 }
 const _ABILITY_TRACK := {
 	"flask_brew": "The splash reaches farther",
