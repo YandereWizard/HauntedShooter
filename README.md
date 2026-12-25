@@ -101,37 +101,38 @@ godot --headless --path . -s res://tests/night_sky_test.gd
 godot --headless --path . -s res://tests/rindwalker_test.gd
 godot --headless --path . -s res://tests/stage_test.gd
 godot --headless --path . -s res://tests/build_look_test.gd
+godot --headless --path . -s res://tests/disruption_test.gd
 ```
 
-`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle, focuses that rifle, learns its Assault Specialist ranks, forges Bullet Frenzy when the path is done, and buys boards, the gate, flask tiers, and window survivors. The wave-25 shop can spend leftover coins on masonry when the house is still under 42%. It also checks the ability picker, charge, each cast, a switch that keeps ranks and refunds half the old tiers, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, at least five should reach wave 20, and 3 to 4 should clear wave 30. `test_rules.gd` checks the XP curve, co-op XP normalization, the 30/70 coin split, card slots, path gates, Masterworks, and enemy scaling. A passing run prints `RULES PASS`. The smoke suite also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer releases exactly three skeletons. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`. `rindwalker_test.gd` checks the rind and body split, the 15% shelter, the 6-second Lit burst, the co-op and gun-swap bonus, the burned-out state, the shield-drop event, the Lit escalation hooks, combo and chain callouts, and the procedural rind audio streams. A passing run prints `RINDWALKER PASS`.
+`smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when six or more enemies are up, takes the rifle, focuses that rifle, learns its Assault Specialist ranks, forges Bullet Frenzy when the path is done, and buys boards, the gate, flask tiers, and window survivors. The wave-25 shop can spend leftover coins on masonry when the house is still under 42%. It also checks the ability picker, charge, each cast, a switch that keeps ranks and refunds half the old tiers, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, every seed should reach wave 20, and 3 to 4 should clear wave 30. `test_rules.gd` checks the XP curve, co-op XP normalization, the 30/70 coin split, card slots, path gates, Masterworks, and enemy scaling. A passing run prints `RULES PASS`. The smoke suite also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer killed downrange shatters without spilling. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`. `rindwalker_test.gd` checks the rind and body split, the 15% shelter, the 6-second Lit burst, the co-op and gun-swap bonus, the burned-out state, the shield-drop event, the Lit escalation hooks, combo and chain callouts, and the procedural rind audio streams. A passing run prints `RINDWALKER PASS`. `disruption_test.gd` checks the banshee shriek telegraph, the non-stacking haste, the porch-light dim, and the coffin gate spill against an early kill. A passing run prints `DISRUPTION PASS`.
 
-A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Every seed buys the rifle after wave 5, focuses that rifle, and learns Assault Specialist. The wave-15 shop forges Bullet Frenzy when the path is done. Boards, the gate, flask tiers, and window survivors come from the same shops. The wave-25 shop patches a house under 42% with masonry. A cleared run's kill total counts the three skeletons each coffin releases.
+A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. The pistol hits for 24 at 2.55 shots per second up close and about 0.92 far, and a reload takes 2.3 seconds. Every seed buys the rifle after wave 5, focuses that rifle, and learns Assault Specialist. The wave-15 shop forges Bullet Frenzy when the path is done. Boards, the gate, flask tiers, and window survivors come from the same shops. The wave-25 shop patches a house under 42% with masonry. A cleared run's kill total counts any crawler or skeleton a coffin spills at the gate. A coffin killed downrange adds none.
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 371 / 580 (64%) | 674 / 674 | Rifle and shotgun. The finale left the house at 64% |
-| 2 | Won | 30 | 237 / 580 (41%) | 674 / 674 | Rifle and revolver. The finale left the house at 41% |
-| 3 | Lost | 27 | 0 / 580 | 523 / 674 | Organ and Tesla. Died on wave 27 |
-| 4 | Lost | 30 | 0 / 580 | 659 / 674 | Censer and SMG. Died on wave 30 |
-| 5 | Won | 30 | 33 / 580 (6%) | 674 / 674 | Rifle and blunderbuss. The finale left the house at 6% |
-| 6 | Lost | 22 | 0 / 580 | 328 / 674 | Tesla coil. Died on wave 22 |
-| 7 | Lost | 22 | 0 / 580 | 323 / 674 | Censer and Tesla coil. Died on wave 22 |
-| 8 | Lost | 30 | 0 / 580 | 657 / 674 | Censer and SMG. Died on wave 30 |
+| 1 | Won | 30 | 379 / 580 (65%) | 591 / 591 | Rifle and shotgun. The finale left the house at 65% |
+| 2 | Lost | 29 | 0 / 580 | 534 / 551 | Rifle and revolver. Died on wave 29 |
+| 3 | Won | 30 | 580 / 580 (100%) | 587 / 587 | Organ and Tesla. The finale left the house at 100% |
+| 4 | Lost | 30 | 0 / 580 | 569 / 583 | Censer and SMG. Died on wave 30 |
+| 5 | Won | 30 | 113 / 580 (19%) | 597 / 597 | Rifle and blunderbuss. The finale left the house at 19% |
+| 6 | Lost | 24 | 0 / 580 | 355 / 369 | Tesla coil. Died on wave 24 |
+| 7 | Lost | 23 | 0 / 580 | 316 / 332 | Censer and Tesla coil. Died on wave 23 |
+| 8 | Lost | 27 | 0 / 580 | 458 / 465 | Censer and Tesla coil. Died on wave 27 |
 
-Three of eight clear wave 30 (seeds 1, 2, and 5). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
+Three of eight clear wave 30 (seeds 1, 3, and 5). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
-Bites that reached the house, as a share of that damage. Skeletons released by a coffin are counted with the other skeletons. Banshees barely bite. The scream is the threat, not the 4 damage.
+Bites that reached the house, as a share of that damage. Coffin spills are counted with the crawlers and skeletons they become. Banshees barely bite. The shriek and the close scream are the threat, not the 4 damage.
 
-| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Troll | Brute | Colossus | Rindwalker |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 0% | 42% | 38% | 0% | 18% | 2% | 0% | 0% | 0% | 0% |
-| 2 | 3% | 6% | 57% | 0% | 7% | 0% | 20% | 0% | 6% | 0% |
-| 3 | 1% | 44% | 25% | 1% | 5% | 2% | 0% | 0% | 0% | 19% |
-| 4 | 0% | 75% | 15% | 0% | 0% | 0% | 0% | 0% | 8% | 0% |
-| 5 | 16% | 36% | 25% | 1% | 0% | 1% | 0% | 2% | 0% | 19% |
-| 6 | 6% | 41% | 2% | 1% | 21% | 0% | 0% | 19% | 0% | 10% |
-| 7 | 5% | 47% | 8% | 1% | 8% | 0% | 0% | 7% | 0% | 22% |
-| 8 | 1% | 82% | 8% | 0% | 2% | 0% | 4% | 0% | 0% | 3% |
+| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Ghoul | Troll | Brute | Colossus | Rindwalker |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0% | 73% | 27% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| 2 | 2% | 48% | 13% | 1% | 5% | 6% | 0% | 10% | 2% | 0% | 13% |
+| 3 | 28% | 0% | 72% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| 4 | 0% | 68% | 7% | 0% | 2% | 2% | 0% | 20% | 0% | 0% | 2% |
+| 5 | 10% | 63% | 7% | 1% | 2% | 5% | 0% | 0% | 0% | 0% | 12% |
+| 6 | 6% | 48% | 12% | 1% | 3% | 9% | 0% | 0% | 7% | 0% | 14% |
+| 7 | 7% | 25% | 6% | 1% | 3% | 8% | 0% | 8% | 12% | 0% | 31% |
+| 8 | 1% | 59% | 10% | 0% | 0% | 0% | 1% | 18% | 9% | 0% | 2% |
 
 `audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
 
@@ -150,8 +151,8 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 | `assets/data/enemies/regular_zombie.tres` | Regular zombie health, speed (64), and bite |
 | `assets/data/enemies/heavy_zombie.tres` | Heavy zombie (speed 45, 105 health) |
 | `assets/data/enemies/fast_skeleton.tres` | Fast skeleton (37 health, speed 88) |
-| `assets/data/enemies/banshee.tres` | Banshee (44 health, speed 78, floats, phases, scream) |
-| `assets/data/enemies/coffin_bearer.tres` | Coffin bearer (155 health, speed 35, releases 3 skeletons) |
+| `assets/data/enemies/banshee.tres` | Banshee (44 health, speed 78, floats, phases, scream, backline shriek) |
+| `assets/data/enemies/coffin_bearer.tres` | Coffin bearer (155 health, speed 35, gate spill of 2 fragile bodies) |
 | `assets/data/enemies/crawler.tres` | Crawler (34 health, speed 68, height 70, lunges the last stretch) |
 | `assets/data/enemies/ghoul.tres` | Ghoul (42 health, speed 76, frenzy after a hit) |
 | `assets/data/enemies/troll.tres` | Troll (195 health, speed 24, height 184, regenerates) |
@@ -172,7 +173,7 @@ Bites that reached the house, as a share of that damage. Skeletons released by a
 | `assets/data/stages/stage_01_northgate.tres` | Level 1: Northgate Mansion. Structure art, hill palette, sky, roof, and flavor |
 | `assets/data/stages/stage_02_cemetery.tres` | Level 2: Moonlit Cemetery Chapel. Chapel art, cobble path, cemetery props, and flavor |
 
-Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Spawned health comes from `HEALTH_SCALE` in `scripts/sim/run_rules.gd`: 1.00 through wave 11, 1.20 at wave 20, 1.32 on the wave-25 choir, and 1.54 at wave 30, holding flat on the wave after each shop. `enemy_blend` no longer raises base health; it only adds elite health and late bonus armor. Each wave's `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1, then it climbs by 0.01 a wave to 1.10 at wave 30. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` overrides that, and the rest of the wave waits in the spawn queue. Waves 25–27 hold 15, waves 28–29 hold 17, and wave 30 holds 13. A coffin that bursts can step past the cap, because the three skeletons appear where it fell. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. Wave 1 is regulars only. A skeleton joins on wave 2, one heavy on wave 3, a crawler on wave 6, a Rindwalker on wave 8, a ghoul on wave 10, a banshee on wave 12, a troll on wave 14, a coffin bearer on wave 16, and a grave brute on wave 18. Each of those first appearances leads the wave. Wave 20 is the first Grave Colossus encounter and leaves the Rindwalker out. Wave 21 leaves the brute out. Wave 25 is the choir: three banshees lead it. Wave 30 is the finale, 47 bodies, spawn interval 0.26, and the colossus leads it. The troll and the grave brute sit that wave out.
+Waves, enemies, weapons, and upgrades are loaded from their folders in filename order. A new file is picked up without a code change. The `id` field is the key. Spawned health comes from `HEALTH_SCALE` in `scripts/sim/run_rules.gd`: 1.00 through wave 11, 1.20 at wave 20, 1.32 on the wave-25 choir, and 1.54 at wave 30, holding flat on the wave after each shop. `enemy_blend` no longer raises base health; it only adds elite health and late bonus armor. Each wave's `speed_scale` multiplies move speed. Waves 1–20 leave speed at 1, then it climbs by 0.01 a wave to 1.10 at wave 30. `max_live_enemies` (16) is how many can be on the hill at once; a wave's `live_cap` overrides that, and the rest of the wave waits in the spawn queue. Waves 25–27 hold 15, waves 28–29 hold 17, and wave 30 holds 13. A coffin that spills at the gate can step past the cap, because the two fragile bodies appear where it opened. Soul wisps are capped at 24 and merge into an existing wisp when the hill is already full of them. Wave 1 is regulars only. A skeleton joins on wave 2, one heavy on wave 3, a crawler on wave 6, a Rindwalker on wave 8, a ghoul on wave 10, a banshee on wave 12, a troll on wave 14, a coffin bearer on wave 16, and a grave brute on wave 18. Each of those first appearances leads the wave. Wave 20 is the first Grave Colossus encounter and leaves the Rindwalker out. Wave 21 leaves the brute out. Wave 25 is the choir: three banshees lead it. Wave 30 is the finale, 47 bodies, spawn interval 0.26, and the colossus leads it. The troll and the grave brute sit that wave out.
 
 ## Screenshots
 

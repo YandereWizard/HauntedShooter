@@ -93,7 +93,7 @@ func _run() -> int:
 	if mob_error != "":
 		push_error(mob_error)
 		return 1
-	print("PASS banshee phase, scream, and coffin burst")
+	print("PASS banshee phase, scream, and coffin shatter")
 	var failed := false
 	_wins = 0
 	_reached_mid = 0
@@ -443,8 +443,8 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		for enemy in sim.enemies:
 			if enemy.hp > 0.0:
 				alive += 1
-		# Coffin bursts release three skeletons on the spot, so a death can
-		# step past the spawn cap. The dedicated cap test still guards the spawner.
+		# A coffin that spills at the gate can step past the spawn cap.
+		# The dedicated cap test still guards the spawner.
 		if alive > peak_live:
 			peak_live = alive
 		if sim.wave_index == 5 and sim.phase == GameSimulation.Phase.PREP and wave5_hp < 0.0:
@@ -453,15 +453,8 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 		if sim.wave_index != seen_wave:
 			hp_marks.append("w%d:%d" % [seen_wave + 1, int(round(sim.house_hp))])
 			seen_wave = sim.wave_index
-	var expected := 0
-	var coffins := 0
-	for wave in db.waves:
-		expected += wave.total_count()
-		for n in wave.enemy_ids.size():
-			if str(wave.enemy_ids[n]) == "coffin_bearer" and n < wave.enemy_counts.size():
-				coffins += int(wave.enemy_counts[n])
-	# Solo quantity scale is 1, so each coffin adds exactly three skeletons.
-	expected += coffins * 3
+	# Gate spills add fragile crawlers and skeletons. Early coffin kills add none.
+	var expected := sim.bodies_spawned
 	var picks: PackedStringArray = PackedStringArray()
 	var stack_ids: Array = sim.players[0].stacks.keys()
 	stack_ids.sort()
@@ -530,7 +523,7 @@ func _play_seed(db: ContentDB, seed_value: int) -> String:
 func _check_campaign_band() -> String:
 	if _wins < 3 or _wins > 4:
 		return "%d of 8 seeds cleared wave 30, wanted 3-4" % _wins
-	if _reached_twenty < 5:
+	if _reached_twenty < SEEDS.size():
 		return "only %d of 8 seeds reached wave 20" % _reached_twenty
 	if _reached_ten < SEEDS.size():
 		return "only %d of 8 seeds reached wave 11" % _reached_ten
@@ -3228,14 +3221,20 @@ func _check_new_mobs(db: ContentDB) -> String:
 		return "coffin kill was not counted"
 	var before_size := sim.wave_size
 	sim.tick(STEP)
-	var bones := 0
+	var spilled := 0
 	for enemy in sim.enemies:
-		if enemy.hp > 0.0 and enemy.type_id == "fast_skeleton":
-			bones += 1
-	if bones != 3:
-		return "coffin released %d skeletons, wanted 3" % bones
-	if sim.wave_size != before_size + 3:
-		return "coffin skeletons were not added to the wave"
+		if enemy.hp > 0.0 and (enemy.type_id == "fast_skeleton" or enemy.type_id == "crawler"):
+			spilled += 1
+	if spilled != 0:
+		return "a downrange coffin kill spilled %d bodies" % spilled
+	if sim.wave_size != before_size:
+		return "a downrange coffin kill grew the wave"
+	var shattered := false
+	for event in sim.events:
+		if str(event.get("kind", "")) == "coffin_shatter":
+			shattered = true
+	if not shattered:
+		return "a downrange coffin kill did not shatter"
 	return ""
 
 
@@ -3260,8 +3259,8 @@ func _check_seed_stats(sim: GameSimulation, seed_value: int) -> String:
 		return "seed %d hits %d exceed shots %d" % [seed_value, hits, shots]
 	if shots <= 0:
 		return "seed %d recorded no shots" % seed_value
-	if credited + sim.survivor_kills != sim.kills:
-		return "seed %d kill counters %d + %d survivor != sim %d" % [seed_value, credited, sim.survivor_kills, sim.kills]
+	if credited + sim.survivor_kills + sim.uncredited_kills != sim.kills:
+		return "seed %d kill counters %d + %d survivor + %d burst != sim %d" % [seed_value, credited, sim.survivor_kills, sim.uncredited_kills, sim.kills]
 	if sim.match_time <= 1.0:
 		return "seed %d match time did not advance" % seed_value
 	return ""

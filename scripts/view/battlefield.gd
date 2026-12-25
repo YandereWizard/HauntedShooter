@@ -647,6 +647,8 @@ func _sync_views() -> void:
 	if _environment != null:
 		_environment.sync_house(sim.house_hp, sim.house_max())
 		_environment.sync_moon(sim)
+		if sim.porch_dim_left > _environment.porch_dim_left:
+			_environment.dim_porch(sim.porch_dim_left)
 	if _horde != null:
 		_horde.queue_redraw()
 	if _batch != null:
@@ -747,6 +749,14 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					_sfx.play_varied("death")
 			"scream":
 				_fx.scream(event["pos"], float(event.get("radius", 220.0)))
+			"shriek_telegraph":
+				_fx.shriek_telegraph(event["pos"], float(event.get("radius", 280.0)))
+			"shriek":
+				_fx.shriek(event["pos"], float(event.get("radius", 280.0)))
+				if _environment != null:
+					_environment.dim_porch(float(event.get("porch_dim", 1.35)))
+				if audio:
+					_sfx.play_varied("shriek", 1.0)
 			"spec_fx":
 				var fx_color := _spec_color(str(event.get("fx", "")))
 				_fx.spec_burst(event["pos"], float(event.get("radius", 80.0)), fx_color)
@@ -756,6 +766,8 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						_sfx.play_varied(spec_sound)
 			"coffin_burst":
 				_fx.coffin_burst(event["pos"])
+			"coffin_shatter":
+				_fx.coffin_shatter(event["pos"])
 			"rind_crack":
 				_fx.rind_crack(event["pos"], float(event.get("radius", 150.0)))
 				for drop in event.get("drops", []):
