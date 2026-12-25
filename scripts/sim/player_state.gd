@@ -114,6 +114,14 @@ var root_ready_left: float = 0.0
 var chain_gang_left: float = 0.0
 var coin_shot_left: float = 0.0
 var assist_halves: int = 0
+## Potting Shed slot. One trap type, a charge count, and a short place cooldown.
+var trap_id: String = ""
+var trap_charges: int = 0
+var trap_place_cd: float = 0.0
+var trap_offers: Array[String] = []
+## Volunteer Gourd the defender is shooting. Separate from enemy priority.
+var priority_gourd_id: int = -1
+var gourd_aim_left: float = 0.0
 
 func to_dict() -> Dictionary:
 	var ids: Array = []
@@ -238,6 +246,12 @@ func to_dict() -> Dictionary:
 		"chain_gang_left": chain_gang_left,
 		"coin_shot_left": coin_shot_left,
 		"assist_halves": assist_halves,
+		"trap_id": trap_id,
+		"trap_charges": trap_charges,
+		"trap_place_cd": trap_place_cd,
+		"trap_offers": _string_list(trap_offers),
+		"priority_gourd_id": priority_gourd_id,
+		"gourd_aim_left": gourd_aim_left,
 		"stat_weapon_ids": weapon_kill_ids(),
 		"stat_weapon_counts": weapon_kill_counts(),
 		"stat_weapon_damage_ids": weapon_damage_ids(),
@@ -350,6 +364,14 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.chain_gang_left = float(data.get("chain_gang_left", 0.0))
 	state.coin_shot_left = float(data.get("coin_shot_left", 0.0))
 	state.assist_halves = int(data.get("assist_halves", 0))
+	state.trap_id = str(data.get("trap_id", ""))
+	state.trap_charges = maxi(int(data.get("trap_charges", 0)), 0)
+	state.trap_place_cd = maxf(float(data.get("trap_place_cd", 0.0)), 0.0)
+	state.trap_offers = []
+	for entry in data.get("trap_offers", []):
+		state.trap_offers.append(str(entry))
+	state.priority_gourd_id = int(data.get("priority_gourd_id", -1))
+	state.gourd_aim_left = maxf(float(data.get("gourd_aim_left", 0.0)), 0.0)
 	state.stat_weapon_kills = {}
 	var kill_ids: Array = data.get("stat_weapon_ids", [])
 	var kill_counts: Array = data.get("stat_weapon_counts", [])

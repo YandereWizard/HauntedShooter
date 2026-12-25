@@ -275,6 +275,7 @@ static func detonate(sim: GameSimulation, source: EnemyState, owner_id: int, wea
 		if Vector2(other.x, other.y).distance_to(at) > BURST_RADIUS:
 			continue
 		sim.hurt_enemy(other, dealt, owner_id, Vector2(other.x, other.y), weapon_id, "rind_burst")
+	Traps.on_rind_burst(sim, at, owner_id)
 	_burst_chain = previous
 
 

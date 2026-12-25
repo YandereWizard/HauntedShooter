@@ -6,6 +6,7 @@ extends Control
 
 const _Card := preload("res://scripts/view/shop_card.gd")
 const _Offers := preload("res://scripts/view/armory_offers.gd")
+const _Obituaries := preload("res://scripts/view/obituary_strip.gd")
 
 var on_action: Callable = Callable()
 var preview_locks: Dictionary = {}
@@ -19,6 +20,11 @@ var _sub: Label
 var _guns: VBoxContainer
 var _upgrades: VBoxContainer
 var _defenses: VBoxContainer
+var _house_page: ScrollContainer
+var _shed_page: ScrollContainer
+var _shed: VBoxContainer
+var _obituaries
+var _art = null
 var _ready_row: HBoxContainer
 var _ready_button: Button
 var _main_row: HBoxContainer
@@ -64,6 +70,12 @@ func _notification(what: int) -> void:
 		_fit_sheet()
 
 
+func bind_art(art) -> void:
+	_art = art
+	if _obituaries != null:
+		_obituaries.bind_art(art)
+
+
 func refresh(sim: GameSimulation, local_id: int) -> void:
 	if _root == null:
 		_build()
@@ -94,20 +106,39 @@ func refresh(sim: GameSimulation, local_id: int) -> void:
 		_paint_ready(sim)
 		return
 	_key = key
+	if _obituaries != null:
+		_obituaries.bind_art(_art)
+		_obituaries.refresh(sim)
 	var abilities := page == "ability"
+	var house := page == "house"
+	var shed := page == "shed"
 	if _main_row != null:
-		_main_row.visible = not abilities
+		_main_row.visible = not abilities and not house and not shed
 	if _ability_scroll != null:
 		_ability_scroll.visible = abilities
 	elif _ability_body != null:
 		_ability_body.visible = abilities
+	if _house_page != null:
+		_house_page.visible = house
+	if _shed_page != null:
+		_shed_page.visible = shed
 	if abilities:
 		_fill_abilities(player)
+	elif house:
+		_fill_defenses(player)
+	elif shed:
+		_fill_shed(player)
 	else:
 		_fill_guns(player)
 		_fill_upgrades(player)
-		_fill_defenses(player)
-	_wire_focus(_ability_scroll if abilities and _ability_scroll != null else (_ability_body if abilities else _main_row))
+	var focus_root: Control = _main_row
+	if abilities:
+		focus_root = _ability_scroll if _ability_scroll != null else _ability_body
+	elif house:
+		focus_root = _house_page
+	elif shed:
+		focus_root = _shed_page
+	_wire_focus(focus_root)
 	_wire_replace_neighbors(_guns)
 	_paint_ready(sim)
 	_open_pinned()
@@ -145,6 +176,9 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 	parts.append("layaway:" + player.layaway_gun)
 	parts.append("field:" + player.field_path_choice)
 	parts.append("replace:" + _replace_weapon_id)
+	parts.append("trap:" + player.trap_id + ":" + str(player.trap_charges))
+	parts.append("traps:" + ",".join(player.trap_offers))
+	parts.append("obit:" + Obituaries.fingerprint(_sim))
 	var lock_ids: Array = preview_locks.keys()
 	lock_ids.sort()
 	for id in lock_ids:
@@ -187,11 +221,16 @@ func _build() -> void:
 	_title = _label("The Armory", 32, Color("2A1C16"))
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(_title)
-	title_row.add_child(_tab("Guns", "guns"))
+	title_row.add_child(_tab("Gunsmith", "guns"))
 	title_row.add_child(_tab("Ability", "ability"))
+	title_row.add_child(_tab("House", "house"))
+	title_row.add_child(_tab("Potting Shed", "shed"))
 	_sub = _label("", 18, Color("6B4A28"), true)
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_sub)
+	_obituaries = _Obituaries.new()
+	_obituaries.name = "Obituaries"
+	column.add_child(_obituaries)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -211,9 +250,17 @@ func _build() -> void:
 	_guns.add_theme_constant_override("separation", 6)
 	_upgrades = _column()
 	_defenses = _column()
-	row.add_child(_wrap_column(_guns, 1.15))
+	row.add_child(_wrap_column(_guns, 1.2))
 	row.add_child(_wrap_column(_upgrades, 1.0))
-	row.add_child(_wrap_column(_defenses, 1.05))
+	_house_page = _scroll()
+	_house_page.visible = false
+	_house_page.add_child(_defenses)
+	column.add_child(_house_page)
+	_shed_page = _scroll()
+	_shed_page.visible = false
+	_shed = _column()
+	_shed_page.add_child(_shed)
+	column.add_child(_shed_page)
 	_ready_row = HBoxContainer.new()
 	_ready_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_ready_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -305,7 +352,7 @@ func _tab(text: String, id: String) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(132, 40)
+	button.custom_minimum_size = Vector2(118, 40)
 	button.add_theme_font_size_override("font_size", 20)
 	button.add_theme_color_override("font_color", Color("2A1C16"))
 	button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
@@ -657,7 +704,7 @@ func _fill_upgrades(player: PlayerState) -> void:
 	if weapon != null:
 		title = "%s paths" % weapon.display_name
 	_upgrades.add_child(_label(title, 22, Color("2A1C16"), true))
-	_upgrades.add_child(_label("Weapon upgrades are earned on the level-up screen. Coins buy guns, Masterworks, and House Works.", 15, Color("6B4A28"), true))
+	_upgrades.add_child(_label("Weapon upgrades are earned on the level-up screen. Coins buy guns and Masterworks. House Works and traps have their own tabs.", 15, Color("6B4A28"), true))
 	_fill_masterwork(player)
 	if weapon != null and WeaponPaths.has_paths(_sim.weapon_upgrades, weapon.id):
 		var locked := WeaponPaths.locked_path(player, weapon.id, _sim.weapon_upgrades)
@@ -707,6 +754,67 @@ func _fill_masterwork(player: PlayerState) -> void:
 		_upgrades.add_child(button)
 	if not shown:
 		_upgrades.add_child(_label("Finish a path to forge its Masterwork.", 15, Color("6B4A28"), true))
+
+
+func _fill_shed(player: PlayerState) -> void:
+	_clear(_shed)
+	_shed.add_child(_label("The Potting Shed", 22, Color("2A1C16")))
+	_shed.add_child(_label("One trap slot. Buy a pack, then press T and click the hill. Same hill on every stage.", 15, Color("6B4A28"), true))
+	var held := "Empty slot"
+	if player.trap_id != "":
+		held = "%s  ·  %d charges" % [Traps.display_name(player.trap_id), player.trap_charges]
+	_shed.add_child(_label(held, 16, Color("5C4030"), true))
+	var shown := 0
+	for trap_id in player.trap_offers:
+		var row := Traps.catalog_row(str(trap_id))
+		if row.is_empty():
+			continue
+		shown += 1
+		_shed.add_child(_trap_card(player, row))
+	if shown == 0:
+		_shed.add_child(_label("The shed is shut until the first shop.", 16, Color("6B4A28")))
+	if sim_reached_for_gourd():
+		_shed.add_child(_label("Volunteer Gourd joins the shed from the wave 10 shop. One player plants, another pops it for Carved!", 14, Color("6B4A28"), true))
+
+
+func sim_reached_for_gourd() -> bool:
+	return _sim != null and _sim.reached_wave() >= Traps.GOURD_SHOP_WAVE
+
+
+func _trap_card(player: PlayerState, row: Dictionary) -> Control:
+	var trap_id := str(row.get("id", ""))
+	var price := int(row.get("price", 0))
+	var pack := int(row.get("pack", 0))
+	var spec := {
+		"title": str(row.get("name", trap_id)),
+		"summary": str(row.get("summary", "")),
+		"price": "%d coins · %d traps" % [price, pack],
+		"action": "Buy pack (%d coins, x%d)" % [price, pack],
+		"state": "buy",
+		"min_size": Vector2(280, 0),
+		"compact": true,
+		"title_size": 18,
+		"summary_size": 15,
+		"action_size": 16,
+		"stats": PackedStringArray([
+			"Pack of %d" % pack,
+			"Place with T, then click the hill",
+			"Charges cap at %d" % Traps.CHARGE_CAP,
+		]),
+	}
+	if not Traps.unlocked(trap_id, _sim.reached_wave()):
+		spec["state"] = "locked"
+		spec["action"] = "Opens at the wave 10 shop"
+		spec["price"] = ""
+	elif player.coins < price:
+		spec["state"] = "broke"
+		spec["action"] = "Not enough coins"
+		spec["price"] = "%d coins · %d traps" % [price, pack]
+	elif player.trap_id == trap_id and player.trap_charges >= Traps.CHARGE_CAP:
+		spec["state"] = "owned"
+		spec["action"] = "Slot full"
+		spec["price"] = ""
+	return _offer(spec, "trap", trap_id, true)
 
 
 func _fill_defenses(player: PlayerState) -> void:
