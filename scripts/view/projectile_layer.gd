@@ -58,17 +58,22 @@ func _draw() -> void:
 		return
 	_spread_drawn.clear()
 	for shot in sim.projectiles:
-		if _draw_hold_shot(shot):
-			continue
 		var look := _look(shot)
+		var build := BuildLook.profile_for_shot(sim, shot)
+		if _draw_hold_shot(shot):
+			# Hold guns draw a bullet sprite. A Keystone or Masterwork still
+			# needs the path trail so the evolved shot reads on the hill.
+			if bool(build.get("active", false)):
+				_draw_build_trail(shot, look, build)
+			continue
 		if ShotStyle.testing():
-			_draw_testing(shot, look)
+			_draw_testing(shot, look, build)
 		elif _solid_quiet(str(shot.kind)):
 			# The shared fade leaves a single round as a speck. These stay a
 			# short coat-tinted streak so a stake or a silver round still reads.
-			_draw_quiet_solid(shot, look)
+			_draw_quiet_solid(shot, look, build)
 		else:
-			ShotStyle.draw_quiet(self, shot, look, sim, visual_point(shot))
+			ShotStyle.draw_quiet(self, shot, look, sim, visual_point(shot), build)
 
 
 ## Loud streak for one round. Testing on draws this as-is. Testing off shortens it.
@@ -156,17 +161,35 @@ func _draw_hold_shot(shot) -> bool:
 	var tint := Color.WHITE
 	if bool(shot.spectral):
 		tint = tint.lerp(Color(0.62, 0.92, 1.0), 0.45)
+	var build := BuildLook.profile_for_shot(sim, shot)
+	if bool(build.get("active", false)):
+		tint = tint.lerp(build.get("trail", tint), 0.45 + 0.2 * float(build.get("intensity", 0.6)))
 	var frame := int(frames[int(shot.age * 12.0) % frames.size()])
 	HoldBank.draw_fx(self, fx, frame, visual_point(shot), rot, HoldBank.projectile_scale(row), tint, true)
 	return true
 
 
-func _draw_testing(shot, look: Dictionary) -> void:
+func _draw_build_trail(shot, look: Dictionary, build: Dictionary) -> void:
+	if ShotStyle.testing():
+		_draw_testing(shot, look, build)
+	elif _solid_quiet(str(shot.kind)):
+		_draw_quiet_solid(shot, look, build)
+	else:
+		ShotStyle.draw_quiet(self, shot, look, sim, visual_point(shot), build)
+
+
+func _draw_testing(shot, look: Dictionary, build: Dictionary = {}) -> void:
 	var pos := visual_point(shot)
 	var vel := Vector2(shot.vx, shot.vy)
 	var tail := pos
 	var length := float(look["length"])
 	var width := float(look["width"])
+	var color: Color = look["color"]
+	var tip: Color = look["tip"]
+	if bool(build.get("active", false)):
+		color = color.lerp(build.get("trail", color), 0.62)
+		tip = tip.lerp(build.get("spark", tip), 0.55)
+		length += 8.0 * float(build.get("intensity", 0.6))
 	if vel.length_squared() > 1.0:
 		tail = pos - vel.normalized() * length
 		# A longer faint streak so a far SMG burst reads as a fan, not a dot.
@@ -174,10 +197,14 @@ func _draw_testing(shot, look: Dictionary) -> void:
 		if trail > 1.0:
 			var from := pos - vel.normalized() * trail
 			draw_line(from, pos, Color(0.78, 0.9, 1.0, 0.42), 2.4, true)
+		if bool(build.get("active", false)):
+			var accent: Color = build.get("trail", color)
+			accent.a = 0.5
+			draw_line(pos - vel.normalized() * (length + 18.0), pos, accent, width + 2.0, true)
 	if bool(look["spectral"]):
 		draw_line(tail, pos, Color(0.45, 0.75, 0.95, 0.45), width + 6.0, true)
-	draw_line(tail, pos, look["color"], width, true)
-	draw_circle(pos, width, look["tip"])
+	draw_line(tail, pos, color, width, true)
+	draw_circle(pos, width, tip)
 
 
 func _solid_quiet(kind: String) -> bool:
@@ -185,8 +212,8 @@ func _solid_quiet(kind: String) -> bool:
 
 
 ## Same coat tint and length cap as the other quiet streaks, without the tail fade.
-func _draw_quiet_solid(shot, look: Dictionary) -> void:
-	var metrics := ShotStyle.quiet_metrics(look, str(shot.kind), bool(shot.spectral), int(shot.owner_id), sim)
+func _draw_quiet_solid(shot, look: Dictionary, build: Dictionary = {}) -> void:
+	var metrics := ShotStyle.quiet_metrics(look, str(shot.kind), bool(shot.spectral), int(shot.owner_id), sim, build)
 	var pos := visual_point(shot)
 	var vel := Vector2(shot.vx, shot.vy)
 	var dir := Vector2.DOWN
@@ -196,5 +223,9 @@ func _draw_quiet_solid(shot, look: Dictionary) -> void:
 	var tail := pos - dir * length
 	var body: Color = metrics["color"]
 	body.a = 0.92
+	if bool(build.get("active", false)):
+		var accent: Color = build.get("trail", body)
+		accent.a = 0.42
+		draw_line(pos - dir * (length + 10.0), pos, accent, float(metrics["width"]) + 1.6, true)
 	draw_line(tail, pos, body, float(metrics["width"]) + 0.8, true)
 	draw_circle(pos, float(metrics["head"]) + 0.6, metrics["tip"])

@@ -370,6 +370,7 @@ func _build_tree() -> void:
 	_music.setup()
 	_wisps.bind(_hud, _sfx)
 	_hud.bind_wisps(_wisps)
+	_hud.bind_art(_art)
 	_coins = preload("res://scripts/view/coin_layer.gd").new()
 	_coins.name = "Coins"
 	_coins.z_as_relative = false
@@ -672,27 +673,35 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 		match kind:
 			"shot":
 				# The crouch-fire frame already has the muzzle flash. Neighbours
-				# still use the drawn streak.
+				# still use the drawn streak. A Keystone or Masterwork always
+				# adds its own tinted flash so the evolved gun reads on the hill.
 				var shooter := int(event.get("player_id", -1))
-				if shooter < 0 or HoldBank.hold_id(str(event.get("weapon_id", ""))) == "":
-					_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), shooter)
+				var look := _build_look(shooter, str(event.get("weapon_id", "")))
+				if shooter < 0 or HoldBank.hold_id(str(event.get("weapon_id", ""))) == "" or bool(look.get("active", false)):
+					_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), shooter, look)
 				if audio:
 					var sound := str(event.get("sound", "shot"))
 					_sfx.play_varied(sound if sound != "" else "shot")
+					if bool(look.get("active", false)):
+						_sfx.play_harmonic(float(look.get("pitch", 1.0)), -15.0 if str(look.get("tier", "")) == "masterwork" else -17.5)
 			"horde":
 				if audio:
 					var horde_sound := str(event.get("sound", ""))
 					if horde_sound != "":
 						_sfx.play_varied(horde_sound)
 			"tesla_arc", "tesla_sky":
+				var tesla_look := _build_look(int(event.get("player_id", -1)), "tesla")
 				if _tesla != null:
 					if kind == "tesla_sky":
 						_tesla.sky(event)
 					else:
+						event["look"] = tesla_look
 						_tesla.arc(event)
 				if audio:
 					var zap := str(event.get("sound", "zap"))
 					_sfx.play_varied(zap if zap != "" else "zap")
+					if bool(tesla_look.get("active", false)):
+						_sfx.play_harmonic(float(tesla_look.get("pitch", 1.0)), -15.5)
 			"reload_started":
 				# Survivors click as the reload starts. Defenders click when the
 				# view crosses the mag-in mark, so the sound matches the sheet.
@@ -705,13 +714,16 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if _batch != null:
 					_batch.burst(event)
 			"hit":
-				_fx.hit(event["pos"], str(event.get("style", "")), str(event.get("weapon_id", "")))
+				var hit_look := _build_look(int(event.get("owner_id", -1)), str(event.get("weapon_id", "")))
+				_fx.hit(event["pos"], str(event.get("style", "")), str(event.get("weapon_id", "")), hit_look)
 				_fx.number(event["pos"], float(event.get("amount", 0.0)))
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
 				if view != null:
 					view.punch()
 				if audio:
 					_sfx.play_varied("hit")
+					if bool(hit_look.get("active", false)):
+						_sfx.play_harmonic(float(hit_look.get("pitch", 1.0)) + 0.08, -18.0)
 			"died":
 				var dying: EnemyView = _enemy_views.get(event["enemy_id"])
 				var tex: Texture2D = null
@@ -3338,6 +3350,15 @@ func sim_horde_pumpkin(player: PlayerState) -> Dictionary:
 		if int(row.get("owner", -1)) == player.id:
 			return row
 	return {}
+
+
+func _build_look(owner_id: int, weapon_id: String) -> Dictionary:
+	if sim == null or owner_id < 0:
+		return BuildLook.blank()
+	var player := sim.player_by_id(owner_id)
+	if player == null:
+		return BuildLook.blank()
+	return BuildLook.profile(sim, player, weapon_id)
 
 
 func _spec_color(style: String) -> Color:

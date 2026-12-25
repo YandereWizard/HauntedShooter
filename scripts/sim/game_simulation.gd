@@ -1541,6 +1541,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 		"killed": killed,
 		"style": style,
 		"weapon_id": weapon_id,
+		"owner_id": owner_id,
 	})
 	StatusRules.try_combos(self, enemy, player_by_id(owner_id), style in ["splash", "burst", "spirit", "pillar"], bool(style == "high_noon" or style == "beam"))
 	if killed:

@@ -46,7 +46,7 @@ func number(at: Vector2, amount: float) -> void:
 		"life": 0.7,
 	})
 
-func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pistol", owner_id: int = -1) -> void:
+func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pistol", owner_id: int = -1, look: Dictionary = {}) -> void:
 	var dir := direction
 	if dir.length_squared() < 0.0001:
 		dir = Vector2.DOWN
@@ -70,7 +70,19 @@ func muzzle(at: Vector2, direction: Vector2 = Vector2.DOWN, style: String = "pis
 	elif style == "crossbow":
 		life = 0.08
 		scale = 0.9
-	_flashes.append({"pos": at, "dir": dir.normalized(), "t": 0.0, "life": life, "scale": scale, "style": style, "owner": owner_id})
+	if bool(look.get("active", false)):
+		scale *= 1.0 + 0.18 * float(look.get("intensity", 0.6))
+		life += 0.02
+	_flashes.append({
+		"pos": at,
+		"dir": dir.normalized(),
+		"t": 0.0,
+		"life": life,
+		"scale": scale,
+		"style": style,
+		"owner": owner_id,
+		"look": look,
+	})
 
 func splinters(at: Vector2) -> void:
 	# Chips leave the boards beside the body, not a cloud over the shoes.
@@ -115,9 +127,8 @@ func splinters(at: Vector2) -> void:
 			"chip": false,
 		})
 
-func hit(at: Vector2, style: String = "", weapon_id: String = "") -> void:
-	if _hold_impact(at, weapon_id):
-		return
+func hit(at: Vector2, style: String = "", weapon_id: String = "", look: Dictionary = {}) -> void:
+	var held := _hold_impact(at, weapon_id)
 	var color := Color("FFE7A0")
 	if style == "bat":
 		color = Color("C8B0D8")
@@ -127,6 +138,11 @@ func hit(at: Vector2, style: String = "", weapon_id: String = "") -> void:
 		color = Color("C4A574")
 	elif style == "moon" or style == "silver":
 		color = Color("E8EEF8")
+	if bool(look.get("active", false)):
+		color = look.get("spark", color)
+		_status_sparks(at, look)
+	if held:
+		return
 	if ShotStyle.testing():
 		for i in 4:
 			var angle := randf() * TAU
@@ -152,6 +168,41 @@ func hit(at: Vector2, style: String = "", weapon_id: String = "") -> void:
 			"life": randf_range(0.08, 0.14),
 			"color": quiet,
 			"r": randf_range(0.7, 1.45),
+		})
+
+
+func _status_sparks(at: Vector2, look: Dictionary) -> void:
+	var spark: Color = look.get("spark", Color("FFE7A0"))
+	var trail: Color = look.get("trail", spark)
+	var intensity := float(look.get("intensity", 0.6))
+	var count := 3 if intensity < 0.8 else 5
+	var kind := str(look.get("kind", ""))
+	for i in count:
+		var angle := randf() * TAU
+		var speed := randf_range(28.0, 90.0 + 40.0 * intensity)
+		var tint := spark if i % 2 == 0 else trail
+		tint.a = 0.82
+		var radius := randf_range(1.1, 2.2 + intensity)
+		if kind == "salt" or kind == "silver" or kind == "moon":
+			radius *= 0.85
+		elif kind == "arcane" or kind == "tesla":
+			radius *= 1.15
+		_bits.append({
+			"pos": at + Vector2(randf_range(-4.0, 4.0), randf_range(-6.0, 2.0)),
+			"vel": Vector2(cos(angle), sin(angle)) * speed,
+			"t": 0.0,
+			"life": randf_range(0.12, 0.22 + 0.08 * intensity),
+			"color": tint,
+			"r": radius,
+		})
+	if kind == "arcane" or kind == "tesla" or intensity >= 0.95:
+		_rings.append({
+			"pos": at,
+			"t": 0.0,
+			"life": 0.18,
+			"radius": 22.0 + 10.0 * intensity,
+			"pin": false,
+			"color": spark,
 		})
 
 func scream(at: Vector2, radius: float = 220.0) -> void:
@@ -668,6 +719,19 @@ func _draw_muzzle(flash: Dictionary) -> void:
 		bloom_color.a = alpha * 0.55
 		hot_color = hot_color.lerp(coat, 0.25)
 		hot_color.a = alpha * 0.7
+	var look: Dictionary = flash.get("look", {})
+	if bool(look.get("active", false)):
+		var tint: Color = look.get("muzzle", color)
+		var mix := 0.55 + 0.2 * float(look.get("intensity", 0.6))
+		color = color.lerp(tint, mix)
+		color.a = alpha
+		bloom_color = bloom_color.lerp(tint, mix * 0.8)
+		bloom_color.a = alpha * 0.85
+		hot_color = hot_color.lerp(look.get("spark", tint), 0.35)
+		hot_color.a = alpha
+		var spark: Color = look.get("spark", tint)
+		spark.a = alpha * 0.7
+		draw_circle(pos + dir * (length * 0.35), bloom * 0.55, spark)
 	draw_colored_polygon(quad, color)
 	draw_circle(pos, bloom, bloom_color)
 	draw_circle(pos, hot, hot_color)
