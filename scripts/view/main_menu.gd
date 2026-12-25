@@ -10,11 +10,67 @@ const COAT_SWATCH: Array[Color] = [
 	Color("6E2E9A"),
 ]
 
+class BrassDivider extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var mid := size * 0.5
+		var brass := Color("C89B54")
+		draw_line(Vector2(size.x * 0.34, mid.y), Vector2(mid.x - 16.0, mid.y), brass, 2.0, true)
+		draw_line(Vector2(mid.x + 16.0, mid.y), Vector2(size.x * 0.66, mid.y), brass, 2.0, true)
+		var diamond := PackedVector2Array([
+			mid + Vector2(0, -7),
+			mid + Vector2(7, 0),
+			mid + Vector2(0, 7),
+			mid + Vector2(-7, 0),
+		])
+		draw_colored_polygon(diamond, Color("F0C975"))
+		draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color("120E18"), 1.0, true)
+
+
+class LanternGlow extends Control:
+	var clock := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		clock += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse := 0.16 + 0.12 * (0.5 + 0.5 * sin(clock * TAU / 3.0))
+		var center := size * 0.5
+		var radius := minf(size.x, size.y) * 0.48
+		for i in 8:
+			var t := float(i) / 7.0
+			var alpha := pulse * (1.0 - t) * (1.0 - t)
+			draw_circle(center, radius * (0.35 + t * 0.65), Color(0.94, 0.72, 0.32, alpha))
+
+
+class CoatMedallion extends Control:
+	var coat := Color("F08A24")
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(40, 40)
+
+	func _draw() -> void:
+		var center := size * 0.5
+		draw_circle(center, 19.0, Color("120E18"))
+		draw_circle(center, 16.0, coat)
+		draw_arc(center, 18.0, 0.0, TAU, 28, Color("120E18"), 2.0, true)
+
+
 var _db: ContentDB
 var _ui: Control
 var _title: Label
 var _subtitle: Label
+var _divider: Control
+var _glow: Control
 var _best_wave: Label
+var _best_plaque: PanelContainer
 var _notice: Label
 var _panel: PanelContainer
 var _body: VBoxContainer
@@ -24,7 +80,7 @@ var _launching := false
 var _capture := false
 var _clock := 0.0
 var _roster_key := ""
-var _roster_box: VBoxContainer
+var _roster_box: GridContainer
 var _host_status: Label
 var _join_status: Label
 var _port_edit: LineEdit
@@ -34,6 +90,10 @@ var _codex: Control
 var _testing_toast: Label
 var _backdrop: Node2D
 var _stage_box: Control
+var _copy_button: Button
+var _help_box: Control
+var _help_toggle: Button
+var _help_open := false
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
@@ -74,9 +134,13 @@ func _process(delta: float) -> void:
 		# railing begins near y=100. The bob stays small so the title outline
 		# never crosses y=0 and the subtitle stays in the sky above the rail.
 		var bob := sin(_clock * 1.3) * 2.5
-		_title.position.y = -18.0 + bob
+		_title.position.y = -24.0 + bob
 		if _subtitle != null:
-			_subtitle.position.y = 62.0 + bob
+			_subtitle.position.y = 74.0 + bob
+		if _divider != null:
+			_divider.position.y = 68.0 + bob
+		if _glow != null:
+			_glow.position.y = 62.0 + bob
 	if _capture:
 		return
 	var session: CoopSession = Net.session
@@ -101,31 +165,56 @@ func _build_ui() -> void:
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_ui)
+	var vignette := ColorRect.new()
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.color = Color(0.039, 0.027, 0.063, 0.16)
+	_ui.add_child(vignette)
+	_glow = LanternGlow.new()
+	_glow.position = Vector2(560, 62)
+	_glow.size = Vector2(800, 52)
+	_ui.add_child(_glow)
 	_title = _title_label("Haunted Shooter")
-	_title.position = Vector2(160, -18)
-	_title.size = Vector2(1600, 96)
+	_title.position = Vector2(160, -24)
+	_title.size = Vector2(1600, 92)
 	_ui.add_child(_title)
-	_subtitle = UiKit.label(Net.current_stage().subtitle, 28, Color("FFF6E0"))
-	_subtitle.position = Vector2(160, 62)
-	_subtitle.size = Vector2(1600, 48)
+	_divider = BrassDivider.new()
+	_divider.position = Vector2(160, 68)
+	_divider.size = Vector2(1600, 12)
+	_ui.add_child(_divider)
+	var stage := Net.current_stage()
+	var subtitle_text := stage.subtitle if stage != null else "Hold the rooftop."
+	_subtitle = UiKit.label(subtitle_text, 22, Color("F5E9D3"))
+	_subtitle.position = Vector2(160, 74)
+	_subtitle.size = Vector2(1600, 26)
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_subtitle.add_theme_constant_override("outline_size", 6)
-	_subtitle.add_theme_color_override("font_outline_color", Color(0.04, 0.012, 0.03, 0.96))
+	_subtitle.add_theme_color_override("font_outline_color", Color("120E18"))
 	_subtitle.add_theme_constant_override("shadow_offset_x", 0)
 	_subtitle.add_theme_constant_override("shadow_offset_y", 2)
 	_ui.add_child(_subtitle)
-	_best_wave = UiKit.label("", 38, Color("FFF6E0"))
-	_best_wave.position = Vector2(160, 968)
-	_best_wave.size = Vector2(1600, 64)
-	_best_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_best_wave.add_theme_constant_override("outline_size", 10)
-	_best_wave.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.02, 0.96))
-	_best_wave.add_theme_constant_override("shadow_offset_x", 0)
-	_best_wave.add_theme_constant_override("shadow_offset_y", 2)
+	_best_plaque = PanelContainer.new()
+	_best_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plaque_style := StyleBoxFlat.new()
+	plaque_style.bg_color = Color("18121E")
+	plaque_style.border_color = Color("C89B54")
+	plaque_style.set_border_width_all(2)
+	plaque_style.set_corner_radius_all(22)
+	plaque_style.content_margin_left = 18
+	plaque_style.content_margin_right = 18
+	plaque_style.content_margin_top = 8
+	plaque_style.content_margin_bottom = 8
+	plaque_style.shadow_size = 8
+	plaque_style.shadow_color = Color(0, 0, 0, 0.4)
+	plaque_style.shadow_offset = Vector2(0, 4)
+	_best_plaque.add_theme_stylebox_override("panel", plaque_style)
+	_best_plaque.position = Vector2(48, 1004)
+	_best_plaque.visible = false
+	_ui.add_child(_best_plaque)
+	_best_wave = UiKit.label("", 26, Color("F5E9D3"))
 	_best_wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_best_wave.visible = false
-	_ui.add_child(_best_wave)
-	_notice = UiKit.label("", 24, Color("F0D48A"))
+	_best_plaque.add_child(_best_wave)
+	_notice = UiKit.label("", 24, Color("F0C975"))
 	_notice.position = Vector2(200, 168)
 	_notice.size = Vector2(1520, 64)
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -135,9 +224,12 @@ func _build_ui() -> void:
 	_panel = UiKit.panel()
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_ui.add_child(_panel)
+	UiKit.decorate_gothic_panel(_panel)
 	_body = VBoxContainer.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_body.add_theme_constant_override("separation", 14)
+	_body.add_theme_constant_override("separation", 12)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_panel.add_child(_body)
 	_testing_toast = preload("res://scripts/view/testing_toast.gd").new()
 	_testing_toast.name = "TestingToast"
@@ -154,6 +246,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"):
 			_show_title()
 			get_viewport().set_input_as_handled()
+			return
+		var stage_pad := event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")
+		if stage_pad and get_viewport().gui_get_focus_owner() == null and _stage_box != null:
+			var stage_button := _first_button(_stage_box)
+			if stage_button != null:
+				stage_button.grab_focus()
+				get_viewport().set_input_as_handled()
 		return
 	if _screen == "weapons":
 		if event.is_action_pressed("ui_cancel"):
@@ -178,15 +277,28 @@ func _sync_best_wave() -> void:
 		return
 	var best := MatchRecords.load_best()
 	var wave := int(best["wave"])
-	_best_wave.visible = _screen == "title" and wave > 0
+	var show := _screen == "title" and wave > 0
+	_best_wave.visible = show
+	if _best_plaque != null:
+		_best_plaque.visible = show
 	if wave > 0:
-		_best_wave.text = "Best wave %d" % wave
+		_best_wave.text = "★ Best wave %d" % wave
+		if _best_plaque != null:
+			_best_plaque.reset_size()
+
+
+func _set_title_chrome(on: bool) -> void:
+	_title.visible = on
+	_subtitle.visible = on
+	if _divider != null:
+		_divider.visible = on
+	if _glow != null:
+		_glow.visible = on
 
 
 func _show_title() -> void:
 	_screen = "title"
-	_title.visible = true
-	_subtitle.visible = true
+	_set_title_chrome(true)
 	_sync_best_wave()
 	_panel.visible = true
 	if _codex != null:
@@ -194,23 +306,38 @@ func _show_title() -> void:
 	_hide_stage_box()
 	_notice.visible = _notice_text != ""
 	_notice.text = _notice_text
-	_hide_stage_box()
 	_refresh_stage_copy()
-	_fill([
-		UiKit.button("Play Solo", _play_solo),
-		UiKit.button("Host Co-op", _open_host),
-		UiKit.button("Join Co-op", _show_join),
-		UiKit.button("Stage Select", _show_stages),
-		UiKit.button("Settings", _show_settings),
-		UiKit.button("Weapons", _show_weapons),
-		UiKit.button("Quit", _quit_game),
-	])
+	var play := UiKit.primary_button("Play Solo", _play_solo, 440, 68)
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var coop := _pair_row(
+		UiKit.button("Host Co-op", _open_host, 200, 56),
+		UiKit.button("Join Co-op", _show_join, 200, 56)
+	)
+	var stages := UiKit.button("Stage Select", _show_stages, 440, 52)
+	stages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var utils := _pair_row(
+		UiKit.utility_button("Weapons", _show_weapons, 200, 48),
+		UiKit.utility_button("Settings", _show_settings, 200, 48)
+	)
+	var quit := UiKit.ghost_button("Quit", _quit_game, 160, 44, true)
+	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_fill([play, coop, stages, utils, quit])
+
+
+func _pair_row(left: Button, right: Button) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(left)
+	row.add_child(right)
+	return row
 
 
 func _show_weapons() -> void:
 	_screen = "weapons"
-	_title.visible = false
-	_subtitle.visible = false
+	_set_title_chrome(false)
 	_sync_best_wave()
 	_notice.visible = false
 	_panel.visible = false
@@ -234,8 +361,7 @@ func _toggle_testing() -> void:
 
 func _show_settings() -> void:
 	_screen = "settings"
-	_title.visible = false
-	_subtitle.visible = false
+	_set_title_chrome(false)
 	_sync_best_wave()
 	_panel.visible = true
 	if _codex != null:
@@ -265,92 +391,247 @@ func _open_host() -> void:
 
 func _show_host() -> void:
 	_screen = "host"
-	_title.visible = false
-	_subtitle.visible = false
+	_set_title_chrome(false)
 	_sync_best_wave()
 	_notice.visible = false
 	_roster_key = ""
-	var heading := UiKit.label("Host a private lobby", 36)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_help_open = false
+	var split := HBoxContainer.new()
+	split.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	split.add_theme_constant_override("separation", 22)
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := VBoxContainer.new()
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_theme_constant_override("separation", 8)
+	left.custom_minimum_size = Vector2(360, 0)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 0.4
+	var heading := UiKit.label("Host Co-op", 34, Color("F0C975"))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	left.add_child(heading)
+	left.add_child(_field_label("Your name"))
 	_name_edit = UiKit.line_edit("Your name")
+	_name_edit.custom_minimum_size = Vector2(320, 52)
+	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_edit.text = Net.player_name
 	_name_edit.text_submitted.connect(func(_text: String) -> void:
 		_apply_host_name()
 	)
+	left.add_child(_name_edit)
+	left.add_child(_field_label("Port"))
 	_port_edit = UiKit.line_edit("24555")
+	_port_edit.custom_minimum_size = Vector2(320, 52)
+	_port_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_port_edit.text = str(Net.session.port)
 	_port_edit.text_submitted.connect(func(_text: String) -> void:
 		_apply_port()
 	)
-	var ips := UiKit.label(_address_block(), 22, Color("E7D3A1"))
-	ips.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ips.custom_minimum_size = Vector2(440, 0)
-	var hint := UiKit.label(_forward_hint(), 20, Color("CDB892"))
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(440, 0)
-	_roster_box = VBoxContainer.new()
-	_roster_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_roster_box.add_theme_constant_override("separation", 8)
-	_host_status = UiKit.label("", 22, Color("F0D48A"))
+	left.add_child(_port_edit)
+	left.add_child(_ip_readout())
+	_help_toggle = UiKit.ghost_button("▸ Network help", _toggle_help, 220, 40)
+	_help_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(_help_toggle)
+	_help_box = _help_inset()
+	_help_box.visible = false
+	left.add_child(_help_box)
+	_host_status = UiKit.label("", 20, Color("F0C975"))
 	_host_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_host_status.custom_minimum_size = Vector2(440, 0)
-	var ready := UiKit.button("Ready", _toggle_ready)
-	var start := UiKit.button("Start", _start_match)
-	var back := UiKit.button("Back", _leave_lobby)
+	_host_status.custom_minimum_size = Vector2(320, 0)
+	left.add_child(_host_stage_row())
+	left.add_child(_host_status)
+	var right := VBoxContainer.new()
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_theme_constant_override("separation", 10)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 0.6
+	var survivors := UiKit.label("Survivors (1/4)", 28, Color("F0C975"))
+	survivors.name = "SurvivorCount"
+	right.add_child(survivors)
+	_roster_box = _survivor_grid()
+	right.add_child(_roster_box)
+	split.add_child(left)
+	split.add_child(right)
+	var ready := UiKit.button("Ready", _toggle_ready, 180, 56)
+	var start := UiKit.primary_button("Start", _start_match, 220, 64)
+	var back := UiKit.ghost_button("Back", _leave_lobby, 140, 48)
 	_hide_stage_box()
-	_fill([heading, _name_edit, _port_edit, ips, hint, _host_stage_row(), _roster_box, _host_status, ready, start, back])
+	_fill([split, _action_bar(back, ready, start)])
 	_sync_roster()
 
 func _show_join() -> void:
 	_screen = "join"
-	_title.visible = false
-	_subtitle.visible = false
+	_set_title_chrome(false)
 	_sync_best_wave()
 	_notice.visible = false
 	if Net.session != null and Net.session.phase == CoopSession.PHASE_CONNECTING:
 		Net.session.leave()
 		Net.session = null
-	var heading := UiKit.label("Join a private lobby", 36)
+	var stack := VBoxContainer.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation", 14)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	var heading := UiKit.label("Join Co-op", 36, Color("F0C975"))
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(heading)
+	var form := VBoxContainer.new()
+	form.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	form.add_theme_constant_override("separation", 8)
+	form.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	form.custom_minimum_size = Vector2(560, 0)
+	form.add_child(_field_label("Your name"))
 	_name_edit = UiKit.line_edit("Your name")
+	_name_edit.custom_minimum_size = Vector2(560, 56)
 	_name_edit.text = Net.player_name
+	form.add_child(_name_edit)
+	form.add_child(_field_label("Host address"))
 	_address_edit = UiKit.line_edit("192.168.1.20:24555")
+	_address_edit.custom_minimum_size = Vector2(560, 56)
 	_address_edit.text = Net.last_address
-	_join_status = UiKit.label("", 22, Color("F0D48A"))
+	form.add_child(_address_edit)
+	stack.add_child(form)
+	_join_status = UiKit.label("", 22, Color("F0C975"))
 	_join_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_join_status.custom_minimum_size = Vector2(440, 0)
-	var connect := UiKit.button("Connect", _connect)
-	var back := UiKit.button("Back", _show_title)
+	_join_status.custom_minimum_size = Vector2(560, 28)
+	_join_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(_join_status)
+	var connect := UiKit.primary_button("Connect", _connect, 240, 64)
+	var back := UiKit.ghost_button("Back", _show_title, 140, 48)
+	stack.add_child(_action_bar(back, null, connect))
 	_hide_stage_box()
-	_fill([heading, _name_edit, _address_edit, _join_status, connect, back])
+	_fill([stack])
 
 func _show_client_lobby() -> void:
 	_screen = "client"
-	_title.visible = false
-	_subtitle.visible = false
+	_set_title_chrome(false)
 	_sync_best_wave()
 	_notice.visible = false
 	_roster_key = ""
-	var heading := UiKit.label("Waiting for the host to start", 34)
+	var heading := UiKit.label("Waiting for the host to start", 32, Color("F0C975"))
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	heading.custom_minimum_size = Vector2(440, 0)
-	_roster_box = VBoxContainer.new()
-	_roster_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_roster_box.add_theme_constant_override("separation", 8)
-	_host_status = UiKit.label("The host starts the match. Mark ready when you are.", 22, Color("E7D3A1"))
+	var survivors := UiKit.label("Survivors (1/4)", 26, Color("F5E9D3"))
+	survivors.name = "SurvivorCount"
+	survivors.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roster_box = _survivor_grid()
+	_host_status = UiKit.label("The host starts the match. Mark ready when you are.", 20, Color("A89BB3"))
 	_host_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_host_status.custom_minimum_size = Vector2(440, 0)
+	_host_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ready := UiKit.primary_button("Ready", _toggle_ready, 240, 64)
+	var back := UiKit.ghost_button("Back", _leave_lobby, 140, 48)
 	_hide_stage_box()
 	_fill([
 		heading,
 		_client_stage_label(),
+		survivors,
 		_roster_box,
 		_host_status,
-		UiKit.button("Ready", _toggle_ready),
-		UiKit.button("Back", _leave_lobby),
+		_action_bar(back, null, ready),
 	])
 	_sync_roster()
+
+func _field_label(text: String) -> Label:
+	var node := UiKit.label(text, 18, Color("A89BB3"))
+	node.add_theme_constant_override("shadow_offset_x", 0)
+	node.add_theme_constant_override("shadow_offset_y", 1)
+	return node
+
+func _ip_readout() -> Control:
+	var box := PanelContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("120E18")
+	style.border_color = Color("8C7250")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 12
+	style.content_margin_right = 8
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	box.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var ip := UiKit.label(_primary_address(), 20, Color("F5E9D3"))
+	ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(ip)
+	_copy_button = UiKit.utility_button("Copy", _copy_address, 92, 40)
+	row.add_child(_copy_button)
+	return box
+
+func _help_inset() -> PanelContainer:
+	var box := PanelContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("120E18")
+	style.border_color = Color("8C7250")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	box.add_theme_stylebox_override("panel", style)
+	var hint := UiKit.label(_forward_hint(), 16, Color("A89BB3"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(320, 0)
+	box.add_child(hint)
+	return box
+
+func _toggle_help() -> void:
+	_help_open = not _help_open
+	if _help_box != null:
+		_help_box.visible = _help_open
+	if _help_toggle != null:
+		_help_toggle.text = "▾ Network help" if _help_open else "▸ Network help"
+	_place_panel()
+
+func _primary_address() -> String:
+	var port := Net.session.port if Net.session != null else Net.last_port
+	var addresses := CoopSession.local_ipv4()
+	var ip := addresses[0] if not addresses.is_empty() else "127.0.0.1"
+	return "%s:%d" % [ip, port]
+
+func _copy_address() -> void:
+	DisplayServer.clipboard_set(_primary_address())
+	if _copy_button == null:
+		return
+	_copy_button.text = "Copied ✓"
+	var tween := create_tween()
+	tween.tween_interval(1.2)
+	tween.tween_callback(func() -> void:
+		if is_instance_valid(_copy_button):
+			_copy_button.text = "Copy"
+	)
+
+func _survivor_grid() -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return grid
+
+func _action_bar(back: Button, mid: Button, cta: Button) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	if back != null:
+		row.add_child(back)
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	if mid != null:
+		row.add_child(mid)
+	if cta != null:
+		row.add_child(cta)
+	return row
 
 func _quit_game() -> void:
 	get_tree().quit()
@@ -459,28 +740,110 @@ func _sync_roster() -> void:
 		return
 	_roster_key = key
 	for child in _roster_box.get_children():
+		_roster_box.remove_child(child)
 		child.queue_free()
+	var filled := 0
 	for slot in Net.session.slots:
-		_roster_box.add_child(_player_row(slot))
+		_roster_box.add_child(_slot_card(slot, filled == 0))
+		filled += 1
+	while filled < 4:
+		_roster_box.add_child(_empty_slot())
+		filled += 1
+	var count := _find_named(_body, "SurvivorCount")
+	if count is Label:
+		(count as Label).text = "Survivors (%d/4)" % Net.session.slots.size()
 	if _host_status != null and _screen == "host" and Net.session.notice != "":
 		_host_status.text = Net.session.notice
 	_place_panel()
 
-func _player_row(slot: Dictionary) -> Control:
+func _slot_card(slot: Dictionary, host_slot: bool) -> Control:
+	var coat := COAT_SWATCH[int(slot["coat"]) % 4]
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.custom_minimum_size = Vector2(240, 118)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("241C2B")
+	style.border_color = coat
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	card.add_theme_stylebox_override("panel", style)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 12)
-	var swatch := ColorRect.new()
-	swatch.custom_minimum_size = Vector2(22, 22)
-	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	swatch.color = COAT_SWATCH[int(slot["coat"]) % 4]
-	swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(swatch)
-	var ready := "  ·  ready" if bool(slot["ready"]) else ""
-	var away := "" if bool(slot["active"]) else "  (away)"
-	var text := "%s  ·  %s%s%s" % [str(slot["name"]), CoopSession.coat_name(int(slot["coat"])), ready, away]
-	row.add_child(UiKit.label(text, 24))
-	return row
+	row.add_theme_constant_override("separation", 10)
+	card.add_child(row)
+	var medal := CoatMedallion.new()
+	medal.coat = coat
+	row.add_child(medal)
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 4)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var name_row := HBoxContainer.new()
+	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_row.add_theme_constant_override("separation", 8)
+	col.add_child(name_row)
+	var away := "" if bool(slot["active"]) else " (away)"
+	name_row.add_child(UiKit.label("%s%s" % [str(slot["name"]), away], 20, Color("F5E9D3")))
+	if host_slot:
+		name_row.add_child(_badge("HOST", Color("F0C975"), Color("120E18")))
+	col.add_child(UiKit.label(CoopSession.coat_name(int(slot["coat"])), 16, Color("A89BB3")))
+	var ready := bool(slot["ready"])
+	var status := _badge("READY" if ready else "NOT READY", Color("F5E9D3"), Color("2E7D4F") if ready else Color("6E4F28"))
+	col.add_child(status)
+	return card
+
+func _empty_slot() -> Control:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.custom_minimum_size = Vector2(240, 118)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.078, 0.059, 0.102, 0.72)
+	style.border_color = Color("8C7250", 0.7)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	card.add_theme_stylebox_override("panel", style)
+	var label := UiKit.label("Open slot", 20, Color("A89BB3"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	card.add_child(label)
+	return card
+
+func _badge(text: String, fg: Color, bg: Color) -> PanelContainer:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = bg.lightened(0.15)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	pill.add_theme_stylebox_override("panel", style)
+	pill.add_child(UiKit.label(text, 14, fg))
+	return pill
+
+func _find_named(node: Node, named: String) -> Node:
+	if node.name == named:
+		return node
+	for child in node.get_children():
+		var found := _find_named(child, named)
+		if found != null:
+			return found
+	return null
 
 func _address_block() -> String:
 	var port := Net.session.port if Net.session != null else Net.last_port
@@ -500,7 +863,7 @@ func _set_join_status(text: String) -> void:
 
 func _show_stages() -> void:
 	_screen = "stages"
-	_title.visible = true
+	_set_title_chrome(true)
 	_subtitle.visible = false
 	_sync_best_wave()
 	_notice.visible = false
@@ -560,46 +923,55 @@ func _build_stage_box(interactive: bool) -> void:
 	for stage in StageCatalog.all():
 		row.add_child(_stage_card(stage, current != null and str(stage.id) == str(current.id), interactive))
 	if interactive:
-		var back := UiKit.button("Back", _show_title, 280.0)
-		back.position = Vector2(820, 948)
+		var back := UiKit.ghost_button("Back", _show_title, 180, 48)
+		back.position = Vector2(870, 948)
 		_stage_box.add_child(back)
 		back.grab_focus()
+		_wire_stage_focus()
 	_stage_box.visible = true
 
 
 func _stage_card(stage: StageData, selected: bool, interactive: bool) -> Control:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(700, 320)
+	card.custom_minimum_size = Vector2(700, 340)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP if interactive else Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.05, 0.07, 0.94)
-	style.border_color = Color("F0A030") if selected else Color("E7D3A1")
+	style.bg_color = Color(0.094, 0.071, 0.118, 0.94)
+	style.border_color = Color("F0C975") if selected else Color("C89B54")
 	style.set_border_width_all(4 if selected else 3)
 	style.set_corner_radius_all(18)
 	style.content_margin_left = 28
 	style.content_margin_right = 28
 	style.content_margin_top = 24
 	style.content_margin_bottom = 24
+	style.shadow_size = 12
+	style.shadow_color = Color(0, 0, 0, 0.45)
+	style.shadow_offset = Vector2(0, 6)
 	card.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 10)
 	card.add_child(box)
-	var kicker := UiKit.label(stage.card_kicker, 24, Color("F0D48A"))
+	var kicker := UiKit.label(stage.card_kicker, 22, Color("F0C975"))
 	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(kicker)
-	var name := UiKit.label(stage.display_name, 36, Color("FFF6E0"))
+	var name := UiKit.label(stage.display_name, 34, Color("F5E9D3"))
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(name)
-	var flavor := UiKit.label(stage.flavor, 26, Color("E7D3A1"))
+	var flavor := UiKit.label(stage.flavor, 22, Color("D4C8DC"))
 	flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	flavor.custom_minimum_size = Vector2(620, 72)
 	box.add_child(flavor)
 	var state := "Selected" if selected else ("Choose this stage" if interactive else "Host picks the stage")
-	box.add_child(UiKit.label(state, 24, Color("FFF6E0") if selected else Color("CDB892")))
+	box.add_child(UiKit.label(state, 20, Color("F0C975") if selected else Color("A89BB3")))
 	if interactive:
-		var pick := UiKit.button("Choose %s" % stage.display_name, _pick_stage.bind(str(stage.id)), 620.0)
+		var caption := "Choose %s" % stage.display_name
+		var pick: Button
+		if selected:
+			pick = UiKit.button(caption, _pick_stage.bind(str(stage.id)), 620.0, 56)
+		else:
+			pick = UiKit.primary_button(caption, _pick_stage.bind(str(stage.id)), 620.0, 56)
 		box.add_child(pick)
 	return card
 
@@ -609,17 +981,24 @@ func _host_stage_row() -> Control:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 8)
 	var stage := Net.current_stage()
-	var label := UiKit.label("Stage  ·  %s" % (stage.display_name if stage != null else "Northgate Mansion"), 22, Color("E7D3A1"))
+	var label := UiKit.label("Stage  ·  %s" % (stage.display_name if stage != null else "Northgate Mansion"), 18, Color("A89BB3"))
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(440, 0)
+	label.custom_minimum_size = Vector2(320, 0)
 	box.add_child(label)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 10)
+	var current_id := str(stage.id) if stage != null else "northgate"
 	for entry in StageCatalog.all():
 		var id := str(entry.id)
 		var caption := "Level 1" if id == "northgate" else ("Level 2" if id == "cemetery" else str(entry.card_kicker))
-		row.add_child(UiKit.button(caption, _pick_stage.bind(id), 210.0))
+		var pick: Button
+		if id == current_id:
+			pick = UiKit.primary_button(caption, _pick_stage.bind(id), 150.0, 44)
+		else:
+			pick = UiKit.button(caption, _pick_stage.bind(id), 150.0, 44)
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(pick)
 	box.add_child(row)
 	return box
 
@@ -627,10 +1006,28 @@ func _host_stage_row() -> Control:
 func _client_stage_label() -> Label:
 	var stage := Net.current_stage()
 	var text := "Stage  ·  %s" % (stage.display_name if stage != null else "Northgate Mansion")
-	var label := UiKit.label(text, 22, Color("E7D3A1"))
+	var label := UiKit.label(text, 20, Color("F0C975"))
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.custom_minimum_size = Vector2(440, 0)
 	return label
+
+
+func _wire_stage_focus() -> void:
+	if _stage_box == null:
+		return
+	var buttons := _all_buttons(_stage_box)
+	if buttons.is_empty():
+		return
+	for button in buttons:
+		var left := _neighbor(buttons, button, Vector2.LEFT)
+		var right := _neighbor(buttons, button, Vector2.RIGHT)
+		var up := _neighbor(buttons, button, Vector2.UP)
+		var down := _neighbor(buttons, button, Vector2.DOWN)
+		button.focus_neighbor_left = button.get_path_to(left)
+		button.focus_neighbor_right = button.get_path_to(right)
+		button.focus_neighbor_top = button.get_path_to(up)
+		button.focus_neighbor_bottom = button.get_path_to(down)
 
 
 func _fill(nodes: Array) -> void:
@@ -641,20 +1038,77 @@ func _fill(nodes: Array) -> void:
 		_body.add_child(node)
 	_wire_button_focus()
 	_place_panel()
+	call_deferred("_wire_button_focus")
 
 
 func _wire_button_focus() -> void:
-	var buttons: Array[Button] = []
-	for child in _body.get_children():
-		if child is Button:
-			buttons.append(child)
-	for i in buttons.size():
-		var prev := buttons[(i - 1 + buttons.size()) % buttons.size()]
-		var nxt := buttons[(i + 1) % buttons.size()]
-		buttons[i].focus_neighbor_top = buttons[i].get_path_to(prev)
-		buttons[i].focus_neighbor_bottom = buttons[i].get_path_to(nxt)
-		buttons[i].focus_neighbor_left = buttons[i].get_path()
-		buttons[i].focus_neighbor_right = buttons[i].get_path()
+	var buttons := _all_buttons(_body)
+	if buttons.is_empty():
+		return
+	for button in buttons:
+		var left := _neighbor(buttons, button, Vector2.LEFT)
+		var right := _neighbor(buttons, button, Vector2.RIGHT)
+		var up := _neighbor(buttons, button, Vector2.UP)
+		var down := _neighbor(buttons, button, Vector2.DOWN)
+		button.focus_neighbor_left = button.get_path_to(left)
+		button.focus_neighbor_right = button.get_path_to(right)
+		button.focus_neighbor_top = button.get_path_to(up)
+		button.focus_neighbor_bottom = button.get_path_to(down)
+
+
+func _neighbor(buttons: Array[Button], from: Button, dir: Vector2) -> Button:
+	var origin := from.get_global_rect().get_center()
+	if from.size.x < 2.0:
+		origin = from.position + from.custom_minimum_size * 0.5
+	var best: Button = from
+	var best_score := INF
+	for other in buttons:
+		if other == from:
+			continue
+		var point := other.get_global_rect().get_center()
+		if other.size.x < 2.0:
+			point = other.position + other.custom_minimum_size * 0.5
+		var delta := point - origin
+		var along := delta.dot(dir)
+		if along <= 8.0:
+			continue
+		var side := absf(delta.dot(Vector2(-dir.y, dir.x)))
+		var score := along + side * 2.4
+		if score < best_score:
+			best_score = score
+			best = other
+	if best != from:
+		return best
+	# Wrap so a row or column never dead-ends.
+	var wrap: Button = from
+	var wrap_score := INF
+	for other in buttons:
+		if other == from:
+			continue
+		var point := other.get_global_rect().get_center()
+		var delta := point - origin
+		var along := -delta.dot(dir)
+		if along <= 8.0:
+			continue
+		var side := absf(delta.dot(Vector2(-dir.y, dir.x)))
+		var score := along + side * 2.4
+		if score < wrap_score:
+			wrap_score = score
+			wrap = other
+	return wrap
+
+
+func _all_buttons(node: Node) -> Array[Button]:
+	var out: Array[Button] = []
+	_collect_buttons(node, out)
+	return out
+
+
+func _collect_buttons(node: Node, out: Array[Button]) -> void:
+	if node is Button:
+		out.append(node)
+	for child in node.get_children():
+		_collect_buttons(child, out)
 
 
 func _first_button(node: Node) -> Button:
@@ -666,23 +1120,35 @@ func _first_button(node: Node) -> Button:
 			return found
 	return null
 
+func _war_room() -> bool:
+	return _screen == "host" or _screen == "join" or _screen == "client"
+
 func _place_panel() -> void:
 	var min_size := _panel.get_combined_minimum_size()
-	var width := clampf(maxf(min_size.x, 512.0), 512.0, 680.0)
-	var height := maxf(min_size.y, 80.0)
-	var x := 1920.0 - 72.0 - width
+	if _war_room():
+		var width := clampf(maxf(min_size.x, 1000.0), 1000.0, 1120.0)
+		var height := clampf(maxf(min_size.y, 560.0), 560.0, 820.0)
+		_panel.position = Vector2((1920.0 - width) * 0.5, (1080.0 - height) * 0.5)
+		_panel.size = Vector2(width, height)
+		return
+	var dock_width := clampf(maxf(min_size.x, 512.0), 512.0, 680.0)
+	var dock_height := maxf(min_size.y, 80.0)
+	var x := 1920.0 - 72.0 - dock_width
 	var top := 188.0 if _title.visible else 28.0
-	var y := (1080.0 - height) * 0.5
-	var limit := 1080.0 - 36.0 - height
+	var y := (1080.0 - dock_height) * 0.5
+	var limit := 1080.0 - 36.0 - dock_height
 	y = clampf(y, top, maxf(top, limit))
 	_panel.position = Vector2(x, y)
-	_panel.size = Vector2(width, height)
+	_panel.size = Vector2(dock_width, dock_height)
 
 func _title_label(text: String) -> Label:
 	var node := UiKit.label(text, 84)
 	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	node.add_theme_constant_override("outline_size", 8)
-	node.add_theme_color_override("font_outline_color", Color("4A1428"))
+	node.add_theme_color_override("font_outline_color", Color("120E18"))
+	node.add_theme_constant_override("shadow_offset_x", 0)
+	node.add_theme_constant_override("shadow_offset_y", 5)
+	node.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.72))
 	return node
 
 func find_button(text: String) -> Button:

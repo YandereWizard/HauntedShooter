@@ -46,7 +46,7 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 		Net.play_survivor = on
 		Net.save_settings()
 	))
-	var survivor_note := UiKit.label("Draws you as the groundskeeper on this machine. The goth girl stays the default.", 18, Color("CDB892"))
+	var survivor_note := UiKit.label("Draws you as the groundskeeper on this machine. The goth girl stays the default.", 18, Color("A89BB3"))
 	survivor_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	survivor_note.custom_minimum_size = Vector2(440, 0)
 	box.add_child(survivor_note)
@@ -55,7 +55,7 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 	)
 	testing.name = "TestingSwitch"
 	box.add_child(testing)
-	var testing_note := UiKit.label("Aim cone and loud tracers. F3 toggles this.", 18, Color("CDB892"))
+	var testing_note := UiKit.label("Aim cone and loud tracers. F3 toggles this.", 18, Color("A89BB3"))
 	testing_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	testing_note.custom_minimum_size = Vector2(440, 0)
 	box.add_child(testing_note)
@@ -74,7 +74,7 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 		speed_button.text = _speed_caption(_displayed_speed(), speed_locked)
 	)
 	box.add_child(speed_button)
-	var controls := UiKit.label("Space or gamepad Y (north) swaps the two guns you carry.", 20, Color("E7D3A1"))
+	var controls := UiKit.label("Space or gamepad Y (north) swaps the two guns you carry.", 20, Color("F5E9D3"))
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls.custom_minimum_size = Vector2(440, 0)
 	box.add_child(controls)
