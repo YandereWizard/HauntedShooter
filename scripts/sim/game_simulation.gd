@@ -110,6 +110,8 @@ var wave_players: int = 1
 var level_up_time: float = 0.0
 var lantern_tier: int = 0
 var drill_tier: int = 0
+## Potting Shed placements. Host-owned, snapshotted for co-op.
+var trap_state: Dictionary = {}
 
 var phase: Phase = Phase.PREP
 var phase_time: float = 0.0
@@ -246,6 +248,7 @@ func setup(
 	StatusRules.reset(self)
 	Masterworks.reset(self)
 	HouseWorks.reset(self)
+	Traps.reset(self)
 	damage_by_weapon = {}
 	defense_state = {}
 	for defense_id in defense_defs.keys():
@@ -393,6 +396,7 @@ func tick(delta: float) -> void:
 		phase_time += delta
 		_tick_players(delta, false)
 		_tick_survivors(delta, false)
+		Traps.tick(self, delta)
 		if phase_time >= config.prep_seconds:
 			_begin_combat()
 		return
@@ -401,6 +405,7 @@ func tick(delta: float) -> void:
 	_tick_banshees(delta)
 	_tick_roster(delta)
 	Rindwalker.tick(self, delta)
+	Traps.tick(self, delta)
 	AbilityRules.tick_status(self, delta)
 	StatusRules.tick(self, delta)
 	Callings.tick(self, delta)
@@ -444,6 +449,8 @@ func command_priority(player_id: int, enemy_id: int) -> void:
 	if is_untargetable(enemy):
 		return
 	player.priority_enemy_id = enemy_id
+	player.priority_gourd_id = -1
+	player.gourd_aim_left = 0.0
 	player.priority_time = 2.5 if lantern_tier >= 1 else config.priority_seconds
 	if lantern_tier >= 2:
 		StatusRules.mark_status(self, enemy, "marked", config.priority_seconds, player)
@@ -665,6 +672,7 @@ func snapshot() -> Dictionary:
 		"spec": Specializations.snapshot(self),
 		"status": StatusRules.snapshot(self),
 		"masterworks": Masterworks.snapshot(self),
+		"traps": Traps.snapshot(self),
 		"house_works": house_works.duplicate(true),
 		"pledges": pledges.duplicate(true),
 		"masonry_bought": masonry_bought,
@@ -758,6 +766,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	Specializations.apply(self, data.get("spec", {}))
 	StatusRules.apply_snapshot(self, data.get("status", {}))
 	Masterworks.apply_snapshot(self, data.get("masterworks", {}))
+	Traps.apply_snapshot(self, data.get("traps", {}))
 	house_works = (data.get("house_works", {}) as Dictionary).duplicate(true)
 	pledges = (data.get("pledges", {}) as Dictionary).duplicate(true)
 	masonry_bought = int(data.get("masonry_bought", 0))
@@ -989,7 +998,11 @@ func _move_enemies(delta: float) -> void:
 			continue
 		if enemy.stun_left > 0.0:
 			continue
-		if enemy.attacking:
+		var lure := Traps.lure_goal(self, enemy)
+		if lure != Vector2.INF:
+			enemy.attacking = false
+			enemy.attack_timer = 0.0
+		elif enemy.attacking:
 			continue
 		if BatchGuns.impede(self, enemy, delta):
 			continue
@@ -997,6 +1010,19 @@ func _move_enemies(delta: float) -> void:
 		if data == null or data.move_speed <= 0.0:
 			continue
 		var goal := _attack_goal(enemy, data)
+		if lure != Vector2.INF:
+			goal = lure
+			var step_lure := data.move_speed * _roster_speed_scale(enemy, data) * _wave_speed_scale() * AbilityRules.move_scale(enemy) * delta
+			var to_lure := goal - Vector2(enemy.x, enemy.y)
+			if to_lure.length() <= step_lure:
+				enemy.x = goal.x
+				enemy.y = goal.y
+			elif to_lure.length() > 0.01:
+				var walk := to_lure.normalized() * step_lure
+				enemy.x += walk.x
+				enemy.y += walk.y
+			AbilityRules.hold_salt(self, enemy)
+			continue
 		var y_left := enemy.y - goal.y
 		var x_left := goal.x - enemy.x
 		var step := data.move_speed * _roster_speed_scale(enemy, data) * _wave_speed_scale() * AbilityRules.move_scale(enemy) * delta
@@ -1125,21 +1151,30 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		if weapon == null or weapon.shots_per_second <= 0.0:
 			continue
 		_cool_bloom(player, weapon, delta)
+		var gourd := Traps.aimed_gourd(self, player)
 		var target: EnemyState = targets.get(player.id)
-		if target == null:
+		if gourd.is_empty() and target == null:
 			player.no_target_time += delta
 		else:
 			player.no_target_time = 0.0
 		var ghost := AbilityRules.spectral_on(player)
-		if allow_fire and target != null and player.cooldown <= 0.0 and player.swap_left <= 0.0 and player.reload_left <= 0.0 and (player.ammo > 0 or _magazine_size(player, weapon) <= 0):
+		if allow_fire and gourd.is_empty() and target != null and player.cooldown <= 0.0 and player.swap_left <= 0.0 and player.reload_left <= 0.0 and (player.ammo > 0 or _magazine_size(player, weapon) <= 0):
 			if Masterworks.intercept_fire(self, player, target, weapon):
 				var mw_rate := aimed_shots_per_second(player, weapon, target) * Masterworks.rate_scale(self, player, weapon)
 				player.cooldown = 1.0 / maxf(mw_rate, 0.01)
 				continue
 		if TeslaGun.handles(weapon):
+			if allow_fire and not gourd.is_empty() and player.cooldown <= 0.0 and player.swap_left <= 0.0:
+				Traps.pop_aimed(self, player)
+				player.cooldown = 1.0 / maxf(weapon.shots_per_second, 0.01)
+				continue
 			TeslaGun.tick_holder(self, player, weapon, target, delta, allow_fire)
 			continue
 		if HordeGuns.handles(weapon):
+			if allow_fire and not gourd.is_empty() and player.cooldown <= 0.0 and player.swap_left <= 0.0:
+				Traps.pop_aimed(self, player)
+				player.cooldown = 1.0 / maxf(weapon.shots_per_second, 0.01)
+				continue
 			HordeGuns.tick_holder(self, player, weapon, target, delta, allow_fire)
 			continue
 		if ghost and player.reload_left > 0.0:
@@ -1156,7 +1191,19 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		if not ghost and mag > 0 and player.ammo < mag and player.no_target_time >= weapon.idle_reload_seconds:
 			_begin_reload(player, weapon)
 			continue
-		if not allow_fire or target == null or player.cooldown > 0.0 or player.swap_left > 0.0:
+		if not allow_fire or player.cooldown > 0.0 or player.swap_left > 0.0:
+			continue
+		if not gourd.is_empty():
+			_fire_gourd(player, gourd, weapon)
+			var gourd_rate := weapon.shots_per_second
+			player.cooldown = 1.0 / maxf(gourd_rate, 0.01)
+			var gourd_mag := _magazine_size(player, weapon)
+			if not ghost and gourd_mag > 0:
+				player.ammo -= 1
+				if player.ammo <= 0:
+					_begin_reload(player, weapon)
+			continue
+		if target == null:
 			continue
 		var rate := aimed_shots_per_second(player, weapon, target) * BatchGuns.rate_scale(self, player, weapon) * Masterworks.rate_scale(self, player, weapon)
 		if Masterworks.intercept_fire(self, player, target, weapon):
@@ -1282,6 +1329,44 @@ func _cool_bloom(player: PlayerState, weapon: WeaponData, delta: float) -> void:
 	var totals := Gunfire.accuracy_totals(player, weapon.id, weapon_upgrades)
 	var recover := Gunfire.bloom_recover(weapon, float(totals["recover"]))
 	player.bloom = maxf(player.bloom - recover * delta, 0.0)
+
+
+func _fire_gourd(player: PlayerState, gourd: Dictionary, weapon: WeaponData) -> void:
+	var muzzle := muzzle_position(player)
+	var aim := Vector2(float(gourd.get("x", player.x)), float(gourd.get("y", config.attack_line_y)) - 16.0)
+	var direction := aim - muzzle
+	if direction.length_squared() < 0.001:
+		direction = Vector2(0.0, 1.0)
+	var speed := weapon.projectile_speed * (1.0 + _stat_sum(player, UpgradeData.Stat.PROJECTILE_SPEED))
+	var velocity := direction.normalized() * speed
+	var shot := ProjectileState.new()
+	shot.id = next_projectile_id
+	next_projectile_id += 1
+	shot.owner_id = player.id
+	shot.x = muzzle.x
+	shot.y = muzzle.y
+	shot.origin_x = muzzle.x
+	shot.origin_y = muzzle.y
+	shot.vx = velocity.x
+	shot.vy = velocity.y
+	shot.damage = weapon.damage
+	shot.max_range = weapon.max_range
+	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
+	shot.weapon_id = weapon.id
+	projectiles.append(shot)
+	player.stat_shots += 1
+	events.append({
+		"kind": "shot",
+		"player_id": player.id,
+		"pos": muzzle,
+		"dir": velocity,
+		"crit": false,
+		"headshot": false,
+		"sound": weapon.shot_sound if weapon.shot_sound != "" else "shot",
+		"flash": shot.kind,
+		"spectral": false,
+		"weapon_id": weapon.id,
+	})
 
 
 func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
@@ -1425,7 +1510,7 @@ func _tick_projectiles(delta: float) -> void:
 		shot.x += shot.vx * delta
 		shot.y += shot.vy * delta
 		shot.age += delta
-		var hit := _projectile_hit(shot, previous)
+		var hit := Traps.projectile_hits_gourd(self, shot, previous) or _projectile_hit(shot, previous)
 		var life_cap := 1.6
 		var role := str(shot.extra.get("role", ""))
 		if float(shot.extra.get("homing", 0.0)) > 0.0 or role == "stake" or role == "pellet" or role == "bat" or bool(shot.extra.get("robin", false)):
@@ -2773,6 +2858,7 @@ func _open_shop(cleared: int) -> void:
 			player.coin_cents += top * 100
 			player.stat_coins_earned += top
 		_roll_gun_offers(player)
+		Traps.roll_offers(self, player)
 		if player.layaway_gun != "" and not player.gun_offers.has(player.layaway_gun) and not player.gun_offers.is_empty():
 			player.gun_offers[player.gun_offers.size() - 1] = player.layaway_gun
 		player.layaway_gun = ""
@@ -3209,8 +3295,22 @@ func command_shop(player_id: int, action: String, id: String, full: bool = true,
 			return command_shop_ready(player_id, true)
 		"equip":
 			return command_equip(player_id, id, slot)
+		"trap":
+			return command_buy_trap(player_id, id)
 		_:
 			return false
+
+
+func command_buy_trap(player_id: int, trap_id: String) -> bool:
+	return Traps.buy(self, player_by_id(player_id), trap_id)
+
+
+func command_place_trap(player_id: int, x: float, y: float) -> bool:
+	return Traps.place(self, player_by_id(player_id), x, y)
+
+
+func command_aim_gourd(player_id: int, trap_uid: int) -> bool:
+	return Traps.aim_gourd(self, player_by_id(player_id), trap_uid)
 
 func _spawn_hp(data: EnemyData, type_id: String) -> float:
 	if data == null:

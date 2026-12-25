@@ -292,6 +292,22 @@ func pause_label() -> String:
 		return "%s and %s paused the game" % [names[0], names[1]]
 	return "%s paused the game" % ", ".join(names)
 
+func send_place_trap(x: float, y: float) -> void:
+	if is_host:
+		if sim != null and not paused() and sim.command_place_trap(local_slot, x, y):
+			_flush_state()
+	elif link != null:
+		link.send(1, {"type": "input", "kind": "place_trap", "x": x, "y": y}, true)
+
+
+func send_aim_gourd(trap_uid: int) -> void:
+	if is_host:
+		if sim != null and not paused() and sim.command_aim_gourd(local_slot, trap_uid):
+			_flush_state()
+	elif link != null:
+		link.send(1, {"type": "input", "kind": "aim_gourd", "trap_id": trap_uid}, true)
+
+
 func send_focus(enemy_id: int) -> void:
 	if is_host:
 		if sim != null and not paused():
@@ -528,6 +544,10 @@ func _host_input(peer_id: int, msg: Dictionary) -> void:
 		"focus":
 			sim.command_priority(slot_id, int(msg.get("enemy_id", -1)))
 			changed = true
+		"place_trap":
+			changed = sim.command_place_trap(slot_id, float(msg.get("x", 0.0)), float(msg.get("y", 0.0)))
+		"aim_gourd":
+			changed = sim.command_aim_gourd(slot_id, int(msg.get("trap_id", -1)))
 		"choose":
 			changed = sim.command_choose(slot_id, int(msg.get("index", -1)))
 		"reroll":

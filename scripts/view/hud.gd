@@ -111,6 +111,8 @@ func bind_wisps(wisps) -> void:
 
 func bind_art(art) -> void:
 	_art = art
+	if shop_panel != null:
+		shop_panel.bind_art(art)
 
 func visible_badge_ids() -> PackedStringArray:
 	var row: HBoxContainer = null
@@ -210,7 +212,10 @@ func refresh(sim: GameSimulation) -> void:
 		var tithe := ""
 		if sim.reached_wave() >= 26:
 			tithe = "   Tithe %d/%d" % [int(round(sim.tithe_healed)), RunRules.tithe_cap(sim.players.size())]
-		_coins_label.text = "Coins  %d   %s%s" % [shooter.coins, calling, tithe]
+		var trap_line := ""
+		if shooter.trap_id != "" and shooter.trap_charges > 0:
+			trap_line = "   %s x%d  T plants" % [Traps.display_name(shooter.trap_id), shooter.trap_charges]
+		_coins_label.text = "Coins  %d   %s%s%s" % [shooter.coins, calling, tithe, trap_line]
 	_refresh_ability(sim, shooter)
 	_refresh_level_up(sim)
 	if shop_panel != null:

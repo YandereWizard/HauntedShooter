@@ -26,6 +26,10 @@ func setup() -> void:
 	_streams["rind_chain"] = _chain_stream()
 	_streams["rind_fuse"] = _fuse_stream()
 	_streams["shriek"] = _synth_shriek()
+	_streams["trap_place"] = _trap_place_stream()
+	_streams["trap_snare"] = _trap_snare_stream()
+	_streams["gourd_burst"] = _burst_stream(false)
+	_streams["gourd_carved"] = _burst_stream(true)
 	for _i in 8:
 		var voice := AudioStreamPlayer.new()
 		voice.bus = "SFX"
@@ -164,6 +168,34 @@ func _fuse_stream() -> AudioStreamWAV:
 		samples[i] *= w
 		samples[n - 1 - i] *= w
 	return _wav(samples, true)
+
+
+func _trap_place_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.14)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 22.0)
+		var thud := sin(TAU * 140.0 * t) * exp(-t * 16.0)
+		var grit := (rng.randf() * 2.0 - 1.0) * exp(-t * 28.0)
+		samples[i] = clampf(thud * 0.7 + grit * 0.35, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _trap_snare_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.18)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 18.0)
+		var snap := sin(TAU * 620.0 * t) * exp(-t * 30.0)
+		var iron := sin(TAU * 210.0 * t) * exp(-t * 12.0)
+		samples[i] = clampf(snap * 0.55 + iron * 0.5, -1.0, 1.0) * env
+	return _wav(samples, false)
 
 
 func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:

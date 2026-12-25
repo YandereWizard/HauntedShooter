@@ -47,6 +47,10 @@ Each player spends their own coins. Boards, the gate, and window survivors are s
 
 The next wave starts when every connected player presses Ready. A disconnected defender does not block the group. Rejoining during the shop clears that player's ready flag. If the host countdown hits zero, the host closes the shop for everyone.
 
+The Obituaries is a free newspaper strip across the top of the shop. It lists the new and dangerous enemies in the next five waves, using the same 30-wave tables on every stage.
+
+The Potting Shed sells yard traps. Each defender holds one trap slot. A pack costs 18 for three Grave Snares, 20 for three Salt Jars, 24 for two Scarecrows, or 26 for two Volunteer Gourds. The Gourd joins the shed from the wave-10 shop. Each shop shows three traps. Press T, then click the hill to plant. A Grave Snare roots the first body for 2 seconds, or an elite for 1 second; the Colossus is only slowed. A Salt Jar leaves an 8 second patch that slows 25% and marks bodies salted for Purge. A Scarecrow lures nearby undead for up to 6 seconds. A Volunteer Gourd bursts when shot, and a Rindwalker burst pops it too. If one player plants the gourd and another pops it, the burst is 50% stronger and calls Carved.
+
 Shop upgrades are separate from level-up cards. They are bought per gun: damage, fire rate, magazine, reload, and accuracy. The rifle can buy one extra pierce. Accuracy is four ranks and tightens the cone, cuts bloom, and speeds recovery. A track's price is its base times one more than the stacks already owned. The Armory also sells the three tiers of the ability that defender has equipped. The title screen's Weapons page reads these same files.
 
 ## Abilities

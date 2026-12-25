@@ -27,6 +27,8 @@ var _defenses
 var _survivors
 var _ability_ground
 var _ability_air
+var _traps
+var _trap_placing := false
 var _hud
 var _sfx
 var _music
@@ -79,6 +81,8 @@ func _ready() -> void:
 		_ability_ground.sim = sim
 	if _ability_air != null:
 		_ability_air.sim = sim
+	if _traps != null:
+		_traps.sim = sim
 	_wire_hud()
 	if _music != null:
 		_music.start_gameplay()
@@ -284,15 +288,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK:
+		_trap_placing = false
 		return
 	var echoed := event is InputEventKey and (event as InputEventKey).echo
 	if not echoed and event.is_action_pressed("ability") and sim.phase == GameSimulation.Phase.COMBAT:
 		_ability_action("cast", "")
 		get_viewport().set_input_as_handled()
 		return
+	if not echoed and event.is_action_pressed("place_trap") and (sim.phase == GameSimulation.Phase.COMBAT or sim.phase == GameSimulation.Phase.PREP):
+		_toggle_trap_place()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
+		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_RIGHT and _trap_placing:
+			_trap_placing = false
+			get_viewport().set_input_as_handled()
+			return
 		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
+			if _trap_placing:
+				_place_trap_at(get_global_mouse_position())
+				get_viewport().set_input_as_handled()
+				return
+			var gourd_id := Traps.gourd_at(sim, get_global_mouse_position())
+			if gourd_id >= 0:
+				_aim_gourd(gourd_id)
+				return
 			var enemy_id := _enemy_at(get_global_mouse_position())
 			if enemy_id >= 0:
 				_focus_enemy(enemy_id)
@@ -309,6 +330,9 @@ func _build_tree() -> void:
 	_defenses.name = "Defenses"
 	_defenses.build(_db.config, Net.current_stage())
 	_world.add_child(_defenses)
+	_traps = preload("res://scripts/view/trap_layer.gd").new()
+	_traps.name = "Traps"
+	_world.add_child(_traps)
 	_survivors = preload("res://scripts/view/survivor_view.gd").new()
 	_survivors.name = "Survivors"
 	_survivors.setup(_art.get_frames("player"))
@@ -432,6 +456,35 @@ func _weapon_slot(slot: int) -> void:
 		_session.send_weapon_slot(slot)
 	else:
 		sim.command_weapon_slot(local_player_id, slot)
+
+
+func _toggle_trap_place() -> void:
+	if sim == null:
+		return
+	var local := sim.player_by_id(local_player_id)
+	if local == null or local.trap_charges <= 0 or local.trap_id == "":
+		_trap_placing = false
+		return
+	_trap_placing = not _trap_placing
+
+
+func _place_trap_at(point: Vector2) -> void:
+	if sim == null:
+		return
+	if _online and _session != null:
+		_session.send_place_trap(point.x, point.y)
+	else:
+		sim.command_place_trap(local_player_id, point.x, point.y)
+	_trap_placing = false
+
+
+func _aim_gourd(trap_uid: int) -> void:
+	if _menu_open or _menu_paused():
+		return
+	if _online and _session != null:
+		_session.send_aim_gourd(trap_uid)
+	elif sim != null:
+		sim.command_aim_gourd(local_player_id, trap_uid)
 
 
 func _focus_enemy(enemy_id: int) -> void:
@@ -644,6 +697,14 @@ func _sync_views() -> void:
 			_defenses.sync(sim)
 		if player.id == local_player_id:
 			_wisps.defender_pos = Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.68)
+	if _traps != null:
+		_traps.sim = sim
+		var local_trap := sim.player_by_id(local_player_id)
+		_traps.placing = _trap_placing and local_trap != null and local_trap.trap_charges > 0
+		_traps.place_kind = local_trap.trap_id if local_trap != null else ""
+		_traps.ghost = get_global_mouse_position()
+		_traps.ghost_ok = local_trap != null and Traps.hill_ok(sim, _traps.ghost.x, _traps.ghost.y)
+		_traps.queue_redraw()
 	if _environment != null:
 		_environment.sync_house(sim.house_hp, sim.house_max())
 		_environment.sync_moon(sim)
@@ -799,6 +860,26 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					_sfx.start_fuse(1.05)
 			"rind_burnout":
 				_sfx.stop_fuse()
+			"trap_placed":
+				_fx.spec_burst(event["pos"], 36.0, Color("E7D3A1"))
+				if audio:
+					_sfx.play_varied("trap_place")
+			"trap_snare":
+				_fx.spec_burst(event["pos"], 42.0, Color("C4453A"))
+				if audio:
+					_sfx.play("trap_snare", 1.0, -5.0)
+			"trap_expired":
+				if audio:
+					_sfx.play_varied("trap_place", 0.82)
+			"trap_bought":
+				if audio:
+					_sfx.play_varied("coin")
+			"gourd_burst":
+				var carved := bool(event.get("carved", false))
+				_fx.rind_burst(event["pos"], float(event.get("radius", 100.0)), carved, 0)
+				_shake = maxf(_shake, 0.42 if carved else 0.28)
+				if audio:
+					_sfx.play("gourd_burst" if not carved else "gourd_carved", 1.0, -4.0)
 			"house_hit":
 				_environment.hurt()
 				_shake = 1.0
