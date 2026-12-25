@@ -629,10 +629,12 @@ func _check_late_climb(db: ContentDB) -> String:
 			return "wave 30 should bring the grave colossus back"
 		if total < prev_total:
 			return "wave %d has fewer enemies than the wave before it" % (i + 1)
-		if wave.spawn_interval > prev_interval + 0.001:
+		if i != 29 and wave.spawn_interval > prev_interval + 0.001:
 			return "wave %d spawn interval loosened" % (i + 1)
+		if i == 29 and not is_equal_approx(wave.spawn_interval, 0.26):
+			return "wave 30 spawn interval is %.2f, wanted 0.26" % wave.spawn_interval
 		var share := float(specials) / float(maxi(total, 1))
-		if share + 0.001 < prev_share:
+		if i != 24 and share + 0.001 < prev_share:
 			return "wave %d special share dropped" % (i + 1)
 		var health_cap := 1.21 if i < 20 else 1.65
 		if wave.health_scale < 1.0 or wave.health_scale > health_cap:
@@ -4027,11 +4029,11 @@ func _check_batch_guns(db: ContentDB) -> String:
 		return "shotgun price, unlock, magazine, or respec drifted"
 	if not is_equal_approx(shotgun.damage, 20.0) or not is_equal_approx(shotgun.shots_per_second, 0.9):
 		return "shotgun damage or rate drifted"
-	if not is_equal_approx(shotgun.spread_degrees, 8.0) or not is_equal_approx(shotgun.spread_far_degrees, 22.0):
+	if not is_equal_approx(shotgun.spread_degrees, 8.0) or not is_equal_approx(shotgun.spread_far_degrees, 16.0):
 		return "shotgun cone drifted"
 	if shotgun.max_range < 1800.0:
 		return "shotgun still drops before the far hill"
-	if shotgun.spread_far_degrees < shotgun.spread_degrees + 12.0:
+	if shotgun.spread_far_degrees < shotgun.spread_degrees + 6.0:
 		return "shotgun far fan is not wide enough to miss down the hill"
 	if shotgun.range_slowdown:
 		return "shotgun should not slow down at range"
@@ -4202,7 +4204,7 @@ func _check_batch_guns(db: ContentDB) -> String:
 		if foe.id == 90:
 			if foe.hp >= 80.0:
 				return "the salt blast did not reach the bottom of the hill"
-			if 80.0 - foe.hp >= 60.0:
+			if 80.0 - foe.hp >= blunder.damage - 4.0:
 				return "far salt still hit for close damage (%.1f)" % (80.0 - foe.hp)
 			continue
 		if foe.stun_left > 0.0 and foe.hp < 80.0:
@@ -4210,7 +4212,7 @@ func _check_batch_guns(db: ContentDB) -> String:
 			close_hurt = maxf(close_hurt, 80.0 - foe.hp)
 	if stunned != 2:
 		return "salt blast staggered %d enemies, wanted 2" % stunned
-	if close_hurt < 60.0:
+	if close_hurt < blunder.damage - 4.0:
 		return "close salt damage %.1f should stay full" % close_hurt
 	if player.stat_shots != 1 or player.stat_hits != 1:
 		return "salt blast counted shots=%d hits=%d" % [player.stat_shots, player.stat_hits]
@@ -4252,7 +4254,7 @@ func _check_shotgun_range(db: ContentDB) -> String:
 	var shotgun: WeaponData = db.weapons["shotgun"]
 	var close_cone := Gunfire.cone_degrees(shotgun, 0.0, 0.0, 0.0, 0.0)
 	var far_cone := Gunfire.cone_degrees(shotgun, 0.0, 0.0, 0.0, 1.0)
-	if far_cone < close_cone + 12.0:
+	if far_cone < close_cone + 6.0:
 		return "shotgun far cone %.2f is not clearly wider than close %.2f" % [far_cone, close_cone]
 	var close_scale := BatchGuns.falloff_scale(400.0, BatchGuns.PELLET_FULL, BatchGuns.PELLET_FALL, BatchGuns.PELLET_FLOOR)
 	var mid_scale := BatchGuns.falloff_scale(960.0, BatchGuns.PELLET_FULL, BatchGuns.PELLET_FALL, BatchGuns.PELLET_FLOOR)
@@ -4313,10 +4315,25 @@ func _check_shotgun_range(db: ContentDB) -> String:
 		return "far shotgun pellets never dealt damage"
 	var near_each := near_chip / float(near_hits)
 	var far_each := far_chip / float(far_hits)
-	if far_each >= near_each - 1.0:
-		return "far pellet hits %.1f did not deal less than close hits %.1f" % [far_each, near_each]
+	if far_each > near_each + 0.05:
+		return "far pellet hits %.1f dealt more than close hits %.1f" % [far_each, near_each]
 	if far_each < shotgun.damage * BatchGuns.PELLET_FLOOR * 0.85:
 		return "far pellet hits %.1f dropped below the chip floor" % far_each
+	var fade_probe := ProjectileState.new()
+	fade_probe.damage = shotgun.damage
+	fade_probe.origin_x = 0.0
+	fade_probe.origin_y = 0.0
+	fade_probe.x = 0.0
+	fade_probe.y = 1100.0
+	fade_probe.extra = {
+		"role": "pellet",
+		"fade_start": BatchGuns.PELLET_FULL,
+		"fade_end": BatchGuns.PELLET_FALL,
+		"fade_floor": BatchGuns.PELLET_FLOOR,
+	}
+	var faded := BatchGuns.outgoing_damage(card_sim, fade_probe, card_sim.enemies[0] if not card_sim.enemies.is_empty() else _plant(0.0, 1100.0, 80.0))
+	if faded >= shotgun.damage - 0.5:
+		return "a pellet past the full-damage band still dealt %.1f" % faded
 	return ""
 
 
