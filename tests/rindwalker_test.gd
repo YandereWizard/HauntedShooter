@@ -5,6 +5,7 @@ extends SceneTree
 
 const STEP := 1.0 / 60.0
 const ArtBankScript := preload("res://scripts/view/art_bank.gd")
+const SfxScript := preload("res://scripts/view/sfx_player.gd")
 
 func _init() -> void:
 	call_deferred("_start")
@@ -30,6 +31,16 @@ func _start() -> void:
 		message = _check_burned_out(db)
 	if message == "":
 		message = _check_snapshot(db)
+	if message == "":
+		message = _check_shield_drop(db)
+	if message == "":
+		message = _check_lit_escalation(db)
+	if message == "":
+		message = _check_combo_events(db)
+	if message == "":
+		message = _check_chain_events(db)
+	if message == "":
+		message = _check_procedural_audio()
 	if message != "":
 		push_error(message)
 		quit(1)
@@ -273,4 +284,132 @@ func _check_snapshot(db: ContentDB) -> String:
 	var back: EnemyState = restored.enemies[0]
 	if absf(back.rind_hp - pumpkin.rind_hp) > 0.01 or back.rind_phase != pumpkin.rind_phase:
 		return "snapshot dropped rindwalker shell state"
+	return ""
+
+func _event_of(sim: GameSimulation, kind: String) -> Dictionary:
+	for event in sim.events:
+		if str(event.get("kind", "")) == kind:
+			return event
+	return {}
+
+func _events_of(sim: GameSimulation, kind: String) -> Array:
+	var found: Array = []
+	for event in sim.events:
+		if str(event.get("kind", "")) == kind:
+			found.append(event)
+	return found
+
+func _check_shield_drop(db: ContentDB) -> String:
+	var sim := _fresh(db, 19)
+	var y := db.config.attack_line_y + 240.0
+	var pumpkin := _plant(sim, 1, "rindwalker", 920.0, y)
+	var near := _plant(sim, 2, "regular_zombie", 1000.0, y)
+	var far := _plant(sim, 3, "regular_zombie", 1240.0, y)
+	if Rindwalker.shelter_source(sim, near) != pumpkin:
+		return "the nearby regular was not marked as sheltered"
+	if Rindwalker.shelter_source(sim, far) != null:
+		return "a regular outside the ring was marked as sheltered"
+	sim.events.clear()
+	sim.hurt_enemy(pumpkin, 80.0, 1, Vector2(pumpkin.x, pumpkin.y), "starter_pistol")
+	var crack := _event_of(sim, "rind_crack")
+	if crack.is_empty():
+		return "cracking the rind did not emit rind_crack"
+	if not bool(crack.get("shield_drop", false)):
+		return "rind_crack did not flag the shield drop"
+	var drops: Array = crack.get("drops", [])
+	var saw_near := false
+	for drop in drops:
+		if int(drop.get("id", 0)) == near.id:
+			saw_near = true
+		if int(drop.get("id", 0)) == far.id:
+			return "shield drop listed a regular outside the shelter ring"
+	if not saw_near:
+		return "shield drop missed the sheltered regular"
+	if Rindwalker.shelter_factor(sim, near) < 0.99:
+		return "shelter stayed up after the rind cracked"
+	if Rindwalker.shelter_source(sim, near) != null:
+		return "shelter source survived the crack"
+	return ""
+
+func _check_lit_escalation(db: ContentDB) -> String:
+	var sim := _fresh(db, 20)
+	var y := db.config.attack_line_y + 240.0
+	var pumpkin := _plant(sim, 1, "rindwalker", 980.0, y)
+	sim.hurt_enemy(pumpkin, 80.0, 1, Vector2(pumpkin.x, pumpkin.y), "starter_pistol")
+	if Rindwalker.lit_urgent(pumpkin):
+		return "a freshly cracked rindwalker was already urgent"
+	var start_pitch := Rindwalker.fuse_pitch(pumpkin)
+	var start_flicker := Rindwalker.flicker_rate(pumpkin)
+	var start_preview := Rindwalker.blast_preview_radius(pumpkin)
+	if start_pitch < 0.8 or start_flicker < 6.5:
+		return "fresh Lit hooks were too quiet (pitch %.2f flicker %.2f)" % [start_pitch, start_flicker]
+	for _i in 280:
+		sim.tick(STEP)
+	if pumpkin.lit_left > Rindwalker.LIT_URGENT + 0.05:
+		return "Lit timer did not reach the urgent window (%.2f)" % pumpkin.lit_left
+	if not Rindwalker.lit_urgent(pumpkin):
+		return "final 1.5s did not raise the urgent Lit hook"
+	if Rindwalker.fuse_pitch(pumpkin) <= start_pitch + 0.2:
+		return "fuse pitch did not rise into the urgent window"
+	if Rindwalker.flicker_rate(pumpkin) <= start_flicker + 4.0:
+		return "ember flicker did not accelerate in the urgent window"
+	if Rindwalker.blast_preview_radius(pumpkin) <= start_preview + 8.0:
+		return "blast preview did not widen in the urgent window"
+	if Rindwalker.HITSTOP < 0.04 or Rindwalker.HITSTOP > 0.06:
+		return "combo hitstop is %.3fs, wanted 40-60ms" % Rindwalker.HITSTOP
+	return ""
+
+func _check_combo_events(db: ContentDB) -> String:
+	var sim := _fresh(db, 21)
+	var y := db.config.attack_line_y + 240.0
+	var pumpkin := _plant(sim, 1, "rindwalker", 980.0, y)
+	sim.hurt_enemy(pumpkin, 80.0, 1, Vector2(pumpkin.x, pumpkin.y), "starter_pistol")
+	sim.events.clear()
+	sim.hurt_enemy(pumpkin, 80.0, 1, Vector2(pumpkin.x, pumpkin.y), "rifle")
+	var burst := _event_of(sim, "rind_burst")
+	if burst.is_empty():
+		return "gun-swap kill did not emit rind_burst"
+	if not bool(burst.get("duet", false)) or not bool(burst.get("combo", false)):
+		return "gun-swap burst was not flagged as a combo"
+	if str(burst.get("callout", "")) != "COMBO!":
+		return "gun-swap burst callout was %s" % str(burst.get("callout", ""))
+	if Rindwalker.burst_callout(true, 0) != "COMBO!":
+		return "combo callout helper missed COMBO!"
+	if Rindwalker.burst_callout(true, 1) != "COMBO x2!":
+		return "combo chain callout helper missed COMBO x2!"
+	return ""
+
+func _check_chain_events(db: ContentDB) -> String:
+	var sim := _fresh(db, 22)
+	var y := db.config.attack_line_y + 240.0
+	var first := _plant(sim, 1, "rindwalker", 960.0, y)
+	var second := _plant(sim, 2, "rindwalker", 1040.0, y)
+	sim.hurt_enemy(first, 120.0, 1, Vector2(first.x, first.y), "rifle")
+	sim.hurt_enemy(second, 120.0, 1, Vector2(second.x, second.y), "rifle")
+	sim.hurt_enemy(second, 20.0, 1, Vector2(second.x, second.y), "rifle")
+	sim.events.clear()
+	sim.hurt_enemy(first, 80.0, 1, Vector2(first.x, first.y), "rifle")
+	var bursts := _events_of(sim, "rind_burst")
+	if bursts.size() < 2:
+		return "chain kill emitted %d bursts, wanted 2" % bursts.size()
+	if int(bursts[0].get("chain", -1)) != 0:
+		return "the opening burst was marked as a chain"
+	if int(bursts[1].get("chain", 0)) < 1:
+		return "the chained burst did not record its chain depth"
+	if str(bursts[1].get("callout", "")) != "CHAIN!":
+		return "chained burst callout was %s" % str(bursts[1].get("callout", ""))
+	return ""
+
+func _check_procedural_audio() -> String:
+	var sfx: Node = SfxScript.new()
+	root.add_child(sfx)
+	sfx.setup()
+	for stream_name in ["rind_crack", "rind_burst", "rind_combo", "rind_chain", "rind_fuse"]:
+		if not sfx.has_stream(stream_name):
+			sfx.queue_free()
+			return "procedural stream %s is missing" % stream_name
+	sfx.start_fuse(0.9)
+	sfx.set_fuse_pitch(1.4)
+	sfx.stop_fuse()
+	sfx.queue_free()
 	return ""

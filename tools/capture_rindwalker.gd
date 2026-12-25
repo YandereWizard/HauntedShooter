@@ -39,8 +39,15 @@ func _ready() -> void:
 		field.sim.players[0].weapon_id = ""
 	await _lineup(field, false)
 	await _save("rindwalker_lineup")
+	await _save("rindwalker_shelter")
+	await _crack(field)
+	await _save("rindwalker_shield_drop")
 	await _lineup(field, true)
 	await _save("rindwalker_lit")
+	await _urgent(field)
+	await _save("rindwalker_lit_urgent")
+	await _combo(field)
+	await _save("rindwalker_combo")
 	print("RINDWALKER_CAPTURE_DONE")
 	get_tree().quit(0)
 
@@ -63,18 +70,82 @@ func _add(field: Node, id: int, type_id: String, x: float, y: float, attacking: 
 func _lineup(field: Node, lit: bool) -> void:
 	field.sim.enemies.clear()
 	field.sim.projectiles.clear()
+	field.sim.events.clear()
+	if field._fx != null:
+		field._fx.clear()
 	var y: float = field.sim.config.attack_line_y + 220.0
 	_add(field, 1, "regular_zombie", 520.0, y + 10.0, false)
 	_add(field, 2, "heavy_zombie", 700.0, y, false)
 	var pumpkin := _add(field, 3, "rindwalker", 920.0, y - 6.0, lit)
-	_add(field, 4, "regular_zombie", 1120.0, y + 8.0, false)
+	_add(field, 4, "regular_zombie", 1040.0, y + 8.0, false)
 	_add(field, 5, "grave_colossus", 1380.0, y - 4.0, false)
+	if field._fx != null:
+		field._fx.pin_muzzles = false
+		field._fx.clear()
 	if lit:
 		field.sim.hurt_enemy(pumpkin, 80.0, field.sim.players[0].id, Vector2(pumpkin.x, pumpkin.y), "starter_pistol")
 		pumpkin.lit_left = 3.4
 		pumpkin.stun_left = 0.0
+		field.sim.consume_events()
+		if field._fx != null:
+			field._fx.clear()
 	field._sync_views()
 	field._hud.refresh(field.sim)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _crack(field: Node) -> void:
+	var pumpkin: EnemyState = null
+	for enemy in field.sim.enemies:
+		if enemy.type_id == Rindwalker.ID:
+			pumpkin = enemy
+			break
+	if pumpkin == null:
+		return
+	field.sim.hurt_enemy(pumpkin, 80.0, field.sim.players[0].id, Vector2(pumpkin.x, pumpkin.y), "starter_pistol")
+	pumpkin.stun_left = 0.0
+	field._apply_events(field.sim.consume_events(), false)
+	field._sync_views()
+	field._hud.refresh(field.sim)
+	if field._fx != null:
+		field._fx.pin_muzzles = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _urgent(field: Node) -> void:
+	for enemy in field.sim.enemies:
+		if enemy.type_id == Rindwalker.ID:
+			enemy.lit_left = 0.7
+			enemy.stun_left = 0.0
+	field._sync_views()
+	field._hud.refresh(field.sim)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _combo(field: Node) -> void:
+	field.sim.enemies.clear()
+	field.sim.projectiles.clear()
+	field.sim.events.clear()
+	if field._fx != null:
+		field._fx.clear()
+	var y: float = field.sim.config.attack_line_y + 220.0
+	var first := _add(field, 1, "rindwalker", 900.0, y - 4.0, false)
+	var second := _add(field, 2, "rindwalker", 980.0, y - 2.0, false)
+	_add(field, 3, "regular_zombie", 1080.0, y + 8.0, false)
+	field.sim.hurt_enemy(first, 120.0, field.sim.players[0].id, Vector2(first.x, first.y), "starter_pistol")
+	field.sim.hurt_enemy(second, 120.0, field.sim.players[0].id, Vector2(second.x, second.y), "starter_pistol")
+	field.sim.consume_events()
+	field.sim.hurt_enemy(second, 20.0, field.sim.players[0].id, Vector2(second.x, second.y), "rifle")
+	field.sim.hurt_enemy(first, 80.0, field.sim.players[0].id, Vector2(first.x, first.y), "rifle")
+	var burst_events: Array = []
+	for event in field.sim.consume_events():
+		if str(event.get("kind", "")) == "rind_burst" or str(event.get("kind", "")) == "died":
+			burst_events.append(event)
+	field._apply_events(burst_events, false)
+	field._sync_views()
+	field._hud.refresh(field.sim)
+	if field._fx != null:
+		field._fx.pin_muzzles = true
 	await get_tree().process_frame
 	await get_tree().process_frame
 

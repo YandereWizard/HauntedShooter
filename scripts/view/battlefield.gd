@@ -34,6 +34,7 @@ var _enemy_views: Dictionary = {}
 var _player_views: Dictionary = {}
 var _accum := 0.0
 var _shake := 0.0
+var _hitstop := 0.0
 var _capturing := false
 var _hold_level_up := false
 var _online := false
@@ -208,8 +209,11 @@ func _process(delta: float) -> void:
 	# The shop countdown is a sim timer. Holding it here keeps a menu pause
 	# from burning the ready timeout while level-up and the shop stay paused.
 	sim.set_menu_hold(menu_paused)
-	Net.presentation_scale = 0.0 if menu_paused else speed
-	if not menu_paused:
+	if _hitstop > 0.0:
+		_hitstop = maxf(_hitstop - delta, 0.0)
+	var frozen := menu_paused or _hitstop > 0.0
+	Net.presentation_scale = 0.0 if frozen else speed
+	if not frozen:
 		_accum += delta * speed
 		var guard := 0
 		while _accum >= STEP and guard < STEP_CAP:
@@ -238,6 +242,7 @@ func _process(delta: float) -> void:
 	else:
 		_world.position = Vector2.ZERO
 	_sync_views()
+	_sync_rind_fuse()
 	_hud.refresh(sim)
 	_hud.set_match_chrome(_menu_open, _pause_banner(), int(speed))
 
@@ -642,6 +647,21 @@ func _sync_views() -> void:
 		_batch.queue_redraw()
 
 
+func _sync_rind_fuse() -> void:
+	if _sfx == null or sim == null:
+		return
+	var hottest: EnemyState = null
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or not Rindwalker.is_cracked(enemy):
+			continue
+		if hottest == null or enemy.lit_left < hottest.lit_left:
+			hottest = enemy
+	if hottest == null:
+		_sfx.stop_fuse()
+		return
+	_sfx.set_fuse_pitch(Rindwalker.fuse_pitch(hottest))
+
+
 func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 	for event in ev:
 		var kind := str(event.get("kind", ""))
@@ -721,10 +741,35 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.coffin_burst(event["pos"])
 			"rind_crack":
 				_fx.rind_crack(event["pos"], float(event.get("radius", 150.0)))
+				for drop in event.get("drops", []):
+					if typeof(drop) == TYPE_DICTIONARY:
+						_fx.shield_drop(drop.get("pos", event["pos"]))
+				if audio:
+					_sfx.play("rind_crack", 1.04, -4.0)
+					_sfx.start_fuse(0.82)
 			"rind_burst":
-				_fx.rind_burst(event["pos"], float(event.get("radius", 110.0)))
+				var duet := bool(event.get("duet", false))
+				var chain := int(event.get("chain", 0))
+				_fx.rind_burst(event["pos"], float(event.get("radius", 110.0)), duet, chain)
+				_sfx.stop_fuse()
+				if duet:
+					_hitstop = maxf(_hitstop, Rindwalker.HITSTOP)
+					_shake = maxf(_shake, 0.55)
+					if audio:
+						_sfx.play("rind_combo", 1.0 + 0.06 * float(chain), -3.0)
+				elif chain > 0:
+					_shake = maxf(_shake, 0.38 + 0.08 * float(chain))
+					if audio:
+						_sfx.play("rind_chain", 1.0 + 0.12 * float(chain), -4.0)
+				elif audio:
+					_sfx.play("rind_burst", 1.0, -4.5)
 			"rind_relight":
 				_fx.rind_crack(event["pos"], float(event.get("radius", 150.0)))
+				if audio:
+					_sfx.play("rind_crack", 1.18, -5.0)
+					_sfx.start_fuse(1.05)
+			"rind_burnout":
+				_sfx.stop_fuse()
 			"house_hit":
 				_environment.hurt()
 				_shake = 1.0
@@ -2290,6 +2335,9 @@ func _hold_round() -> void:
 
 func _calm_house() -> void:
 	_shake = 0.0
+	_hitstop = 0.0
+	if _sfx != null:
+		_sfx.stop_fuse()
 	if _world != null:
 		_world.position = Vector2.ZERO
 	if _environment != null:

@@ -26,7 +26,15 @@ var _frazzled := false
 var _rind_phase := 0
 var _rind_ratio := 1.0
 var _lit_left := 0.0
+var _lit_span := Rindwalker.LIT_TIME
+var _lit_heat := 0.0
+var _lit_urgent := false
+var _flicker_rate := 0.0
+var _blast_preview := 0.0
 var _shelter_radius := 0.0
+var _sheltered := false
+var _shelter_from := Vector2.ZERO
+var _tethers: Array[Vector2] = []
 var _depth := 1.0
 
 static var _sole_cache: Dictionary = {}
@@ -70,8 +78,14 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_rind_phase = enemy.rind_phase
 	_rind_ratio = 1.0 if enemy.rind_max <= 0.0 else clampf(enemy.rind_hp / enemy.rind_max, 0.0, 1.0)
 	_lit_left = enemy.lit_left
+	_lit_span = Rindwalker.lit_span(enemy)
+	_lit_heat = Rindwalker.lit_heat(enemy)
+	_lit_urgent = Rindwalker.lit_urgent(enemy)
+	_flicker_rate = Rindwalker.flicker_rate(enemy)
 	_depth = sim.config.depth_scale(enemy.y)
+	_blast_preview = Rindwalker.blast_preview_radius(enemy) * _depth
 	_shelter_radius = Rindwalker.SHELTER_RADIUS * _depth if type_id == Rindwalker.ID else 0.0
+	_sync_shelter(enemy, sim)
 	var tex: Texture2D = null
 	var striking := enemy.attacking and enemy.swing > 0.02 and not _attack.is_empty()
 	if flash > 0.0 and not _hurt.is_empty():
@@ -299,16 +313,39 @@ func _draw() -> void:
 			var spread := float(i - 2) * 6.0
 			var tip := scalp + Vector2(spread, -14.0 - float(absi(i - 2)) * 3.0)
 			draw_line(scalp + Vector2(spread * 0.25, -2.0), tip, Color("D6FF6A"), 2.2, true)
+	if _sheltered:
+		_draw_shelter_ward()
 	if type_id == Rindwalker.ID:
 		_draw_rindwalker()
+
+
+func _sync_shelter(enemy: EnemyState, sim: GameSimulation) -> void:
+	_tethers.clear()
+	_sheltered = false
+	_shelter_from = Vector2.ZERO
+	if Rindwalker.is_shut(enemy):
+		for other in sim.enemies:
+			if other.id == enemy.id or other.hp <= 0.0:
+				continue
+			if RunRules.is_elite(other.type_id):
+				continue
+			if Vector2(other.x, other.y).distance_to(Vector2(enemy.x, enemy.y)) <= Rindwalker.SHELTER_RADIUS:
+				_tethers.append(Vector2(other.x, other.y) - position)
+		return
+	var source := Rindwalker.shelter_source(sim, enemy)
+	if source == null:
+		return
+	_sheltered = true
+	_shelter_from = Vector2(source.x, source.y) - position
 
 
 func _rind_tint(base: Color) -> Color:
 	if _rind_phase == Rindwalker.BURNED_OUT:
 		return Color(base.r * 0.52, base.g * 0.50, base.b * 0.46, base.a)
 	if _rind_phase == Rindwalker.CRACKED:
-		var pulse := 0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.012)
-		return Color(base.r * 1.28, base.g * 0.92 * pulse, base.b * 0.42, base.a)
+		var pulse := 0.78 + 0.22 * sin(Time.get_ticks_msec() * 0.001 * _flicker_rate * TAU)
+		var heat := 1.18 + _lit_heat * 0.28
+		return Color(base.r * heat, base.g * 0.88 * pulse, base.b * 0.38, base.a)
 	if _rind_ratio <= 0.33:
 		return Color(base.r * 1.16, base.g * 0.98, base.b * 0.72, base.a)
 	if _rind_ratio <= 0.66:
@@ -316,21 +353,74 @@ func _rind_tint(base: Color) -> Color:
 	return Color(base.r * 1.04, base.g * 0.98, base.b * 0.88, base.a)
 
 
+func _draw_shelter_ward() -> void:
+	var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.006)
+	var ground := Vector2(_foot.x, 2.0)
+	DrawUtil.soft_ellipse(self, ground, _shown_radius * 1.35, _shown_radius * 0.42, Color(1.0, 0.58, 0.14, 0.16 + 0.10 * pulse))
+	draw_arc(ground, _shown_radius * 1.22, 0.0, TAU, 28, Color(1.0, 0.68, 0.22, 0.42 + 0.18 * pulse), 2.0, true)
+	for i in 6:
+		var angle := TAU * float(i) / 6.0 + Time.get_ticks_msec() * 0.0012
+		var inner := ground + Vector2(cos(angle), sin(angle) * 0.38) * (_shown_radius * 0.72)
+		var outer := ground + Vector2(cos(angle), sin(angle) * 0.38) * (_shown_radius * 1.18)
+		draw_line(inner, outer, Color(1.0, 0.74, 0.28, 0.38 + 0.16 * pulse), 1.6, true)
+	var mid := _shelter_from * 0.5 + Vector2(0.0, -_shown_height * 0.28)
+	draw_line(Vector2(_foot.x, -_shown_height * 0.22), mid, Color(1.0, 0.62, 0.18, 0.28 + 0.12 * pulse), 1.8, true)
+
+
 func _draw_rindwalker() -> void:
 	var ground := Vector2(_foot.x, 2.0)
 	if _rind_phase == Rindwalker.SHUT:
-		var glow := 0.22 + (1.0 - _rind_ratio) * 0.16
+		var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.005)
+		var glow := 0.24 + (1.0 - _rind_ratio) * 0.16 + 0.06 * pulse
 		DrawUtil.soft_ellipse(self, ground, _shown_radius * 1.55, _shown_radius * 0.48, Color(1.0, 0.52, 0.12, glow))
-		draw_arc(ground, _shelter_radius, 0.0, TAU, 48, Color(1.0, 0.62, 0.18, 0.72), 3.0, true)
+		draw_arc(ground, _shelter_radius, 0.0, TAU, 48, Color(1.0, 0.62, 0.18, 0.55 + 0.22 * pulse), 3.0, true)
+		draw_arc(ground, _shelter_radius * (0.92 + 0.04 * pulse), 0.0, TAU, 40, Color(1.0, 0.78, 0.32, 0.22), 1.6, true)
+		_draw_shelter_runes(ground, pulse)
+		_draw_shelter_tethers(ground, pulse)
 		_draw_rind_splits()
 	elif _rind_phase == Rindwalker.CRACKED:
-		var flicker := 0.45 + 0.35 * absf(sin(Time.get_ticks_msec() * 0.018))
-		DrawUtil.soft_ellipse(self, ground, _shown_radius * 1.85, _shown_radius * 0.58, Color(1.0, 0.70, 0.18, 0.34 * flicker))
-		_draw_broken_ring(ground, _shelter_radius, Color(1.0, 0.78, 0.28, flicker))
-		var remain := clampf(_lit_left / Rindwalker.LIT_TIME, 0.0, 1.0)
-		draw_arc(Vector2(0.0, -_shown_height * 0.52), _shown_radius * 1.45, -PI * 0.5, -PI * 0.5 + TAU * remain, 28, Color(1.0, 0.86, 0.32, 0.95), 4.0, true)
+		var flicker := 0.38 + 0.42 * absf(sin(Time.get_ticks_msec() * 0.001 * maxf(_flicker_rate, 7.0) * TAU))
+		DrawUtil.soft_ellipse(self, ground, _shown_radius * (1.7 + _lit_heat * 0.35), _shown_radius * 0.58, Color(1.0, 0.70, 0.18, 0.28 + 0.22 * flicker))
+		_draw_broken_ring(ground, _shelter_radius, Color(1.0, 0.78, 0.28, flicker * 0.7))
+		_draw_blast_preview(ground, flicker)
+		var remain := clampf(_lit_left / maxf(_lit_span, 0.001), 0.0, 1.0)
+		var ring := Color(1.0, 0.86, 0.32, 0.95) if not _lit_urgent else Color(1.0, 0.94, 0.62, 0.98)
+		draw_arc(Vector2(0.0, -_shown_height * 0.52), _shown_radius * 1.45, -PI * 0.5, -PI * 0.5 + TAU * remain, 28, ring, 4.0 if not _lit_urgent else 5.2, true)
 	else:
 		DrawUtil.soft_ellipse(self, ground, _shown_radius * 1.15, _shown_radius * 0.34, Color(0.08, 0.07, 0.06, 0.18))
+
+
+func _draw_shelter_runes(ground: Vector2, pulse: float) -> void:
+	for i in 8:
+		var angle := TAU * float(i) / 8.0 + Time.get_ticks_msec() * 0.0007
+		var tip := ground + Vector2(cos(angle) * _shelter_radius, sin(angle) * _shelter_radius * 0.36)
+		draw_circle(tip, 2.4 + pulse * 0.8, Color(1.0, 0.70, 0.24, 0.38 + 0.18 * pulse))
+
+
+func _draw_shelter_tethers(ground: Vector2, pulse: float) -> void:
+	for tether in _tethers:
+		var dest := Vector2(tether.x, tether.y)
+		draw_line(ground, dest, Color(1.0, 0.60, 0.16, 0.22 + 0.14 * pulse), 2.0, true)
+		draw_circle(dest, 3.2, Color(1.0, 0.72, 0.26, 0.34 + 0.12 * pulse))
+
+
+func _draw_blast_preview(ground: Vector2, flicker: float) -> void:
+	if _blast_preview <= 1.0:
+		return
+	var radius := _blast_preview
+	var alpha := 0.42 + 0.18 * flicker
+	var width := 3.0
+	var ink := Color(1.0, 0.52, 0.14, alpha)
+	DrawUtil.soft_ellipse(self, ground, radius, radius * 0.34, Color(1.0, 0.46, 0.10, 0.10 + 0.06 * flicker))
+	if _lit_urgent:
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.018)
+		radius *= 1.0 + 0.10 * pulse
+		alpha = 0.72 + 0.24 * pulse
+		width = 5.0 + 2.0 * pulse
+		ink = Color(1.0, 0.88, 0.32, alpha)
+		DrawUtil.soft_ellipse(self, ground, radius, radius * 0.36, Color(1.0, 0.62, 0.16, 0.16 + 0.10 * pulse))
+	draw_arc(ground, radius, 0.0, TAU, 48, ink, width, true)
+	draw_arc(ground, radius * 0.92, 0.0, TAU, 40, Color(1.0, 0.94, 0.55, alpha * 0.7), 2.0, true)
 
 
 func _draw_rind_splits() -> void:
