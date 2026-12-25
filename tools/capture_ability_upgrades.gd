@@ -38,17 +38,17 @@ func _ready() -> void:
 	field.sim.pending_level_ups = 0
 	field.sim.house_hp = field.sim.house_max()
 	await _flask_flight(field)
-	await _save("ability_flask_flight")
+	await _save("flask_flight_glint")
 	await _flask_puddle(field)
-	await _save("ability_flask_puddle")
+	await _save("flask_holy_puddle")
 	await _salt(field)
-	await _save("ability_salt_line")
+	await _save("salt_line_embers")
 	await _spectral(field)
-	await _save("ability_spectral_ghost")
+	await _save("spectral_rounds_vfx")
 	await _prayer(field)
-	await _save("ability_prayer_ward")
+	await _save("prayer_gold_ward")
 	await _picker(field)
-	await _save("ability_picker_upgrades")
+	await _save("ability_picker_blurbs")
 	print("ABILITY_UPGRADE_CAPTURE_DONE")
 	get_tree().quit(0)
 
@@ -62,6 +62,9 @@ func _reset(field: Node) -> void:
 	field.sim.enemies.clear()
 	field.sim.events.clear()
 	field.sim.porch_dim_left = 0.0
+	if field._fx != null:
+		field._fx.clear()
+		field._fx.pin_muzzles = true
 	var player: PlayerState = field.sim.players[0]
 	player.ability_left = 0.0
 	player.spectral_extra = 0.0
@@ -144,12 +147,13 @@ func _spectral(field: Node) -> void:
 	_add(field, 32, "rindwalker", player.x + 50.0, field.sim.config.attack_line_y + 370.0, 70.0)
 	player.cooldown = 0.0
 	field.sim.tick(STEP)
-	player.cooldown = 4.0
-	for _i in 3:
-		field.sim.tick(STEP)
 	if field.has_method("_apply_events"):
 		field._apply_events(field.sim.events, false)
 	field.sim.consume_events()
+	player.cooldown = 4.0
+	# Let the round clear the porch so the teal/violet tracer reads on the hill.
+	for _i in 16:
+		field.sim.tick(STEP)
 	await _present(field)
 
 
