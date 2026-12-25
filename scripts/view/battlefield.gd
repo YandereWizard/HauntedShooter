@@ -646,6 +646,7 @@ func _sync_views() -> void:
 			_wisps.defender_pos = Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.68)
 	if _environment != null:
 		_environment.sync_house(sim.house_hp, sim.house_max())
+		_environment.sync_moon(sim)
 	if _horde != null:
 		_horde.queue_redraw()
 	if _batch != null:

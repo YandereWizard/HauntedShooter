@@ -27,8 +27,11 @@ var _star_size: PackedFloat32Array = PackedFloat32Array()
 var _star_phase: PackedFloat32Array = PackedFloat32Array()
 var _star_span: PackedFloat32Array = PackedFloat32Array()
 var _moon: Sprite2D
-var _moon_clock: float = 0.0
-var _moon_origin: float = 0.0
+var _moon_half := Vector2(137.0, 140.0)
+var _moon_shown: float = 0.0
+var _moon_target: float = 0.0
+var _moon_live: bool = false
+var _moon_resetting: bool = false
 var _sky_clock: float = 0.0
 var _meteors: Array = []
 var _bats: Array = []
@@ -38,10 +41,16 @@ var _bat_rng := RandomNumberGenerator.new()
 var _next_meteor: float = 0.0
 var _next_bat: float = 0.0
 
-# One crossing of the sky, then back. About four minutes each way.
-const _MOON_LEFT := 160.0
-const _MOON_RIGHT := 1760.0
-const _MOON_PASS := 240.0
+# Shop cycle: five waves, then the Armory. The moon starts on the left and
+# eases toward the right edge as that shop approaches.
+const _MOON_CYCLE_WAVES := 5
+const _MOON_EDGE_PAD := 22.0
+const _MOON_ARC_LIFT := 26.0
+const _MOON_RESET_LIFT := 18.0
+const _MOON_FOLLOW := 2.6
+const _MOON_RESET_FOLLOW := 0.82
+const _MOON_IDLE_BOB := 5.0
+const _MOON_SKY_FLOOR := 392.0
 
 # Sky life is drawn in this node, so the mansion, roof, and later siblings stay in front.
 # Seeds keep a seek on the same clock as a frame-by-frame advance.
@@ -135,7 +144,7 @@ func _process(delta: float) -> void:
 		_light_clock += step
 		_advance_lights()
 		if _moon != null:
-			_moon_clock += step
+			_advance_moon(step)
 			_place_moon()
 		_advance_sky(step)
 	queue_redraw()
@@ -204,8 +213,8 @@ func _hill_tone(x: float, y: float, ridge: float, bottom: float) -> Color:
 	var low := stage.hill_low if stage != null else Color("121817")
 	var tone := crest.lerp(mid, clampf(depth * 1.28, 0.0, 1.0))
 	tone = tone.lerp(low, clampf((depth - 0.34) * 1.42, 0.0, 1.0))
-	# Cool moon wash from the left, strongest on the crest.
-	var moon := clampf(1.0 - x / 1500.0, 0.0, 1.0) * (1.0 - depth) * 0.10
+	# Cool moon wash follows the disc, strongest on the crest.
+	var moon := _moon_wash(x) * (1.0 - depth) * 0.10
 	var wash := stage.hill_moon if stage != null else Color("4C5A56")
 	return tone.lerp(wash, moon)
 
@@ -221,7 +230,7 @@ func _draw_hill_crest(left: float, right: float, _bottom: float) -> void:
 		ribbon.append(Vector2(x, ridge_y(x) + 26.0))
 	for i in ribbon.size():
 		var along := float(i if i <= steps else ribbon.size() - 1 - i) / float(steps)
-		var moon := clampf(1.0 - lerpf(left, right, along) / 1500.0, 0.0, 1.0)
+		var moon := _moon_wash(lerpf(left, right, along))
 		var fade := 0.11 if i <= steps else 0.0
 		var wash := stage.crest_wash if stage != null else Color(0.62, 0.70, 0.72, 1.0)
 		colors.append(Color(wash.r, wash.g, wash.b, fade * lerpf(0.55, 1.0, moon)))
@@ -366,7 +375,6 @@ func seek_sky(time: float) -> void:
 		var step := minf(left, 0.25)
 		_advance_sky(step)
 		left -= step
-	_moon_clock = _moon_origin + _sky_clock
 	_place_moon()
 	queue_redraw()
 
@@ -400,6 +408,56 @@ func sky_bat_anchor() -> Vector2:
 
 func sky_glow() -> float:
 	return _moon_glow_alpha()
+
+func sky_moon_at() -> Vector2:
+	return _moon_point()
+
+func sky_moon_progress() -> float:
+	return _moon_shown
+
+func sky_moon_target() -> float:
+	return _moon_target
+
+func moon_half_size() -> Vector2:
+	return _moon_half
+
+## Title and idle menus keep the painted moon. A match drives it from the shop cycle.
+func sync_moon(sim: GameSimulation) -> void:
+	if sim == null:
+		_moon_live = false
+		_moon_resetting = false
+		_moon_target = 0.0
+		_moon_shown = 0.0
+		_place_moon()
+		return
+	var next := shop_moon_progress(sim)
+	if not _moon_live:
+		_moon_shown = next
+		_moon_resetting = false
+	elif next + 0.08 < _moon_target:
+		_moon_resetting = true
+	_moon_live = true
+	_moon_target = next
+	_place_moon()
+
+func snap_moon() -> void:
+	_moon_shown = _moon_target
+	_moon_resetting = false
+	_place_moon()
+
+## 0 at the first wave of a shop cycle, 1 as that shop wave wraps up.
+func shop_moon_progress(sim: GameSimulation) -> float:
+	if sim == null:
+		return 0.0
+	if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.WON:
+		return 1.0
+	var wave := maxi(sim.reached_wave(), 1)
+	var slot := (wave - 1) % _MOON_CYCLE_WAVES
+	var intra := 0.0
+	if sim.phase == GameSimulation.Phase.COMBAT or sim.phase == GameSimulation.Phase.LEVEL_UP:
+		var total := maxi(sim.wave_size, 1)
+		intra = clampf(float(sim.wave_killed) / float(total), 0.0, 1.0)
+	return clampf((float(slot) + intra) / float(_MOON_CYCLE_WAVES), 0.0, 1.0)
 
 func sky_wisp_x(index: int) -> float:
 	if index < 0 or index >= _wisps.size():
@@ -612,23 +670,54 @@ func _add_moon() -> void:
 	if stage != null:
 		sprite.modulate = stage.moon_modulate
 	_moon = sprite
-	# Start on the painted spot, then drift. The glow in _draw follows the same point.
-	var span := _MOON_RIGHT - _MOON_LEFT
-	var start := clampf((config.moon_x - _MOON_LEFT) / span, 0.0, 1.0)
-	_moon_origin = start * _MOON_PASS
-	_moon_clock = _moon_origin
+	_moon_half = Vector2(float(tex.get_width()) * fitted * 0.5, config.moon_display_height * 0.5)
+	_moon_shown = 0.0
+	_moon_target = 0.0
+	_moon_live = false
+	_moon_resetting = false
 	add_child(sprite)
 	_place_moon()
 
+func _advance_moon(step: float) -> void:
+	if not _moon_live or step <= 0.0:
+		return
+	var follow := _MOON_RESET_FOLLOW if _moon_resetting else _MOON_FOLLOW
+	var blend := 1.0 - exp(-step * follow)
+	_moon_shown = lerpf(_moon_shown, _moon_target, blend)
+	if absf(_moon_shown - _moon_target) <= 0.001:
+		_moon_shown = _moon_target
+		_moon_resetting = false
+
+func _moon_start_x() -> float:
+	return maxf(config.moon_x, _moon_half.x + _MOON_EDGE_PAD)
+
+func _moon_end_x() -> float:
+	return minf(1920.0 - _moon_half.x - _MOON_EDGE_PAD, 1920.0 - _MOON_EDGE_PAD)
+
+func _moon_ease(progress: float) -> float:
+	var t := clampf(progress, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
 func _moon_point() -> Vector2:
-	var cycle := _MOON_PASS * 2.0
-	var travel := fposmod(_moon_clock, cycle)
-	var along := travel / _MOON_PASS
-	if along > 1.0:
-		along = 2.0 - along
-	var x := lerpf(_MOON_LEFT, _MOON_RIGHT, along)
-	var bob := sin(travel / cycle * TAU) * 14.0
-	return Vector2(x, config.moon_y + bob)
+	if config == null:
+		return Vector2.ZERO
+	if not _moon_live:
+		var idle_bob := sin(_sky_clock * 0.35) * _MOON_IDLE_BOB
+		return Vector2(config.moon_x, config.moon_y + idle_bob)
+	var t := _moon_ease(_moon_shown)
+	var x := lerpf(_moon_start_x(), _moon_end_x(), t)
+	var y := config.moon_y - sin(t * PI) * _MOON_ARC_LIFT
+	if _moon_resetting:
+		y -= sin(clampf(_moon_shown, 0.0, 1.0) * PI) * _MOON_RESET_LIFT
+	var min_y := _moon_half.y + 8.0
+	var max_y := _MOON_SKY_FLOOR - _moon_half.y
+	y = clampf(y, min_y, maxf(min_y, max_y))
+	x = clampf(x, _moon_half.x + 8.0, 1920.0 - _moon_half.x - 8.0)
+	return Vector2(x, y)
+
+func _moon_wash(x: float) -> float:
+	var moon_x := _moon_point().x
+	return clampf(1.0 - absf(x - moon_x) / 980.0, 0.0, 1.0)
 
 func _place_moon() -> void:
 	if _moon != null:
