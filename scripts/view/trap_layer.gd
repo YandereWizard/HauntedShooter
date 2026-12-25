@@ -76,18 +76,20 @@ func _poly(points: PackedVector2Array, fill: Color, outline: float) -> void:
 
 
 func _shadow(at: Vector2, scale: float, rx: float, ry: float) -> void:
-	draw_circle(at + Vector2(0, 3) * scale, rx * scale, Color(0.05, 0.03, 0.04, 0.28))
-	draw_set_transform(at + Vector2(0, 4) * scale, 0.0, Vector2(1.0, ry / maxf(rx, 1.0)))
-	draw_circle(Vector2.ZERO, rx * scale, Color(0.04, 0.02, 0.03, 0.22))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var origin := at + Vector2(0, 5) * scale
+	for i in 5:
+		var t := 1.0 - float(i) * 0.16
+		draw_circle(origin + Vector2(0, float(i) * 0.4) * scale, rx * t * scale, Color(0.04, 0.02, 0.03, 0.10 + float(i) * 0.04))
+	draw_circle(origin + Vector2(0, ry * 0.15) * scale, rx * 0.72 * scale, Color(0.03, 0.02, 0.03, 0.28))
 
 
 func _draw_snare(at: Vector2, scale: float, ghosting: bool) -> void:
 	var iron := Color("4A4254") if not ghosting else Color("6A6274")
 	var iron_hi := Color("8A8294")
 	var tooth := Color("F0E2B4")
-	_shadow(at, scale, 24.0, 10.0)
-	draw_circle(at + Vector2(0, 2) * scale, 18.0 * scale, Color(0.28, 0.18, 0.12, 0.55))
+	_shadow(at, scale, 28.0, 12.0)
+	draw_circle(at + Vector2(0, 3) * scale, 20.0 * scale, Color(0.30, 0.18, 0.11, 0.72))
+	draw_arc(at + Vector2(0, 2) * scale, 20.0 * scale, 0.15, PI - 0.15, 16, Color(0.12, 0.08, 0.08, 0.55), 5.0 * scale, true)
 	draw_arc(at, 20.0 * scale, 0.0, TAU, 28, INK, 8.0 * scale, true)
 	draw_arc(at, 20.0 * scale, 0.0, TAU, 28, iron, 5.0 * scale, true)
 	draw_arc(at, 20.0 * scale, -0.8, 0.6, 10, iron_hi, 2.0 * scale, true)
@@ -108,32 +110,33 @@ func _draw_snare(at: Vector2, scale: float, ghosting: bool) -> void:
 func _draw_salt(at: Vector2, scale: float, life: float, ghosting: bool) -> void:
 	var fade := clampf(life / Traps.SALT_TIME, 0.25, 1.0)
 	var patch := Color(0.92, 0.94, 0.98, 0.30 * fade)
-	_shadow(at, scale, 20.0, 8.0)
+	_shadow(at, scale, 22.0, 10.0)
 	draw_circle(at, Traps.SALT_RADIUS * scale * 0.72, patch)
 	draw_arc(at, Traps.SALT_RADIUS * scale * 0.72, 0.0, TAU, 28, Color(0.95, 0.97, 1.0, 0.75 * fade), 3.0, true)
+	draw_circle(at + Vector2(0, 4) * scale, 16.0 * scale, Color(0.86, 0.88, 0.92, 0.55 * fade))
 	for i in 7:
 		var ang := float(i) * 0.9 + 0.3
 		var speck := at + Vector2(cos(ang), sin(ang) * 0.55) * (18.0 + float(i % 3) * 8.0) * scale
 		draw_circle(speck, (1.6 + float(i % 2)) * scale, Color(0.96, 0.97, 1.0, 0.85 * fade))
-	var jar := at + Vector2(0, -12) * scale
+	var jar := at + Vector2(0, -16) * scale
 	var glass := Color("F7F4EA") if not ghosting else Color("D9D4C4")
 	_poly(PackedVector2Array([
-		jar + Vector2(-12, -6) * scale,
-		jar + Vector2(12, -6) * scale,
-		jar + Vector2(13, 16) * scale,
-		jar + Vector2(-13, 16) * scale,
-	]), glass, 2.4 * scale)
-	draw_rect(Rect2(jar + Vector2(-8, 0) * scale, Vector2(5, 12) * scale), Color(1, 1, 1, 0.55), true)
+		jar + Vector2(-14, -8) * scale,
+		jar + Vector2(14, -8) * scale,
+		jar + Vector2(16, 18) * scale,
+		jar + Vector2(-16, 18) * scale,
+	]), glass, 2.6 * scale)
+	draw_rect(Rect2(jar + Vector2(-10, -2) * scale, Vector2(6, 14) * scale), Color(1, 1, 1, 0.6), true)
 	_poly(PackedVector2Array([
-		jar + Vector2(-13, -14) * scale,
-		jar + Vector2(13, -14) * scale,
-		jar + Vector2(12, -5) * scale,
-		jar + Vector2(-12, -5) * scale,
-	]), Color("C47A32"), 2.2 * scale)
-	draw_line(jar + Vector2(-10, -8) * scale, jar + Vector2(10, -8) * scale, Color("8A4E16"), 1.6 * scale, true)
-	draw_circle(jar + Vector2(-3, 4) * scale, 3.0 * scale, Color("FFFFFF"))
-	draw_circle(jar + Vector2(4, 8) * scale, 2.2 * scale, Color("E8EEF8"))
-	draw_string(ThemeDB.fallback_font, jar + Vector2(-11, 12) * scale, "SALT", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(int(11 * scale), 9), INK)
+		jar + Vector2(-15, -18) * scale,
+		jar + Vector2(15, -18) * scale,
+		jar + Vector2(14, -7) * scale,
+		jar + Vector2(-14, -7) * scale,
+	]), Color("C47A32"), 2.4 * scale)
+	draw_line(jar + Vector2(-12, -11) * scale, jar + Vector2(12, -11) * scale, Color("8A4E16"), 1.8 * scale, true)
+	draw_circle(jar + Vector2(-4, 4) * scale, 3.4 * scale, Color("FFFFFF"))
+	draw_circle(jar + Vector2(5, 9) * scale, 2.6 * scale, Color("E8EEF8"))
+	draw_string(ThemeDB.fallback_font, jar + Vector2(-13, 14) * scale, "SALT", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(int(12 * scale), 10), INK)
 
 
 func _draw_crow(at: Vector2, scale: float, life: float, ghosting: bool) -> void:

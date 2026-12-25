@@ -403,7 +403,7 @@ func _build_top_bar() -> void:
 	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_coins_label.add_theme_color_override("font_color", Color("F0C14A"))
 	right.add_child(_coins_label)
-	_trap_label = _label("", 16, Color("E7D3A1"))
+	_trap_label = _label("", 18, Color("F6E7C8"))
 	_trap_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_trap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_trap_label.visible = false

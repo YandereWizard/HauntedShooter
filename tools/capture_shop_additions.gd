@@ -32,11 +32,11 @@ func _ready() -> void:
 	field.sim.projectiles.clear()
 	field.sim.spawn_queue.clear()
 
-	await _shot_shop(field, 5, "guns", "shop_obituaries_wave5")
-	await _shot_shop(field, 5, "shed", "shop_potting_shed_wave5")
-	await _shot_shop(field, 10, "shed", "shop_potting_shed_wave10")
-	await _shot_shop(field, 10, "house", "shop_house_wave10")
-	await _shot_traps(field, false, "yard_traps_northgate")
+	await _shot_shop(field, 5, "guns", "shop_obituaries_wave5_qa")
+	await _shot_shop(field, 5, "shed", "shop_potting_shed_wave5_qa")
+	await _shot_shop(field, 10, "shed", "shop_potting_shed_wave10_qa")
+	await _shot_shop(field, 10, "house", "shop_house_wave10_qa")
+	await _shot_traps(field, false, "yard_traps_northgate_qa2")
 	await _shot_chapel(field)
 	print("SHOP_ADDITIONS_CAPTURE_DONE")
 	get_tree().quit(0)
@@ -80,22 +80,22 @@ func _shot_traps(field: Node, _chapel: bool, shot_name: String) -> void:
 	Traps.reset(field.sim)
 	player.trap_id = Traps.SNARE
 	player.trap_charges = 3
-	field.sim.command_place_trap(player.id, 820.0, 760.0)
+	field.sim.command_place_trap(player.id, 760.0, 780.0)
 	player.trap_place_cd = 0.0
 	player.trap_id = Traps.SALT
 	player.trap_charges = 3
-	field.sim.command_place_trap(player.id, 980.0, 800.0)
+	field.sim.command_place_trap(player.id, 1080.0, 740.0)
 	player.trap_place_cd = 0.0
 	player.trap_id = Traps.SCARECROW
 	player.trap_charges = 2
-	field.sim.command_place_trap(player.id, 1140.0, 770.0)
+	field.sim.command_place_trap(player.id, 1280.0, 790.0)
 	player.trap_place_cd = 0.0
 	player.trap_id = Traps.GOURD
 	player.trap_charges = 3
-	field.sim.command_place_trap(player.id, 900.0, 900.0)
-	_spawn_prop(field, "regular_zombie", 860.0, 820.0)
-	_spawn_prop(field, "heavy_zombie", 1040.0, 860.0)
-	_spawn_prop(field, "rindwalker", 980.0, 940.0)
+	field.sim.command_place_trap(player.id, 900.0, 920.0)
+	_spawn_prop(field, "regular_zombie", 820.0, 860.0)
+	_spawn_prop(field, "heavy_zombie", 1180.0, 900.0)
+	_spawn_prop(field, "rindwalker", 1000.0, 980.0)
 	_sync(field)
 	await _settle()
 	await _save(shot_name)
@@ -107,7 +107,7 @@ func _shot_chapel(field: Node) -> void:
 		field._environment.build(field._db.config, cemetery)
 	if field._defenses != null and cemetery != null:
 		field._defenses.build(field._db.config, cemetery)
-	await _shot_traps(field, true, "yard_traps_chapel")
+	await _shot_traps(field, true, "yard_traps_chapel_qa")
 	field.sim.phase = GameSimulation.Phase.SHOP
 	field.sim.wave_index = 9
 	field.sim.shop_time = 5.0
@@ -120,7 +120,7 @@ func _shot_chapel(field: Node) -> void:
 		field._hud.shop_panel._key = ""
 	_sync(field)
 	await _settle()
-	await _save("shop_obituaries_chapel")
+	await _save("shop_obituaries_chapel_qa")
 
 
 func _spawn_prop(field: Node, type_id: String, x: float, y: float) -> void:
