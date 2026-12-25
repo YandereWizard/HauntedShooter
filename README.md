@@ -103,29 +103,29 @@ A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. Th
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 378 / 580 (65%) | 711 / 711 | Rifle and shotgun. The finale left the house at 65% |
-| 2 | Won | 30 | 257 / 580 (44%) | 711 / 711 | Rifle and revolver. The finale left the house at 44% |
-| 3 | Lost | 29 | 0 / 580 | 636 / 711 | Crossbow. Died on wave 29 |
-| 4 | Lost | 30 | 0 / 580 | 693 / 711 | Censer and SMG. Died on wave 30 |
-| 5 | Lost | 30 | 0 / 580 | 696 / 711 | Blunderbuss. Died on wave 30 |
-| 6 | Lost | 22 | 0 / 580 | 350 / 711 | Tesla coil. Died on wave 22 |
-| 7 | Won | 30 | 6 / 580 (1%) | 711 / 711 | Rifle and crossbow. The finale left the house at 1% |
-| 8 | Lost | 30 | 0 / 580 | 697 / 711 | Censer and SMG. Died on wave 30 |
+| 1 | Won | 30 | 371 / 580 (64%) | 674 / 674 | Rifle and shotgun. The finale left the house at 64% |
+| 2 | Won | 30 | 237 / 580 (41%) | 674 / 674 | Rifle and revolver. The finale left the house at 41% |
+| 3 | Lost | 27 | 0 / 580 | 523 / 674 | Organ and Tesla. Died on wave 27 |
+| 4 | Lost | 30 | 0 / 580 | 659 / 674 | Censer and SMG. Died on wave 30 |
+| 5 | Won | 30 | 33 / 580 (6%) | 674 / 674 | Rifle and blunderbuss. The finale left the house at 6% |
+| 6 | Lost | 22 | 0 / 580 | 328 / 674 | Tesla coil. Died on wave 22 |
+| 7 | Lost | 22 | 0 / 580 | 323 / 674 | Censer and Tesla coil. Died on wave 22 |
+| 8 | Lost | 30 | 0 / 580 | 657 / 674 | Censer and SMG. Died on wave 30 |
 
-Three of eight clear wave 30 (seeds 2, 3, and 5). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
+Three of eight clear wave 30 (seeds 1, 2, and 5). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Skeletons released by a coffin are counted with the other skeletons. Banshees barely bite. The scream is the threat, not the 4 damage.
 
-| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Troll | Brute | Colossus |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 3% | 56% | 39% | 2% | 0% | 0% | 0% | 0% | 0% |
-| 2 | 3% | 67% | 21% | 0% | 0% | 0% | 0% | 3% | 7% |
-| 3 | 2% | 53% | 34% | 1% | 0% | 0% | 0% | 11% | 0% |
-| 4 | 0% | 48% | 36% | 1% | 9% | 0% | 0% | 2% | 5% |
-| 5 | 8% | 26% | 50% | 0% | 7% | 1% | 0% | 0% | 8% |
-| 6 | 1% | 67% | 11% | 3% | 0% | 0% | 8% | 10% | 0% |
-| 7 | 5% | 52% | 41% | 0% | 2% | 0% | 0% | 0% | 0% |
-| 8 | 1% | 59% | 20% | 0% | 15% | 0% | 0% | 0% | 4% |
+| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Troll | Brute | Colossus | Rindwalker |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0% | 42% | 38% | 0% | 18% | 2% | 0% | 0% | 0% | 0% |
+| 2 | 3% | 6% | 57% | 0% | 7% | 0% | 20% | 0% | 6% | 0% |
+| 3 | 1% | 44% | 25% | 1% | 5% | 2% | 0% | 0% | 0% | 19% |
+| 4 | 0% | 75% | 15% | 0% | 0% | 0% | 0% | 0% | 8% | 0% |
+| 5 | 16% | 36% | 25% | 1% | 0% | 1% | 0% | 2% | 0% | 19% |
+| 6 | 6% | 41% | 2% | 1% | 21% | 0% | 0% | 19% | 0% | 10% |
+| 7 | 5% | 47% | 8% | 1% | 8% | 0% | 0% | 7% | 0% | 22% |
+| 8 | 1% | 82% | 8% | 0% | 2% | 0% | 4% | 0% | 0% | 3% |
 
 `audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
 
