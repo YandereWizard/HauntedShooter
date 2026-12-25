@@ -25,6 +25,7 @@ func setup() -> void:
 	_streams["rind_combo"] = _burst_stream(true)
 	_streams["rind_chain"] = _chain_stream()
 	_streams["rind_fuse"] = _fuse_stream()
+	_streams["shriek"] = _synth_shriek()
 	for _i in 8:
 		var voice := AudioStreamPlayer.new()
 		voice.bus = "SFX"
@@ -223,6 +224,37 @@ func _make_harmonic(pitch: float) -> AudioStreamWAV:
 		var clipped := int(clampf(sample * env, -1.0, 1.0) * 32767.0)
 		data[i * 2] = clipped & 0xFF
 		data[i * 2 + 1] = (clipped >> 8) & 0xFF
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = data
+	return stream
+
+
+## Thin rising wail with a noisy edge. Built in code so the shriek needs no wav.
+func _synth_shriek() -> AudioStreamWAV:
+	var rate := 22050
+	var seconds := 0.48
+	var frames := int(float(rate) * seconds)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	for i in frames:
+		var t := float(i) / float(rate)
+		var u := t / seconds
+		var env := sin(clampf(u, 0.0, 1.0) * PI)
+		env *= env
+		var freq := lerpf(740.0, 1680.0, u * u)
+		var vibrato := sin(t * 38.0) * 28.0
+		var tone := sin(TAU * (freq + vibrato) * t)
+		var over := sin(TAU * (freq * 1.97) * t) * 0.35
+		var noise := rng.randf_range(-1.0, 1.0) * 0.18
+		var sample := clampf((tone + over + noise) * env * 0.72, -1.0, 1.0)
+		var packed := int(sample * 32767.0)
+		data[i * 2] = packed & 0xFF
+		data[i * 2 + 1] = (packed >> 8) & 0xFF
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = rate

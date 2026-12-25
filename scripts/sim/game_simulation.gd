@@ -21,7 +21,17 @@ const BANSHEE_PHASE := 0.8
 const BANSHEE_PHASE_GAP := 4.4
 const BANSHEE_SLOW := 0.25
 const BANSHEE_SLOW_TIME := 2.0
-const COFFIN_SKELETONS := 3
+## Backline shriek. Nearby non-boss undead haste, then the porch lights dip.
+const BANSHEE_HASTE := 0.22
+const BANSHEE_HASTE_TIME := 3.0
+const BANSHEE_SHRIEK_RADIUS := 280.0
+const BANSHEE_SHRIEK_GAP := 7.4
+const BANSHEE_SHRIEK_TELEGRAPH := 0.70
+const BANSHEE_PORCH_DIM := 1.35
+## Coffin spill at the gate. Early kills downrange shatter the box and spill nothing.
+const COFFIN_SPILL := 2
+const COFFIN_FRAGILE := 0.58
+const COFFIN_GATE_PAD := 28.0
 ## Trolls knit back together after this many seconds without a hit.
 const TROLL_REGEN_DELAY := 2.2
 const TROLL_REGEN_RATE := 3.5
@@ -108,6 +118,8 @@ var house_hp: float = 1.0
 var kills: int = 0
 var wave_size: int = 0
 var wave_killed: int = 0
+## Every body that entered the hill this match, including coffin spills.
+var bodies_spawned: int = 0
 var damage_to_house: float = 0.0
 ## Window-neighbour kills. Not included in any defender's personal kill count.
 var survivor_kills: int = 0
@@ -129,8 +141,12 @@ var next_projectile_id: int = 1
 var players: Array[PlayerState] = []
 var enemies: Array[EnemyState] = []
 var projectiles: Array[ProjectileState] = []
-## Coffin bearers who died this tick and have not released their skeletons yet.
+## Coffin bearers who died this tick and have not opened yet.
 var _pending_coffins: Array = []
+## Seconds the porch lights stay dimmed after a banshee shriek.
+var porch_dim_left: float = 0.0
+## Coffin bearers who burst at the gate with no killer. Counted in [member kills].
+var uncredited_kills: int = 0
 ## Shared window neighbours. Empty slots stay in the array so the shop and
 ## the snapshot always have one row per upper window.
 var survivors: Array[SurvivorState] = []
@@ -192,6 +208,7 @@ func setup(
 	kills = 0
 	wave_size = 0
 	wave_killed = 0
+	bodies_spawned = 0
 	damage_to_house = 0.0
 	survivor_kills = 0
 	defenses_bought = 0
@@ -207,6 +224,8 @@ func setup(
 	enemies = []
 	projectiles = []
 	_pending_coffins = []
+	porch_dim_left = 0.0
+	uncredited_kills = 0
 	_reset_survivors()
 	events = []
 	level = 1
@@ -611,6 +630,7 @@ func snapshot() -> Dictionary:
 		"kills": kills,
 		"wave_size": wave_size,
 		"wave_killed": wave_killed,
+		"bodies_spawned": bodies_spawned,
 		"damage_to_house": damage_to_house,
 		"survivor_kills": survivor_kills,
 		"defenses_bought": defenses_bought,
@@ -659,6 +679,8 @@ func snapshot() -> Dictionary:
 		"level_up_time": level_up_time,
 		"lantern_tier": lantern_tier,
 		"drill_tier": drill_tier,
+		"porch_dim_left": porch_dim_left,
+		"uncredited_kills": uncredited_kills,
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -679,6 +701,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	kills = int(data["kills"])
 	wave_size = int(data["wave_size"])
 	wave_killed = int(data["wave_killed"])
+	bodies_spawned = int(data.get("bodies_spawned", 0))
 	damage_to_house = float(data["damage_to_house"])
 	survivor_kills = int(data.get("survivor_kills", 0))
 	defenses_bought = int(data.get("defenses_bought", 0))
@@ -749,6 +772,8 @@ func apply_snapshot(data: Dictionary) -> void:
 	level_up_time = float(data.get("level_up_time", 0.0))
 	lantern_tier = int(data.get("lantern_tier", 0))
 	drill_tier = int(data.get("drill_tier", 0))
+	porch_dim_left = float(data.get("porch_dim_left", 0.0))
+	uncredited_kills = int(data.get("uncredited_kills", 0))
 	events.clear()
 
 func waves_cleared() -> int:
@@ -914,6 +939,7 @@ func _spawn_one(type_id: String) -> void:
 	_arm_special(enemy)
 	Rindwalker.arm(self, enemy)
 	enemies.append(enemy)
+	bodies_spawned += 1
 	events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": type_id})
 
 func _pick_slot_x() -> float:
@@ -1024,6 +1050,8 @@ func _enemy_attacks(delta: float) -> void:
 			# does not also reach the house; the crowd starts walking next tick.
 			if _gate_up():
 				_hurt_defense("gate", _defense_hit(enemy, data) * Callings.structure_taken_scale(self), _gate_impact(enemy), enemy.type_id)
+			if enemy.type_id == "coffin_bearer" and enemy.hp > 0.0:
+				_burst_coffin_open(enemy)
 			continue
 		var left := data.attack_damage * Callings.structure_taken_scale(self)
 		if _boards_up():
@@ -1037,15 +1065,21 @@ func _enemy_attacks(delta: float) -> void:
 			# turn a 14-damage brute into a 22-damage house hit.
 			left -= minf(left, soaked)
 		if left <= 0.0:
+			if enemy.type_id == "coffin_bearer" and enemy.hp > 0.0:
+				_burst_coffin_open(enemy)
 			continue
 		left = AbilityRules.absorb_house_hit(self, enemy, left)
 		if left <= 0.0:
+			if enemy.type_id == "coffin_bearer" and enemy.hp > 0.0:
+				_burst_coffin_open(enemy)
 			continue
 		if warden_ward > 0.0:
 			var soaked_ward := minf(warden_ward, left)
 			warden_ward -= soaked_ward
 			left -= soaked_ward
 		if left <= 0.0:
+			if enemy.type_id == "coffin_bearer" and enemy.hp > 0.0:
+				_burst_coffin_open(enemy)
 			continue
 		house_hp -= left
 		damage_to_house += left
@@ -1056,8 +1090,12 @@ func _enemy_attacks(delta: float) -> void:
 			"type_id": enemy.type_id,
 			"pos": _impact_point(enemy, data),
 		})
+		if enemy.type_id == "coffin_bearer" and enemy.hp > 0.0:
+			_burst_coffin_open(enemy)
 	if gate_up and not _gate_up():
 		_release_from_gate()
+	_flush_coffins()
+	_remove_dead()
 
 func _tick_players(delta: float, allow_fire: bool) -> void:
 	var targets := {}
@@ -1322,7 +1360,7 @@ func _approach_velocity(enemy: EnemyState) -> Vector2:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	if data == null or data.move_speed <= 0.0:
 		return Vector2.ZERO
-	var speed := data.move_speed * _wave_speed_scale()
+	var speed := data.move_speed * _roster_speed_scale(enemy, data) * _wave_speed_scale() * AbilityRules.move_scale(enemy)
 	var goal := _attack_goal(enemy, data)
 	var y_left := enemy.y - goal.y
 	var x_left := goal.x - enemy.x
@@ -1589,6 +1627,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "", style:
 			"x": enemy.x,
 			"y": enemy.y,
 			"slot_x": enemy.slot_x,
+			"spill": coffin_in_gate_zone(enemy),
 		})
 	Rindwalker.on_death(self, enemy, owner_id, weapon_id, style)
 
@@ -1991,16 +2030,22 @@ func _arm_special(enemy: EnemyState) -> void:
 	# Stagger the first phase so a pack does not vanish on the same tick.
 	enemy.phase_left = 0.0
 	enemy.phase_gap = 1.5 + float(posmod(enemy.id, 5)) * 0.55
+	# First shriek waits long enough to read the telegraph, then staggers.
+	enemy.shriek_gap = 2.6 + float(posmod(enemy.id, 4)) * 0.45
+	enemy.shriek_windup = 0.0
 
 
 func _roster_speed_scale(enemy: EnemyState, data: EnemyData) -> float:
+	var scale := 1.0
 	if enemy.type_id == "crawler":
 		var goal := _attack_goal(enemy, data)
 		if enemy.y - goal.y <= CRAWLER_LUNGE_RANGE:
-			return CRAWLER_LUNGE_SCALE
+			scale = CRAWLER_LUNGE_SCALE
 	if enemy.type_id == "ghoul" and enemy.frenzy_left > 0.0:
-		return GHOUL_FRENZY_SCALE
-	return 1.0
+		scale *= GHOUL_FRENZY_SCALE
+	if enemy.haste_left > 0.0:
+		scale *= 1.0 + clampf(enemy.haste_amount, 0.0, 0.4)
+	return scale
 
 
 func _defense_hit(enemy: EnemyState, data: EnemyData) -> float:
@@ -2025,6 +2070,10 @@ func _tick_roster(delta: float) -> void:
 		enemy.quiet_time += delta
 		if enemy.frenzy_left > 0.0:
 			enemy.frenzy_left = maxf(enemy.frenzy_left - delta, 0.0)
+		if enemy.haste_left > 0.0:
+			enemy.haste_left = maxf(enemy.haste_left - delta, 0.0)
+			if enemy.haste_left <= 0.0:
+				enemy.haste_amount = 0.0
 		if enemy.type_id != "troll" or enemy.quiet_time < TROLL_REGEN_DELAY:
 			continue
 		var cap := _enemy_health_cap(enemy)
@@ -2033,6 +2082,8 @@ func _tick_roster(delta: float) -> void:
 
 
 func _tick_banshees(delta: float) -> void:
+	if porch_dim_left > 0.0:
+		porch_dim_left = maxf(porch_dim_left - delta, 0.0)
 	for enemy in enemies:
 		if enemy.hp <= 0.0 or enemy.type_id != "banshee":
 			continue
@@ -2041,12 +2092,64 @@ func _tick_banshees(delta: float) -> void:
 			if enemy.phase_left <= 0.0:
 				enemy.phase_gap = BANSHEE_PHASE_GAP
 			continue
+		_tick_shriek(enemy, delta)
 		if enemy.phase_gap <= 0.0:
 			continue
 		enemy.phase_gap = maxf(enemy.phase_gap - delta, 0.0)
 		if enemy.phase_gap <= 0.0:
 			enemy.phase_left = BANSHEE_PHASE
 			events.append({"kind": "phased", "enemy_id": enemy.id})
+
+
+func _tick_shriek(enemy: EnemyState, delta: float) -> void:
+	if enemy.shriek_windup > 0.0:
+		enemy.shriek_windup = maxf(enemy.shriek_windup - delta, 0.0)
+		if enemy.shriek_windup <= 0.0:
+			_release_shriek(enemy)
+		return
+	if enemy.shriek_gap <= 0.0:
+		# Planted fixtures that never armed a shriek stay quiet.
+		return
+	enemy.shriek_gap = maxf(enemy.shriek_gap - delta, 0.0)
+	if enemy.shriek_gap > 0.0:
+		return
+	enemy.shriek_windup = BANSHEE_SHRIEK_TELEGRAPH
+	var mouth_y := enemy.y - float_lift_of(enemy) - body_height_of(enemy) * 0.62
+	events.append({
+		"kind": "shriek_telegraph",
+		"enemy_id": enemy.id,
+		"pos": Vector2(enemy.x, mouth_y),
+		"radius": BANSHEE_SHRIEK_RADIUS,
+	})
+
+
+func _release_shriek(enemy: EnemyState) -> void:
+	enemy.shriek_gap = BANSHEE_SHRIEK_GAP
+	enemy.shriek_windup = 0.0
+	var origin := Vector2(enemy.x, enemy.y)
+	var radius_sq := BANSHEE_SHRIEK_RADIUS * BANSHEE_SHRIEK_RADIUS
+	for other in enemies:
+		if other.hp <= 0.0 or other.id == enemy.id:
+			continue
+		var data: EnemyData = enemy_defs.get(other.type_id)
+		if data != null and data.is_boss:
+			continue
+		if origin.distance_squared_to(Vector2(other.x, other.y)) > radius_sq:
+			continue
+		# Refresh the timer. A second shriek does not raise the haste.
+		other.haste_amount = BANSHEE_HASTE
+		other.haste_left = BANSHEE_HASTE_TIME
+	porch_dim_left = BANSHEE_PORCH_DIM
+	var mouth_y := enemy.y - float_lift_of(enemy) - body_height_of(enemy) * 0.62
+	events.append({
+		"kind": "shriek",
+		"enemy_id": enemy.id,
+		"pos": Vector2(enemy.x, mouth_y),
+		"radius": BANSHEE_SHRIEK_RADIUS,
+		"haste": BANSHEE_HASTE,
+		"duration": BANSHEE_HASTE_TIME,
+		"porch_dim": BANSHEE_PORCH_DIM,
+	})
 
 
 func _scream(enemy: EnemyState) -> void:
@@ -2065,38 +2168,89 @@ func _scream(enemy: EnemyState) -> void:
 	})
 
 
+func coffin_in_gate_zone(enemy: EnemyState) -> bool:
+	if enemy == null or enemy.type_id != "coffin_bearer":
+		return false
+	if enemy.attacking:
+		return true
+	var data: EnemyData = enemy_defs.get(enemy.type_id)
+	if data == null:
+		return false
+	var goal := _attack_goal(enemy, data)
+	return enemy.y <= goal.y + COFFIN_GATE_PAD
+
+
+func _burst_coffin_open(enemy: EnemyState) -> void:
+	if enemy == null or enemy.hp <= 0.0 or enemy.type_id != "coffin_bearer":
+		return
+	enemy.hp = 0.0
+	kills += 1
+	wave_killed += 1
+	uncredited_kills += 1
+	_clear_priority(enemy.id)
+	events.append({
+		"kind": "died",
+		"enemy_id": enemy.id,
+		"type_id": enemy.type_id,
+		"pos": Vector2(enemy.x, enemy.y),
+		"height": body_height_of(enemy),
+		"xp": 0.0,
+		"coins": 0,
+		"owner_id": 0,
+	})
+	_pending_coffins.append({
+		"x": enemy.x,
+		"y": enemy.y,
+		"slot_x": enemy.slot_x,
+		"spill": true,
+	})
+
+
 func _flush_coffins() -> void:
 	if _pending_coffins.is_empty():
 		return
 	var pending: Array = _pending_coffins.duplicate()
 	_pending_coffins.clear()
 	for row in pending:
-		_release_skeletons(float(row["x"]), float(row["y"]), float(row["slot_x"]))
+		if bool(row.get("spill", false)):
+			_release_spill(float(row["x"]), float(row["y"]), float(row["slot_x"]))
+		else:
+			_shatter_coffin(float(row["x"]), float(row["y"]))
 
 
-func _release_skeletons(origin_x: float, origin_y: float, slot_x: float) -> void:
-	var data: EnemyData = enemy_defs.get("fast_skeleton")
-	if data == null:
-		return
+func _shatter_coffin(origin_x: float, origin_y: float) -> void:
+	events.append({
+		"kind": "coffin_shatter",
+		"pos": Vector2(origin_x, origin_y - body_height_of_id("coffin_bearer", origin_y) * 0.55),
+	})
+
+
+func _release_spill(origin_x: float, origin_y: float, slot_x: float) -> void:
 	events.append({
 		"kind": "coffin_burst",
 		"pos": Vector2(origin_x, origin_y - body_height_of_id("coffin_bearer", origin_y) * 0.55),
 	})
-	var offsets: Array[float] = [-34.0, 0.0, 34.0]
-	for i in COFFIN_SKELETONS:
+	var offsets: Array[float] = [-28.0, 28.0, 0.0]
+	var kinds: Array[String] = ["crawler", "fast_skeleton", "crawler"]
+	for i in COFFIN_SPILL:
+		var type_id := kinds[i] if i < kinds.size() else "fast_skeleton"
+		var data: EnemyData = enemy_defs.get(type_id)
+		if data == null:
+			continue
 		var enemy := EnemyState.new()
 		enemy.id = next_enemy_id
 		next_enemy_id += 1
-		enemy.type_id = "fast_skeleton"
+		enemy.type_id = type_id
 		var side := offsets[i] if i < offsets.size() else 0.0
 		enemy.x = origin_x + side
-		enemy.y = origin_y + float(i - 1) * 8.0
-		enemy.hp = _spawn_hp(data, "fast_skeleton")
+		enemy.y = origin_y + float(i) * 6.0
+		enemy.hp = _spawn_hp(data, type_id) * COFFIN_FRAGILE
 		var slot := slot_x + side
 		enemy.slot_x = clampf(slot, config.house_front_x_min, config.house_front_x_max)
 		enemies.append(enemy)
 		wave_size += 1
-		events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": "fast_skeleton"})
+		bodies_spawned += 1
+		events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": type_id})
 
 
 func body_height_of_id(type_id: String, y: float) -> float:

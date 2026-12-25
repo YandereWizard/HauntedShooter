@@ -10,7 +10,11 @@ var flash: float = 0.0
 
 var _window_glow: Sprite2D
 var _porch_lantern: Sprite2D
+var _fanlight: Sprite2D
 var _attic_pulse: Sprite2D
+## Seconds the warm porch lights stay dimmed after a banshee shriek.
+var porch_dim_left: float = 0.0
+var _porch_dim_clock: float = 0.0
 var _damage_w5: Sprite2D
 var _damage_w6: Sprite2D
 var _damage_door: Sprite2D
@@ -114,6 +118,21 @@ func ridge_y(x: float) -> float:
 func hurt() -> void:
 	flash = 0.22
 
+func dim_porch(seconds: float = 1.35) -> void:
+	var starting := porch_dim_left <= 0.0
+	porch_dim_left = maxf(porch_dim_left, seconds)
+	if starting:
+		_porch_dim_clock = 0.0
+	_apply_porch_dim()
+
+func porch_dimmed() -> bool:
+	return porch_dim_left > 0.0
+
+func porch_light_level() -> float:
+	if _porch_lantern == null:
+		return 1.0
+	return _porch_lantern.modulate.a * (_porch_lantern.modulate.r + _porch_lantern.modulate.g + _porch_lantern.modulate.b) / 3.0
+
 func sync_house(hp: float, max_hp: float) -> void:
 	var stage := MatchConfig.house_damage_stage(hp, max_hp)
 	if stage == _damage_stage and _damage_w5 != null:
@@ -143,6 +162,7 @@ func _process(delta: float) -> void:
 	if step > 0.0:
 		_light_clock += step
 		_advance_lights()
+		_advance_porch_dim(step)
 		if _moon != null:
 			_advance_moon(step)
 			_place_moon()
@@ -974,7 +994,7 @@ func _add_house_lights() -> void:
 	_window_glow = _house_overlay(folder + glow, 1, _LIGHT_FRAMES)
 	_porch_lantern = _house_overlay(folder + lantern, 1, _LIGHT_FRAMES)
 	_attic_pulse = _house_overlay(folder + attic, 1, _LIGHT_FRAMES)
-	_house_overlay(folder + fan, 1)
+	_fanlight = _house_overlay(folder + fan, 1)
 
 func _add_house_damage() -> void:
 	var folder := _overlay_dir()
@@ -1004,6 +1024,29 @@ func _advance_lights() -> void:
 	_set_sheet_frame(_window_glow, _WINDOW_GLOW_FPS)
 	_set_sheet_frame(_porch_lantern, _PORCH_LANTERN_FPS)
 	_set_sheet_frame(_attic_pulse, _ATTIC_PULSE_FPS)
+
+func _advance_porch_dim(step: float) -> void:
+	if porch_dim_left <= 0.0:
+		_apply_porch_dim()
+		return
+	porch_dim_left = maxf(porch_dim_left - step, 0.0)
+	_porch_dim_clock += step
+	_apply_porch_dim()
+
+func _apply_porch_dim() -> void:
+	var lantern := Color.WHITE
+	var windows := Color.WHITE
+	if porch_dim_left > 0.0:
+		# Fast flicker so the dip reads as the shriek, not a house-damage flash.
+		var flicker := 0.28 + 0.22 * absf(sin(_porch_dim_clock * 28.0))
+		lantern = Color(flicker, flicker * 0.82, flicker * 0.55, 0.42 + flicker * 0.3)
+		windows = Color(0.62, 0.52, 0.4, 0.78)
+	if _porch_lantern != null:
+		_porch_lantern.modulate = lantern
+	if _fanlight != null:
+		_fanlight.modulate = lantern
+	if _window_glow != null:
+		_window_glow.modulate = windows
 
 func _set_sheet_frame(sprite: Sprite2D, fps: float) -> void:
 	if sprite == null or sprite.hframes <= 1:

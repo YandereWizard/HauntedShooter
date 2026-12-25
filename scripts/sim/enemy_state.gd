@@ -37,6 +37,14 @@ var crack_weapon: String = ""
 ## Censer can relight a burned-out candle once.
 var relit: bool = false
 var bursted: bool = false
+## Banshee shriek haste. While above zero this body climbs faster.
+var haste_left: float = 0.0
+## Fraction of extra speed while [member haste_left] is above zero. Refreshes, never stacks.
+var haste_amount: float = 0.0
+## Seconds until the next banshee shriek telegraph. Stays 0 for enemies that never shriek.
+var shriek_gap: float = 0.0
+## Seconds of shriek wind-up left. The pulse is already showing; haste lands when this hits 0.
+var shriek_windup: float = 0.0
 
 func to_dict() -> Dictionary:
 	return {
@@ -64,6 +72,10 @@ func to_dict() -> Dictionary:
 		"crack_weapon": crack_weapon,
 		"relit": relit,
 		"bursted": bursted,
+		"haste_left": haste_left,
+		"haste_amount": haste_amount,
+		"shriek_gap": shriek_gap,
+		"shriek_windup": shriek_windup,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -92,4 +104,8 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.crack_weapon = str(data.get("crack_weapon", ""))
 	state.relit = bool(data.get("relit", false))
 	state.bursted = bool(data.get("bursted", false))
+	state.haste_left = float(data.get("haste_left", 0.0))
+	state.haste_amount = float(data.get("haste_amount", 0.0))
+	state.shriek_gap = float(data.get("shriek_gap", 0.0))
+	state.shriek_windup = float(data.get("shriek_windup", 0.0))
 	return state

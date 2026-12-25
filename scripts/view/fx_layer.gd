@@ -215,6 +215,36 @@ func scream(at: Vector2, radius: float = 220.0) -> void:
 	})
 
 
+func shriek_telegraph(at: Vector2, radius: float = 280.0) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.72,
+		"radius": radius * 0.72,
+		"pin": false,
+		"color": Color(0.78, 0.92, 1.0, 1.0),
+	})
+
+
+func shriek(at: Vector2, radius: float = 280.0) -> void:
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 1.05,
+		"radius": radius,
+		"pin": false,
+		"color": Color(0.62, 0.86, 1.0, 1.0),
+	})
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.7,
+		"radius": radius * 0.55,
+		"pin": false,
+		"color": Color(0.92, 0.98, 1.0, 1.0),
+	})
+
+
 func spec_burst(at: Vector2, radius: float, color: Color) -> void:
 	_rings.append({
 		"pos": at,
@@ -405,6 +435,32 @@ func coffin_burst(at: Vector2) -> void:
 			"r": randf_range(3.2, 6.4),
 			"grav": 260.0,
 			"chip": i % 2 == 0,
+		})
+
+
+func coffin_shatter(at: Vector2) -> void:
+	# Early kill: the box cracks and stays empty. No spill reads as the payoff.
+	var woods: Array[Color] = [Color("F3E6C8"), Color("E7C48A"), Color("C48A48"), Color("8A5A30")]
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.42,
+		"radius": 54.0,
+		"pin": false,
+		"color": Color(0.96, 0.86, 0.58, 1.0),
+	})
+	for i in 14:
+		var angle := randf() * TAU
+		var speed := randf_range(70.0, 240.0)
+		_bits.append({
+			"pos": at + Vector2(randf_range(-14.0, 14.0), randf_range(-28.0, 6.0)),
+			"vel": Vector2(cos(angle), sin(angle)) * speed,
+			"t": 0.0,
+			"life": randf_range(0.22, 0.4),
+			"color": woods[i % woods.size()],
+			"r": randf_range(2.6, 5.4),
+			"grav": 280.0,
+			"chip": true,
 		})
 
 
