@@ -124,6 +124,9 @@ func _ready() -> void:
 	elif OS.get_environment("HAUNTED_CAPTURE") == "cemetery":
 		Net.set_stage("cemetery")
 		call_deferred("_play_solo")
+	elif OS.get_environment("HAUNTED_CAPTURE") == "orchard":
+		Net.set_stage("orchard")
+		call_deferred("_play_solo")
 	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla" or OS.get_environment("HAUNTED_CAPTURE") == "offers" or OS.get_environment("HAUNTED_CAPTURE") == "boards" or OS.get_environment("HAUNTED_CAPTURE") == "smg" or OS.get_environment("HAUNTED_CAPTURE") == "finale" or OS.get_environment("HAUNTED_CAPTURE") == "testing" or OS.get_environment("HAUNTED_CAPTURE") == "batch1" or OS.get_environment("HAUNTED_CAPTURE") == "batch2" or OS.get_environment("HAUNTED_CAPTURE") == "warden" or OS.get_environment("HAUNTED_CAPTURE") == "holds" or OS.get_environment("HAUNTED_CAPTURE") == "survivor" or OS.get_environment("HAUNTED_CAPTURE") == "survivor_motion" or OS.get_environment("HAUNTED_CAPTURE") == "goth" or OS.get_environment("HAUNTED_CAPTURE") == "combined" or OS.get_environment("HAUNTED_CAPTURE") == "sky":
 		call_deferred("_play_solo")
 
@@ -916,12 +919,17 @@ func _build_stage_box(interactive: bool) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 28)
-	row.position = Vector2(220, 540)
-	row.size = Vector2(1480, 380)
+	var stage_count := StageCatalog.all().size()
+	var card_w := 700.0 if stage_count <= 2 else 520.0
+	var gap := 28.0 if stage_count <= 2 else 22.0
+	var row_w := card_w * float(stage_count) + gap * float(maxi(stage_count - 1, 0))
+	row.add_theme_constant_override("separation", int(gap))
+	row.position = Vector2((1920.0 - row_w) * 0.5, 500.0 if stage_count > 2 else 540.0)
+	row.size = Vector2(row_w, 420.0 if stage_count > 2 else 380.0)
 	_stage_box.add_child(row)
 	var current := Net.current_stage()
 	for stage in StageCatalog.all():
-		row.add_child(_stage_card(stage, current != null and str(stage.id) == str(current.id), interactive))
+		row.add_child(_stage_card(stage, current != null and str(stage.id) == str(current.id), interactive, card_w))
 	if interactive:
 		var back := UiKit.ghost_button("Back", _show_title, 180, 48)
 		back.position = Vector2(870, 948)
@@ -931,47 +939,59 @@ func _build_stage_box(interactive: bool) -> void:
 	_stage_box.visible = true
 
 
-func _stage_card(stage: StageData, selected: bool, interactive: bool) -> Control:
+func _stage_card(stage: StageData, selected: bool, interactive: bool, card_w: float = 700.0) -> Control:
+	var compact := card_w < 640.0
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(700, 340)
+	card.custom_minimum_size = Vector2(card_w, 400.0 if compact else 340.0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP if interactive else Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.094, 0.071, 0.118, 0.94)
 	style.border_color = Color("F0C975") if selected else Color("C89B54")
 	style.set_border_width_all(4 if selected else 3)
 	style.set_corner_radius_all(18)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
-	style.content_margin_top = 24
-	style.content_margin_bottom = 24
+	style.content_margin_left = 20 if compact else 28
+	style.content_margin_right = 20 if compact else 28
+	style.content_margin_top = 18 if compact else 24
+	style.content_margin_bottom = 18 if compact else 24
 	style.shadow_size = 12
 	style.shadow_color = Color(0, 0, 0, 0.45)
 	style.shadow_offset = Vector2(0, 6)
 	card.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8 if compact else 10)
 	card.add_child(box)
-	var kicker := UiKit.label(stage.card_kicker, 22, Color("F0C975"))
+	var kicker := UiKit.label(stage.card_kicker, 20 if compact else 22, Color("F0C975"))
 	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(kicker)
-	var name := UiKit.label(stage.display_name, 34, Color("F5E9D3"))
+	var preview := TextureRect.new()
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview.custom_minimum_size = Vector2(card_w - 48.0, 92.0 if compact else 0.0)
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if compact and stage.structure_texture != "":
+		preview.texture = load(stage.structure_texture) as Texture2D
+		box.add_child(preview)
+	var name := UiKit.label(stage.display_name, 26 if compact else 34, Color("F5E9D3"))
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(name)
-	var flavor := UiKit.label(stage.flavor, 22, Color("D4C8DC"))
+	var flavor := UiKit.label(stage.flavor, 18 if compact else 22, Color("D4C8DC"))
 	flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	flavor.custom_minimum_size = Vector2(620, 72)
+	flavor.custom_minimum_size = Vector2(card_w - 56.0, 84.0 if compact else 72.0)
 	box.add_child(flavor)
 	var state := "Selected" if selected else ("Choose this stage" if interactive else "Host picks the stage")
-	box.add_child(UiKit.label(state, 20, Color("F0C975") if selected else Color("A89BB3")))
+	var state_label := UiKit.label(state, 18 if compact else 20, Color("F0C975") if selected else Color("A89BB3"))
+	state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(state_label)
 	if interactive:
-		var caption := "Choose %s" % stage.display_name
+		var caption := "Choose this stage" if compact else ("Choose %s" % stage.display_name)
 		var pick: Button
+		var btn_w := card_w - 56.0
 		if selected:
-			pick = UiKit.button(caption, _pick_stage.bind(str(stage.id)), 620.0, 56)
+			pick = UiKit.button(caption, _pick_stage.bind(str(stage.id)), btn_w, 52 if compact else 56)
 		else:
-			pick = UiKit.primary_button(caption, _pick_stage.bind(str(stage.id)), 620.0, 56)
+			pick = UiKit.primary_button(caption, _pick_stage.bind(str(stage.id)), btn_w, 52 if compact else 56)
 		box.add_child(pick)
 	return card
 
@@ -991,12 +1011,13 @@ func _host_stage_row() -> Control:
 	var current_id := str(stage.id) if stage != null else "northgate"
 	for entry in StageCatalog.all():
 		var id := str(entry.id)
-		var caption := "Level 1" if id == "northgate" else ("Level 2" if id == "cemetery" else str(entry.card_kicker))
+		var caption := str(entry.card_kicker) if str(entry.card_kicker) != "" else id
 		var pick: Button
+		var btn_w := 150.0 if StageCatalog.all().size() <= 2 else 108.0
 		if id == current_id:
-			pick = UiKit.primary_button(caption, _pick_stage.bind(id), 150.0, 44)
+			pick = UiKit.primary_button(caption, _pick_stage.bind(id), btn_w, 44)
 		else:
-			pick = UiKit.button(caption, _pick_stage.bind(id), 150.0, 44)
+			pick = UiKit.button(caption, _pick_stage.bind(id), btn_w, 44)
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(pick)
 	box.add_child(row)
@@ -1182,10 +1203,10 @@ func _tour_stages() -> void:
 	_show_stages()
 	await _frames(4)
 	await _shot_artifact("stage_select")
-	_pick_stage("cemetery")
+	_pick_stage("orchard")
 	_show_title()
 	await _frames(6)
-	await _shot_artifact("stage_select_cemetery_title")
+	await _shot_artifact("stage_select_orchard_title")
 	print("STAGE_SELECT_CAPTURE_DONE")
 	get_tree().quit(0)
 

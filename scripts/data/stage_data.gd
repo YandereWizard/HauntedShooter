@@ -46,9 +46,11 @@ class_name StageData
 @export var ambient_tint: Color = Color.WHITE
 @export var wisp_tint: Color = Color(0.56, 0.60, 0.74, 1.0)
 @export var star_tint: Color = Color(1.0, 1.0, 0.92, 1.0)
-## mansion trees, or cemetery dead trees plus headstones.
+## mansion trees, cemetery dead trees plus headstones, or orchard weeping trees.
 @export var prop_layout: String = "mansion"
 @export var gate_style: String = "mansion"
+## Empty keeps the shared Level 1/Level 2 wave folder. A path loads that night's tables.
+@export var wave_dir: String = ""
 @export var window_frames: Array[Rect2] = []
 @export var survivor_frames: Array[Rect2] = []
 @export var survivor_glass: Array[Rect2] = []

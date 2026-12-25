@@ -31,6 +31,20 @@ static func load_default() -> ContentDB:
 	db.stages = StageCatalog.all()
 	return db
 
+## Level 1 and Level 2 share `waves`. A stage with its own folder keeps those
+## tables off the default night so existing tests stay on Northgate.
+func waves_for_stage(stage: StageData) -> Array:
+	if stage == null:
+		return waves
+	var folder := str(stage.wave_dir).strip_edges()
+	if folder == "":
+		return waves
+	var loaded := ContentDB._load_sorted(folder)
+	if loaded.size() != 30:
+		push_error("Stage %s wave folder %s has %d waves" % [stage.id, folder, loaded.size()])
+		return waves
+	return loaded
+
 static func _load_by_id(dir_path: String) -> Dictionary:
 	var out := {}
 	for res in _load_sorted(dir_path):

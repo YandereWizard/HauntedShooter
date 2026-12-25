@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="StageData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/stage_data.gd" id="1_stage"]
+
+[resource]
+script = ExtResource("1_stage")
+id = "orchard"
+display_name = "The Weeping Orchard"
+subtitle = "Hold the mill loft."
+flavor = "A cider mill under weeping fruit trees. Harvest lanterns, a turning wheel, and the dead coming up the leaf track."
+card_kicker = "Level 3"
+health_label = "Mill"
+structure_texture = "res://assets/art/orchard/mill.png"
+overlay_dir = "res://assets/art/orchard/"
+window_glow = "window_glow_sheet.png"
+lantern_sheet = "porch_lantern_sheet.png"
+attic_pulse = "attic_pulse_sheet.png"
+fanlight_glow = "door_fanlight_glow.png"
+damage_w5_prefix = "damage_w5_stage"
+damage_w6_prefix = "damage_w6_stage"
+damage_door_prefix = "damage_door_stage"
+use_mansion_roof = false
+roof_deck = "res://assets/art/orchard/mill_loft.png"
+roof_spill = ""
+roof_dormer = ""
+roof_rail = "res://assets/art/orchard/mill_rail.png"
+sky_top = Color(0.07, 0.03, 0.08, 1)
+sky_mid = Color(0.18, 0.07, 0.16, 1)
+sky_low = Color(0.32, 0.14, 0.18, 1)
+hill_crest = Color(0.42, 0.40, 0.26, 1)
+hill_mid = Color(0.26, 0.28, 0.16, 1)
+hill_low = Color(0.10, 0.11, 0.07, 1)
+hill_moon = Color(0.58, 0.50, 0.32, 1)
+crest_wash = Color(0.82, 0.70, 0.46, 1)
+path_style = "orchard"
+path_outer = Color(0.28, 0.20, 0.12, 0.20)
+path_mid = Color(0.34, 0.24, 0.14, 0.28)
+path_inner = Color(0.22, 0.16, 0.10, 0.34)
+grass_tip = Color(0.62, 0.58, 0.34, 1)
+wear_color = Color(0.12, 0.10, 0.06, 1)
+falloff_color = Color(0.06, 0.04, 0.04, 1)
+moon_modulate = Color(1.0, 0.90, 0.72, 1)
+moon_glow = Color(1.0, 0.82, 0.52, 1)
+ambient_tint = Color(1.0, 0.94, 0.88, 1)
+wisp_tint = Color(0.78, 0.62, 0.48, 1)
+star_tint = Color(1.0, 0.92, 0.78, 1)
+prop_layout = "orchard"
+gate_style = "orchard"
+wave_dir = "res://assets/data/waves_orchard"
+wave_health_mult = 1.0
+wave_speed_mult = 1.0
+house_max_hp_mult = 1.0

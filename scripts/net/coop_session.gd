@@ -627,7 +627,7 @@ func _client_snapshot(msg: Dictionary) -> void:
 func _build_sim(seed_value: int) -> void:
 	sim = GameSimulation.new()
 	var count := maxi(slots.size(), 1)
-	sim.setup(content.config, content.enemies, content.weapons, content.waves, seed_value, count, content.upgrades, content.progression, content.weapon_upgrades, content.defenses, content.abilities, content.ability_upgrades)
+	sim.setup(content.config, content.enemies, content.weapons, content.waves_for_stage(StageCatalog.by_id(stage_id)), seed_value, count, content.upgrades, content.progression, content.weapon_upgrades, content.defenses, content.abilities, content.ability_upgrades)
 	for i in mini(slots.size(), sim.players.size()):
 		var slot: Dictionary = slots[i]
 		var player := sim.players[i]

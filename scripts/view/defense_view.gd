@@ -242,7 +242,17 @@ func _splinters(rect: Rect2) -> void:
 
 func _iron_palette(stage_level: int) -> Dictionary:
 	var cemetery := stage != null and stage.gate_style == "cemetery"
+	var orchard := stage != null and stage.gate_style == "orchard"
 	if stage_level == 1:
+		if orchard:
+			return {
+				"ink": Color("140E0C"),
+				"iron": Color("4A3428"),
+				"mid": Color("6A4A34"),
+				"shine": Color("C4A06A"),
+				"stone": Color("6A5844"),
+				"stone_hi": Color("8A7458"),
+			}
 		if cemetery:
 			return {
 				"ink": Color("10141A"),
@@ -259,6 +269,15 @@ func _iron_palette(stage_level: int) -> Dictionary:
 			"shine": Color("8A8478"),
 			"stone": Color("4E4A44"),
 			"stone_hi": Color("6E6860"),
+		}
+	if orchard:
+		return {
+			"ink": Color("140E0C"),
+			"iron": Color("3A2A22"),
+			"mid": Color("5A4030"),
+			"shine": Color("D4B078"),
+			"stone": Color("6E5A44"),
+			"stone_hi": Color("A08864"),
 		}
 	if cemetery:
 		return {
