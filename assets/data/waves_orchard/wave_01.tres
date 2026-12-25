@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WaveData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/wave_data.gd" id="1_wave"]
+
+[resource]
+script = ExtResource("1_wave")
+enemy_ids = PackedStringArray("regular_zombie", "crawler")
+enemy_counts = PackedInt32Array(4, 1)
+spawn_interval = 1.92
+health_scale = 1.00
+speed_scale = 1.00
+lead_with = "crawler"
+xp_mult = 1.1800
+coin_mult = 1.2000

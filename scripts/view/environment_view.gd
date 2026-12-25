@@ -96,6 +96,7 @@ func build(match_config: MatchConfig, stage_data: StageData = null) -> void:
 	_add_moon()
 	_add_trees()
 	_add_cemetery_props()
+	_add_orchard_props()
 	_add_mansion()
 	_add_roof_deck()
 	_add_roof_rail()
@@ -268,6 +269,8 @@ func _draw_dirt_path(bottom: float) -> void:
 	_path_band(top_y + 6.0, bottom, 28.0, 150.0, inner)
 	if stage != null and stage.path_style == "cobble":
 		_draw_cobbles(top_y, bottom)
+	elif stage != null and stage.path_style == "orchard":
+		_draw_orchard_litter(top_y, bottom)
 
 func _draw_cobbles(top_y: float, bottom: float) -> void:
 	# Packed stones down the chapel walk. Seeded so a redraw does not crawl.
@@ -763,6 +766,14 @@ func _add_trees() -> void:
 		_place_tree(dead, 1510.0, 286.0, false, 0, 640, 690, 28)
 		_place_tree(dead, 1748.0, 392.0, true, 0, 640, 690, 36)
 		return
+	if stage != null and stage.prop_layout == "orchard":
+		var weeping := load("res://assets/art/orchard/tree_weeping.png") as Texture2D
+		var fruit := load("res://assets/art/orchard/tree_fruit.png") as Texture2D
+		_place_tree(weeping, 156.0, 392.0, false, 0, 640, 760, 36)
+		_place_tree(fruit, 404.0, 286.0, true, 0, 700, 760, 22)
+		_place_tree(fruit, 1496.0, 292.0, false, 0, 700, 760, 22)
+		_place_tree(weeping, 1762.0, 404.0, true, 0, 640, 760, 36)
+		return
 	_place_tree(dead, 178.0, 360.0, false, 0, 640, 690, 36)
 	_place_tree(pine, 427.0, 314.0, false, 0, 716, 750, 18)
 	_place_tree(pine, 1468.0, 358.0, false, 0, 716, 750, 18)
@@ -785,6 +796,51 @@ func _add_cemetery_props() -> void:
 	for spot in spots:
 		var kind := int(spot[1])
 		var tex := load("res://assets/art/chapel/headstone_%d.png" % kind) as Texture2D
+		if tex == null:
+			continue
+		var sprite := Sprite2D.new()
+		sprite.texture = tex
+		sprite.centered = true
+		var height := float(spot[2])
+		var fitted := height / float(tex.get_height())
+		sprite.scale = Vector2(-fitted if bool(spot[3]) else fitted, fitted)
+		var x := float(spot[0])
+		sprite.position = Vector2(x, ridge_y(x) + 78.0 + height * 0.15)
+		sprite.z_index = 1
+		add_child(sprite)
+
+func _draw_orchard_litter(top_y: float, bottom: float) -> void:
+	# Fallen leaves and cider fruit down the mill track. Seeded so a redraw stays put.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 47
+	var cx := config.mansion_center_x
+	for _i in 42:
+		var t := rng.randf()
+		var y := lerpf(top_y + 12.0, bottom - 18.0, t)
+		var half := lerpf(24.0, 150.0, t)
+		var x := cx + rng.randf_range(-half, half)
+		if rng.randf() < 0.28:
+			DrawUtil.ellipse(self, Vector2(x, y), rng.randf_range(3.0, 5.5), rng.randf_range(2.4, 4.0), Color(0.78, 0.28, 0.22, 0.55), 8)
+		else:
+			var lean := rng.randf_range(-8.0, 8.0)
+			draw_line(Vector2(x, y), Vector2(x + lean, y - rng.randf_range(4.0, 8.0)), Color(0.42, 0.50, 0.22, 0.42), 2.0, true)
+
+func _add_orchard_props() -> void:
+	if stage == null or stage.prop_layout != "orchard":
+		return
+	var spots := [
+		[236.0, 0, 70.0, false],
+		[322.0, 1, 58.0, true],
+		[468.0, 2, 76.0, false],
+		[1418.0, 2, 74.0, true],
+		[1562.0, 1, 60.0, false],
+		[1694.0, 0, 72.0, true],
+		[530.0, 1, 52.0, false],
+		[1368.0, 0, 56.0, true],
+	]
+	for spot in spots:
+		var kind := int(spot[1])
+		var tex := load("res://assets/art/orchard/prop_%d.png" % kind) as Texture2D
 		if tex == null:
 			continue
 		var sprite := Sprite2D.new()

@@ -315,6 +315,71 @@ func _check_moon_on_cemetery(db: ContentDB, sim: GameSimulation) -> String:
 	env.queue_redraw()
 	RenderingServer.force_draw(false, 0.0)
 	env.queue_free()
+	return _check_moon_on_orchard(db, sim)
+
+
+func _check_moon_on_orchard(db: ContentDB, sim: GameSimulation) -> String:
+	var orchard := StageCatalog.by_id("orchard")
+	if orchard == null:
+		return "orchard stage missing for the moon glide"
+	var script: GDScript = load("res://scripts/view/environment_view.gd")
+	var env = script.new()
+	root.add_child(env)
+	env.build(db.config, orchard)
+	if env.stage == null or str(env.stage.id) != "orchard":
+		env.queue_free()
+		return "orchard moon check did not load Level 3"
+	var idle: Vector2 = env.sky_moon_at()
+	if absf(idle.x - db.config.moon_x) > 1.0:
+		env.queue_free()
+		return "orchard idle moon left its painted spot (%s)" % idle
+	var half: Vector2 = env.moon_half_size()
+	_pose_wave(sim, {"wave": 1, "killed": 0, "size": 12, "phase": GameSimulation.Phase.PREP})
+	env.sync_moon(sim)
+	env.snap_moon()
+	var start_at: Vector2 = env.sky_moon_at()
+	var start_bound := _moon_bound_error(env, start_at, half, "orchard wave 1")
+	if start_bound != "":
+		env.queue_free()
+		return start_bound
+	if start_at.x > db.config.mansion_center_x - 280.0:
+		env.queue_free()
+		return "orchard wave 1 moon is not cleanly on the left sky (%s)" % start_at
+	_pose_wave(sim, {"wave": 5, "killed": 17, "size": 18, "phase": GameSimulation.Phase.COMBAT})
+	env.sync_moon(sim)
+	env.snap_moon()
+	var late_at: Vector2 = env.sky_moon_at()
+	var late_bound := _moon_bound_error(env, late_at, half, "orchard wave 5")
+	if late_bound != "":
+		env.queue_free()
+		return late_bound
+	if late_at.x < start_at.x + 700.0:
+		env.queue_free()
+		return "orchard wave 5 moon did not travel toward the edge (%s -> %s)" % [start_at, late_at]
+	_pose_wave(sim, {"wave": 5, "killed": 18, "size": 18, "phase": GameSimulation.Phase.SHOP})
+	env.sync_moon(sim)
+	env.snap_moon()
+	var shop_at: Vector2 = env.sky_moon_at()
+	if shop_at.x < 1920.0 - half.x - 80.0:
+		env.queue_free()
+		return "orchard shop moon %s is not near the right edge" % shop_at
+	_pose_wave(sim, {"wave": 6, "killed": 0, "size": 12, "phase": GameSimulation.Phase.PREP})
+	env.sync_moon(sim)
+	for _frame in 320:
+		env.sync_moon(sim)
+		env._process(1.0 / 60.0)
+		var now: Vector2 = env.sky_moon_at()
+		var bound_reset := _moon_bound_error(env, now, half, "orchard cycle reset")
+		if bound_reset != "":
+			env.queue_free()
+			return bound_reset
+	var reset_at: Vector2 = env.sky_moon_at()
+	if reset_at.x > start_at.x + 40.0:
+		env.queue_free()
+		return "orchard moon did not reset for wave 6 (%s, start %s)" % [reset_at, start_at]
+	env.queue_redraw()
+	RenderingServer.force_draw(false, 0.0)
+	env.queue_free()
 	return ""
 
 

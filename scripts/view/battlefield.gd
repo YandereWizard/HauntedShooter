@@ -63,7 +63,7 @@ func _ready() -> void:
 		var env_seed := OS.get_environment("HAUNTED_SEED")
 		if env_seed.is_valid_int():
 			seed_value = env_seed.to_int()
-		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves, seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
+		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves_for_stage(Net.current_stage()), seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
 	_shots.sim = sim
 	if _tesla != null:
 		_tesla.sim = sim
@@ -195,6 +195,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_cemetery_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "orchard" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_orchard_capture()
 	elif Net.capture_coop and _online:
 		_capturing = true
 		_frame_window()
@@ -874,6 +878,25 @@ func _run_cemetery_capture() -> void:
 	)
 	await _shot_artifact("level2_gameplay")
 	print("CEMETERY_CAPTURE_DONE enemies=", sim.enemies.size(), " stage=", Net.current_stage().id)
+	get_tree().quit(0)
+
+
+func _run_orchard_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_sync_views()
+	_hud.refresh(sim)
+	_fast_forward(func() -> bool:
+		if sim.phase != GameSimulation.Phase.COMBAT or sim.enemies.size() < 4:
+			return false
+		var climbed := 0
+		for foe in sim.enemies:
+			if foe.y < 860.0:
+				climbed += 1
+		return climbed >= 3
+	)
+	await _shot_artifact("level3_gameplay")
+	print("ORCHARD_CAPTURE_DONE enemies=", sim.enemies.size(), " stage=", Net.current_stage().id, " waves=", sim.waves.size())
 	get_tree().quit(0)
 
 

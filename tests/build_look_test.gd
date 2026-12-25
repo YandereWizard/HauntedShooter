@@ -257,9 +257,9 @@ func _check_portraits(db: ContentDB) -> String:
 
 
 func _check_stage_badges(db: ContentDB) -> String:
-	if db.stages.size() < 2:
-		return "expected Stage 1 and Stage 2, found %d" % db.stages.size()
-	for stage_id in ["northgate", "cemetery"]:
+	if db.stages.size() < 3:
+		return "expected Stage 1, Stage 2, and Stage 3, found %d" % db.stages.size()
+	for stage_id in ["northgate", "cemetery", "orchard"]:
 		var stage := StageCatalog.by_id(stage_id)
 		if stage == null:
 			return "%s did not load for the badge strip" % stage_id
@@ -282,6 +282,24 @@ func _check_stage_badges(db: ContentDB) -> String:
 			return "%s quiet window missed the Grave Colossus" % stage_id
 		if quiet.has("rindwalker"):
 			return "%s wave 20 badges listed a Rindwalker the wave left out" % stage_id
+	var orchard := StageCatalog.by_id("orchard")
+	if orchard == null:
+		return "orchard stage missing for the badge strip"
+	var orchard_sim := GameSimulation.new()
+	orchard_sim.setup(db.config, db.enemies, db.weapons, db.waves_for_stage(orchard), 9, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	orchard_sim.phase = GameSimulation.Phase.PREP
+	orchard_sim.wave_index = 4
+	var orchard_five := _ids(WaveTelegraph.badges(orchard_sim))
+	if not orchard_five.has("rindwalker"):
+		return "orchard wave 5 badges missed the Rindwalker (%s)" % ",".join(orchard_five)
+	orchard_sim.wave_index = 7
+	var orchard_eight := _ids(WaveTelegraph.badges(orchard_sim))
+	if not orchard_eight.has("banshee"):
+		return "orchard wave 8 badges missed the Banshee (%s)" % ",".join(orchard_eight)
+	orchard_sim.wave_index = 11
+	var orchard_twelve := _ids(WaveTelegraph.badges(orchard_sim))
+	if not orchard_twelve.has("coffin_bearer"):
+		return "orchard wave 12 badges missed the Coffin Bearer (%s)" % ",".join(orchard_twelve)
 	return ""
 
 
