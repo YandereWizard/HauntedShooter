@@ -94,6 +94,7 @@ var _copy_button: Button
 var _help_box: Control
 var _help_toggle: Button
 var _help_open := false
+var _blood_moon = null
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
@@ -121,13 +122,16 @@ func _ready() -> void:
 	elif OS.get_environment("HAUNTED_CAPTURE") == "stages":
 		_capture = true
 		_tour_stages()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "bloodmoon":
+		_capture = true
+		_tour_blood_moon()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "cemetery":
 		Net.set_stage("cemetery")
 		call_deferred("_play_solo")
 	elif OS.get_environment("HAUNTED_CAPTURE") == "orchard":
 		Net.set_stage("orchard")
 		call_deferred("_play_solo")
-	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla" or OS.get_environment("HAUNTED_CAPTURE") == "offers" or OS.get_environment("HAUNTED_CAPTURE") == "boards" or OS.get_environment("HAUNTED_CAPTURE") == "smg" or OS.get_environment("HAUNTED_CAPTURE") == "finale" or OS.get_environment("HAUNTED_CAPTURE") == "testing" or OS.get_environment("HAUNTED_CAPTURE") == "batch1" or OS.get_environment("HAUNTED_CAPTURE") == "batch2" or OS.get_environment("HAUNTED_CAPTURE") == "warden" or OS.get_environment("HAUNTED_CAPTURE") == "holds" or OS.get_environment("HAUNTED_CAPTURE") == "survivor" or OS.get_environment("HAUNTED_CAPTURE") == "survivor_motion" or OS.get_environment("HAUNTED_CAPTURE") == "goth" or OS.get_environment("HAUNTED_CAPTURE") == "combined" or OS.get_environment("HAUNTED_CAPTURE") == "sky":
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "postrun" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla" or OS.get_environment("HAUNTED_CAPTURE") == "offers" or OS.get_environment("HAUNTED_CAPTURE") == "boards" or OS.get_environment("HAUNTED_CAPTURE") == "smg" or OS.get_environment("HAUNTED_CAPTURE") == "finale" or OS.get_environment("HAUNTED_CAPTURE") == "testing" or OS.get_environment("HAUNTED_CAPTURE") == "batch1" or OS.get_environment("HAUNTED_CAPTURE") == "batch2" or OS.get_environment("HAUNTED_CAPTURE") == "warden" or OS.get_environment("HAUNTED_CAPTURE") == "holds" or OS.get_environment("HAUNTED_CAPTURE") == "survivor" or OS.get_environment("HAUNTED_CAPTURE") == "survivor_motion" or OS.get_environment("HAUNTED_CAPTURE") == "goth" or OS.get_environment("HAUNTED_CAPTURE") == "combined" or OS.get_environment("HAUNTED_CAPTURE") == "sky":
 		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
@@ -390,6 +394,7 @@ func _open_host() -> void:
 			return
 		Net.session = session
 		Net.session.set_stage(Net.stage_id)
+		Net.session.set_mutators(Net.mutators)
 	_show_host()
 
 func _show_host() -> void:
@@ -441,6 +446,7 @@ func _show_host() -> void:
 	_host_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_host_status.custom_minimum_size = Vector2(320, 0)
 	left.add_child(_host_stage_row())
+	left.add_child(_blood_moon_panel(true))
 	left.add_child(_host_status)
 	var right := VBoxContainer.new()
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -527,6 +533,7 @@ func _show_client_lobby() -> void:
 	_fill([
 		heading,
 		_client_stage_label(),
+		_blood_moon_panel(false),
 		survivors,
 		_roster_box,
 		_host_status,
@@ -923,16 +930,23 @@ func _build_stage_box(interactive: bool) -> void:
 	var card_w := 700.0 if stage_count <= 2 else 520.0
 	var gap := 28.0 if stage_count <= 2 else 22.0
 	var row_w := card_w * float(stage_count) + gap * float(maxi(stage_count - 1, 0))
+	var card_h := 400.0 if stage_count > 2 else 340.0
 	row.add_theme_constant_override("separation", int(gap))
-	row.position = Vector2((1920.0 - row_w) * 0.5, 500.0 if stage_count > 2 else 540.0)
-	row.size = Vector2(row_w, 420.0 if stage_count > 2 else 380.0)
+	row.position = Vector2((1920.0 - row_w) * 0.5, 132.0)
+	row.size = Vector2(row_w, card_h)
 	_stage_box.add_child(row)
 	var current := Net.current_stage()
 	for stage in StageCatalog.all():
 		row.add_child(_stage_card(stage, current != null and str(stage.id) == str(current.id), interactive, card_w))
+	var moon := _blood_moon_panel(interactive)
+	var moon_w := minf(maxi(row_w, 1480.0), 1680.0)
+	moon.position = Vector2((1920.0 - moon_w) * 0.5, 132.0 + card_h + 16.0)
+	moon.custom_minimum_size = Vector2(moon_w, 248)
+	moon.size = Vector2(moon_w, 256)
+	_stage_box.add_child(moon)
 	if interactive:
 		var back := UiKit.ghost_button("Back", _show_title, 180, 48)
-		back.position = Vector2(870, 948)
+		back.position = Vector2(870, 980)
 		_stage_box.add_child(back)
 		back.grab_focus()
 		_wire_stage_focus()
@@ -1022,6 +1036,18 @@ func _host_stage_row() -> Control:
 		row.add_child(pick)
 	box.add_child(row)
 	return box
+
+
+func _blood_moon_panel(interactive: bool) -> Control:
+	var panel = preload("res://scripts/view/blood_moon_panel.gd").new()
+	panel.name = "BloodMoonPanel"
+	panel.build(interactive, Net.current_mutators())
+	if interactive:
+		panel.selection_changed.connect(func(ids: Array) -> void:
+			Net.set_mutators(ids)
+		)
+	_blood_moon = panel
+	return panel
 
 
 func _client_stage_label() -> Label:
@@ -1149,6 +1175,9 @@ func _place_panel() -> void:
 	if _war_room():
 		var width := clampf(maxf(min_size.x, 1000.0), 1000.0, 1120.0)
 		var height := clampf(maxf(min_size.y, 560.0), 560.0, 820.0)
+		if _screen == "host" or _screen == "client":
+			width = clampf(maxf(min_size.x, 1180.0), 1180.0, 1480.0)
+			height = clampf(maxf(min_size.y, 720.0), 720.0, 980.0)
 		_panel.position = Vector2((1920.0 - width) * 0.5, (1080.0 - height) * 0.5)
 		_panel.size = Vector2(width, height)
 		return
@@ -1196,6 +1225,23 @@ func _buttons_eat_input(node: Node) -> bool:
 		if _buttons_eat_input(child):
 			return true
 	return false
+
+func _tour_blood_moon() -> void:
+	_frame_window()
+	await _frames(10)
+	Net.set_mutators(["crimson_tide", "endless_fog"])
+	_show_stages()
+	await _frames(6)
+	await _shot_artifact("blood_moon_stage_select")
+	_show_title()
+	Net.player_name = "Host"
+	_open_host()
+	await _frames(6)
+	_place_panel()
+	await _shot_artifact("blood_moon_lobby")
+	print("BLOOD_MOON_CAPTURE_DONE")
+	get_tree().quit(0)
+
 
 func _tour_stages() -> void:
 	_frame_window()

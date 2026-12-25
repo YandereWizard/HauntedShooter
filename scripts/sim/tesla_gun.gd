@@ -305,6 +305,9 @@ static func _fire_arc(sim: GameSimulation, player: PlayerState, weapon: WeaponDa
 	var ghost := AbilityRules.spectral_on(player)
 	var rate := sim.aimed_shots_per_second(player, weapon, target)
 	player.cooldown = 0.05 if dumping else 1.0 / maxf(rate, 0.01)
+	player.stat_shots += 1
+	if first != null:
+		sim.note_connected_shot(player.id, bool(rolled["crit"]))
 	if not ghost:
 		var cost := DUMP_COST if dumping else 1
 		player.ammo -= cost

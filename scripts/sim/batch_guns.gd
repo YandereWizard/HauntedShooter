@@ -524,6 +524,8 @@ static func _fire_blunder(sim: GameSimulation, player: PlayerState, target: Enem
 	player.stat_shots += 1
 	if hit_any:
 		player.stat_hits += 1
+		if bool(crit["crit"]):
+			player.stat_crits += 1
 	_muzzle(sim, player, weapon, muzzle, aim * 100.0, bool(crit["crit"]))
 	sim.events.append({
 		"kind": "batch_fx",

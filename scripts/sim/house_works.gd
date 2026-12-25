@@ -132,11 +132,17 @@ static func defense_hp_for(sim: GameSimulation, id: String) -> float:
 	var have := tier(sim, id)
 	if have <= 0:
 		var data: DefenseData = sim.defense_defs.get(id)
-		return data.max_hp if data != null else 0.0
+		var base_hp := data.max_hp if data != null else 0.0
+		if id == "gate":
+			base_hp *= BloodMoon.gate_hp_scale(sim.mutators)
+		return base_hp
 	var row: Dictionary = PROJECTS.get(id, {})
-	var hp: Array = row.get("hp", [])
-	var base := float(hp[mini(have, hp.size()) - 1]) if not hp.is_empty() else 0.0
-	return base * RunRules.shared_scale(sim.players.size())
+	var tiers: Array = row.get("hp", [])
+	var base := float(tiers[mini(have, tiers.size()) - 1]) if not tiers.is_empty() else 0.0
+	var scaled := base * RunRules.shared_scale(sim.players.size())
+	if id == "gate":
+		scaled *= BloodMoon.gate_hp_scale(sim.mutators)
+	return scaled
 
 
 static func _complete(sim: GameSimulation, id: String, buyer_id: int = 1) -> void:

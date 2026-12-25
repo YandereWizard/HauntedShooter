@@ -15,6 +15,8 @@ var _attic_pulse: Sprite2D
 ## Seconds the warm porch lights stay dimmed after a banshee shriek.
 var porch_dim_left: float = 0.0
 var _porch_dim_clock: float = 0.0
+## Endless Fog mutator. Off leaves the classic porch light and hill haze.
+var blood_fog := false
 var _damage_w5: Sprite2D
 var _damage_w6: Sprite2D
 var _damage_door: Sprite2D
@@ -119,6 +121,14 @@ func ridge_y(x: float) -> float:
 func hurt() -> void:
 	flash = 0.22
 
+func set_blood_fog(on: bool) -> void:
+	if blood_fog == on:
+		return
+	blood_fog = on
+	_apply_porch_dim()
+	queue_redraw()
+
+
 func dim_porch(seconds: float = 1.35) -> void:
 	var starting := porch_dim_left <= 0.0
 	porch_dim_left = maxf(porch_dim_left, seconds)
@@ -194,6 +204,8 @@ func _draw() -> void:
 	_draw_meteors()
 	_draw_bats()
 	_draw_hill(width, height)
+	if blood_fog:
+		_draw_blood_fog(width, height)
 
 func _draw_hill(width: float, height: float) -> void:
 	# Moonlit graveyard slope: desaturated slate-moss, darker toward the camera.
@@ -1089,9 +1101,20 @@ func _advance_porch_dim(step: float) -> void:
 	_porch_dim_clock += step
 	_apply_porch_dim()
 
+func _draw_blood_fog(width: float, height: float) -> void:
+	var mist := Color(0.42, 0.18, 0.22, 0.16)
+	draw_rect(Rect2(0.0, height * 0.42, width, height * 0.58), mist)
+	draw_circle(Vector2(width * 0.22, height * 0.78), 280.0, Color(0.55, 0.22, 0.24, 0.12))
+	draw_circle(Vector2(width * 0.72, height * 0.82), 320.0, Color(0.38, 0.16, 0.22, 0.14))
+	draw_circle(Vector2(width * 0.50, height * 0.90), 360.0, Color(0.28, 0.12, 0.18, 0.16))
+
+
 func _apply_porch_dim() -> void:
 	var lantern := Color.WHITE
 	var windows := Color.WHITE
+	if blood_fog:
+		lantern = Color(0.62, 0.48, 0.38, 0.72)
+		windows = Color(0.70, 0.58, 0.46, 0.82)
 	if porch_dim_left > 0.0:
 		# Fast flicker so the dip reads as the shriek, not a house-damage flash.
 		var flicker := 0.28 + 0.22 * absf(sin(_porch_dim_clock * 28.0))

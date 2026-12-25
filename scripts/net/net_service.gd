@@ -34,6 +34,8 @@ var capture_coop := false
 var hold_net := false
 ## Selected stage. Defaults to Northgate so existing tests and Play Solo stay on Level 1.
 var stage_id := "northgate"
+## Blood Moon mutators chosen before the run. Empty keeps the classic night.
+var mutators: Array[String] = []
 
 func _ready() -> void:
 	_ensure_buses()
@@ -114,6 +116,18 @@ func set_stage(next_id: String) -> void:
 	stage_id = StageCatalog.resolve_id(next_id)
 	if session != null and session.is_host and session.phase == CoopSession.PHASE_LOBBY:
 		session.set_stage(stage_id)
+
+
+func current_mutators() -> Array[String]:
+	if session != null:
+		return BloodMoon.sanitize(session.mutators)
+	return BloodMoon.sanitize(mutators)
+
+
+func set_mutators(ids) -> void:
+	mutators = BloodMoon.sanitize(ids)
+	if session != null and session.is_host and session.phase == CoopSession.PHASE_LOBBY:
+		session.set_mutators(mutators)
 
 
 func set_testing(on: bool) -> void:
