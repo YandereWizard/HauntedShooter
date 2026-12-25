@@ -1,9 +1,12 @@
 extends Node
 
 const BASE_DB := -8.0
+const MIX_RATE := 22050
 
 var _streams: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
+var _fuse: AudioStreamPlayer
+
 
 func setup() -> void:
 	for name in ["shot", "shot_rifle", "shot_smg", "shot_shotgun", "shot_revolver", "shot_blunder", "shot_crossbow", "zap", "thunder", "censer", "pumpkin", "organ", "organ_chord", "coin", "reload_click", "reload_clack", "chime", "hit", "death", "house", "wave", "win", "lose", "ability_flask", "ability_salt", "ability_spectral", "ability_lantern", "ability_prayer"]:
@@ -17,12 +20,27 @@ func setup() -> void:
 			_streams["ability_prayer"] = _streams["chime"]
 		elif _streams.has("ability_lantern"):
 			_streams["ability_prayer"] = _streams["ability_lantern"]
+	_streams["rind_crack"] = _crack_stream()
+	_streams["rind_burst"] = _burst_stream(false)
+	_streams["rind_combo"] = _burst_stream(true)
+	_streams["rind_chain"] = _chain_stream()
+	_streams["rind_fuse"] = _fuse_stream()
 	for _i in 8:
 		var voice := AudioStreamPlayer.new()
 		voice.bus = "SFX"
 		voice.volume_db = BASE_DB
 		add_child(voice)
 		_voices.append(voice)
+	_fuse = AudioStreamPlayer.new()
+	_fuse.bus = "SFX"
+	_fuse.volume_db = BASE_DB - 2.0
+	_fuse.stream = _streams["rind_fuse"]
+	add_child(_fuse)
+
+
+func has_stream(name: String) -> bool:
+	return _streams.has(name) and _streams[name] != null
+
 
 func play(name: String, pitch: float = 1.0, volume_db: float = BASE_DB) -> void:
 	if not _streams.has(name):
@@ -43,3 +61,124 @@ func play(name: String, pitch: float = 1.0, volume_db: float = BASE_DB) -> void:
 ## `pitch` is the center. A defense hit stays higher than a house hit.
 func play_varied(name: String, pitch: float = 1.0) -> void:
 	play(name, pitch * randf_range(0.92, 1.08), BASE_DB + randf_range(-1.6, 1.2))
+
+
+func start_fuse(pitch: float = 0.82) -> void:
+	if _fuse == null:
+		return
+	_fuse.pitch_scale = pitch
+	if not _fuse.playing:
+		_fuse.play()
+
+
+func set_fuse_pitch(pitch: float) -> void:
+	if _fuse == null:
+		return
+	_fuse.pitch_scale = clampf(pitch, 0.7, 1.9)
+	if not _fuse.playing:
+		_fuse.play()
+
+
+func stop_fuse() -> void:
+	if _fuse != null and _fuse.playing:
+		_fuse.stop()
+
+
+func fuse_playing() -> bool:
+	return _fuse != null and _fuse.playing
+
+
+func _crack_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.16)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 28.0)
+		var click := sin(TAU * 1860.0 * t) * exp(-t * 70.0)
+		var wood := sin(TAU * 240.0 * t) * exp(-t * 18.0)
+		var grit := (rng.randf() * 2.0 - 1.0) * exp(-t * 34.0)
+		samples[i] = clampf(click * 0.72 + wood * 0.38 + grit * 0.55, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _burst_stream(combo: bool) -> AudioStreamWAV:
+	var n := int(MIX_RATE * (0.42 if combo else 0.34))
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41 if combo else 29
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * (7.5 if combo else 9.0))
+		var boom := sin(TAU * (78.0 if combo else 64.0) * t) * exp(-t * 8.0)
+		var body := sin(TAU * (210.0 if combo else 150.0) * t) * exp(-t * 12.0)
+		var spark := sin(TAU * (1480.0 if combo else 920.0) * t) * exp(-t * 22.0)
+		var grit := (rng.randf() * 2.0 - 1.0) * exp(-t * 14.0)
+		var mix := boom * 0.7 + body * 0.35 + spark * (0.42 if combo else 0.22) + grit * 0.4
+		if combo:
+			mix += sin(TAU * 1760.0 * t) * exp(-t * 16.0) * 0.28
+		samples[i] = clampf(mix, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _chain_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.28)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 53
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 11.0)
+		var rise := 420.0 + t * 1800.0
+		var tone := sin(TAU * rise * t) * exp(-t * 9.0)
+		var grit := (rng.randf() * 2.0 - 1.0) * exp(-t * 18.0)
+		samples[i] = clampf(tone * 0.62 + grit * 0.38, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _fuse_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.55)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 71
+	var hiss := 0.0
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var noise := rng.randf() * 2.0 - 1.0
+		hiss = hiss * 0.72 + noise * 0.28
+		var crackle := 0.0
+		if rng.randf() > 0.965:
+			crackle = (rng.randf() * 2.0 - 1.0) * 0.85
+		var tone := sin(TAU * 190.0 * t) * 0.08
+		samples[i] = clampf(hiss * 0.42 + crackle + tone, -1.0, 1.0)
+	# Soften the loop join so the hiss does not click.
+	var fade := int(MIX_RATE * 0.02)
+	for i in fade:
+		var w := float(i) / float(fade)
+		samples[i] *= w
+		samples[n - 1 - i] *= w
+	return _wav(samples, true)
+
+
+func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = MIX_RATE
+	wav.stereo = false
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		var s := int(clampf(samples[i], -1.0, 1.0) * 32767.0)
+		data[i * 2] = s & 0xFF
+		data[i * 2 + 1] = (s >> 8) & 0xFF
+	wav.data = data
+	if loop:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = samples.size()
+	return wav

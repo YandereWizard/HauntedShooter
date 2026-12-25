@@ -1544,7 +1544,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	})
 	StatusRules.try_combos(self, enemy, player_by_id(owner_id), style in ["splash", "burst", "spirit", "pillar"], bool(style == "high_noon" or style == "beam"))
 	if killed:
-		_note_kill(enemy, owner_id, weapon_id)
+		_note_kill(enemy, owner_id, weapon_id, style)
 	Masterworks.grow_great_pumpkin(self, enemy, owner_id)
 
 
@@ -1554,7 +1554,7 @@ func _note_shot_hit(shot: ProjectileState) -> void:
 		shooter.stat_hits += 1
 
 
-func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "") -> void:
+func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "", style: String = "") -> void:
 	enemy.hp = 0.0
 	kills += 1
 	wave_killed += 1
@@ -1589,7 +1589,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "") -> voi
 			"y": enemy.y,
 			"slot_x": enemy.slot_x,
 		})
-	Rindwalker.on_death(self, enemy, owner_id, weapon_id)
+	Rindwalker.on_death(self, enemy, owner_id, weapon_id, style)
 
 
 func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:

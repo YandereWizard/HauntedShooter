@@ -14,13 +14,18 @@ const SHELTER_RADIUS := 150.0
 const SHELTER_TAKEN := 0.85
 const LIT_TIME := 6.0
 const RELIGHT_TIME := 3.0
+const LIT_URGENT := 1.5
 const STAGGER := 0.6
 const BURST_DAMAGE := 60.0
 const BURST_RADIUS := 110.0
 const DUET_SCALE := 1.5
+const HITSTOP := 0.05
 const LIVE_CAP_EARLY := 2
 const LIVE_CAP_LATE := 3
 const LATE_WAVE := 21
+
+## Nested burst depth while a rind_burst kill detonates the next pumpkin.
+static var _burst_chain := 0
 
 
 static func is_rindwalker(enemy: EnemyState) -> bool:
@@ -67,17 +72,100 @@ static func arm(sim: GameSimulation, enemy: EnemyState) -> void:
 
 
 static func shelter_factor(sim: GameSimulation, enemy: EnemyState) -> float:
+	if shelter_source(sim, enemy) != null:
+		return SHELTER_TAKEN
+	return 1.0
+
+
+static func shelter_source(sim: GameSimulation, enemy: EnemyState) -> EnemyState:
 	if enemy == null or enemy.hp <= 0.0:
-		return 1.0
+		return null
 	if RunRules.is_elite(enemy.type_id):
-		return 1.0
+		return null
 	var here := Vector2(enemy.x, enemy.y)
 	for other in sim.enemies:
 		if other.id == enemy.id or other.hp <= 0.0 or not is_shut(other):
 			continue
 		if here.distance_to(Vector2(other.x, other.y)) <= SHELTER_RADIUS:
-			return SHELTER_TAKEN
-	return 1.0
+			return other
+	return null
+
+
+static func sheltered_drops(sim: GameSimulation, source: EnemyState) -> Array:
+	var drops: Array = []
+	if source == null:
+		return drops
+	var at := Vector2(source.x, source.y)
+	for other in sim.enemies:
+		if other.id == source.id or other.hp <= 0.0:
+			continue
+		if RunRules.is_elite(other.type_id):
+			continue
+		if Vector2(other.x, other.y).distance_to(at) <= SHELTER_RADIUS:
+			drops.append({
+				"id": other.id,
+				"pos": Vector2(other.x, other.y),
+			})
+	return drops
+
+
+static func lit_span(enemy: EnemyState) -> float:
+	if enemy != null and enemy.relit:
+		return RELIGHT_TIME
+	return LIT_TIME
+
+
+static func lit_heat(enemy: EnemyState) -> float:
+	if not is_cracked(enemy):
+		return 0.0
+	return 1.0 - clampf(enemy.lit_left / maxf(lit_span(enemy), 0.001), 0.0, 1.0)
+
+
+static func lit_urgent(enemy: EnemyState) -> bool:
+	return is_cracked(enemy) and enemy.lit_left <= LIT_URGENT
+
+
+static func flicker_rate(enemy: EnemyState) -> float:
+	if not is_cracked(enemy):
+		return 0.0
+	var heat := lit_heat(enemy)
+	var rate := lerpf(7.0, 14.0, heat)
+	if lit_urgent(enemy):
+		var urgent := 1.0 - clampf(enemy.lit_left / LIT_URGENT, 0.0, 1.0)
+		rate = lerpf(16.0, 28.0, urgent)
+	return rate
+
+
+static func fuse_pitch(enemy: EnemyState) -> float:
+	if not is_cracked(enemy):
+		return 1.0
+	var heat := lit_heat(enemy)
+	var pitch := lerpf(0.82, 1.18, heat)
+	if lit_urgent(enemy):
+		var urgent := 1.0 - clampf(enemy.lit_left / LIT_URGENT, 0.0, 1.0)
+		pitch = lerpf(1.22, 1.68, urgent)
+	return pitch
+
+
+static func blast_preview_radius(enemy: EnemyState) -> float:
+	if not is_cracked(enemy):
+		return 0.0
+	if enemy.lit_left > LIT_URGENT:
+		return BURST_RADIUS * 0.70
+	var urgent := 1.0 - clampf(enemy.lit_left / LIT_URGENT, 0.0, 1.0)
+	return lerpf(BURST_RADIUS * 0.82, BURST_RADIUS * 1.18, urgent)
+
+
+static func burst_callout(duet: bool, chain: int) -> String:
+	if duet and chain > 0:
+		return "COMBO x%d!" % (chain + 1)
+	if duet:
+		return "COMBO!"
+	if chain > 1:
+		return "CHAIN x%d!" % (chain + 1)
+	if chain > 0:
+		return "CHAIN!"
+	return ""
 
 
 static func absorb_rind(sim: GameSimulation, enemy: EnemyState, amount: float, owner_id: int, weapon_id: String) -> float:
@@ -94,6 +182,7 @@ static func absorb_rind(sim: GameSimulation, enemy: EnemyState, amount: float, o
 static func crack(sim: GameSimulation, enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
 	if not is_rindwalker(enemy) or enemy.hp <= 0.0:
 		return
+	var drops := sheltered_drops(sim, enemy)
 	enemy.rind_hp = 0.0
 	enemy.rind_phase = CRACKED
 	enemy.lit_left = LIT_TIME
@@ -109,6 +198,8 @@ static func crack(sim: GameSimulation, enemy: EnemyState, owner_id: int, weapon_
 		"enemy_id": enemy.id,
 		"pos": Vector2(enemy.x, enemy.y),
 		"radius": SHELTER_RADIUS,
+		"shield_drop": true,
+		"drops": drops,
 	})
 
 
@@ -149,13 +240,14 @@ static func relight(sim: GameSimulation, enemy: EnemyState) -> void:
 	})
 
 
-static func on_death(sim: GameSimulation, enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
+static func on_death(sim: GameSimulation, enemy: EnemyState, owner_id: int, weapon_id: String, style: String = "") -> void:
 	if not is_cracked(enemy) or enemy.bursted:
 		return
-	detonate(sim, enemy, owner_id, weapon_id)
+	var chain := _burst_chain if style == "rind_burst" else 0
+	detonate(sim, enemy, owner_id, weapon_id, chain)
 
 
-static func detonate(sim: GameSimulation, source: EnemyState, owner_id: int, weapon_id: String) -> void:
+static func detonate(sim: GameSimulation, source: EnemyState, owner_id: int, weapon_id: String, chain: int = 0) -> void:
 	if source == null or source.bursted:
 		return
 	source.bursted = true
@@ -171,13 +263,19 @@ static func detonate(sim: GameSimulation, source: EnemyState, owner_id: int, wea
 		"radius": BURST_RADIUS,
 		"damage": dealt,
 		"duet": duet,
+		"chain": chain,
+		"combo": duet,
+		"callout": burst_callout(duet, chain),
 	})
+	var previous := _burst_chain
+	_burst_chain = chain + 1
 	for other in sim.enemies:
 		if other.id == source.id or other.hp <= 0.0 or sim.is_untargetable(other):
 			continue
 		if Vector2(other.x, other.y).distance_to(at) > BURST_RADIUS:
 			continue
 		sim.hurt_enemy(other, dealt, owner_id, Vector2(other.x, other.y), weapon_id, "rind_burst")
+	_burst_chain = previous
 
 
 static func burst_damage(sim: GameSimulation) -> float:

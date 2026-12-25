@@ -12,7 +12,9 @@ var _flashes: Array = []
 var _bits: Array = []
 var _fades: Array = []
 var _numbers: Array = []
+var _pops: Array = []
 var _rings: Array = []
+var _shards: Array = []
 var _impacts: Array = []
 var _grounds: Array = []
 var _impact_at: Dictionary = {}
@@ -26,7 +28,9 @@ func clear() -> void:
 	_bits.clear()
 	_fades.clear()
 	_numbers.clear()
+	_pops.clear()
 	_rings.clear()
+	_shards.clear()
 	_impacts.clear()
 	_grounds.clear()
 	_impact_at.clear()
@@ -197,46 +201,143 @@ func rind_crack(at: Vector2, radius: float) -> void:
 	_rings.append({
 		"pos": at,
 		"t": 0.0,
-		"life": 0.55,
+		"life": 0.42,
 		"radius": radius,
 		"pin": false,
+		"color": Color(1.0, 0.72, 0.22, 1.0),
+		"collapse": true,
 	})
-	for i in 12:
+	_flashes.append({
+		"pos": at + Vector2(0.0, -28.0),
+		"dir": Vector2.UP,
+		"t": 0.0,
+		"life": 0.12,
+		"scale": 2.4,
+		"style": "rind_crack",
+		"owner": -1,
+	})
+	for i in 16:
 		var angle := randf() * TAU
 		_bits.append({
 			"pos": at + Vector2(0.0, -36.0),
-			"vel": Vector2(cos(angle), sin(angle) * 0.6) * randf_range(40.0, 140.0),
+			"vel": Vector2(cos(angle), sin(angle) * 0.6) * randf_range(50.0, 170.0),
 			"t": 0.0,
-			"life": randf_range(0.22, 0.4),
+			"life": randf_range(0.22, 0.42),
 			"color": Color("F0A040") if i % 2 == 0 else Color("F6D27A"),
-			"r": randf_range(2.4, 4.8),
+			"r": randf_range(2.4, 5.2),
 			"grav": 180.0,
 			"chip": true,
 		})
 
 
-func rind_burst(at: Vector2, radius: float) -> void:
+func shield_drop(at: Vector2) -> void:
 	_rings.append({
 		"pos": at,
 		"t": 0.0,
-		"life": 0.7,
-		"radius": radius,
+		"life": 0.32,
+		"radius": 46.0,
 		"pin": false,
+		"color": Color(1.0, 0.78, 0.28, 1.0),
+		"collapse": true,
 	})
-	var pulp: Array[Color] = [Color("F08A28"), Color("F6C15A"), Color("C45A18"), Color("FFE7A8")]
-	for i in 22:
+	_shards.append({
+		"pos": at + Vector2(0.0, -18.0),
+		"t": 0.0,
+		"life": 0.34,
+	})
+	_bits.append({
+		"pos": at + Vector2(0.0, -20.0),
+		"vel": Vector2.ZERO,
+		"t": 0.0,
+		"life": 0.12,
+		"color": Color(1.0, 0.86, 0.38, 0.9),
+		"r": 16.0,
+		"chip": false,
+	})
+	for i in 8:
 		var angle := randf() * TAU
-		var speed := randf_range(70.0, 240.0)
+		_bits.append({
+			"pos": at + Vector2(0.0, -22.0),
+			"vel": Vector2(cos(angle), sin(angle) * 0.55) * randf_range(36.0, 110.0),
+			"t": 0.0,
+			"life": randf_range(0.16, 0.3),
+			"color": Color("FFE08A") if i % 2 == 0 else Color("F0A040"),
+			"r": randf_range(1.8, 3.6),
+			"grav": 160.0,
+			"chip": true,
+		})
+
+
+func rind_burst(at: Vector2, radius: float, duet: bool = false, chain: int = 0) -> void:
+	var combo := duet or chain > 0
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.78 if combo else 0.7,
+		"radius": radius * (1.18 if combo else 1.0),
+		"pin": false,
+		"color": Color(1.0, 0.94, 0.62, 1.0) if combo else Color(1.0, 0.62, 0.18, 1.0),
+	})
+	_flashes.append({
+		"pos": at + Vector2(0.0, -24.0),
+		"dir": Vector2.UP,
+		"t": 0.0,
+		"life": 0.18 if combo else 0.1,
+		"scale": 4.2 if combo else 2.2,
+		"style": "rind_combo" if combo else "rind_burst",
+		"owner": -1,
+	})
+	if combo:
+		_rings.append({
+			"pos": at + Vector2(0.0, -20.0),
+			"t": 0.0,
+			"life": 0.22,
+			"radius": radius * 0.72,
+			"pin": false,
+			"color": Color(1.0, 0.98, 0.82, 1.0),
+		})
+		_bits.append({
+			"pos": at + Vector2(0.0, -28.0),
+			"vel": Vector2.ZERO,
+			"t": 0.0,
+			"life": 0.14,
+			"color": Color(1.0, 0.98, 0.88, 0.95),
+			"r": 28.0,
+			"chip": false,
+		})
+	var pulp: Array[Color] = [Color("F08A28"), Color("F6C15A"), Color("C45A18"), Color("FFE7A8")]
+	if combo:
+		pulp = [Color("FFF6D0"), Color("FFE08A"), Color("F6C15A"), Color("FFFFFF"), Color("F0A040")]
+	var count := 34 if combo else 22
+	if chain > 0:
+		count += 8 * chain
+	for i in count:
+		var angle := randf() * TAU
+		var speed := randf_range(80.0, 280.0 if combo else 240.0)
 		_bits.append({
 			"pos": at + Vector2(randf_range(-16.0, 16.0), randf_range(-40.0, 4.0)),
 			"vel": Vector2(cos(angle), sin(angle)) * speed,
 			"t": 0.0,
-			"life": randf_range(0.28, 0.55),
+			"life": randf_range(0.28, 0.62 if combo else 0.55),
 			"color": pulp[i % pulp.size()],
-			"r": randf_range(3.0, 6.8),
+			"r": randf_range(3.0, 7.6 if combo else 6.8),
 			"grav": 240.0,
 			"chip": i % 2 == 0,
 		})
+	var callout := Rindwalker.burst_callout(duet, chain)
+	if callout != "":
+		pop(at + Vector2(0.0, -78.0), callout, combo)
+
+
+func pop(at: Vector2, text: String, gold: bool = true) -> void:
+	var lift := float(_pops.size()) * 34.0
+	_pops.append({
+		"pos": at + Vector2(0.0, -lift),
+		"text": text,
+		"t": 0.0,
+		"life": 1.05,
+		"gold": gold,
+	})
 
 
 func coffin_burst(at: Vector2) -> void:
@@ -282,20 +383,31 @@ func _process(delta: float) -> void:
 	if pin_muzzles:
 		for flash in _flashes:
 			flash["t"] = 0.0
+		for pop in _pops:
+			pop["t"] = 0.0
+		for ring in _rings:
+			ring["t"] = minf(float(ring["t"]), 0.12)
+		for shard in _shards:
+			shard["t"] = minf(float(shard["t"]), 0.08)
+		for bit in _bits:
+			bit["t"] = minf(float(bit["t"]), 0.06)
 	else:
 		_advance(_flashes, delta)
-	_advance(_bits, delta)
+		_advance(_pops, delta)
+		_advance(_rings, delta)
+		_advance(_shards, delta)
+		_advance(_bits, delta)
 	_advance(_fades, delta)
 	_advance(_numbers, delta)
-	_advance(_rings, delta)
 	_advance(_impacts, delta)
 	_advance(_grounds, delta)
-	for bit in _bits:
-		var vel: Vector2 = bit["vel"]
-		bit["pos"] = (bit["pos"] as Vector2) + vel * delta
-		if bit.has("grav"):
-			vel.y += float(bit["grav"]) * delta
-		bit["vel"] = vel * 0.92
+	if not pin_muzzles:
+		for bit in _bits:
+			var vel: Vector2 = bit["vel"]
+			bit["pos"] = (bit["pos"] as Vector2) + vel * delta
+			if bit.has("grav"):
+				vel.y += float(bit["grav"]) * delta
+			bit["vel"] = vel * 0.92
 	queue_redraw()
 
 func _advance(items: Array, delta: float) -> void:
@@ -316,6 +428,8 @@ func _draw() -> void:
 		_draw_ground(ground)
 	for ring in _rings:
 		_draw_ring(ring)
+	for shard in _shards:
+		_draw_shard(shard)
 	for fade in _fades:
 		var tex: Texture2D = fade["tex"]
 		if tex == null:
@@ -366,6 +480,18 @@ func _draw() -> void:
 		var color := Color("FFF6D0")
 		color.a = 1.0 - t
 		draw_string(font, pos + Vector2(-18, 0), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, color)
+	for pop in _pops:
+		var life := float(pop["life"])
+		var t := clampf(float(pop["t"]) / life, 0.0, 1.0)
+		var scale := 1.18 - 0.18 * t
+		var pos: Vector2 = pop["pos"] + Vector2(0, -42.0 * t)
+		var color := Color("FFF4B0") if bool(pop.get("gold", true)) else Color("FFE7A0")
+		color.a = 1.0 - t
+		var label := str(pop["text"])
+		var size := int(round(40.0 * scale))
+		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		draw_string(font, pos + Vector2(-width * 0.5 + 2.0, 2.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.18, 0.08, 0.02, color.a * 0.7))
+		draw_string(font, pos + Vector2(-width * 0.5, 0.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 func _draw_ring(ring: Dictionary) -> void:
 	var life := maxf(float(ring["life"]), 0.001)
@@ -373,6 +499,8 @@ func _draw_ring(ring: Dictionary) -> void:
 	if bool(ring.get("pin", false)):
 		t = 0.42
 	var radius := lerpf(28.0, float(ring["radius"]), t)
+	if bool(ring.get("collapse", false)):
+		radius = lerpf(float(ring["radius"]), 10.0, t)
 	var alpha := (1.0 - t) * 0.92
 	var pos: Vector2 = ring["pos"]
 	var ink: Color = ring.get("color", Color(0.82, 0.9, 1.0, 1.0))
@@ -383,6 +511,19 @@ func _draw_ring(ring: Dictionary) -> void:
 	draw_arc(pos, radius, 0.0, TAU, 56, ink, 8.0, true)
 	draw_arc(pos, maxf(radius - 14.0, 8.0), 0.0, TAU, 48, core, 3.0, true)
 	draw_arc(pos, radius + 10.0, 0.0, TAU, 48, edge, 2.0, true)
+
+
+func _draw_shard(shard: Dictionary) -> void:
+	var life := maxf(float(shard["life"]), 0.001)
+	var t := clampf(float(shard["t"]) / life, 0.0, 1.0)
+	var pos: Vector2 = shard["pos"]
+	var alpha := 1.0 - t
+	for i in 6:
+		var angle := TAU * float(i) / 6.0 + t * 1.4
+		var dist := 8.0 + t * 28.0
+		var tip := pos + Vector2(cos(angle), sin(angle) * 0.7) * dist
+		draw_line(pos, tip, Color(1.0, 0.86, 0.42, alpha), 2.2, true)
+		draw_circle(tip, 2.4, Color(1.0, 0.94, 0.7, alpha))
 
 
 func _hold_impact(at: Vector2, weapon_id: String) -> bool:
@@ -505,9 +646,20 @@ func _draw_muzzle(flash: Dictionary) -> void:
 		color = Color(0.96, 0.95, 0.88, alpha)
 	elif flash_style == "crossbow":
 		color = Color(0.82, 0.64, 0.36, alpha)
+	elif flash_style == "rind_crack":
+		color = Color(1.0, 0.78, 0.28, alpha)
+	elif flash_style == "rind_burst":
+		color = Color(1.0, 0.62, 0.18, alpha)
+	elif flash_style == "rind_combo":
+		color = Color(1.0, 0.96, 0.72, alpha)
 	var crypt := flash_style == "shotgun" or flash_style == "revolver" or flash_style == "blunderbuss" or flash_style == "crossbow"
 	var bloom_color := Color(1.0, 0.96, 0.75, alpha)
 	var hot_color := Color(1.0, 1.0, 1.0, alpha)
+	if flash_style == "rind_combo":
+		bloom_color = Color(1.0, 0.98, 0.86, alpha)
+		hot_color = Color(1.0, 1.0, 1.0, alpha)
+		bloom *= 1.8
+		hot *= 1.6
 	if crypt and not ShotStyle.testing():
 		var coat := ShotStyle.coat_for(sim, int(flash.get("owner", -1)))
 		color = color.lerp(coat, 0.42)
