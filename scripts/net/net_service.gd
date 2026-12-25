@@ -32,6 +32,8 @@ var session: CoopSession
 var extras: Array = []
 var capture_coop := false
 var hold_net := false
+## Selected stage. Defaults to Northgate so existing tests and Play Solo stay on Level 1.
+var stage_id := "northgate"
 
 func _ready() -> void:
 	_ensure_buses()
@@ -101,6 +103,18 @@ func save_settings() -> void:
 	file.set_value("net", "port", last_port)
 	file.set_value("net", "address", last_address)
 	file.save(SETTINGS_PATH)
+
+func current_stage() -> StageData:
+	if session != null and str(session.stage_id) != "":
+		return StageCatalog.by_id(session.stage_id)
+	return StageCatalog.by_id(stage_id)
+
+
+func set_stage(next_id: String) -> void:
+	stage_id = StageCatalog.resolve_id(next_id)
+	if session != null and session.is_host and session.phase == CoopSession.PHASE_LOBBY:
+		session.set_stage(stage_id)
+
 
 func set_testing(on: bool) -> void:
 	testing = on

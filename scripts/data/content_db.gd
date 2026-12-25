@@ -14,6 +14,7 @@ var defenses: Dictionary = {}
 var abilities: Dictionary = {}
 var ability_upgrades: Dictionary = {}
 var progression: ProgressionData
+var stages: Array = []
 
 static func load_default() -> ContentDB:
 	var db := ContentDB.new()
@@ -27,6 +28,7 @@ static func load_default() -> ContentDB:
 	db.abilities = _load_by_id("res://assets/data/abilities")
 	db.ability_upgrades = _load_by_id("res://assets/data/ability_upgrades")
 	db.progression = load("res://assets/data/progression.tres") as ProgressionData
+	db.stages = StageCatalog.all()
 	return db
 
 static func _load_by_id(dir_path: String) -> Dictionary:

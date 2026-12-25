@@ -4,6 +4,7 @@ extends Node2D
 ## so the rooftop deck the defender walks is the same line the art is drawn on.
 
 var config: MatchConfig
+var stage: StageData
 var mansion: Sprite2D
 var flash: float = 0.0
 
@@ -73,12 +74,15 @@ const _BAT_WINGS: Array = [
 	],
 ]
 
-func build(match_config: MatchConfig) -> void:
+func build(match_config: MatchConfig, stage_data: StageData = null) -> void:
 	config = match_config
+	stage = stage_data if stage_data != null else StageCatalog.default_stage()
+	modulate = stage.ambient_tint
 	_build_stars()
 	_build_wisps()
 	_add_moon()
 	_add_trees()
+	_add_cemetery_props()
 	_add_mansion()
 	_add_roof_deck()
 	_add_roof_rail()
@@ -139,9 +143,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var width := 1920.0
 	var height := 1080.0
-	var sky_top := Color("070914")
-	var sky_mid := Color("141833")
-	var sky_low := Color("2C2154")
+	var sky_top := stage.sky_top if stage != null else Color("070914")
+	var sky_mid := stage.sky_mid if stage != null else Color("141833")
+	var sky_low := stage.sky_low if stage != null else Color("2C2154")
 	var bands := 28
 	for i in bands:
 		var t := float(i) / float(bands - 1)
@@ -152,7 +156,8 @@ func _draw() -> void:
 	var moon_at := _moon_point()
 	var breath := _moon_breath()
 	var glow_r := config.moon_display_height * lerpf(0.76, 0.90, breath)
-	draw_circle(moon_at, glow_r, Color(1, 0.94, 0.75, _moon_glow_alpha()))
+	var glow := stage.moon_glow if stage != null else Color(1, 0.94, 0.75, 1)
+	draw_circle(moon_at, glow_r, Color(glow.r, glow.g, glow.b, _moon_glow_alpha()))
 	_draw_wisps()
 	for i in _stars.size():
 		_draw_star(i)
@@ -194,14 +199,15 @@ func _draw_hill(width: float, height: float) -> void:
 
 func _hill_tone(x: float, y: float, ridge: float, bottom: float) -> Color:
 	var depth := clampf((y - ridge) / maxf(bottom - ridge, 1.0), 0.0, 1.0)
-	var crest := Color("3A4742")
-	var mid := Color("27332F")
-	var low := Color("121817")
+	var crest := stage.hill_crest if stage != null else Color("3A4742")
+	var mid := stage.hill_mid if stage != null else Color("27332F")
+	var low := stage.hill_low if stage != null else Color("121817")
 	var tone := crest.lerp(mid, clampf(depth * 1.28, 0.0, 1.0))
 	tone = tone.lerp(low, clampf((depth - 0.34) * 1.42, 0.0, 1.0))
 	# Cool moon wash from the left, strongest on the crest.
 	var moon := clampf(1.0 - x / 1500.0, 0.0, 1.0) * (1.0 - depth) * 0.10
-	return tone.lerp(Color("4C5A56"), moon)
+	var wash := stage.hill_moon if stage != null else Color("4C5A56")
+	return tone.lerp(wash, moon)
 
 func _draw_hill_crest(left: float, right: float, _bottom: float) -> void:
 	var steps := 64
@@ -217,16 +223,43 @@ func _draw_hill_crest(left: float, right: float, _bottom: float) -> void:
 		var along := float(i if i <= steps else ribbon.size() - 1 - i) / float(steps)
 		var moon := clampf(1.0 - lerpf(left, right, along) / 1500.0, 0.0, 1.0)
 		var fade := 0.11 if i <= steps else 0.0
-		colors.append(Color(0.62, 0.70, 0.72, fade * lerpf(0.55, 1.0, moon)))
+		var wash := stage.crest_wash if stage != null else Color(0.62, 0.70, 0.72, 1.0)
+		colors.append(Color(wash.r, wash.g, wash.b, fade * lerpf(0.55, 1.0, moon)))
 	draw_polygon(ribbon, colors)
 
 func _draw_dirt_path(bottom: float) -> void:
 	# Worn track from the porch down the middle of the hill. Nested bands
 	# feather the edge so it reads as packed earth instead of a hard wedge.
 	var top_y := config.mansion_bottom_y + 8.0
-	_path_band(top_y, bottom, 78.0, 360.0, Color(0.20, 0.19, 0.16, 0.16))
-	_path_band(top_y, bottom, 48.0, 280.0, Color(0.18, 0.16, 0.14, 0.22))
-	_path_band(top_y + 6.0, bottom, 28.0, 150.0, Color(0.14, 0.13, 0.11, 0.26))
+	var outer := stage.path_outer if stage != null else Color(0.20, 0.19, 0.16, 0.16)
+	var mid := stage.path_mid if stage != null else Color(0.18, 0.16, 0.14, 0.22)
+	var inner := stage.path_inner if stage != null else Color(0.14, 0.13, 0.11, 0.26)
+	_path_band(top_y, bottom, 78.0, 360.0, outer)
+	_path_band(top_y, bottom, 48.0, 280.0, mid)
+	_path_band(top_y + 6.0, bottom, 28.0, 150.0, inner)
+	if stage != null and stage.path_style == "cobble":
+		_draw_cobbles(top_y, bottom)
+
+func _draw_cobbles(top_y: float, bottom: float) -> void:
+	# Packed stones down the chapel walk. Seeded so a redraw does not crawl.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91
+	var cx := config.mansion_center_x
+	var rows := 18
+	for row in rows:
+		var t := float(row) / float(rows - 1)
+		var y := lerpf(top_y + 10.0, bottom - 20.0, t)
+		var half := lerpf(26.0, 140.0, t)
+		var cols := 3 + int(t * 5.0)
+		for col in cols:
+			var u := (float(col) + 0.5) / float(cols)
+			var x := cx + lerpf(-half, half, u) + rng.randf_range(-4.0, 4.0)
+			var rx := lerpf(7.0, 16.0, t) * rng.randf_range(0.85, 1.1)
+			var ry := rx * 0.42
+			var shade := 0.22 + rng.randf_range(0.0, 0.10)
+			DrawUtil.ellipse(self, Vector2(x, y + rng.randf_range(-3.0, 3.0)), rx, ry, Color(shade, shade + 0.02, shade + 0.03, 0.28), 10)
+			DrawUtil.ellipse(self, Vector2(x - 1.0, y - 1.0), rx * 0.55, ry * 0.45, Color(0.46, 0.50, 0.54, 0.16), 8)
+
 
 func _path_band(top_y: float, bottom: float, top_half: float, bot_half: float, color: Color) -> void:
 	var cx := config.mansion_center_x
@@ -247,7 +280,8 @@ func _draw_hill_wear() -> void:
 		var y := rng.randf_range(ridge_y(x) + 36.0, 980.0)
 		var rx := rng.randf_range(28.0, 74.0)
 		var ry := rng.randf_range(7.0, 16.0)
-		DrawUtil.ellipse(self, Vector2(x, y), rx, ry, Color(0.06, 0.08, 0.07, rng.randf_range(0.08, 0.14)), 16)
+		var wear := stage.wear_color if stage != null else Color(0.06, 0.08, 0.07, 1.0)
+		DrawUtil.ellipse(self, Vector2(x, y), rx, ry, Color(wear.r, wear.g, wear.b, rng.randf_range(0.08, 0.14)), 16)
 
 func _draw_grass_blades(width: float, height: float) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -261,7 +295,8 @@ func _draw_grass_blades(width: float, height: float) -> void:
 			continue
 		var depth := clampf((y - ridge) / maxf(height - ridge, 1.0), 0.0, 1.0)
 		var alpha := lerpf(0.42, 0.18, depth)
-		var tip := Color(0.52, 0.60, 0.54, alpha)
+		var grass := stage.grass_tip if stage != null else Color(0.52, 0.60, 0.54, 1.0)
+		var tip := Color(grass.r, grass.g, grass.b, alpha)
 		for blade_i in 4:
 			var ox := float(blade_i - 1) * 2.2
 			var blade := rng.randf_range(5.0, 9.0) - float(blade_i) * 0.4
@@ -275,7 +310,8 @@ func _draw_foreground_falloff(width: float, height: float) -> void:
 		var t := float(i) / float(bands - 1)
 		var y := lerpf(start, height + 8.0, float(i) / float(bands))
 		var band_h := (height + 8.0 - start) / float(bands) + 1.0
-		draw_rect(Rect2(0.0, y, width, band_h), Color(0.03, 0.04, 0.04, t * 0.28))
+		var fall := stage.falloff_color if stage != null else Color(0.03, 0.04, 0.04, 1.0)
+		draw_rect(Rect2(0.0, y, width, band_h), Color(fall.r, fall.g, fall.b, t * 0.28))
 
 func _build_stars() -> void:
 	var star_rng := RandomNumberGenerator.new()
@@ -503,7 +539,8 @@ func _wisp_screen_x(index: int) -> float:
 func _draw_star(i: int) -> void:
 	var pulse := _star_pulse(i)
 	var radius := _star_size[i] * lerpf(0.84, 1.0, pulse)
-	draw_circle(_stars[i], radius, Color(1, 1, 0.92, _star_alpha(i)))
+	var star := stage.star_tint if stage != null else Color(1, 1, 0.92, 1)
+	draw_circle(_stars[i], radius, Color(star.r, star.g, star.b, _star_alpha(i)))
 	if _star_size[i] < 1.9 or pulse < 0.84:
 		return
 	var spark := clampf((pulse - 0.84) / 0.16, 0.0, 1.0)
@@ -517,7 +554,8 @@ func _draw_wisps() -> void:
 	for i in _wisps.size():
 		var wisp: Dictionary = _wisps[i]
 		var origin := Vector2(_wisp_screen_x(i), float(wisp["y"]))
-		var tint := Color(0.56, 0.60, 0.74, float(wisp["alpha"]))
+		var wisp_col := stage.wisp_tint if stage != null else Color(0.56, 0.60, 0.74, 1.0)
+		var tint := Color(wisp_col.r, wisp_col.g, wisp_col.b, float(wisp["alpha"]))
 		for dash in wisp["dashes"]:
 			draw_rect(Rect2(origin.x + float(dash["x"]), origin.y + float(dash["y"]), float(dash["w"]), 1.0), tint)
 
@@ -571,6 +609,8 @@ func _add_moon() -> void:
 	var fitted := config.moon_display_height / float(tex.get_height())
 	sprite.scale = Vector2(fitted, fitted)
 	sprite.z_index = 0
+	if stage != null:
+		sprite.modulate = stage.moon_modulate
 	_moon = sprite
 	# Start on the painted spot, then drift. The glow in _draw follows the same point.
 	var span := _MOON_RIGHT - _MOON_LEFT
@@ -607,10 +647,47 @@ func _add_trees() -> void:
 	# narrower art still holds its weight beside the dead trees.
 	var dead := load("res://assets/art/tree_dead.png") as Texture2D
 	var pine := load("res://assets/art/tree_pine.png") as Texture2D
+	if stage != null and stage.prop_layout == "cemetery":
+		# Crooked dead trees frame the chapel. No pines, so the hill reads as a graveyard.
+		_place_tree(dead, 168.0, 372.0, false, 0, 640, 690, 36)
+		_place_tree(dead, 392.0, 268.0, true, 0, 640, 690, 28)
+		_place_tree(dead, 1510.0, 286.0, false, 0, 640, 690, 28)
+		_place_tree(dead, 1748.0, 392.0, true, 0, 640, 690, 36)
+		return
 	_place_tree(dead, 178.0, 360.0, false, 0, 640, 690, 36)
 	_place_tree(pine, 427.0, 314.0, false, 0, 716, 750, 18)
 	_place_tree(pine, 1468.0, 358.0, false, 0, 716, 750, 18)
 	_place_tree(dead, 1736.0, 380.0, true, 0, 640, 690, 36)
+
+
+func _add_cemetery_props() -> void:
+	if stage == null or stage.prop_layout != "cemetery":
+		return
+	var spots := [
+		[248.0, 0, 78.0, false],
+		[318.0, 1, 64.0, true],
+		[470.0, 2, 70.0, false],
+		[1420.0, 0, 72.0, true],
+		[1568.0, 1, 66.0, false],
+		[1688.0, 2, 80.0, true],
+		[540.0, 1, 58.0, false],
+		[1360.0, 0, 60.0, true],
+	]
+	for spot in spots:
+		var kind := int(spot[1])
+		var tex := load("res://assets/art/chapel/headstone_%d.png" % kind) as Texture2D
+		if tex == null:
+			continue
+		var sprite := Sprite2D.new()
+		sprite.texture = tex
+		sprite.centered = true
+		var height := float(spot[2])
+		var fitted := height / float(tex.get_height())
+		sprite.scale = Vector2(-fitted if bool(spot[3]) else fitted, fitted)
+		var x := float(spot[0])
+		sprite.position = Vector2(x, ridge_y(x) + 78.0 + height * 0.15)
+		sprite.z_index = 1
+		add_child(sprite)
 
 func _place_tree(tex: Texture2D, x: float, height: float, flip: bool, z: int, trunk_y0: int, trunk_y1: int, bend_px: int) -> void:
 	if tex == null:
@@ -758,8 +835,20 @@ func _trunk_span(img: Image, y0: int, y1: int) -> Vector2i:
 		return Vector2i(0, img.get_width() - 1)
 	return Vector2i(left, right)
 
+func _overlay_dir() -> String:
+	if stage != null and stage.overlay_dir != "":
+		return stage.overlay_dir
+	return _HOUSE_DIR
+
+
+func _structure_path() -> String:
+	if stage != null and stage.structure_texture != "":
+		return stage.structure_texture
+	return "res://assets/art/mansion_v2.png"
+
+
 func _add_mansion() -> void:
-	var tex := load("res://assets/art/mansion_v2.png") as Texture2D
+	var tex := load(_structure_path()) as Texture2D
 	mansion = Sprite2D.new()
 	if tex != null:
 		mansion.texture = tex
@@ -788,25 +877,37 @@ func _house_overlay(path: String, z: int, frames: int = 1) -> Sprite2D:
 	return sprite
 
 func _add_house_lights() -> void:
-	_window_glow = _house_overlay(_HOUSE_DIR + "window_glow_sheet.png", 1, _LIGHT_FRAMES)
-	_porch_lantern = _house_overlay(_HOUSE_DIR + "porch_lantern_sheet.png", 1, _LIGHT_FRAMES)
-	_attic_pulse = _house_overlay(_HOUSE_DIR + "attic_pulse_sheet.png", 1, _LIGHT_FRAMES)
-	_house_overlay(_HOUSE_DIR + "door_fanlight_glow.png", 1)
+	var folder := _overlay_dir()
+	var glow := stage.window_glow if stage != null else "window_glow_sheet.png"
+	var lantern := stage.lantern_sheet if stage != null else "porch_lantern_sheet.png"
+	var attic := stage.attic_pulse if stage != null else "attic_pulse_sheet.png"
+	var fan := stage.fanlight_glow if stage != null else "door_fanlight_glow.png"
+	_window_glow = _house_overlay(folder + glow, 1, _LIGHT_FRAMES)
+	_porch_lantern = _house_overlay(folder + lantern, 1, _LIGHT_FRAMES)
+	_attic_pulse = _house_overlay(folder + attic, 1, _LIGHT_FRAMES)
+	_house_overlay(folder + fan, 1)
 
 func _add_house_damage() -> void:
-	_damage_w5 = _house_overlay(_HOUSE_DIR + "damage_w5_stage0.png", 2)
-	_damage_w6 = _house_overlay(_HOUSE_DIR + "damage_w6_stage0.png", 2)
-	_damage_door = _house_overlay(_HOUSE_DIR + "damage_door_stage0.png", 2)
+	var folder := _overlay_dir()
+	var w5 := stage.damage_w5_prefix if stage != null else "damage_w5_stage"
+	var w6 := stage.damage_w6_prefix if stage != null else "damage_w6_stage"
+	var door := stage.damage_door_prefix if stage != null else "damage_door_stage"
+	_damage_w5 = _house_overlay(folder + w5 + "0.png", 2)
+	_damage_w6 = _house_overlay(folder + w6 + "0.png", 2)
+	_damage_door = _house_overlay(folder + door + "0.png", 2)
 
 func _apply_damage_stage() -> void:
-	_set_damage_texture(_damage_w5, "damage_w5_stage%d.png" % _damage_stage)
-	_set_damage_texture(_damage_w6, "damage_w6_stage%d.png" % _damage_stage)
-	_set_damage_texture(_damage_door, "damage_door_stage%d.png" % _damage_stage)
+	var w5 := stage.damage_w5_prefix if stage != null else "damage_w5_stage"
+	var w6 := stage.damage_w6_prefix if stage != null else "damage_w6_stage"
+	var door := stage.damage_door_prefix if stage != null else "damage_door_stage"
+	_set_damage_texture(_damage_w5, w5 + "%d.png" % _damage_stage)
+	_set_damage_texture(_damage_w6, w6 + "%d.png" % _damage_stage)
+	_set_damage_texture(_damage_door, door + "%d.png" % _damage_stage)
 
 func _set_damage_texture(sprite: Sprite2D, file_name: String) -> void:
 	if sprite == null:
 		return
-	var tex := load(_HOUSE_DIR + file_name) as Texture2D
+	var tex := load(_overlay_dir() + file_name) as Texture2D
 	if tex != null:
 		sprite.texture = tex
 
@@ -831,16 +932,31 @@ func _deck_bounds() -> Rect2:
 func _add_roof_deck() -> void:
 	# Painted balcony sits in front of the mansion and the attic dormer, and
 	# behind the defenders. The dormer doorway stays visible above the deck.
-	_add_attic_dormer()
-	var deck := _screen_sprite("res://assets/art/balcony_deck_v2.png", Vector2(818.0, 106.0), 0.5, 5)
-	if deck != null:
-		add_child(deck)
-	var spill := _screen_sprite("res://assets/art/attic_light_spill.png", Vector2(818.0, 106.0), 0.5, 6)
-	if spill != null:
-		add_child(spill)
+	if stage == null or stage.use_mansion_roof:
+		_add_attic_dormer()
+		var deck := _screen_sprite("res://assets/art/balcony_deck_v2.png", Vector2(818.0, 106.0), 0.5, 5)
+		if deck != null:
+			add_child(deck)
+		var spill := _screen_sprite("res://assets/art/attic_light_spill.png", Vector2(818.0, 106.0), 0.5, 6)
+		if spill != null:
+			add_child(spill)
+		return
+	if stage.roof_dormer != "":
+		_add_attic_dormer()
+	if stage.roof_deck != "":
+		var gallery := _screen_sprite(stage.roof_deck, Vector2(818.0, 106.0), 0.5, 5)
+		if gallery != null:
+			add_child(gallery)
+	if stage.roof_spill != "":
+		var glow := _screen_sprite(stage.roof_spill, Vector2(818.0, 106.0), 0.5, 6)
+		if glow != null:
+			add_child(glow)
 
 func _add_attic_dormer() -> void:
-	var tex := load("res://assets/art/attic_dormer_v2.png") as Texture2D
+	var path := "res://assets/art/attic_dormer_v2.png"
+	if stage != null and stage.roof_dormer != "":
+		path = stage.roof_dormer
+	var tex := load(path) as Texture2D
 	if tex == null:
 		return
 	var sprite := Sprite2D.new()
@@ -868,7 +984,10 @@ func _screen_sprite(path: String, at: Vector2, fitted: float, z: int) -> Sprite2
 func _add_roof_rail() -> void:
 	# Front lip of the deck, facing the camera. Drawn above the defenders so
 	# the balusters cross their shins, and below projectiles (z 3000).
-	var tex := load("res://assets/art/roof_rail_v2.png") as Texture2D
+	var path := "res://assets/art/roof_rail_v2.png"
+	if stage != null and stage.roof_rail != "":
+		path = stage.roof_rail
+	var tex := load(path) as Texture2D
 	if tex == null:
 		return
 	var sprite := Sprite2D.new()

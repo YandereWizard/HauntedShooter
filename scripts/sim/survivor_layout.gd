@@ -18,6 +18,7 @@ const GLASS: Array[Rect2] = [
 ## Rising price for the 1st, 2nd, and 3rd neighbour. Tune here.
 const PRICES: Array[int] = [55, 70, 85]
 static var _house: Dictionary = {}
+static var _house_key := ""
 ## Full sprite height. The sill hides everything below the glass.
 const BODY_HEIGHT := 80.0
 ## How far the pistol sits above the sill, in world pixels.
@@ -78,11 +79,20 @@ static func muzzle_position(config: MatchConfig, slot: int) -> Vector2:
 
 
 static func _mansion(config: MatchConfig) -> Dictionary:
-	if not _house.is_empty():
-		return _house
 	var height := 963.0
 	var width := 980.0
-	var tex := load("res://assets/art/mansion_v2.png") as Texture2D
+	var path := "res://assets/art/mansion_v2.png"
+	var stage := StageCatalog.default_stage()
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var net := (loop as SceneTree).root.get_node_or_null("Net")
+		if net != null and net.has_method("current_stage"):
+			stage = net.call("current_stage")
+	if stage != null and stage.structure_texture != "":
+		path = stage.structure_texture
+	if not _house.is_empty() and _house_key == path:
+		return _house
+	var tex := load(path) as Texture2D
 	if tex != null:
 		height = float(tex.get_height())
 		width = float(tex.get_width())
@@ -90,4 +100,5 @@ static func _mansion(config: MatchConfig) -> Dictionary:
 	var left := config.mansion_center_x - width * fitted * 0.5
 	var top := config.mansion_bottom_y - config.mansion_display_height
 	_house = {"left": left, "top": top, "scale": fitted}
+	_house_key = path
 	return _house
