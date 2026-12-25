@@ -37,6 +37,7 @@ func arc(event: Dictionary) -> void:
 		"overload": bool(event.get("overload", false)),
 		"t": 0.0,
 		"life": float(event.get("fade", 0.12)),
+		"look": event.get("look", {}),
 	})
 
 func sky(event: Dictionary) -> void:
@@ -81,13 +82,14 @@ func _draw_arc(bolt: Dictionary) -> void:
 	var alpha := 1.0 - t
 	var index := int(t * float(frames.size())) % frames.size()
 	var links: Array = frames[index]
+	var look: Dictionary = bolt.get("look", {})
 	if ShotStyle.testing():
-		_draw_arc_loud(links, bool(bolt["thick"]), bool(bolt["overload"]), alpha, t)
+		_draw_arc_loud(links, bool(bolt["thick"]), bool(bolt["overload"]), alpha, t, look)
 	else:
-		_draw_arc_quiet(links, bool(bolt["thick"]), bool(bolt["overload"]), alpha, t)
+		_draw_arc_quiet(links, bool(bolt["thick"]), bool(bolt["overload"]), alpha, t, look)
 
 
-func _draw_arc_loud(links: Array, thick: bool, overload: bool, alpha: float, t: float) -> void:
+func _draw_arc_loud(links: Array, thick: bool, overload: bool, alpha: float, t: float, look: Dictionary = {}) -> void:
 	var width := 16.0 if thick else 7.0
 	if overload:
 		width = 20.0
@@ -97,6 +99,11 @@ func _draw_arc_loud(links: Array, thick: bool, overload: bool, alpha: float, t: 
 	if overload:
 		core = Color(1.0, 1.0, 0.95, alpha)
 		glow = Color(0.75, 0.95, 1.0, 0.55 * alpha)
+	if bool(look.get("active", false)):
+		var tint: Color = look.get("trail", core)
+		core = core.lerp(tint, 0.55)
+		glow = glow.lerp(tint, 0.45)
+		blue = blue.lerp(look.get("muzzle", blue), 0.4)
 	for link in links:
 		var pts := _points(link)
 		if pts.size() < 2:
@@ -109,7 +116,7 @@ func _draw_arc_loud(links: Array, thick: bool, overload: bool, alpha: float, t: 
 			draw_circle(end, 28.0 + 18.0 * (1.0 - t), Color(1, 1, 1, 0.35 * alpha))
 
 
-func _draw_arc_quiet(links: Array, thick: bool, overload: bool, alpha: float, t: float) -> void:
+func _draw_arc_quiet(links: Array, thick: bool, overload: bool, alpha: float, t: float, look: Dictionary = {}) -> void:
 	var width := 5.5 if thick else 3.0
 	if overload:
 		width = 7.0
@@ -119,6 +126,11 @@ func _draw_arc_quiet(links: Array, thick: bool, overload: bool, alpha: float, t:
 	if overload:
 		core = Color(1.0, 1.0, 0.96, 0.9 * alpha)
 		glow = Color(0.75, 0.95, 1.0, 0.2 * alpha)
+	if bool(look.get("active", false)):
+		var tint: Color = look.get("trail", core)
+		core = core.lerp(tint, 0.5)
+		glow = glow.lerp(tint, 0.4)
+		blue = blue.lerp(look.get("muzzle", blue), 0.35)
 	for link in links:
 		var pts := _points(link)
 		if pts.size() < 2:

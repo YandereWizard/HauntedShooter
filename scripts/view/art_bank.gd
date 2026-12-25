@@ -218,7 +218,44 @@ func load_all() -> void:
 		}
 
 func get_frames(id: String) -> Dictionary:
-	return frames.get(id, {"idle": [], "walk": [], "attack": [], "hurt": [], "death": [], "attack_scale": 1.0})
+	if frames.has(id):
+		return frames[id]
+	var guessed := _guess_frames(id)
+	if not guessed.is_empty():
+		frames[id] = guessed
+		return guessed
+	return {"idle": [], "walk": [], "attack": [], "hurt": [], "death": [], "attack_scale": 1.0}
+
+
+## First walk frame, or null when this id has no sprite yet.
+func portrait(id: String) -> Texture2D:
+	var row := get_frames(id)
+	var walk: Array = row.get("walk", [])
+	if not walk.is_empty() and walk[0] is Texture2D:
+		return walk[0]
+	var idle: Array = row.get("idle", [])
+	if not idle.is_empty() and idle[0] is Texture2D:
+		return idle[0]
+	return null
+
+
+func _guess_frames(id: String) -> Dictionary:
+	if id == "":
+		return {}
+	var walk_a := "res://assets/art/characters/%s_walk_a.png" % id
+	var walk_b := "res://assets/art/characters/%s_walk_b.png" % id
+	var attack := "res://assets/art/characters/%s_attack.png" % id
+	var walk := _load_list([walk_a, walk_b])
+	if walk.is_empty():
+		return {}
+	return {
+		"idle": [],
+		"walk": walk,
+		"attack": _load_list([attack]),
+		"hurt": [],
+		"death": [],
+		"attack_scale": 1.0,
+	}
 
 func _load_list(paths: Array) -> Array:
 	var out: Array = []

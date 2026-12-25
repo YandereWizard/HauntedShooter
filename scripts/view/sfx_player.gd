@@ -6,7 +6,7 @@ const MIX_RATE := 22050
 var _streams: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
 var _fuse: AudioStreamPlayer
-
+var _harmonics: Dictionary = {}
 
 func setup() -> void:
 	for name in ["shot", "shot_rifle", "shot_smg", "shot_shotgun", "shot_revolver", "shot_blunder", "shot_crossbow", "zap", "thunder", "censer", "pumpkin", "organ", "organ_chord", "coin", "reload_click", "reload_clack", "chime", "hit", "death", "house", "wave", "win", "lose", "ability_flask", "ability_salt", "ability_spectral", "ability_lantern", "ability_prayer"]:
@@ -182,3 +182,50 @@ func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 		wav.loop_begin = 0
 		wav.loop_end = samples.size()
 	return wav
+
+
+## Crisp layered harmonic for a Keystone or Masterwork shot or hit.
+## Generated once per pitch so the accent stays procedural and does not need a wav.
+func play_harmonic(pitch: float = 1.0, volume_db: float = -16.0) -> void:
+	var key := snappedf(clampf(pitch, 0.7, 1.7), 0.02)
+	if not _harmonics.has(key):
+		_harmonics[key] = _make_harmonic(key)
+	var stream: AudioStream = _harmonics[key]
+	if stream == null:
+		return
+	var voice: AudioStreamPlayer = null
+	for candidate in _voices:
+		if not candidate.playing:
+			voice = candidate
+			break
+	if voice == null:
+		voice = _voices[0]
+	voice.stream = stream
+	voice.pitch_scale = 1.0
+	voice.volume_db = volume_db
+	voice.play()
+
+
+func _make_harmonic(pitch: float) -> AudioStreamWAV:
+	var rate := 22050
+	var seconds := 0.09
+	var frames := int(float(rate) * seconds)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var freq := 740.0 * pitch
+	for i in frames:
+		var t := float(i) / float(rate)
+		var env := (1.0 - t / seconds)
+		env *= env
+		var sample := sin(TAU * freq * t) * 0.42
+		sample += sin(TAU * freq * 2.0 * t) * 0.22
+		sample += sin(TAU * freq * 3.01 * t) * 0.08
+		var clipped := int(clampf(sample * env, -1.0, 1.0) * 32767.0)
+		data[i * 2] = clipped & 0xFF
+		data[i * 2 + 1] = (clipped >> 8) & 0xFF
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = data
+	return stream

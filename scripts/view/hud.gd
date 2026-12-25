@@ -84,6 +84,13 @@ var _xp_glow := 0.0
 var _ability_meter: AbilityMeter
 var shop_panel
 var ability_picker
+var _art = null
+var _badge_row: HBoxContainer
+var _badge_caption: Label
+var _quiet_banner: PanelContainer
+var _quiet_title: Label
+var _quiet_row: HBoxContainer
+var _badge_key := ""
 
 func build() -> void:
 	_build_top_bar()
@@ -101,6 +108,23 @@ func build() -> void:
 
 func bind_wisps(wisps) -> void:
 	_wisps = wisps
+
+func bind_art(art) -> void:
+	_art = art
+
+func visible_badge_ids() -> PackedStringArray:
+	var row: HBoxContainer = null
+	if _quiet_banner != null and _quiet_banner.visible:
+		row = _quiet_row
+	elif _badge_row != null and _badge_row.visible:
+		row = _badge_row
+	var out := PackedStringArray()
+	if row == null:
+		return out
+	for child in row.get_children():
+		if child is EnemyBadge:
+			out.append((child as EnemyBadge).enemy_id)
+	return out
 
 func refresh(sim: GameSimulation) -> void:
 	_sim = sim
@@ -205,7 +229,13 @@ func refresh(sim: GameSimulation) -> void:
 		_banner_title.text = "Wave %d" % (sim.wave_index + 1)
 		var remaining := maxf(sim.config.prep_seconds - sim.phase_time, 0.0)
 		_banner_sub.text = "Starts in %d" % maxi(ceili(remaining), 1) if remaining > 0.05 else "Starting"
+		_refresh_badges(_badge_row, _badge_caption, sim)
 		_fit_banner()
+	elif _badge_row != null:
+		_badge_row.visible = false
+		if _badge_caption != null:
+			_badge_caption.visible = false
+	_refresh_quiet(sim)
 
 	_refresh_end(sim)
 
@@ -402,6 +432,95 @@ func _build_banner() -> void:
 	_hint = _label("Click a monster to focus fire.  Space swaps guns.", 24)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_hint)
+	_badge_caption = _label("Coming up the hill", 18, Color("E7D3A1"))
+	_badge_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_badge_caption.visible = false
+	box.add_child(_badge_caption)
+	_badge_row = HBoxContainer.new()
+	_badge_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_badge_row.add_theme_constant_override("separation", 8)
+	_badge_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_badge_row.visible = false
+	box.add_child(_badge_row)
+	_build_quiet_banner()
+
+
+func _build_quiet_banner() -> void:
+	_quiet_banner = PanelContainer.new()
+	_quiet_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_quiet_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quiet_banner.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.04, 0.035, 0.07, 0.86)
+	style.border_color = Color("F0C14A")
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(16)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 12.0
+	style.content_margin_bottom = 12.0
+	_quiet_banner.add_theme_stylebox_override("panel", style)
+	add_child(_quiet_banner)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_quiet_banner.add_child(box)
+	_quiet_title = _label("The hill goes quiet", 26, Color("F0D48A"))
+	_quiet_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_quiet_title)
+	_quiet_row = HBoxContainer.new()
+	_quiet_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_quiet_row.add_theme_constant_override("separation", 8)
+	_quiet_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_quiet_row)
+
+
+func _refresh_quiet(sim: GameSimulation) -> void:
+	if _quiet_banner == null:
+		return
+	var show := WaveTelegraph.boss_quiet(sim)
+	_quiet_banner.visible = show
+	if not show:
+		return
+	_quiet_title.text = WaveTelegraph.caption(sim)
+	_refresh_badges(_quiet_row, null, sim)
+	_fit_quiet()
+
+
+func _refresh_badges(row: HBoxContainer, caption: Label, sim: GameSimulation) -> void:
+	if row == null:
+		return
+	var rows: Array = WaveTelegraph.badges(sim)
+	var key := "%d:%s" % [sim.wave_index, str(rows)]
+	if caption != null:
+		caption.visible = not rows.is_empty()
+		caption.text = WaveTelegraph.caption(sim)
+	row.visible = not rows.is_empty()
+	if key == _badge_key and row.get_child_count() == rows.size():
+		return
+	_badge_key = key
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	for entry in rows:
+		var badge := EnemyBadge.new()
+		var tex: Texture2D = null
+		if _art != null and _art.has_method("portrait"):
+			tex = _art.portrait(str(entry.get("id", "")))
+		badge.setup(entry, tex)
+		row.add_child(badge)
+
+
+func _fit_quiet() -> void:
+	if _quiet_banner == null:
+		return
+	var min_size := _quiet_banner.get_combined_minimum_size()
+	var width := maxf(min_size.x, 420.0)
+	var top := 728.0
+	_quiet_banner.offset_left = -width * 0.5
+	_quiet_banner.offset_right = width * 0.5
+	_quiet_banner.offset_top = top
+	_quiet_banner.offset_bottom = top + min_size.y
 
 func _build_end_panel() -> void:
 	_dim = ColorRect.new()
@@ -1256,6 +1375,8 @@ func _fit_remote() -> void:
 func _fit_banner() -> void:
 	var min_size := _banner.get_combined_minimum_size()
 	var width := maxf(min_size.x, 560.0)
+	if _badge_row != null and _badge_row.visible:
+		width = maxf(width, float(_badge_row.get_child_count()) * 86.0 + 72.0)
 	var top := 728.0
 	_banner.offset_left = -width * 0.5
 	_banner.offset_right = width * 0.5
