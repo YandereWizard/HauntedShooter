@@ -92,6 +92,8 @@ var _quiet_banner: PanelContainer
 var _quiet_title: Label
 var _quiet_row: HBoxContainer
 var _badge_key := ""
+var _mutator_row: HBoxContainer
+var _mutator_key := ""
 
 func build() -> void:
 	_build_top_bar()
@@ -182,6 +184,7 @@ func refresh(sim: GameSimulation) -> void:
 	else:
 		_left_label.text = "Fallen"
 	_kills_label.text = "Kills  %d" % sim.kills
+	_refresh_mutators(sim)
 	if _level_label != null:
 		var xp := xp_view()
 		_level_label.text = "%s    %s" % [str(xp["badge"]), str(xp["text"])]
@@ -418,6 +421,12 @@ func _build_top_bar() -> void:
 	_trap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_trap_label.visible = false
 	right.add_child(_trap_label)
+	_mutator_row = HBoxContainer.new()
+	_mutator_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mutator_row.alignment = BoxContainer.ALIGNMENT_END
+	_mutator_row.add_theme_constant_override("separation", 6)
+	_mutator_row.visible = false
+	right.add_child(_mutator_row)
 	_hint_speed = _label("F2: speed", 16, Color("E7D3A1"))
 	_hint_speed.size_flags_horizontal = Control.SIZE_SHRINK_END
 	right.add_child(_hint_speed)
@@ -564,22 +573,28 @@ func _build_end_panel() -> void:
 	_end_panel.offset_bottom = -16.0
 	_end_panel.visible = false
 	_end_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	var end_style := StyleBoxFlat.new()
-	end_style.bg_color = Color("2A1C16")
-	end_style.border_color = Color("E7D3A1")
-	end_style.set_border_width_all(4)
-	end_style.set_corner_radius_all(16)
+	var end_style := UiKit.panel_style()
+	end_style.bg_color = Color(0.094, 0.071, 0.118, 0.94)
+	end_style.border_color = Color("C89B54")
+	end_style.set_border_width_all(3)
+	end_style.set_corner_radius_all(18)
 	end_style.content_margin_left = 28.0
 	end_style.content_margin_right = 28.0
-	end_style.content_margin_top = 16.0
-	end_style.content_margin_bottom = 16.0
+	end_style.content_margin_top = 18.0
+	end_style.content_margin_bottom = 18.0
 	_end_panel.add_theme_stylebox_override("panel", end_style)
+	call_deferred("_decorate_end_panel")
 	add_child(_end_panel)
 	_end_box = VBoxContainer.new()
 	_end_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_end_box.add_theme_constant_override("separation", 6)
+	_end_box.add_theme_constant_override("separation", 4)
 	_end_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_end_panel.add_child(_end_box)
+
+
+func _decorate_end_panel() -> void:
+	if _end_panel != null:
+		UiKit.decorate_gothic_panel(_end_panel)
 
 
 func _refresh_end(sim: GameSimulation) -> void:
@@ -611,34 +626,45 @@ func _fill_end(sim: GameSimulation) -> void:
 	var won := sim.phase == GameSimulation.Phase.WON
 	var total := maxi(sim.waves.size(), 1)
 	var reached := total if won else sim.wave_reached()
-	var title := _label("Victory" if won else "The house fell", 56, Color("FFE08A") if won else Color("FF9A8A"))
+	var title := _label("Victory" if won else "The house fell", 42, Color("F0C975") if won else Color("FF9A8A"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_box.add_child(title)
-	var sub_text := "Cleared wave %d of %d" % [total, total] if won else "Fell on wave %d of %d" % [reached, total]
-	var sub := _label(sub_text, 32, Color("F6EBD4"))
+	var stage := StageCatalog.by_id(sim.stage_id)
+	var stage_name := stage.display_name if stage != null else "Northgate Mansion"
+	var sub_text := "%s   ·   %s" % [stage_name, "Cleared wave %d of %d" % [total, total] if won else "Fell on wave %d of %d" % [reached, total]]
+	var sub := _label(sub_text, 22, Color("F5E9D3"))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_box.add_child(sub)
+	_end_box.add_child(_mutator_pills(sim.mutators, true))
 	var me := _local_defender()
-	var my_kills := me.stat_kills if me != null else 0
-	var record := MatchRecords.consider(reached, my_kills)
-	if bool(record["improved"]):
-		var banner := _label("New best!", 30, Color("FFE08A"))
-		banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_end_box.add_child(banner)
+	var summary := _run_summary(sim, me)
+	var record := MatchRecords.consider_run(summary)
 	var count := sim.players.size()
 	var fonts := _end_fonts(count)
 	if count <= 1 and not sim.players.is_empty():
-		var center := CenterContainer.new()
-		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var split := HBoxContainer.new()
+		split.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		split.add_theme_constant_override("separation", 18)
+		split.alignment = BoxContainer.ALIGNMENT_CENTER
+		var card := _stats_card(sim, summary, record, 2)
+		card.custom_minimum_size = Vector2(760, 0)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		split.add_child(card)
 		var column := _player_column(sim, sim.players[0], fonts)
-		column.custom_minimum_size = Vector2(720, 0)
-		center.add_child(column)
-		_end_box.add_child(center)
+		column.custom_minimum_size = Vector2(640, 0)
+		split.add_child(column)
+		_end_box.add_child(split)
 	else:
+		_end_box.add_child(_stats_card(sim, summary, record, 4))
+	if bool(record["improved"]):
+		var banner := _label("NEW BEST", 22, Color("F0C975"))
+		banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_end_box.add_child(banner)
+	if count > 1:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 20)
@@ -669,13 +695,13 @@ func _fill_end(sim: GameSimulation) -> void:
 		"Waves cleared  %d" % sim.waves_cleared(),
 		"House  %d / %d" % [left, max_hp],
 		"HP lost  %d" % lost,
-	], 26))
+	], 22))
 	_end_box.add_child(_team_line([
 		"Survivor kills  %d" % sim.survivor_kills,
 		"Defenses bought  %d" % sim.defenses_bought,
 		"Time  %s" % _clock(sim.match_time),
-	], 26))
-	var best := _label("Best wave %d     Most kills %d" % [int(record["wave"]), int(record["kills"])], 26, Color("E7D3A1"))
+	], 22))
+	var best := _label("Best wave %d     Most kills %d     Best headshots %d" % [int(record["wave"]), int(record["kills"]), int(record["crits"])], 20, Color("E7D3A1"))
 	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_box.add_child(best)
@@ -689,13 +715,13 @@ func _fill_end(sim: GameSimulation) -> void:
 			on_retry.call()
 		else:
 			get_tree().reload_current_scene()
-	, true, 280.0)
+	, true, 260.0)
 	var menu := _end_button("Main menu", func() -> void:
 		if on_menu.is_valid():
 			on_menu.call()
 		else:
 			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
-	, true, 280.0)
+	, true, 260.0)
 	buttons.add_child(_play_again)
 	buttons.add_child(menu)
 	_end_box.add_child(buttons)
@@ -710,19 +736,170 @@ func _fill_end(sim: GameSimulation) -> void:
 	_play_again.grab_focus()
 
 
+func _refresh_mutators(sim: GameSimulation) -> void:
+	if _mutator_row == null:
+		return
+	var ids := BloodMoon.sanitize(sim.mutators)
+	var key := ",".join(ids)
+	if key == _mutator_key and _mutator_row.get_child_count() == ids.size():
+		_mutator_row.visible = not ids.is_empty()
+		return
+	_mutator_key = key
+	for child in _mutator_row.get_children():
+		_mutator_row.remove_child(child)
+		child.free()
+	_mutator_row.visible = not ids.is_empty()
+	for id in ids:
+		_mutator_row.add_child(_mutator_pill(BloodMoon.short_name(id)))
+
+
+func _mutator_pills(ids, centered: bool) -> Control:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.alignment = BoxContainer.ALIGNMENT_CENTER if centered else BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 8)
+	var clean := BloodMoon.sanitize(ids)
+	if clean.is_empty():
+		var none := _label("No Blood Moon mutators", 18, Color("A89BB3"))
+		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		none.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(none)
+		return row
+	var badge := _mutator_pill("BLOOD MOON")
+	row.add_child(badge)
+	for id in clean:
+		row.add_child(_mutator_pill(BloodMoon.display_name(id)))
+	return row
+
+
+func _mutator_pill(text: String) -> PanelContainer:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_theme_stylebox_override("panel", UiKit.pill_style(Color("3A1820"), Color("C45A4A"), 12))
+	var label := _label(text, 16, Color("FFD0C8"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pill.add_child(label)
+	return pill
+
+
+func _run_summary(sim: GameSimulation, me: PlayerState) -> Dictionary:
+	var kills := 0
+	var crits := 0
+	var chains := 0
+	var banshees := 0
+	var coffins := 0
+	var shots := 0
+	var hits := 0
+	var coins := 0
+	var abilities := 0
+	for player in sim.players:
+		kills += player.stat_kills
+		crits += player.stat_crits
+		chains += player.stat_rind_chains
+		banshees += player.stat_kills_banshee
+		coffins += player.stat_kills_coffin
+		shots += player.stat_shots
+		hits += player.stat_hits
+		coins += player.stat_coins_earned
+		abilities += player.stat_abilities
+	if me != null and sim.players.size() <= 1:
+		kills = me.stat_kills
+		crits = me.stat_crits
+		chains = me.stat_rind_chains
+		banshees = me.stat_kills_banshee
+		coffins = me.stat_kills_coffin
+		shots = me.stat_shots
+		hits = me.stat_hits
+		coins = me.stat_coins_earned
+		abilities = me.stat_abilities
+	var won := sim.phase == GameSimulation.Phase.WON
+	var reached := sim.waves.size() if won else sim.wave_reached()
+	return {
+		"wave": reached,
+		"kills": kills,
+		"crits": crits,
+		"rind_chains": chains,
+		"banshees": banshees,
+		"coffins": coffins,
+		"shots": shots,
+		"hits": hits,
+		"coins": coins,
+		"abilities": abilities,
+	}
+
+
+func _stats_card(sim: GameSimulation, summary: Dictionary, record: Dictionary, columns: int = 4) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("120E18")
+	style.border_color = Color("C89B54")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	style.content_margin_left = 20
+	style.content_margin_right = 20
+	style.content_margin_top = 14
+	style.content_margin_bottom = 14
+	card.add_theme_stylebox_override("panel", style)
+	var wrap := VBoxContainer.new()
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_theme_constant_override("separation", 8)
+	card.add_child(wrap)
+	var heading := _label("Run tally", 22, Color("F0C975"))
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wrap.add_child(heading)
+	var grid := GridContainer.new()
+	grid.columns = maxi(columns, 2)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 10)
+	var shots := int(summary["shots"])
+	var hits := int(summary["hits"])
+	var accuracy := "—" if shots <= 0 else "%d%%" % int(round(100.0 * float(hits) / float(shots)))
+	_add_stat_cell(grid, "Kills", str(int(summary["kills"])), bool(record.get("new_kills", false)))
+	_add_stat_cell(grid, "Headshots", str(int(summary["crits"])), bool(record.get("new_crits", false)))
+	_add_stat_cell(grid, "Rind chains", str(int(summary["rind_chains"])), bool(record.get("new_rind_chains", false)))
+	_add_stat_cell(grid, "Banshees / Coffins", "%d / %d" % [int(summary["banshees"]), int(summary["coffins"])], false)
+	_add_stat_cell(grid, "Shots", str(shots), false)
+	_add_stat_cell(grid, "Accuracy", accuracy, false)
+	_add_stat_cell(grid, "Coins earned", str(int(summary["coins"])), bool(record.get("new_coins", false)))
+	_add_stat_cell(grid, "Abilities cast", str(int(summary["abilities"])), bool(record.get("new_abilities", false)))
+	wrap.add_child(grid)
+	return card
+
+
+func _add_stat_cell(grid: GridContainer, caption: String, value: String, new_best: bool) -> void:
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 0)
+	box.add_child(_label(caption, 15, Color("A89BB3")))
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_constant_override("separation", 8)
+	line.add_child(_label(value, 24, Color("F5E9D3")))
+	if new_best:
+		line.add_child(_label("NEW BEST", 14, Color("F0C975")))
+	box.add_child(line)
+	grid.add_child(box)
+
+
 func _end_fonts(count: int) -> Dictionary:
 	if count <= 1:
-		return {"name": 32, "body": 24, "break": 20, "damage": 36}
+		return {"name": 28, "body": 20, "break": 17, "damage": 30}
 	if count == 2:
-		return {"name": 32, "body": 26, "break": 22, "damage": 38}
-	return {"name": 28, "body": 22, "break": 20, "damage": 32}
+		return {"name": 26, "body": 20, "break": 17, "damage": 30}
+	return {"name": 24, "body": 18, "break": 16, "damage": 26}
 
 
 func _player_column(sim: GameSimulation, player: PlayerState, fonts: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("1C120E")
+	style.bg_color = Color("241C2B")
 	style.border_color = _coat_color(player.coat)
 	style.set_border_width_all(3)
 	style.set_corner_radius_all(12)
@@ -746,16 +923,10 @@ func _player_column(sim: GameSimulation, player: PlayerState, fonts: Dictionary)
 	var ink := Color("F6EBD4")
 	var muted := Color("D7C4A4")
 	box.add_child(_stat_row("Kills", str(player.stat_kills), body, ink, ink))
-	box.add_child(_stat_row("Regular", str(player.stat_kills_regular), dim, muted, muted))
-	box.add_child(_stat_row("Heavy", str(player.stat_kills_heavy), dim, muted, muted))
-	box.add_child(_stat_row("Skeleton", str(player.stat_kills_skeleton), dim, muted, muted))
+	box.add_child(_stat_row("Headshots", str(player.stat_crits), body, ink, ink))
+	box.add_child(_stat_row("Rind chains", str(player.stat_rind_chains), dim, muted, muted))
 	box.add_child(_stat_row("Banshee", str(player.stat_kills_banshee), dim, muted, muted))
 	box.add_child(_stat_row("Coffin", str(player.stat_kills_coffin), dim, muted, muted))
-	box.add_child(_stat_row("Troll", str(player.stat_kills_troll), dim, muted, muted))
-	box.add_child(_stat_row("Crawler", str(player.stat_kills_crawler), dim, muted, muted))
-	box.add_child(_stat_row("Ghoul", str(player.stat_kills_ghoul), dim, muted, muted))
-	box.add_child(_stat_row("Brute", str(player.stat_kills_brute), dim, muted, muted))
-	box.add_child(_stat_row("Colossus", str(player.stat_kills_colossus), dim, muted, muted))
 	box.add_child(_stat_row("Rindwalker", str(player.stat_kills_rindwalker), dim, muted, muted))
 	box.add_child(_stat_row("Shots", str(player.stat_shots), body, ink, ink))
 	box.add_child(_stat_row("Hits", str(player.stat_hits), body, ink, ink))
@@ -864,10 +1035,10 @@ func _grouped(n: int) -> String:
 func _end_button(text: String, on_pressed: Callable, focusable: bool = false, width: float = 210.0) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(width, 64.0 if focusable else 52.0)
+	button.custom_minimum_size = Vector2(width, 52.0 if focusable else 48.0)
 	button.focus_mode = Control.FOCUS_ALL if focusable else Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
-	button.add_theme_font_size_override("font_size", 30 if focusable else 26)
+	button.add_theme_font_size_override("font_size", 26 if focusable else 24)
 	button.add_theme_color_override("font_color", Color("F6EBD4"))
 	button.add_theme_color_override("font_hover_color", Color("FFF8E8"))
 	button.add_theme_color_override("font_focus_color", Color("FFF8E8"))

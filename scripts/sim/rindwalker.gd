@@ -280,6 +280,10 @@ static func detonate(sim: GameSimulation, source: EnemyState, owner_id: int, wea
 			"pos": at,
 			"radius": radius,
 		})
+	if chain > 0:
+		var owner := sim.player_by_id(owner_id)
+		if owner != null:
+			owner.stat_rind_chains += 1
 	var previous := _burst_chain
 	_burst_chain = chain + 1
 	for other in sim.enemies:

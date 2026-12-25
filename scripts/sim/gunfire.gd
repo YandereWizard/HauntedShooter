@@ -231,6 +231,8 @@ static func crit_multiplier(sim: GameSimulation, player: PlayerState, weapon: We
 	if player != null:
 		multiplier += sim._stat_sum(player, UpgradeData.Stat.CRIT_DAMAGE)
 		multiplier += Specializations.crit_damage_bonus(sim, player, weapon)
+	if sim != null:
+		multiplier *= BloodMoon.crit_damage_scale(sim.mutators)
 	return maxf(multiplier, 1.0)
 
 

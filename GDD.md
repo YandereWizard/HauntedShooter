@@ -126,4 +126,22 @@ Enemy count and health still grow with extra players, from `quantity_scale_per_e
 
 The smoke campaign plays seeds 1–8 with a buyer that takes the Holy Water Flask, throws it when eight or more enemies are up, takes the SMG as the everyday gun, the rifle against crowds, boards when the house is hurting, the gate once the boards are up, repairs when the house is low, and buys flask tiers only while the house is at least half health with 18 coins left over. The first tier is available from the wave-10 shop. A second tier waits for the wave-15 shop. The third waits for the shop after wave 20. It still takes the best gun upgrade it can afford. It buys a window survivor only when the house is between 12% and 20% after repairs, at most one window a shop, and never the third window before the wave-15 shop. On the current numbers seed 4 is in that band and buys one window at the wave-15, wave-20, and wave-25 shops. The buyer carries the SMG and the rifle, and takes the coil when wave 15 offers it. The rifle comes out for four enemies, two heavies, or two banshees, and the SMG comes back once two or fewer remain. A coffin bearer counts as two heavies. The band the smoke test locks is 3 to 4 clears of wave 30, every seed to wave 20, every seed to wave 11 or later, and at least six seeds to wave 12. Three of eight clear wave 30 (seeds 1, 2, and 5). All eight reach wave 20. Waves 1–5 keep a 1.0 health scale, with spawn intervals 2.00, 1.80, 1.62, 1.51, and 1.43. Wave 1 is five regulars. Wave 2 adds one skeleton, and wave 3 adds one heavy.
 
+## Blood Moon mutators
+
+Stage Select and the co-op lobby can raise optional mutators before a run. None are on by default, so the classic night and the smoke campaign stay unchanged. Each mutator is a risk with a reward, and the panel shows the combined coin and score multipliers.
+
+| Mutator | Risk | Reward |
+| --- | --- | --- |
+| Crimson Tide | Faster waves | +25% coins |
+| Cursed Porcelain | Lower gate HP | +25% headshot/crit damage |
+| Restless Dead | Heavier special and Rindwalker mix | Faster ability charge |
+| Endless Fog | Heavier fog and a dimmer porch light | +20% bounty |
+| Iron Harvest | Tougher elites | Extra Keystone rewards on elite kills |
+
+Active mutators appear as compact pills on the HUD and on the post-run stats card.
+
+## Post-run stats
+
+Victory and defeat open a stats card with the stage, the wave reached, any Blood Moon mutators, total kills, headshots/criticals, Rindwalker chain detonations, Banshees and Coffin Bearers stopped, shots fired and accuracy, coins earned, and abilities cast. Personal bests for wave, kills, headshots, chains, coins, and abilities save in `user://records.cfg`. A NEW BEST badge marks each record that run beat.
+
 A survivor picks a target the same way every client does. Among enemies inside pistol range whose head is on screen, it shoots the one closest to the house (the smallest feet y). A tie goes to the body nearer that window. Aim spread uses the match's aim RNG, after the players have fired, so a snapshot reproduces it.

@@ -66,6 +66,7 @@ func _ready() -> void:
 		if env_seed.is_valid_int():
 			seed_value = env_seed.to_int()
 		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves_for_stage(Net.current_stage()), seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
+		sim.configure_run(Net.current_mutators(), Net.stage_id)
 	_shots.sim = sim
 	if _tesla != null:
 		_tesla.sim = sim
@@ -131,6 +132,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_stats_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "postrun" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_postrun_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "loadout" and not _online:
 		_capturing = true
 		_frame_window()
@@ -714,6 +719,7 @@ func _sync_views() -> void:
 		_environment.sync_moon(sim)
 		if sim.porch_dim_left > _environment.porch_dim_left:
 			_environment.dim_porch(sim.porch_dim_left)
+		_environment.set_blood_fog(BloodMoon.fog_on(sim.mutators))
 	if _horde != null:
 		_horde.queue_redraw()
 	if _batch != null:
@@ -1982,6 +1988,32 @@ func _stage_boards_fight() -> void:
 	_fx.pin_muzzles = true
 
 
+func _run_postrun_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	MatchRecords.store_path = "user://records_capture.cfg"
+	MatchRecords.clear()
+	MatchRecords.force(8, 40)
+	sim.configure_run(["crimson_tide", "restless_dead"], "cemetery")
+	_stage_solo_end(true)
+	var player := sim.players[0]
+	player.stat_crits = 86
+	player.stat_rind_chains = 7
+	player.stat_kills_banshee = 22
+	player.stat_kills_coffin = 11
+	player.stat_kills = 360
+	await _shot_artifact("post_run_stats_win")
+	_stage_solo_end(false)
+	player = sim.players[0]
+	player.stat_crits = 31
+	player.stat_rind_chains = 2
+	player.stat_kills_banshee = 8
+	player.stat_kills_coffin = 4
+	await _shot_artifact("post_run_stats_loss")
+	print("POSTRUN_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
 func _run_stats_capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2059,6 +2091,8 @@ func _paint_stats(player: PlayerState, regular: int, heavy: int, skeleton: int, 
 	player.stat_abilities = abilities
 	player.stat_best_streak = streak
 	player.stat_weapon_kills = weapons.duplicate()
+	player.stat_crits = int(round(float(hits) * 0.18))
+	player.stat_rind_chains = 3 if regular >= 200 else 1
 
 
 func _run_loadout_capture() -> void:
@@ -3214,6 +3248,8 @@ func _stage_victory() -> void:
 	player.stat_abilities = 11
 	player.stat_best_streak = 18
 	player.stat_weapon_kills = {"smg": 420, "tesla": 260, "rifle": 132}
+	player.stat_crits = 148
+	player.stat_rind_chains = 9
 	_sync_views()
 
 

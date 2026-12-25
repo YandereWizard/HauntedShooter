@@ -6,42 +6,93 @@ class_name MatchRecords
 
 const PATH := "user://records.cfg"
 
+## Tests point this at a scratch file so a suite cannot clobber a real save.
+static var store_path := PATH
+
 
 static func load_best() -> Dictionary:
-	var wave := 0
-	var kills := 0
 	var file := ConfigFile.new()
-	if file.load(PATH) == OK:
-		wave = maxi(int(file.get_value("best", "wave", 0)), 0)
-		kills = maxi(int(file.get_value("best", "kills", 0)), 0)
-	return {"wave": wave, "kills": kills}
+	var loaded := file.load(store_path) == OK
+	return {
+		"wave": _read_int(file, loaded, "wave"),
+		"kills": _read_int(file, loaded, "kills"),
+		"crits": _read_int(file, loaded, "crits"),
+		"rind_chains": _read_int(file, loaded, "rind_chains"),
+		"coins": _read_int(file, loaded, "coins"),
+		"abilities": _read_int(file, loaded, "abilities"),
+	}
 
 
 ## Keeps the higher wave and the higher kill total. Either one is a new best.
 static func consider(wave: int, kills: int) -> Dictionary:
+	return consider_run({"wave": wave, "kills": kills})
+
+
+## Compare a finished run against the saved bests. Missing keys stay at the
+## prior best so older callers that only pass wave and kills still work.
+static func consider_run(run: Dictionary) -> Dictionary:
 	var prior := load_best()
-	var best_wave := maxi(wave, int(prior["wave"]))
-	var best_kills := maxi(kills, int(prior["kills"]))
+	var wave := maxi(int(run.get("wave", 0)), 0)
+	var kills := maxi(int(run.get("kills", 0)), 0)
+	var crits := maxi(int(run.get("crits", prior["crits"])), 0)
+	var rind_chains := maxi(int(run.get("rind_chains", prior["rind_chains"])), 0)
+	var coins := maxi(int(run.get("coins", prior["coins"])), 0)
+	var abilities := maxi(int(run.get("abilities", prior["abilities"])), 0)
 	var new_wave := wave > int(prior["wave"])
 	var new_kills := kills > int(prior["kills"])
-	if new_wave or new_kills:
-		_write(best_wave, best_kills)
-	return {
-		"wave": best_wave,
-		"kills": best_kills,
+	var new_crits := run.has("crits") and crits > int(prior["crits"])
+	var new_chains := run.has("rind_chains") and rind_chains > int(prior["rind_chains"])
+	var new_coins := run.has("coins") and coins > int(prior["coins"])
+	var new_abilities := run.has("abilities") and abilities > int(prior["abilities"])
+	var best := {
+		"wave": maxi(wave, int(prior["wave"])),
+		"kills": maxi(kills, int(prior["kills"])),
+		"crits": maxi(crits, int(prior["crits"])) if run.has("crits") else int(prior["crits"]),
+		"rind_chains": maxi(rind_chains, int(prior["rind_chains"])) if run.has("rind_chains") else int(prior["rind_chains"]),
+		"coins": maxi(coins, int(prior["coins"])) if run.has("coins") else int(prior["coins"]),
+		"abilities": maxi(abilities, int(prior["abilities"])) if run.has("abilities") else int(prior["abilities"]),
 		"new_wave": new_wave,
 		"new_kills": new_kills,
-		"improved": new_wave or new_kills,
+		"new_crits": new_crits,
+		"new_rind_chains": new_chains,
+		"new_coins": new_coins,
+		"new_abilities": new_abilities,
 	}
+	best["improved"] = new_wave or new_kills or new_crits or new_chains or new_coins or new_abilities
+	if bool(best["improved"]):
+		_write(best)
+	return best
 
 
 static func force(wave: int, kills: int) -> void:
-	_write(maxi(wave, 0), maxi(kills, 0))
+	var prior := load_best()
+	_write({
+		"wave": maxi(wave, 0),
+		"kills": maxi(kills, 0),
+		"crits": int(prior["crits"]),
+		"rind_chains": int(prior["rind_chains"]),
+		"coins": int(prior["coins"]),
+		"abilities": int(prior["abilities"]),
+	})
 
 
-static func _write(wave: int, kills: int) -> void:
+static func clear() -> void:
+	_write({"wave": 0, "kills": 0, "crits": 0, "rind_chains": 0, "coins": 0, "abilities": 0})
+
+
+static func _read_int(file: ConfigFile, loaded: bool, key: String) -> int:
+	if not loaded:
+		return 0
+	return maxi(int(file.get_value("best", key, 0)), 0)
+
+
+static func _write(best: Dictionary) -> void:
 	var file := ConfigFile.new()
-	file.load(PATH)
-	file.set_value("best", "wave", wave)
-	file.set_value("best", "kills", kills)
-	file.save(PATH)
+	file.load(store_path)
+	file.set_value("best", "wave", int(best.get("wave", 0)))
+	file.set_value("best", "kills", int(best.get("kills", 0)))
+	file.set_value("best", "crits", int(best.get("crits", 0)))
+	file.set_value("best", "rind_chains", int(best.get("rind_chains", 0)))
+	file.set_value("best", "coins", int(best.get("coins", 0)))
+	file.set_value("best", "abilities", int(best.get("abilities", 0)))
+	file.save(store_path)

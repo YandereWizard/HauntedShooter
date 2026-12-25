@@ -112,6 +112,10 @@ var lantern_tier: int = 0
 var drill_tier: int = 0
 ## Potting Shed placements. Host-owned, snapshotted for co-op.
 var trap_state: Dictionary = {}
+## Blood Moon mutator ids for this run. Empty is the classic night.
+var mutators: Array[String] = []
+## Stage this run is defending. Presentation reads it on the stats card.
+var stage_id: String = "northgate"
 
 var phase: Phase = Phase.PREP
 var phase_time: float = 0.0
@@ -281,10 +285,19 @@ func setup(
 		players.append(player)
 	house_hp = house_max()
 	wave_players = players.size()
+	mutators = []
+	stage_id = "northgate"
 	if phase == Phase.PICK:
 		events.append({"kind": "pick", "timeout": AbilityRules.PICK_TIMEOUT})
 	else:
 		events.append({"kind": "prep", "wave": 1})
+
+
+## Apply lobby choices after [method setup]. Empty mutators leave the night unchanged.
+func configure_run(mutator_ids = [], stage_key: String = "northgate") -> void:
+	mutators = BloodMoon.sanitize(mutator_ids)
+	stage_id = StageCatalog.resolve_id(stage_key)
+
 
 func house_max() -> float:
 	var bonus := 40.0 * float(HouseWorks.tier(self, "foundations")) * RunRules.shared_scale(players.size())
@@ -340,7 +353,10 @@ func defense_max(id: String) -> float:
 	var data: DefenseData = defense_defs.get(id)
 	if data == null:
 		return 0.0
-	return data.max_hp
+	var hp := data.max_hp
+	if id == "gate":
+		hp *= BloodMoon.gate_hp_scale(mutators)
+	return hp
 
 
 func defense_missing(id: String) -> float:
@@ -689,6 +705,8 @@ func snapshot() -> Dictionary:
 		"drill_tier": drill_tier,
 		"porch_dim_left": porch_dim_left,
 		"uncredited_kills": uncredited_kills,
+		"mutators": BloodMoon.packed(mutators),
+		"stage_id": stage_id,
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -783,6 +801,8 @@ func apply_snapshot(data: Dictionary) -> void:
 	drill_tier = int(data.get("drill_tier", 0))
 	porch_dim_left = float(data.get("porch_dim_left", 0.0))
 	uncredited_kills = int(data.get("uncredited_kills", 0))
+	mutators = BloodMoon.sanitize(data.get("mutators", []))
+	stage_id = StageCatalog.resolve_id(str(data.get("stage_id", stage_id)))
 	events.clear()
 
 func waves_cleared() -> int:
@@ -850,6 +870,8 @@ func _build_queue(wave: WaveData) -> Array[String]:
 			if bucket.size() > 0:
 				queue.append(bucket.pop_back())
 				pending = true
+	if BloodMoon.has(mutators, BloodMoon.RESTLESS_DEAD):
+		queue = BloodMoon.mix_queue(queue, reached_wave(), rng, enemy_defs)
 	return queue
 
 func _shuffle(items: Array) -> void:
@@ -894,6 +916,7 @@ func _spawn(delta: float) -> void:
 
 func _next_spawn_gap(wave: WaveData) -> float:
 	var average := wave.spawn_interval if wave != null else 0.8
+	average *= BloodMoon.spawn_interval_scale(mutators)
 	if average <= 0.12:
 		return average
 	spawn_in_squad += 1
@@ -1678,6 +1701,17 @@ func _note_shot_hit(shot: ProjectileState) -> void:
 	var shooter := player_by_id(shot.owner_id)
 	if shooter != null:
 		shooter.stat_hits += 1
+		if bool(shot.extra.get("crit", false)) or bool(shot.extra.get("headshot", false)):
+			shooter.stat_crits += 1
+
+
+func note_connected_shot(player_id: int, crit: bool) -> void:
+	var shooter := player_by_id(player_id)
+	if shooter == null:
+		return
+	shooter.stat_hits += 1
+	if crit:
+		shooter.stat_crits += 1
 
 
 func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "", style: String = "") -> void:
@@ -2491,8 +2525,11 @@ func _wave_coin_mult() -> float:
 func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	var amount := float(Economy.coins_for(data, wave_index)) * _wave_coin_mult()
+	amount *= BloodMoon.coin_multiplier(mutators)
 	if amount <= 0.0:
 		return 0
+	if RunRules.is_elite(enemy.type_id):
+		amount *= BloodMoon.elite_coin_scale(mutators)
 	var killer := _coin_player(owner_id)
 	if killer != null and Callings.has_calling(killer, "scavenger"):
 		amount *= 1.10
@@ -3322,7 +3359,10 @@ func command_aim_gourd(player_id: int, trap_uid: int) -> bool:
 func _spawn_hp(data: EnemyData, type_id: String) -> float:
 	if data == null:
 		return 1.0
-	return RunRules.enemy_hp(data.max_health, type_id, reached_wave(), players.size(), _wave_health_scale(), enemy_blend())
+	var hp := RunRules.enemy_hp(data.max_health, type_id, reached_wave(), players.size(), _wave_health_scale(), enemy_blend())
+	if RunRules.is_elite(type_id):
+		hp *= BloodMoon.elite_hp_scale(mutators)
+	return hp
 
 
 func _tick_level_up(delta: float) -> void:

@@ -172,7 +172,10 @@ static func add_charge(sim: GameSimulation, player: PlayerState, amount: int) ->
 	if player.ability_charge >= cost and int(player.stacks.get("overflow", 0)) > 0:
 		player.assist_halves += 1
 		return
-	player.ability_charge = mini(player.ability_charge + amount, cost)
+	var gained := amount
+	if sim != null:
+		gained = maxi(int(ceil(float(amount) * BloodMoon.ability_charge_scale(sim.mutators))), amount)
+	player.ability_charge = mini(player.ability_charge + gained, cost)
 
 
 static func price(data: AbilityUpgradeData, have: int) -> int:

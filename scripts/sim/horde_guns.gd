@@ -266,7 +266,8 @@ static func _tick_censer(sim: GameSimulation, player: PlayerState, weapon: Weapo
 
 static func _censer_tick(sim: GameSimulation, player: PlayerState, weapon: WeaponData, muzzle: Vector2, dir: Vector2, reach: float) -> void:
 	var profile := _burn_profile(sim, player)
-	var amount := _rolled_damage(sim, player, weapon)
+	var rolled := _rolled_hit(sim, player, weapon)
+	var amount := float(rolled["damage"])
 	var hit := false
 	for enemy in sim.enemies:
 		if not _hostile(sim, enemy):
@@ -284,7 +285,7 @@ static func _censer_tick(sim: GameSimulation, player: PlayerState, weapon: Weapo
 	if has_behavior(sim, player, CENSER, "incense_haze"):
 		var mid := muzzle + dir * minf(reach * 0.55, 180.0)
 		_add_zone(sim, "haze", mid, HAZE_RADIUS, HAZE_TIME, HAZE_SLOW)
-	_count_shot(player, hit)
+	_count_shot(player, hit, bool(rolled["crit"]))
 	_push_flash(sim, {
 		"kind": "stream",
 		"x": muzzle.x,
@@ -324,6 +325,7 @@ static func _tick_pumpkin(sim: GameSimulation, player: PlayerState, weapon: Weap
 	_state(sim)["shots"][str(player.id)] = shots
 	var giant := has_behavior(sim, player, PUMPKIN, "great_pumpkin") and shots % GIANT_EVERY == 0
 	var flight := clampf(dist / 700.0, 0.38, 0.9)
+	var pumpkin_roll := _rolled_hit(sim, player, weapon)
 	(_state(sim)["pumpkins"] as Array).append({
 		"ox": muzzle.x,
 		"oy": muzzle.y,
@@ -333,7 +335,8 @@ static func _tick_pumpkin(sim: GameSimulation, player: PlayerState, weapon: Weap
 		"flight": flight,
 		"h": clampf(dist * 0.38, 140.0, 260.0),
 		"owner": player.id,
-		"damage": _rolled_damage(sim, player, weapon),
+		"damage": float(pumpkin_roll["damage"]),
+		"crit": bool(pumpkin_roll["crit"]),
 		"radius": _splash_radius(sim, player),
 		"bounce": has_behavior(sim, player, PUMPKIN, "bouncy") and not giant,
 		"bounced": false,
@@ -369,7 +372,8 @@ static func _tick_organ(sim: GameSimulation, player: PlayerState, weapon: Weapon
 	_state(sim)["shots"][str(player.id)] = notes
 	var reach := weapon.max_range if weapon.max_range > 0.0 else 1100.0
 	var push := ORGAN_PUSH + (BASS_PUSH if has_behavior(sim, player, ORGAN, "deep_bass") else 0.0)
-	var amount := _rolled_damage(sim, player, weapon)
+	var organ_roll := _rolled_hit(sim, player, weapon)
+	var amount := float(organ_roll["damage"])
 	if has_behavior(sim, player, ORGAN, "grand_finale"):
 		amount *= FINALE_MULT
 		push += FINALE_PUSH
@@ -392,7 +396,7 @@ static func _tick_organ(sim: GameSimulation, player: PlayerState, weapon: Weapon
 			tip = sim._body_center(enemy)
 	if chord:
 		_play_chord(sim, player)
-	_count_shot(player, hit)
+	_count_shot(player, hit, bool(organ_roll["crit"]))
 	player.cooldown = 1.0 / maxf(_rate_mult(sim, player, weapon, target) * weapon.shots_per_second, 0.05)
 	if not ghost:
 		player.ammo -= 1
@@ -493,7 +497,7 @@ static func _explode_pumpkin(sim: GameSimulation, item: Dictionary, land: Vector
 		_push_flash(sim, {"kind": "burst", "x": land.x, "y": land.y, "r": 48.0, "life": 0.35, "giant": true, "trail": _arc_trail(item)})
 		return
 	if _splash(sim, owner, land, radius, damage, PUMPKIN):
-		_note_connect(sim, owner)
+		_note_connect(sim, owner, bool(item.get("crit", false)))
 	if bool(item["grin"]):
 		_add_zone(sim, "grins", land, radius, GRIN_TIME, GRIN_SLOW)
 	if bool(item["cluster"]):
@@ -910,6 +914,10 @@ static func _rate_mult(sim: GameSimulation, player: PlayerState, weapon: WeaponD
 
 
 static func _rolled_damage(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> float:
+	return float(_rolled_hit(sim, player, weapon)["damage"])
+
+
+static func _rolled_hit(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> Dictionary:
 	var amount := weapon.damage * Gunfire.damage_factor(
 		sim._stat_sum(player, UpgradeData.Stat.DAMAGE),
 		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.DAMAGE, sim.weapon_upgrades)
@@ -918,7 +926,7 @@ static func _rolled_damage(sim: GameSimulation, player: PlayerState, weapon: Wea
 		amount *= float(AbilityRules.stats_for(sim, player).get("mult", 1.0))
 	if weapon != null and weapon.id == ORGAN and has_behavior(sim, player, ORGAN, "toccata"):
 		amount *= 1.20
-	return float(Gunfire.roll_crit(sim, player, weapon, amount)["damage"])
+	return Gunfire.roll_crit(sim, player, weapon, amount)
 
 
 static func _reload_time(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> float:
@@ -946,16 +954,20 @@ static func _kick_bloom(sim: GameSimulation, player: PlayerState, weapon: Weapon
 	player.bloom = minf(player.bloom + Gunfire.bloom_kick(weapon, float(totals["bloom_cut"])), cap)
 
 
-static func _count_shot(player: PlayerState, connected: bool) -> void:
+static func _count_shot(player: PlayerState, connected: bool, crit: bool = false) -> void:
 	player.stat_shots += 1
 	if connected:
 		player.stat_hits += 1
+		if crit:
+			player.stat_crits += 1
 
 
-static func _note_connect(sim: GameSimulation, owner_id: int) -> void:
+static func _note_connect(sim: GameSimulation, owner_id: int, crit: bool = false) -> void:
 	var player := sim.player_by_id(owner_id)
 	if player != null:
 		player.stat_hits += 1
+		if crit:
+			player.stat_crits += 1
 
 
 static func _hostile(sim: GameSimulation, enemy: EnemyState) -> bool:

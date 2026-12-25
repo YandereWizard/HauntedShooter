@@ -307,9 +307,24 @@ static func _attach_gothic_overlay(panel: Control) -> void:
 	overlay.name = "GothicOverlay"
 	overlay.target = panel
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(overlay)
-	parent.move_child(overlay, mini(panel.get_index() + 1, parent.get_child_count() - 1))
 	panel.set_meta("gothic_overlay_node", overlay)
+	# Parent screens often decorate while they are still adding children.
+	_place_gothic_overlay.call_deferred(panel, overlay)
+
+
+static func _place_gothic_overlay(panel: Control, overlay: Control) -> void:
+	if panel == null or overlay == null or not is_instance_valid(panel) or not is_instance_valid(overlay):
+		return
+	if not panel.is_inside_tree():
+		overlay.queue_free()
+		return
+	var parent := panel.get_parent()
+	if parent == null:
+		overlay.queue_free()
+		return
+	if overlay.get_parent() == null:
+		parent.add_child(overlay)
+	parent.move_child(overlay, mini(panel.get_index() + 1, parent.get_child_count() - 1))
 	overlay.position = panel.position
 	overlay.size = panel.size
 
