@@ -27,6 +27,7 @@ var title_text := ""
 var state := STATE_BUY
 
 var _summary := ""
+var _note := ""
 var _action := ""
 var _price := ""
 var _rank := 0
@@ -76,6 +77,7 @@ static func choice_pair(left: ShopCard, right: ShopCard) -> Control:
 func configure(spec: Dictionary) -> void:
 	title_text = str(spec.get("title", ""))
 	_summary = str(spec.get("summary", ""))
+	_note = str(spec.get("note", ""))
 	_action = str(spec.get("action", ""))
 	_price = str(spec.get("price", ""))
 	_rank = int(spec.get("rank", 0))
@@ -132,6 +134,11 @@ func configure(spec: Dictionary) -> void:
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(summary)
+	if _note != "":
+		var note := _label(_note, 13, Color("B86A12"))
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
+		box.add_child(note)
 	if _max_rank > 0 and not _inline_pips:
 		var pips := RankPips.new()
 		pips.have = _rank
@@ -231,6 +238,8 @@ func _fit(box: VBoxContainer) -> void:
 			height += 92.0
 	height += font.get_multiline_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _title_size).y
 	height += gap + font.get_multiline_string_size(_summary, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _summary_size).y
+	if _note != "":
+		height += gap + font.get_multiline_string_size(_note, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 13).y
 	if _max_rank > 0 and not _inline_pips:
 		height += gap + 22.0
 	height += gap + font.get_height(_action_size)

@@ -1,8 +1,10 @@
 extends RefCounted
 class_name Obituaries
 
-## Free next-wave newspaper. The shop strip reads the authored 30-wave tables,
-## so Northgate Mansion and the Moonlit Cemetery Chapel share the same preview.
+## Free next-wave newspaper. The shop strip reads the active stage's 30-wave
+## tables, so Northgate Mansion, the Moonlit Cemetery Chapel, and The Weeping
+## Orchard each preview the enemies that night actually debuts. Restless Dead
+## mixes those same tables before the chips print.
 
 const LOOKAHEAD := 5
 const FODDER := "regular_zombie"
@@ -14,7 +16,21 @@ const DANGEROUS := [
 	"grave_brute",
 	"grave_colossus",
 	"rindwalker",
+	"ghoul",
 ]
+const SHORT_NAMES := {
+	"heavy_zombie": "Heavy",
+	"fast_skeleton": "Skeleton",
+	"crawler": "Crawler",
+	"ghoul": "Ghoul",
+	"banshee": "Banshee",
+	"coffin_bearer": "Coffin",
+	"rindwalker": "Rindwalker",
+	"grave_brute": "Brute",
+	"troll": "Troll",
+	"grave_colossus": "Colossus",
+	"regular_zombie": "Zombie",
+}
 
 
 static func showing(sim: GameSimulation) -> bool:
@@ -39,12 +55,14 @@ static func wave_card(sim: GameSimulation, wave_number: int) -> Dictionary:
 	var enemies: Array = []
 	var seen := {}
 	if wave != null:
-		for i in wave.enemy_ids.size():
-			var type_id := str(wave.enemy_ids[i])
-			var count := int(wave.enemy_counts[i]) if i < wave.enemy_counts.size() else 0
-			_push(sim, enemies, seen, type_id, count, wave_number)
+		var counts := _preview_counts(sim, wave, wave_number)
+		var ids: Array = counts.keys()
+		ids.sort()
+		for type_id in ids:
+			_push(sim, enemies, seen, str(type_id), int(counts[type_id]), wave_number)
 		if wave.lead_with != "":
 			_push(sim, enemies, seen, wave.lead_with, 1, wave_number)
+	enemies.sort_custom(_chip_before)
 	return {
 		"wave": wave_number,
 		"enemies": enemies,
@@ -60,7 +78,7 @@ static func headline(sim: GameSimulation) -> String:
 	for card in cards:
 		for row in card.get("enemies", []):
 			if bool(row.get("is_new", false)) or bool(row.get("dangerous", false)):
-				var label := str(row.get("name", ""))
+				var label := str(row.get("full_name", row.get("name", "")))
 				if label != "" and not names.has(label):
 					names.append(label)
 	if names.is_empty():
@@ -89,16 +107,56 @@ static func fingerprint(sim: GameSimulation) -> String:
 static func first_wave_of(sim: GameSimulation, type_id: String) -> int:
 	if sim == null:
 		return 0
-	for i in sim.waves.size():
-		var wave: WaveData = sim.waves[i]
-		if wave == null:
+	return BloodMoon.debut_wave(sim.waves, type_id)
+
+
+static func short_name(type_id: String, fallback: String = "") -> String:
+	if SHORT_NAMES.has(type_id):
+		return str(SHORT_NAMES[type_id])
+	if fallback != "":
+		return fallback
+	return type_id.replace("_", " ").capitalize()
+
+
+static func _preview_counts(sim: GameSimulation, wave: WaveData, wave_number: int) -> Dictionary:
+	var counts := {}
+	if wave == null:
+		return counts
+	var queue: Array[String] = []
+	for i in wave.enemy_ids.size():
+		var type_id := str(wave.enemy_ids[i])
+		var count := int(wave.enemy_counts[i]) if i < wave.enemy_counts.size() else 0
+		if type_id == "" or count <= 0:
 			continue
-		if wave.lead_with == type_id:
-			return i + 1
-		for id in wave.enemy_ids:
-			if str(id) == type_id:
-				return i + 1
-	return 0
+		counts[type_id] = int(counts.get(type_id, 0)) + count
+		for _n in count:
+			queue.append(type_id)
+	if BloodMoon.has(sim.mutators, BloodMoon.RESTLESS_DEAD):
+		var preview := RandomNumberGenerator.new()
+		preview.seed = BloodMoon.mix_seed(int(sim.rng.seed), wave_number)
+		queue = BloodMoon.mix_queue(queue, wave_number, preview, sim.enemy_defs, sim.waves)
+		counts.clear()
+		for type_id in queue:
+			counts[type_id] = int(counts.get(type_id, 0)) + 1
+	return counts
+
+
+static func _chip_before(a, b) -> bool:
+	var left: Dictionary = a
+	var right: Dictionary = b
+	var left_rank := _chip_rank(left)
+	var right_rank := _chip_rank(right)
+	if left_rank != right_rank:
+		return left_rank < right_rank
+	return str(left.get("id", "")) < str(right.get("id", ""))
+
+
+static func _chip_rank(row: Dictionary) -> int:
+	if bool(row.get("is_new", false)):
+		return 0
+	if bool(row.get("dangerous", false)):
+		return 1
+	return 2
 
 
 static func _push(sim: GameSimulation, out: Array, seen: Dictionary, type_id: String, count: int, wave_number: int) -> void:
@@ -115,7 +173,8 @@ static func _push(sim: GameSimulation, out: Array, seen: Dictionary, type_id: St
 	var first := first_wave_of(sim, type_id)
 	out.append({
 		"id": type_id,
-		"name": title,
+		"name": short_name(type_id, title),
+		"full_name": title,
 		"count": count,
 		"boss": boss,
 		"is_new": first == wave_number,

@@ -688,7 +688,7 @@ func _check_ability_cast(sessions: Array, host: CoopSession, ada: CoopSession) -
 		return int(row.get("ability_charge", -1)) == 0 and float(ada.latest_snapshot.get("house_shield", 0.0)) > 1.0 and float(ada.latest_snapshot.get("house_shield_left", 0.0)) > 1.0
 	, 1.0):
 		return "Ada's holy prayer cast did not sync the house shield"
-	if host.sim.house_shield < host.sim.house_max() * 0.15 or host.sim.house_shield_left < 8.0:
+	if host.sim.house_shield < host.sim.house_max() * 0.12 or host.sim.house_shield_left < 7.5:
 		return "the host did not raise the prayer ward"
 	host.sim.phase = GameSimulation.Phase.SHOP
 	ada_player.coins = 80

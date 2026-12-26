@@ -17,29 +17,34 @@ const CHARGE_CAP := 6
 const MAX_PLACED := 4
 const GOURD_SHOP_WAVE := 10
 
-const SNARE_RADIUS := 38.0
-const SNARE_ROOT := 2.0
-const SNARE_ELITE := 1.0
-const SNARE_COLOSSUS_SLOW := 2.0
+const SNARE_RADIUS := 42.0
+const SNARE_ROOT := 2.3
+const SNARE_ELITE := 1.15
+const SNARE_COLOSSUS_SLOW := 2.2
 
-const SALT_RADIUS := 78.0
-const SALT_TIME := 8.0
-const SALT_SLOW := 0.25
+const SALT_RADIUS := 88.0
+const SALT_TIME := 8.5
+const SALT_SLOW := 0.30
 
-const CROW_RADIUS := 220.0
-const CROW_TIME := 6.0
+const CROW_RADIUS := 250.0
+const CROW_TIME := 6.5
 
-const GOURD_RADIUS := 28.0
-const GOURD_BURST_RADIUS := 100.0
-const GOURD_BURST := 48.0
+const GOURD_RADIUS := 30.0
+const GOURD_BURST_RADIUS := 118.0
+const GOURD_BURST := 64.0
 const CARVED_SCALE := 1.5
 const GOURD_AIM := 2.5
+
+## Wave-5 shop Rifle price. Potting Shed stays buyable; cards warn when a trap
+## would leave a pistol-only wallet short of this gun.
+const RIFLE_PRICE := 46
+const SWAP_REFUND := 0.5
 
 const CATALOG := {
 	SNARE: {
 		"id": SNARE,
 		"name": "Grave Snare",
-		"price": 18,
+		"price": 14,
 		"pack": 3,
 		"unlock_wave": 5,
 		"summary": "Roots the first body that steps in. Elites break sooner. The Colossus only slows.",
@@ -47,23 +52,23 @@ const CATALOG := {
 	SALT: {
 		"id": SALT,
 		"name": "Salt Jar",
-		"price": 20,
+		"price": 16,
 		"pack": 3,
 		"unlock_wave": 5,
-		"summary": "An 8s salt patch. Slows 25% and sets up the salt-and-fire Purge.",
+		"summary": "An 8.5s salt patch. Slows 30% and sets up the salt-and-fire Purge.",
 	},
 	SCARECROW: {
 		"id": SCARECROW,
 		"name": "Scarecrow",
-		"price": 24,
+		"price": 18,
 		"pack": 2,
 		"unlock_wave": 5,
-		"summary": "Lures nearby undead off the house for up to 6 seconds.",
+		"summary": "Lures nearby undead off the house for up to 6.5 seconds.",
 	},
 	GOURD: {
 		"id": GOURD,
 		"name": "Volunteer Gourd",
-		"price": 26,
+		"price": 20,
 		"pack": 2,
 		"unlock_wave": GOURD_SHOP_WAVE,
 		"summary": "A planted pumpkin. Shoot it to burst. A Rindwalker blast pops it too.",
@@ -144,6 +149,58 @@ static func unlocked(trap_id: String, shop_wave: int) -> bool:
 	return shop_wave >= int(row.get("unlock_wave", 99))
 
 
+static func swap_refund(player: PlayerState, trap_id: String) -> int:
+	if player == null or player.trap_id == "" or player.trap_id == trap_id:
+		return 0
+	if player.trap_charges <= 0:
+		return 0
+	var pack := pack_of(player.trap_id)
+	var price := price_of(player.trap_id)
+	if pack <= 0 or price <= 0:
+		return 0
+	return int(floor(float(price) * float(player.trap_charges) / float(pack) * SWAP_REFUND))
+
+
+static func pistol_only(player: PlayerState) -> bool:
+	if player == null:
+		return false
+	if player.owned_weapons.has("rifle") or player.owned_weapons.has("smg"):
+		return false
+	for id in player.owned_weapons:
+		var gun := str(id)
+		if gun != "" and gun != "starter_pistol":
+			return false
+	return true
+
+
+static func rifle_warning(sim: GameSimulation, player: PlayerState, trap_id: String) -> String:
+	if sim == null or player == null:
+		return ""
+	if sim.reached_wave() != 5:
+		return ""
+	if not pistol_only(player):
+		return ""
+	var price := price_of(trap_id)
+	if price <= 0 or player.coins < price:
+		return ""
+	if player.coins - price + swap_refund(player, trap_id) >= RIFLE_PRICE:
+		return ""
+	return "Leaves too few coins for the 46-coin Rifle"
+
+
+static func swap_note(player: PlayerState, trap_id: String) -> String:
+	if player == null or player.trap_id == "" or player.trap_id == trap_id:
+		return ""
+	if player.trap_charges <= 0:
+		return ""
+	var held := display_name(player.trap_id)
+	var refund := swap_refund(player, trap_id)
+	var charge_word := "charge" if player.trap_charges == 1 else "charges"
+	if refund > 0:
+		return "Replaces your %d leftover %s %s · refunds %d coins" % [player.trap_charges, held, charge_word, refund]
+	return "Replaces your %d leftover %s %s" % [player.trap_charges, held, charge_word]
+
+
 static func roll_offers(sim: GameSimulation, player: PlayerState) -> void:
 	if player == null:
 		return
@@ -161,9 +218,14 @@ static func buy(sim: GameSimulation, player: PlayerState, trap_id: String) -> bo
 	var pack := pack_of(trap_id)
 	if price <= 0 or pack <= 0 or player.coins < price:
 		return false
+	var refund := swap_refund(player, trap_id)
 	if player.trap_id != "" and player.trap_id != trap_id and player.trap_charges > 0:
 		player.trap_charges = 0
 	sim._spend(player, price)
+	if refund > 0:
+		sim._sync_wallet(player)
+		player.coin_cents += refund * 100
+		player.coins = player.coin_cents / 100
 	player.trap_id = trap_id
 	player.trap_charges = mini(player.trap_charges + pack, CHARGE_CAP)
 	sim.purchase_log.append("buy trap %s" % trap_id)

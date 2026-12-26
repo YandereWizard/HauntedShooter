@@ -116,8 +116,8 @@ func _check_prayer(db: ContentDB) -> String:
 	var prayer: AbilityData = db.abilities.get("prayer")
 	if prayer == null:
 		return "prayer data is missing"
-	if prayer.shield < 0.15 or prayer.shield > 0.18:
-		return "ward strength %.2f, wanted 0.15-0.18" % prayer.shield
+	if prayer.shield < 0.12 or prayer.shield > 0.14:
+		return "ward strength %.2f, wanted 0.12-0.14" % prayer.shield
 	var sim := _fresh(db, "prayer")
 	var player := sim.players[0]
 	var near := _plant(3, "regular_zombie", sim.config.mansion_center_x, sim.config.attack_line_y + 18.0, 80.0)

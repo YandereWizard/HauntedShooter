@@ -10,14 +10,16 @@ const RESTLESS_DEAD := "restless_dead"
 const ENDLESS_FOG := "endless_fog"
 const IRON_HARVEST := "iron_harvest"
 
-const TIDE_SPAWN := 0.78
-const TIDE_COINS := 1.25
+const TIDE_SPAWN := 0.74
+const TIDE_COINS := 1.15
 const PORCELAIN_GATE := 0.75
 const PORCELAIN_CRIT := 1.25
 const RESTLESS_CHARGE := 1.35
-const FOG_COINS := 1.20
+const FOG_COINS := 1.12
+const FOG_RANGE := 0.88
 const IRON_ELITE_HP := 1.18
 const IRON_ELITE_COINS := 1.30
+const MIX_SEED_SALT := 44021
 
 const SPECIALS: Array[String] = [
 	"crawler", "ghoul", "banshee", "coffin_bearer", "troll", "grave_brute", "rindwalker",
@@ -31,7 +33,7 @@ static func catalog() -> Array:
 			"name": "Crimson Tide",
 			"short": "Tide",
 			"risk": "Faster waves",
-			"reward": "+25% coins",
+			"reward": "+15% coins",
 			"coin": TIDE_COINS,
 		},
 		{
@@ -55,7 +57,7 @@ static func catalog() -> Array:
 			"name": "Endless Fog",
 			"short": "Fog",
 			"risk": "Heavier fog, dimmer porch light",
-			"reward": "+20% bounty",
+			"reward": "+12% bounty",
 			"coin": FOG_COINS,
 		},
 		{
@@ -63,7 +65,7 @@ static func catalog() -> Array:
 			"name": "Iron Harvest",
 			"short": "Harvest",
 			"risk": "Tougher elites",
-			"reward": "Extra Keystone rewards",
+			"reward": "+30% elite coins",
 			"coin": 1.0,
 		},
 	]
@@ -171,6 +173,34 @@ static func fog_on(active) -> bool:
 	return has(active, ENDLESS_FOG)
 
 
+static func range_scale(active) -> float:
+	return FOG_RANGE if has(active, ENDLESS_FOG) else 1.0
+
+
+static func mix_seed(match_seed: int, wave_number: int) -> int:
+	return match_seed + wave_number * 9176 + MIX_SEED_SALT
+
+
+static func debut_wave(waves: Array, type_id: String) -> int:
+	if waves.is_empty() or type_id == "":
+		return 0
+	for i in waves.size():
+		var wave: WaveData = waves[i]
+		if wave == null:
+			continue
+		if wave.lead_with == type_id:
+			return i + 1
+		for id in wave.enemy_ids:
+			if str(id) == type_id:
+				return i + 1
+	return 0
+
+
+static func run_score(kills: int, wave: int, crits: int, house_hp: float, active) -> int:
+	var base := maxi(kills, 0) * 12 + maxi(wave, 0) * 80 + maxi(crits, 0) * 18 + int(round(maxf(house_hp, 0.0))) * 3
+	return int(round(float(base) * score_multiplier(active)))
+
+
 static func packed(active) -> PackedStringArray:
 	var out := PackedStringArray()
 	for id in sanitize(active):
@@ -178,26 +208,19 @@ static func packed(active) -> PackedStringArray:
 	return out
 
 
-static func mix_queue(queue: Array[String], wave_number: int, rng: RandomNumberGenerator, enemy_defs: Dictionary) -> Array[String]:
-	## Swap some cheap bodies for specials already legal on this wave, and add
-	## one extra Rindwalker once pumpkins are on the hill. Wave 1 stays regulars.
-	if queue.is_empty() or wave_number < 6:
+static func mix_queue(queue: Array[String], wave_number: int, rng: RandomNumberGenerator, enemy_defs: Dictionary, waves: Array = []) -> Array[String]:
+	## Swap some cheap bodies for specials already legal on this stage's wave
+	## table, and add one extra Rindwalker once pumpkins have debuted.
+	if queue.is_empty() or wave_number < 2:
 		return queue
 	var pool: Array[String] = []
 	for type_id in SPECIALS:
 		if not enemy_defs.has(type_id):
 			continue
-		if type_id == "rindwalker" and wave_number < 8:
-			continue
-		if type_id == "ghoul" and wave_number < 10:
-			continue
-		if type_id == "banshee" and wave_number < 12:
-			continue
-		if type_id == "troll" and wave_number < 14:
-			continue
-		if type_id == "coffin_bearer" and wave_number < 16:
-			continue
-		if type_id == "grave_brute" and wave_number < 18:
+		var debut := debut_wave(waves, type_id)
+		if debut <= 0:
+			debut = _northgate_debut(type_id)
+		if debut <= 0 or wave_number < debut:
 			continue
 		pool.append(type_id)
 	if pool.is_empty():
@@ -213,6 +236,29 @@ static func mix_queue(queue: Array[String], wave_number: int, rng: RandomNumberG
 			continue
 		mixed[index] = pool[rng.randi_range(0, pool.size() - 1)]
 		swaps -= 1
-	if wave_number >= 8 and enemy_defs.has("rindwalker") and wave_number != 20:
+	var rind_debut := debut_wave(waves, "rindwalker")
+	if rind_debut <= 0:
+		rind_debut = 8
+	if wave_number >= rind_debut and enemy_defs.has("rindwalker") and wave_number != 20:
 		mixed.append("rindwalker")
 	return mixed
+
+
+static func _northgate_debut(type_id: String) -> int:
+	match type_id:
+		"crawler":
+			return 6
+		"rindwalker":
+			return 8
+		"ghoul":
+			return 10
+		"banshee":
+			return 12
+		"troll":
+			return 14
+		"coffin_bearer":
+			return 16
+		"grave_brute":
+			return 18
+		_:
+			return 0

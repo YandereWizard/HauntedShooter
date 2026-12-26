@@ -5,7 +5,7 @@ class_name EnemyBadge
 ## draws a moonlit plate with the enemy's initials so a new roster id shows.
 
 const SIZE := Vector2(78, 86)
-const COMPACT_SIZE := Vector2(54, 60)
+const COMPACT_SIZE := Vector2(58, 62)
 
 var enemy_id := ""
 var title := ""
@@ -32,7 +32,8 @@ func setup(row: Dictionary, tex: Texture2D) -> void:
 	count = maxi(int(row.get("count", 1)), 1)
 	boss = bool(row.get("boss", false))
 	portrait = tex
-	tooltip_text = "%s  x%d" % [title, count]
+	var full := str(row.get("full_name", title))
+	tooltip_text = "%s  x%d" % [full, count]
 	queue_redraw()
 
 
@@ -52,12 +53,13 @@ func _draw() -> void:
 		_draw_fallback(inner)
 	var font := ThemeDB.fallback_font
 	var label := title
-	var max_chars := 9 if compact else 11
+	var max_chars := 11 if compact else 12
 	if label.length() > max_chars:
 		label = label.substr(0, max_chars - 1) + "."
 	var name_y := plate_size.y - 8.0
-	var name_w := plate_size.x - 8.0
-	draw_string(font, Vector2(4, name_y), label, HORIZONTAL_ALIGNMENT_CENTER, name_w, 10 if compact else 11, Color("F6EBD4"))
+	var name_w := plate_size.x - 6.0
+	var font_size := 9 if compact and label.length() > 8 else (10 if compact else 11)
+	draw_string(font, Vector2(3, name_y), label, HORIZONTAL_ALIGNMENT_CENTER, name_w, font_size, Color("F6EBD4"))
 	if count > 1:
 		var pip := Vector2(plate_size.x - 12, 12)
 		draw_circle(pip, 8.0 if compact else 9.0, Color("3A2418"))

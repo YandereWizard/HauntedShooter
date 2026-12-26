@@ -1229,7 +1229,7 @@ func _buttons_eat_input(node: Node) -> bool:
 func _tour_blood_moon() -> void:
 	_frame_window()
 	await _frames(10)
-	Net.set_mutators(["crimson_tide", "endless_fog"])
+	Net.set_mutators(["crimson_tide", "endless_fog", "iron_harvest"])
 	_show_stages()
 	await _frames(6)
 	await _shot_artifact("blood_moon_stage_select")

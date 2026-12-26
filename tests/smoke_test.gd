@@ -1804,9 +1804,9 @@ func _check_abilities(db: ContentDB) -> String:
 	lamp.house_hp = lamp.house_max()
 	if not lamp.command_cast(caster.id):
 		return "holy prayer did not raise the ward"
-	var want_shield := lamp.house_max() * 0.16
-	if absf(lamp.house_shield - want_shield) > 0.2 or lamp.house_shield_left < 8.8:
-		return "holy prayer shield %.1f / %.2fs, wanted %.1f / 9.0s" % [lamp.house_shield, lamp.house_shield_left, want_shield]
+	var want_shield := lamp.house_max() * 0.13
+	if absf(lamp.house_shield - want_shield) > 0.2 or lamp.house_shield_left < 7.8:
+		return "holy prayer shield %.1f / %.2fs, wanted %.1f / 8.0s" % [lamp.house_shield, lamp.house_shield_left, want_shield]
 	var bite := EnemyState.new()
 	bite.id = 5
 	bite.type_id = "regular_zombie"
@@ -1849,7 +1849,7 @@ func _check_abilities(db: ContentDB) -> String:
 	if not lamp.command_buy_ability(caster.id, "prayer_vow"):
 		return "the prayer upgrade did not buy"
 	var upgraded: Dictionary = AbilityRules.stats_for(lamp, caster)
-	if int(upgraded["cost"]) != 13 or float(upgraded["shield"]) < 0.189 or float(upgraded["duration"]) < 9.6:
+	if int(upgraded["cost"]) != 14 or float(upgraded["shield"]) < 0.159 or float(upgraded["duration"]) < 8.6:
 		return "tier 1 did not cut the charge cost and grow the ward"
 	if float(upgraded["slow"]) < 0.11 or float(upgraded["repair"]) < 5.5:
 		return "tier 1 did not add recoil and held repair"
