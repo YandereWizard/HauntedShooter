@@ -11,14 +11,18 @@ var _spread_drawn: Dictionary = {}
 ## owner id -> {muzzle, aim} in simulation space. A goth-rig gun sets this so
 ## the drawn round leaves her barrel and still meets the simulated impact.
 var _muzzle_visual: Dictionary = {}
+## owner id -> true when that defender's IK rig covers every catalog gun.
+var _muzzle_full: Dictionary = {}
 
 
-func set_muzzle_visual(owner_id: int, muzzle: Vector2, aim: Vector2) -> void:
+func set_muzzle_visual(owner_id: int, muzzle: Vector2, aim: Vector2, full_arsenal: bool = false) -> void:
 	_muzzle_visual[owner_id] = {"muzzle": muzzle, "aim": aim}
+	_muzzle_full[owner_id] = full_arsenal
 
 
 func clear_muzzle_visual(owner_id: int) -> void:
 	_muzzle_visual.erase(owner_id)
+	_muzzle_full.erase(owner_id)
 
 
 ## Where to draw this round. Shots from a goth-rig gun start at her muzzle
@@ -26,10 +30,11 @@ func clear_muzzle_visual(owner_id: int) -> void:
 ## A gun without an attachment keeps the simulated point.
 func visual_point(shot) -> Vector2:
 	var raw := Vector2(shot.x, shot.y)
-	if not GothRig.supports(str(shot.weapon_id)):
-		return raw
 	var row = _muzzle_visual.get(int(shot.owner_id), null)
 	if row == null:
+		return raw
+	var full := bool(_muzzle_full.get(int(shot.owner_id), false))
+	if not full and not GothRig.supports(str(shot.weapon_id)):
 		return raw
 	var origin := Vector2(shot.origin_x, shot.origin_y)
 	var muzzle: Vector2 = row["muzzle"]

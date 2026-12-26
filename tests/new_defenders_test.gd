@@ -49,8 +49,10 @@ func _check_skins() -> String:
 		return "Sister Agnes skin is missing"
 	if agnes.dual_pistols:
 		return "Sister Agnes should use a two-handed hold"
-	if not agnes.sheet_body:
-		return "Sister Agnes should draw her own sheet"
+	if agnes.sheet_body:
+		return "Sister Agnes should leave the static crouch sheet"
+	if not bool(agnes.get("modular_rig")):
+		return "Sister Agnes should use the modular IK rig"
 	if barnaby == null or barnaby.id != "p6_barnaby" or barnaby.display_name != "Barnaby Wick":
 		return "Barnaby Wick skin is missing"
 	if not barnaby.dual_pistols:
@@ -59,11 +61,14 @@ func _check_skins() -> String:
 		return "Barnaby Wick should draw his own sheet"
 	if catalog.slots[0].sheet_body or catalog.slots[3].sheet_body:
 		return "P1-P4 defaults should keep the existing match rig"
-	for skin in [agnes, barnaby]:
-		if skin.sheet == null:
-			return "%s sheet did not load" % skin.id
-		if skin.sheet.get_width() != 5382 or skin.sheet.get_height() != 1028:
-			return "%s sheet is %dx%d, wanted 5382x1028" % [skin.id, skin.sheet.get_width(), skin.sheet.get_height()]
+	if catalog.slots[0].get("modular_rig") or catalog.slots[3].get("modular_rig"):
+		return "P1-P4 defaults should not take the Agnes IK rig"
+	if agnes.sheet == null:
+		return "Sister Agnes selector sheet did not load"
+	if barnaby.sheet == null:
+		return "Barnaby Wick sheet did not load"
+	if barnaby.sheet.get_width() != 5382 or barnaby.sheet.get_height() != 1028:
+		return "p6_barnaby sheet is %dx%d, wanted 5382x1028" % [barnaby.sheet.get_width(), barnaby.sheet.get_height()]
 	if catalog.slot_for(-1, 0) != 0 or catalog.slot_for(-1, 3) != 3:
 		return "unset skin no longer follows the coat default"
 	if catalog.slot_for(4, 0) != 4 or catalog.slot_for(5, 1) != 5:

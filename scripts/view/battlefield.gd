@@ -731,7 +731,7 @@ func _sync_views() -> void:
 		if _shots != null:
 			if avatar.uses_goth_muzzle():
 				var anchor: Dictionary = avatar.goth_bullet_anchor()
-				_shots.set_muzzle_visual(player.id, anchor["muzzle"], anchor["aim"])
+				_shots.set_muzzle_visual(player.id, anchor["muzzle"], anchor["aim"], avatar.uses_full_ik_arsenal())
 			else:
 				_shots.clear_muzzle_visual(player.id)
 		if _defenses != null:

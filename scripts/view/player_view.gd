@@ -68,6 +68,7 @@ const COAT_COLORS: Array[Color] = [
 const NAME_SIZE := 12
 const STATUS_SIZE := 11
 const GOTH_SCENE := preload("res://assets/art/characters/goth/goth_rig.tscn")
+const AGNES_SCENE := preload("res://assets/art/characters/agnes/agnes_rig.tscn")
 
 func setup(id: int, art: Dictionary) -> void:
 	player_id = id
@@ -210,7 +211,7 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 		_rig.visible = true
 		if not _pose_sheet(player, traveling, target != null, shot_remain, moving):
 			_pose_legacy(traveling, target != null, moving)
-	elif _survivor_on():
+	elif _survivor_on() and not _agnes_rig():
 		_hide_goth()
 		_pose_survivor(player, target, traveling, shot_remain, prev_x, moving)
 	elif _uses_goth_rig():
@@ -629,8 +630,14 @@ func _survivor_on() -> bool:
 	return play_survivor
 
 
-## Guns in GothRig.ATTACHMENTS draw on the IK rig. Anything else keeps its hold sheet.
+func _agnes_rig() -> bool:
+	return _skin != null and bool(_skin.get("modular_rig"))
+
+
+## Goth girl: guns in GothRig.ATTACHMENTS. Sister Agnes: every catalog gun on her IK rig.
 func _uses_goth_rig() -> bool:
+	if _agnes_rig():
+		return GothRig.agnes_supports(_weapon_id)
 	return GothRig.supports(_weapon_id)
 
 
@@ -641,9 +648,16 @@ func _hide_goth() -> void:
 
 
 func _ensure_goth() -> void:
+	var want_agnes := _agnes_rig()
 	if _goth != null:
-		return
-	_goth = GOTH_SCENE.instantiate() as GothRig
+		var have_agnes := String(_goth.rig_skin) == "agnes"
+		if have_agnes == want_agnes:
+			return
+		_goth.clear_debris()
+		_goth.queue_free()
+		_goth = null
+	var packed := AGNES_SCENE if want_agnes else GOTH_SCENE
+	_goth = packed.instantiate() as GothRig
 	_goth.player_controlled = false
 	_goth.z_as_relative = true
 	add_child(_goth)
@@ -694,6 +708,10 @@ func _pose_goth(player: PlayerState, target: EnemyState, traveling: bool, remain
 
 func uses_goth_muzzle() -> bool:
 	return _goth != null and _goth.visible and _goth.muzzle != null
+
+
+func uses_full_ik_arsenal() -> bool:
+	return uses_goth_muzzle() and _agnes_rig()
 
 
 ## Muzzle and aim in simulation space (the same space as PlayerView.position).

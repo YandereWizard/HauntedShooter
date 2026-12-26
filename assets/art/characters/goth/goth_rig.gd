@@ -17,6 +17,7 @@ signal reload_finished
 signal ammo_changed(ammo: int, mag_size: int)
 
 const D := preload("res://assets/art/characters/goth/goth_rig_data.gd")
+const AGNES_D := preload("res://assets/art/characters/agnes/agnes_rig_data.gd")
 
 ## Hair (y 50) to sole (y 251) on the front idle cell. Fitted to player_height.
 const ART_HEIGHT := 201.0
@@ -63,6 +64,58 @@ const ITEMS := {
 	"stake": preload("res://assets/art/characters/goth/weapons/item_stake.png"),
 	"brass": preload("res://assets/art/characters/goth/weapons/item_brass.png"),
 	"redshell": preload("res://assets/art/characters/goth/weapons/item_redshell.png"),
+	"battery": preload("res://assets/art/characters/agnes/weapons/item_battery.png"),
+	"incense": preload("res://assets/art/characters/agnes/weapons/item_incense.png"),
+	"gourd": preload("res://assets/art/characters/agnes/weapons/item_gourd.png"),
+	"pipe": preload("res://assets/art/characters/agnes/weapons/item_pipe.png"),
+	"candle": preload("res://assets/art/characters/agnes/weapons/item_candle.png"),
+	"vinyl": preload("res://assets/art/characters/agnes/weapons/item_vinyl.png"),
+	"toast": preload("res://assets/art/characters/agnes/weapons/item_toast.png"),
+}
+
+const _AGNES_FRAMES := "res://assets/art/characters/agnes/weapons/"
+
+## Sister Agnes reuses the goth arsenal sheets, then adds every remaining catalog gun.
+const AGNES_ATTACHMENTS := {
+	"starter_pistol": _FRAMES_DIR + "pistol_frames.tres",
+	"pistol": _FRAMES_DIR + "pistol_frames.tres",
+	"revolver": _FRAMES_DIR + "revolver_frames.tres",
+	"shotgun": _FRAMES_DIR + "sawed_off_frames.tres",
+	"sawed_off": _FRAMES_DIR + "sawed_off_frames.tres",
+	"smg": _FRAMES_DIR + "smg_frames.tres",
+	"pump": _FRAMES_DIR + "pump_frames.tres",
+	"crossbow": _FRAMES_DIR + "crossbow_frames.tres",
+	"rifle": _AGNES_FRAMES + "rifle_frames.tres",
+	"blunderbuss": _AGNES_FRAMES + "blunderbuss_frames.tres",
+	"tesla": _AGNES_FRAMES + "tesla_frames.tres",
+	"censer": _AGNES_FRAMES + "censer_frames.tres",
+	"pumpkin": _AGNES_FRAMES + "pumpkin_frames.tres",
+	"organ": _AGNES_FRAMES + "organ_frames.tres",
+	"pipe_organ": _AGNES_FRAMES + "organ_frames.tres",
+	"chandelier": _AGNES_FRAMES + "chandelier_frames.tres",
+	"phonograph": _AGNES_FRAMES + "phonograph_frames.tres",
+	"toaster": _AGNES_FRAMES + "toaster_frames.tres",
+}
+
+const AGNES_SHEET_OF := {
+	"starter_pistol": "pistol",
+	"pistol": "pistol",
+	"revolver": "revolver",
+	"shotgun": "sawed_off",
+	"sawed_off": "sawed_off",
+	"smg": "smg",
+	"pump": "pump",
+	"crossbow": "crossbow",
+	"rifle": "rifle",
+	"blunderbuss": "blunderbuss",
+	"tesla": "tesla",
+	"censer": "censer",
+	"pumpkin": "pumpkin",
+	"organ": "organ",
+	"pipe_organ": "organ",
+	"chandelier": "chandelier",
+	"phonograph": "phonograph",
+	"toaster": "toaster",
 }
 
 @export var player_controlled := true      ## WASD/arrows move, mouse aims, LMB shoots, R reloads
@@ -73,6 +126,7 @@ const ITEMS := {
 @export var facing_hysteresis_deg := 8.0
 @export var debris_enabled := true         ## dropped mags / shells / brass fall away during reloads
 @export var debris_fall := 140.0           ## how far debris falls (parent-space pixels) before fading
+@export var rig_skin := "goth"             ## "goth" keeps the original attachment set; "agnes" covers every catalog gun
 
 var ammo := 0
 var facing := "front"
@@ -117,6 +171,30 @@ static func sheet_for(weapon_id: String) -> String:
 	return str(SHEET_OF.get(weapon_id, ""))
 
 
+static func agnes_supports(weapon_id: String) -> bool:
+	return AGNES_ATTACHMENTS.has(weapon_id)
+
+
+static func agnes_sheet_for(weapon_id: String) -> String:
+	return str(AGNES_SHEET_OF.get(weapon_id, ""))
+
+
+func _data():
+	return AGNES_D if rig_skin == "agnes" else D
+
+
+func _attachments() -> Dictionary:
+	return AGNES_ATTACHMENTS if rig_skin == "agnes" else ATTACHMENTS
+
+
+func _sheet_map() -> Dictionary:
+	return AGNES_SHEET_OF if rig_skin == "agnes" else SHEET_OF
+
+
+func covers(weapon_id: String) -> bool:
+	return _attachments().has(weapon_id)
+
+
 func _ready() -> void:
 	ammo = mag_size
 	gun.animation_finished.connect(_on_gun_finished)
@@ -126,7 +204,7 @@ func _ready() -> void:
 	_inherit_material(self)
 	if not use_attachment("starter_pistol"):
 		_sheet = "pistol"
-		muzzle.position = D.MUZZLES["pistol"]
+		muzzle.position = _data().MUZZLES["pistol"]
 	gun.play("aim")
 	ammo_changed.emit(ammo, mag_size)
 
@@ -199,14 +277,14 @@ func gun_fps(anim_name: String) -> float:
 ## Swap the gun sheet. The body and the IK arms stay. False for a weapon that
 ## does not have an attachment yet (the hold sheet keeps drawing her).
 func use_attachment(weapon_id: String) -> bool:
-	if not supports(weapon_id):
+	if not covers(weapon_id):
 		return false
-	var sheet := sheet_for(weapon_id)
-	if sheet == "" or not D.MUZZLES.has(sheet):
+	var sheet := str(_sheet_map().get(weapon_id, ""))
+	if sheet == "" or not _data().MUZZLES.has(sheet):
 		return false
 	if _attachment == weapon_id and _sheet == sheet and gun.sprite_frames != null:
 		return true
-	var frames := load(str(ATTACHMENTS[weapon_id])) as SpriteFrames
+	var frames := load(str(_attachments()[weapon_id])) as SpriteFrames
 	if frames == null:
 		return false
 	var current := String(gun.animation)
@@ -220,7 +298,7 @@ func use_attachment(weapon_id: String) -> bool:
 		gun.play("aim")
 	_attachment = weapon_id
 	_sheet = sheet
-	muzzle.position = D.MUZZLES[sheet]
+	muzzle.position = _data().MUZZLES[sheet]
 	_drop_anim = ""
 	_drop_sheet = ""
 	_drop_cursor = -1
@@ -355,6 +433,8 @@ func _update_rig() -> void:
 	hand_gap = 0.0
 	if _sheet == "" or gun == null or gun.sprite_frames == null:
 		return
+	if body == null or body.sprite_frames == null:
+		return
 	var flip := facing == "side" and _left
 	body.flip_h = flip
 	var anim := "%s_%s" % [facing, "walk" if _moving else "idle"]
@@ -368,7 +448,7 @@ func _update_rig() -> void:
 		body.frame = posmod(body_frame_hold, maxi(held, 1))
 	elif not body.is_playing():
 		body.play(String(body.animation))
-	var sh: Array = D.SHOULDERS[anim][body.frame]
+	var sh: Array = _data().SHOULDERS[anim][body.frame]
 	var mx := -1.0 if flip else 1.0
 	var grip_sh := Vector2(sh[0] * mx, sh[1])
 	var sup_sh := Vector2(sh[2] * mx, sh[3])
@@ -380,11 +460,11 @@ func _update_rig() -> void:
 	gun_pivot.scale = Vector2(1, fs)   # keeps the weapon upright when aiming left
 
 	var ganim := _gun_anim()
-	var hands: Array = _pose_row(D.HANDS, ganim)
+	var hands: Array = _pose_row(_data().HANDS, ganim)
 	var xf := gun_pivot.transform
 	var grip_target := xf * Vector2(hands[0], hands[1])
 	var on_gun := xf * Vector2(hands[2], hands[3])
-	var belt: Vector2 = D.BELT[facing]
+	var belt: Vector2 = _data().BELT[facing]
 	var belt_target := Vector2((belt.x + float(hands[5])) * mx, belt.y + float(hands[6]))
 	var sup_target := on_gun.lerp(belt_target, float(hands[4]))
 	var outward := facing != "side"
@@ -397,7 +477,7 @@ func _update_rig() -> void:
 		sup_held.visible = true
 		sup_held.texture = ITEMS[_held_id]
 		sup_held.centered = false
-		sup_held.offset = -D.ITEM_ROOT[_held_id]
+		sup_held.offset = -_data().ITEM_ROOT[_held_id]
 		sup_held.position = sup_target + xf.basis_xform(Vector2(0, -5.2))
 		sup_held.rotation = aim_angle + fs * deg_to_rad(float(carried[1]))
 		sup_held.scale = Vector2(1, fs)
@@ -423,7 +503,7 @@ func _update_rig() -> void:
 
 func _gun_anim() -> String:
 	var name := String(gun.animation)
-	var book: Dictionary = D.HANDS.get(_sheet, {})
+	var book: Dictionary = _data().HANDS.get(_sheet, {})
 	if book.has(name):
 		return name
 	return "aim"
@@ -438,7 +518,7 @@ func _pose_row(table: Dictionary, ganim: String) -> Array:
 
 
 func _held_at(ganim: String):
-	var book: Dictionary = D.HELD.get(_sheet, {})
+	var book: Dictionary = _data().HELD.get(_sheet, {})
 	var rows: Array = book.get(ganim, book.get("aim", []))
 	if rows.is_empty():
 		return ""
@@ -447,8 +527,8 @@ func _held_at(ganim: String):
 
 func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool,
 		upper: Sprite2D, fore: Sprite2D, hand_spr: Sprite2D) -> void:
-	var l1: float = D.UPPER_LEN
-	var l2: float = D.FORE_LEN
+	var l1: float = _data().UPPER_LEN
+	var l2: float = _data().FORE_LEN
 	var to_hand := hand - shoulder
 	var dist := clampf(to_hand.length(), absf(l1 - l2) + 0.5, (l1 + l2) * 0.995)
 	var base := to_hand.angle()
@@ -495,7 +575,7 @@ func _consider_drops() -> void:
 	_drop_cursor = frame
 	if not debris_enabled or start > frame:
 		return
-	var book: Dictionary = D.DROPS.get(_sheet, {})
+	var book: Dictionary = _data().DROPS.get(_sheet, {})
 	var rows: Array = book.get(ganim, [])
 	if rows.is_empty():
 		return
@@ -514,7 +594,7 @@ func _spawn_debris(dr: Array) -> void:
 	spr.name = "GothDebris"
 	spr.texture = ITEMS[dr[1]]
 	spr.centered = false
-	spr.offset = -D.ITEM_ROOT[dr[1]]
+	spr.offset = -_data().ITEM_ROOT[dr[1]]
 	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	host.add_child(spr)
 	spr.global_position = to_global(gun_pivot.transform * Vector2(dr[2], dr[3]))
