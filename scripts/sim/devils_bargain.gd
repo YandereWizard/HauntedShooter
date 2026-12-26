@@ -23,7 +23,7 @@ const CURSES := {
 	EXTRA_ELITE: {
 		"id": EXTRA_ELITE,
 		"name": "Extra Elite",
-		"summary": "One extra elite walks onto the hill each of the next five waves.",
+		"summary": "One extra elite walks onto the hill each of the next five waves, except a wave that already leads with a boss.",
 	},
 }
 
@@ -208,6 +208,10 @@ static func on_shop_closed(sim: GameSimulation) -> void:
 static func on_wave_started(sim: GameSimulation) -> void:
 	if not extra_elite(sim):
 		return
+	# Wave 20 and 30 already lead with a boss. An extra brute on that same
+	# wave wiped solo Chapel seeds that otherwise killed The Choirless Bishop.
+	if _boss_wave(sim):
+		return
 	var elite := elite_for_wave(sim)
 	if elite == "":
 		return
@@ -218,6 +222,16 @@ static func on_wave_started(sim: GameSimulation) -> void:
 		"id": elite,
 		"wave": sim.reached_wave(),
 	})
+
+
+static func _boss_wave(sim: GameSimulation) -> bool:
+	if sim == null or sim.wave_index < 0 or sim.wave_index >= sim.waves.size():
+		return false
+	var wave: WaveData = sim.waves[sim.wave_index]
+	if wave == null:
+		return false
+	var lead := str(wave.lead_with)
+	return lead == "grave_colossus" or lead == "choirless_bishop" or str(wave.set_piece) == "finale"
 
 
 static func note_coins(sim: GameSimulation, cents: int) -> void:
