@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Potting Shed traps and The Obituaries shop preview.
+## Potting Shed traps, The Obituaries, The Attic Contraption, and The Devil's Bargain.
 ##   godot --headless --path . -s res://tests/shop_additions_test.gd
 
 const STEP := 1.0 / 60.0
@@ -28,6 +28,20 @@ func _start() -> void:
 		["stages", _check_stages(db)],
 		["snapshot", _check_snapshot(db)],
 		["cooldown", _check_cooldown(db)],
+		["contraption lock", _check_contraption_lock(db)],
+		["contraption pledge", _check_contraption_pledge(db)],
+		["chandelier", _check_chandelier(db)],
+		["greenhouse", _check_greenhouse(db)],
+		["moon mirror", _check_moon_mirror(db)],
+		["contraption snapshot", _check_contraption_snapshot(db)],
+		["bargain lock", _check_bargain_lock(db)],
+		["bargain vote", _check_bargain_vote(db)],
+		["bargain marks", _check_bargain_marks(db)],
+		["bargain elite", _check_bargain_elite(db)],
+		["bargain payout", _check_bargain_payout(db)],
+		["bargain repair", _check_bargain_repair(db)],
+		["bargain snapshot", _check_bargain_snapshot(db)],
+		["shop regression", _check_shop_regression(db)],
 	]
 	var failed := false
 	for row in checks:
@@ -550,4 +564,336 @@ func _check_cooldown(db: ContentDB) -> String:
 		return "placement cooldown did not expire"
 	if not sim.command_place_trap(player.id, 980.0, 780.0):
 		return "could not plant after the cooldown"
+	return ""
+
+
+func _fund_contraption(sim: GameSimulation, contraption_id: String) -> bool:
+	var player := sim.players[0]
+	player.coins = 400
+	player.coin_cents = 40000
+	return sim.command_shop(player.id, "contraption", contraption_id)
+
+
+func _check_contraption_lock(db: ContentDB) -> String:
+	var sim := _fresh(db, 21)
+	_open_shop(sim, 10)
+	var player := sim.players[0]
+	player.coins = 400
+	player.coin_cents = 40000
+	if AtticContraption.unlocked(sim):
+		return "Attic Contraption opened before the wave 15 shop"
+	if sim.command_shop(player.id, "contraption", AtticContraption.CHANDELIER):
+		return "pledged a contraption at the wave 10 shop"
+	_open_shop(sim, 15)
+	if not AtticContraption.unlocked(sim):
+		return "Attic Contraption stayed locked at the wave 15 shop"
+	if AtticContraption.price(sim) != 120:
+		return "solo contraption price should be 120, got %d" % AtticContraption.price(sim)
+	var duo := _fresh(db, 21, 2)
+	_open_shop(duo, 15)
+	if AtticContraption.price(duo) != 180:
+		return "two-player contraption price should be 180, got %d" % AtticContraption.price(duo)
+	return ""
+
+
+func _check_contraption_pledge(db: ContentDB) -> String:
+	var sim := _fresh(db, 22)
+	_open_shop(sim, 15)
+	var player := sim.players[0]
+	player.coins = 40
+	player.coin_cents = 4000
+	if not sim.command_shop(player.id, "contraption", AtticContraption.GREENHOUSE, false):
+		return "partial greenhouse pledge failed"
+	if AtticContraption.pledged(sim) != 10:
+		return "partial pledge did not bank 10 coins"
+	if AtticContraption.owned(sim) != "":
+		return "partial pledge installed the contraption"
+	if sim.command_shop(player.id, "contraption", AtticContraption.CHANDELIER):
+		return "pledged a second contraption while another was pending"
+	sim._close_shop(false)
+	if player.coins != 40:
+		return "unfinished contraption pledge did not refund, coins %d" % player.coins
+	if AtticContraption.pending(sim) != "" or AtticContraption.pledged(sim) != 0:
+		return "refund left a pending contraption pledge"
+	_open_shop(sim, 15)
+	if not _fund_contraption(sim, AtticContraption.MOON_MIRROR):
+		return "could not fund the Moon Mirror"
+	if AtticContraption.owned(sim) != AtticContraption.MOON_MIRROR:
+		return "funded Moon Mirror was not installed"
+	if sim.command_shop(player.id, "contraption", AtticContraption.CHANDELIER):
+		return "bought a second contraption after one was installed"
+	return ""
+
+
+func _check_chandelier(db: ContentDB) -> String:
+	var sim := _fresh(db, 23)
+	_open_shop(sim, 15)
+	if not _fund_contraption(sim, AtticContraption.CHANDELIER):
+		return "could not fund the Falling Chandelier"
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.wave_index = 15
+	AtticContraption.on_wave_started(sim)
+	var a := _spawn_one(sim, "regular_zombie", 900.0, 560.0)
+	var b := _spawn_one(sim, "regular_zombie", 940.0, 555.0)
+	var c := _spawn_one(sim, "regular_zombie", 980.0, 562.0)
+	var far := _spawn_one(sim, "regular_zombie", 960.0, 980.0)
+	var before := a.hp
+	AtticContraption.tick(sim, STEP)
+	if not bool(sim.contraption_state.get("chandelier_used", false)):
+		return "chandelier did not crash on a gate crowd"
+	if a.hp >= before or b.hp >= before or c.hp >= before:
+		return "chandelier crash did not hurt the gate crowd"
+	if far.hp < before:
+		return "chandelier crash reached a body far down the hill"
+	var hp_after := a.hp
+	AtticContraption.tick(sim, STEP)
+	if a.hp != hp_after:
+		return "chandelier crashed twice in one wave"
+	AtticContraption.on_wave_started(sim)
+	if bool(sim.contraption_state.get("chandelier_used", false)):
+		return "chandelier did not reset for the next wave"
+	return ""
+
+
+func _check_greenhouse(db: ContentDB) -> String:
+	var sim := _fresh(db, 24)
+	_open_shop(sim, 15)
+	if not _fund_contraption(sim, AtticContraption.GREENHOUSE):
+		return "could not fund the Greenhouse"
+	sim.wave_index = 15
+	sim._begin_combat()
+	if AtticContraption.greenhouse_gourd_count(sim) != 1:
+		return "greenhouse did not grow a Volunteer Gourd"
+	var rows := Traps.placed_rows(sim)
+	var found := false
+	for row in rows:
+		if bool(row.get("greenhouse", false)) and str(row.get("kind", "")) == Traps.GOURD:
+			found = true
+			if int(row.get("owner_id", -1)) != 0:
+				return "greenhouse gourd was not a house plant"
+	if not found:
+		return "greenhouse gourd row missing"
+	var gourd_id := int(rows[0].get("id", 0))
+	if not Traps.pop_gourd(sim, gourd_id, sim.players[0].id, "shot"):
+		return "could not pop the greenhouse gourd"
+	sim._begin_combat()
+	if AtticContraption.greenhouse_gourd_count(sim) != 1:
+		return "greenhouse did not grow a new gourd next wave"
+	return ""
+
+
+func _check_moon_mirror(db: ContentDB) -> String:
+	var sim := _fresh(db, 25)
+	_open_shop(sim, 15)
+	if not _fund_contraption(sim, AtticContraption.MOON_MIRROR):
+		return "could not fund the Moon Mirror"
+	sim.phase = GameSimulation.Phase.COMBAT
+	sim.wave_index = 15
+	AtticContraption.on_wave_started(sim)
+	var beam := AtticContraption.mirror_x(sim)
+	var enemy := _spawn_one(sim, "regular_zombie", beam, 760.0)
+	AtticContraption.tick(sim, 0.05)
+	var lit := float(StatusRules.row(sim, enemy).get("lit", 0.0))
+	if lit <= 0.0:
+		return "Moon Mirror did not leave the enemy Lit"
+	var far := _spawn_one(sim, "regular_zombie", beam + 240.0, 760.0)
+	if float(StatusRules.row(sim, far).get("lit", 0.0)) > 0.0:
+		return "Moon Mirror Lit a body outside the beam"
+	var start := AtticContraption.mirror_x(sim)
+	AtticContraption.tick(sim, 0.4)
+	if AtticContraption.mirror_x(sim) <= start:
+		return "Moon Mirror beam did not sweep"
+	return ""
+
+
+func _check_contraption_snapshot(db: ContentDB) -> String:
+	var sim := _fresh(db, 26)
+	_open_shop(sim, 15)
+	if not _fund_contraption(sim, AtticContraption.GREENHOUSE):
+		return "could not fund the Greenhouse for the snapshot"
+	sim.wave_index = 15
+	sim._begin_combat()
+	AtticContraption.tick(sim, 0.1)
+	var snap := sim.snapshot()
+	var copy := GameSimulation.new()
+	copy.setup(db.config, db.enemies, db.weapons, db.waves, 26, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	copy.apply_snapshot(snap)
+	if AtticContraption.owned(copy) != AtticContraption.GREENHOUSE:
+		return "snapshot lost the owned Greenhouse"
+	if AtticContraption.greenhouse_gourd_count(copy) != 1:
+		return "snapshot lost the greenhouse gourd"
+	return ""
+
+
+func _check_bargain_lock(db: ContentDB) -> String:
+	var sim := _fresh(db, 27)
+	_open_shop(sim, 5)
+	if DevilsBargain.showing(sim):
+		return "Devil's Bargain showed at the wave 5 shop"
+	if sim.command_shop(sim.players[0].id, "bargain", "accept"):
+		return "accepted a bargain at the wave 5 shop"
+	_open_shop(sim, 10)
+	if not DevilsBargain.showing(sim):
+		return "Devil's Bargain stayed hidden at the wave 10 shop"
+	if DevilsBargain.offered_curse(10) != DevilsBargain.SHORTER_MARKS:
+		return "wave 10 bargain should offer Short Marks"
+	if DevilsBargain.offered_curse(15) != DevilsBargain.EXTRA_ELITE:
+		return "wave 15 bargain should offer Extra Elite"
+	if DevilsBargain.offered_curse(25) != DevilsBargain.EXTRA_ELITE:
+		return "wave 25 bargain should offer Extra Elite"
+	return ""
+
+
+func _check_bargain_vote(db: ContentDB) -> String:
+	var sim := _fresh(db, 28, 2)
+	_open_shop(sim, 10)
+	var ada := sim.players[0]
+	var bo := sim.players[1]
+	if DevilsBargain.vote_of(sim, ada.id) != "skip":
+		return "default bargain vote should be Skip"
+	if not sim.command_shop(ada.id, "bargain", "accept"):
+		return "Ada could not accept the bargain"
+	sim._close_shop(false)
+	if DevilsBargain.active_curse(sim) != "":
+		return "a split vote accepted the curse"
+	_open_shop(sim, 10)
+	if not sim.command_shop(ada.id, "bargain", "accept") or not sim.command_shop(bo.id, "bargain", "accept"):
+		return "the team could not accept the bargain"
+	if not DevilsBargain.majority_accepts(sim):
+		return "two accepts were not a majority"
+	sim._close_shop(false)
+	if DevilsBargain.active_curse(sim) != DevilsBargain.SHORTER_MARKS:
+		return "majority accept did not start Short Marks"
+	var solo := _fresh(db, 28)
+	_open_shop(solo, 10)
+	solo._close_shop(true)
+	if DevilsBargain.active_curse(solo) != "":
+		return "a skipped bargain started a curse"
+	return ""
+
+
+func _check_bargain_marks(db: ContentDB) -> String:
+	var sim := _fresh(db, 29)
+	_open_shop(sim, 10)
+	sim.command_shop(sim.players[0].id, "bargain", "accept")
+	sim._close_shop(false)
+	sim.phase = GameSimulation.Phase.COMBAT
+	var enemy := _spawn_one(sim, "regular_zombie", 960.0, 760.0)
+	sim.command_priority(sim.players[0].id, enemy.id)
+	var marked := sim.players[0].priority_time
+	if marked > 0.55 or marked < 0.45:
+		return "Short Marks should last about 0.5s, got %.2f" % marked
+	var clean := _fresh(db, 29)
+	clean.phase = GameSimulation.Phase.COMBAT
+	var other := _spawn_one(clean, "regular_zombie", 960.0, 760.0)
+	clean.command_priority(clean.players[0].id, other.id)
+	if clean.players[0].priority_time < 0.95:
+		return "unmarked night shortened priority without a bargain"
+	return ""
+
+
+func _check_bargain_elite(db: ContentDB) -> String:
+	var sim := _fresh(db, 30)
+	_open_shop(sim, 15)
+	sim.command_shop(sim.players[0].id, "bargain", "accept")
+	sim._close_shop(false)
+	sim.wave_index = 15
+	sim._begin_combat()
+	var cursed := sim.spawn_queue.size()
+	var elite := DevilsBargain.elite_for_wave(sim)
+	if elite == "" or not sim.spawn_queue.has(elite):
+		return "Extra Elite did not add %s to the wave" % elite
+	var clean := _fresh(db, 30)
+	clean.wave_index = 15
+	clean._begin_combat()
+	if cursed != clean.spawn_queue.size() + 1:
+		return "Extra Elite queue was %d, clean wave was %d" % [cursed, clean.spawn_queue.size()]
+	return ""
+
+
+func _check_bargain_payout(db: ContentDB) -> String:
+	var sim := _fresh(db, 31)
+	_open_shop(sim, 10)
+	sim.command_shop(sim.players[0].id, "bargain", "accept")
+	sim._close_shop(false)
+	if DevilsBargain.active_curse(sim) == "":
+		return "solo accept did not start the curse"
+	sim.phase = GameSimulation.Phase.COMBAT
+	DevilsBargain.note_coins(sim, 20000)
+	var before := sim.players[0].coins
+	sim.wave_index = 14
+	sim.house_hp = sim.house_max()
+	sim._open_shop(15)
+	if DevilsBargain.active_curse(sim) != "":
+		return "surviving the stretch did not clear the curse"
+	if sim.players[0].coins != before + 30:
+		return "15%% of 200 stretch coins should pay 30, got %d from %d" % [sim.players[0].coins, before]
+	var lost := _fresh(db, 31)
+	_open_shop(lost, 10)
+	lost.command_shop(lost.players[0].id, "bargain", "accept")
+	lost._close_shop(false)
+	lost.phase = GameSimulation.Phase.COMBAT
+	DevilsBargain.note_coins(lost, 20000)
+	var wallet := lost.players[0].coins
+	lost.house_hp = 0.0
+	lost.phase = GameSimulation.Phase.LOST
+	DevilsBargain.settle(lost, false)
+	if lost.players[0].coins != wallet:
+		return "a lost bargain stretch still paid coins"
+	return ""
+
+
+func _check_bargain_repair(db: ContentDB) -> String:
+	var sim := _fresh(db, 32)
+	_open_shop(sim, 25)
+	sim.command_shop(sim.players[0].id, "bargain", "accept")
+	sim._close_shop(false)
+	if DevilsBargain.active_curse(sim) != DevilsBargain.EXTRA_ELITE:
+		return "wave 25 bargain did not start Extra Elite"
+	sim.phase = GameSimulation.Phase.COMBAT
+	DevilsBargain.note_coins(sim, 20000)
+	sim.house_hp = sim.house_max() - 80.0
+	var coins_before := sim.players[0].coins
+	sim.phase = GameSimulation.Phase.WON
+	DevilsBargain.settle(sim, true)
+	if sim.house_hp < sim.house_max() - 50.5:
+		return "shop 25 bargain did not repair the house, hp %.1f" % sim.house_hp
+	if sim.players[0].coins != coins_before:
+		return "shop 25 bargain paid coins while the house still needed repairs"
+	return ""
+
+
+func _check_bargain_snapshot(db: ContentDB) -> String:
+	var sim := _fresh(db, 33)
+	_open_shop(sim, 10)
+	sim.command_shop(sim.players[0].id, "bargain", "accept")
+	sim._close_shop(false)
+	DevilsBargain.note_coins(sim, 4500)
+	var snap := sim.snapshot()
+	var copy := GameSimulation.new()
+	copy.setup(db.config, db.enemies, db.weapons, db.waves, 33, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	copy.apply_snapshot(snap)
+	if DevilsBargain.active_curse(copy) != DevilsBargain.SHORTER_MARKS:
+		return "snapshot lost the active bargain curse"
+	if int(copy.bargain_state.get("stretch_cents", 0)) != 4500:
+		return "snapshot lost bargain stretch coins"
+	return ""
+
+
+func _check_shop_regression(db: ContentDB) -> String:
+	var sim := _fresh(db, 34)
+	_open_shop(sim, 5)
+	var player := sim.players[0]
+	if not Obituaries.showing(sim):
+		return "Obituaries hid after the new shop cards landed"
+	if player.trap_offers.size() != 3:
+		return "Potting Shed stopped offering three traps"
+	if not sim.command_shop(player.id, "trap", Traps.SNARE):
+		return "Potting Shed could not sell a Grave Snare"
+	if player.trap_id != Traps.SNARE or player.trap_charges != 3:
+		return "Grave Snare pack broke after the new shop cards"
+	if sim.command_shop(player.id, "contraption", AtticContraption.CHANDELIER):
+		return "wave 5 shop sold an Attic Contraption"
+	if sim.command_shop(player.id, "bargain", "accept"):
+		return "wave 5 shop accepted a Devil's Bargain"
 	return ""
