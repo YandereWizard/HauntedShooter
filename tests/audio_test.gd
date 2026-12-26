@@ -307,7 +307,6 @@ func _check_orb_pickup_chime() -> String:
 	layer.spawn_orbs(Vector2(200.0, 420.0), small, true)
 	var steps := 0
 	while layer.count() > 0 and steps < 360:
-		sfx.debug_advance_ms(16)
 		layer._process(1.0 / 60.0)
 		steps += 1
 	if layer.count() != 0:
@@ -315,35 +314,38 @@ func _check_orb_pickup_chime() -> String:
 		sfx.stop_all()
 		sfx.free()
 		return "audible small orb did not collect"
-	if sfx.last_played != "xp_small" and sfx.last_played != "chime" and sfx.last_played != "xp_orb":
+	var first_played: String = sfx.last_played
+	var first_pitch: float = sfx.last_pitch
+	if first_played != "xp_small" and first_played != "chime" and first_played != "xp_orb":
 		layer.free()
 		sfx.stop_all()
 		sfx.free()
-		return "small orb pickup played %s" % sfx.last_played
-	if absf(sfx.last_pitch - 1.0) > 0.001:
+		return "small orb pickup played %s" % first_played
+	if absf(first_pitch - 1.0) > 0.001:
 		layer.free()
 		sfx.stop_all()
 		sfx.free()
-		return "first orb pickup should start the pentatonic combo at unison, got %.4f" % sfx.last_pitch
+		return "first orb pickup should start the pentatonic combo at unison, got %.4f" % first_pitch
 	sfx.debug_advance_ms(80)
 	var large: Array = [{"tier": "large", "xp": 6.0}]
 	layer.spawn_orbs(Vector2(200.0, 420.0), large, true)
 	steps = 0
 	while layer.count() > 0 and steps < 360:
-		sfx.debug_advance_ms(16)
 		layer._process(1.0 / 60.0)
 		steps += 1
-	if sfx.last_played != "xp_large":
+	var second_played: String = sfx.last_played
+	var second_pitch: float = sfx.last_pitch
+	if second_played != "xp_large":
 		layer.free()
 		sfx.stop_all()
 		sfx.free()
-		return "large orb pickup played %s" % sfx.last_played
+		return "large orb pickup played %s" % second_played
 	var second := pow(2.0, 3.0 / 12.0)
-	if absf(sfx.last_pitch - second) > 0.001:
+	if absf(second_pitch - second) > 0.001:
 		layer.free()
 		sfx.stop_all()
 		sfx.free()
-		return "second orb pickup should climb the D minor pentatonic, got %.4f" % sfx.last_pitch
+		return "second orb pickup should climb the D minor pentatonic, got %.4f" % second_pitch
 	layer.free()
 	sfx.stop_all()
 	sfx.free()
