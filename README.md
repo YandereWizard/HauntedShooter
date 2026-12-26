@@ -129,7 +129,7 @@ A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. Th
 | 5 | Won | 30 | 580 / 580 (100%) | 587 / 587 | Blunderbuss. The finale left the house at 100% |
 | 6 | Lost | 23 | 0 / 580 | 335 / 339 | Pumpkin launcher. Died on wave 23 |
 | 7 | Won | 30 | 580 / 580 (100%) | 591 / 591 | Crossbow. The finale left the house at 100% |
-| 8 | Won | 30 | 384 / 580 (66%) | 601 / 601 | Censer. The finale left the house at 66% |
+| 8 | Won | 30 | 149 / 580 (26%) | 599 / 599 | Censer. The finale left the house at 26% |
 
 Four of eight clear wave 30 (seeds 3, 5, 7, and 8). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
@@ -144,7 +144,7 @@ Bites that reached the house, as a share of that damage. Coffin spills are count
 | 5 | 89% | 0% | 11% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
 | 6 | 1% | 14% | 38% | 3% | 3% | 6% | 26% | 0% | 0% | 0% | 8% |
 | 7 | 100% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
-| 8 | 11% | 8% | 12% | 0% | 4% | 4% | 0% | 38% | 5% | 18% | 0% |
+| 8 | 6% | 37% | 15% | 0% | 2% | 2% | 0% | 21% | 3% | 14% | 0% |
 
 `audio_test.gd` loads the looping stage ambience beds and `boss_theme.ogg`, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It checks the five-bus layout, the 20-voice priority pool, per-event cooldowns, the ascending XP pentatonic combo on tiered orb pickups, stage ambience selection, and timer-free ducking. It starts a match, checks that the night bed is playing on the Ambience bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`. Rebuild the 44.1 kHz WAV and OGG assets with `python3 tools/generate_audio_assets.py`.
 
