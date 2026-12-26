@@ -74,6 +74,7 @@ func host_lobby(port_value: int, player_name: String, db: ContentDB) -> String:
 	close_reason = ""
 	return_to_menu = false
 	slots = [_slot(1, 1, local_name, false, true, 0, 0)]
+	slots[0]["meta"] = MetaProgression.run_loadout()
 	stage_id = StageCatalog.resolve_id(stage_id)
 	mutators = BloodMoon.sanitize(mutators)
 	return ""
@@ -133,7 +134,7 @@ func poll(delta: float) -> void:
 		if state == MultiplayerPeer.CONNECTION_CONNECTED:
 			_connecting = false
 			_was_connected = true
-			link.send(1, {"type": "hello", "name": local_name}, true)
+			link.send(1, {"type": "hello", "name": local_name, "meta": MetaProgression.run_loadout()}, true)
 		elif state == MultiplayerPeer.CONNECTION_DISCONNECTED:
 			_fail("Could not connect to %s. Check the IP and port, and that the host is in a lobby." % address_label)
 		else:
@@ -225,6 +226,8 @@ func start_match(seed_value: int = -1) -> String:
 	match_seed = seed_value if seed_value >= 0 else randi()
 	sim_speed = _saved_test_speed()
 	pause_slots.clear()
+	if not slots.is_empty():
+		slots[0]["meta"] = MetaProgression.run_loadout()
 	_build_sim(match_seed)
 	phase = PHASE_PLAYING
 	_snap_accum = 0.0
@@ -244,6 +247,8 @@ func restart_match() -> void:
 	match_seed = randi()
 	sim_speed = _saved_test_speed()
 	pause_slots.clear()
+	if not slots.is_empty():
+		slots[0]["meta"] = MetaProgression.run_loadout()
 	_build_sim(match_seed)
 	_snap_accum = 0.0
 	_held_events.clear()
@@ -475,7 +480,7 @@ func _on_message(from_id: int, msg: Dictionary) -> void:
 	if is_host:
 		match kind:
 			"hello":
-				_host_hello(from_id, str(msg.get("name", "")))
+				_host_hello(from_id, str(msg.get("name", "")), msg.get("meta", {}))
 			"ping":
 				pass
 			"ready":
@@ -527,7 +532,7 @@ func _on_message(from_id: int, msg: Dictionary) -> void:
 			close_reason = str(msg.get("reason", "The host returned to the menu."))
 			notice = close_reason
 
-func _host_hello(peer_id: int, raw_name: String) -> void:
+func _host_hello(peer_id: int, raw_name: String, meta = {}) -> void:
 	var pname := clean_name(raw_name)
 	for slot in slots:
 		if int(slot["peer"]) == peer_id and bool(slot["active"]):
@@ -564,7 +569,10 @@ func _host_hello(peer_id: int, raw_name: String) -> void:
 		_reject(peer_id, "The lobby is full (4 players).")
 		return
 	var slot_id := slots.size() + 1
-	slots.append(_slot(slot_id, peer_id, pname, false, true, (slot_id - 1) % 4, (slot_id - 1) % 4))
+	var joined := _slot(slot_id, peer_id, pname, false, true, (slot_id - 1) % 4, (slot_id - 1) % 4)
+	if typeof(meta) == TYPE_DICTIONARY and not meta.is_empty():
+		joined["meta"] = meta
+	slots.append(joined)
 	_send(peer_id, {"type": "welcome", "slot": slot_id})
 	_send_roster()
 
@@ -693,6 +701,7 @@ func _build_sim(seed_value: int) -> void:
 	var count := maxi(slots.size(), 1)
 	sim.setup(content.config, content.enemies, content.weapons, content.waves_for_stage(StageCatalog.by_id(stage_id)), seed_value, count, content.upgrades, content.progression, content.weapon_upgrades, content.defenses, content.abilities, content.ability_upgrades)
 	sim.configure_run(mutators, stage_id)
+	var loadouts: Array = []
 	for i in mini(slots.size(), sim.players.size()):
 		var slot: Dictionary = slots[i]
 		var player := sim.players[i]
@@ -700,6 +709,11 @@ func _build_sim(seed_value: int) -> void:
 		player.coat = int(slot["coat"])
 		player.skin = int(slot.get("skin", slot["coat"]))
 		player.active = bool(slot["active"])
+		if slot.has("meta") and typeof(slot["meta"]) == TYPE_DICTIONARY:
+			loadouts.append(slot["meta"])
+		else:
+			loadouts.append(MetaProgression.isolated_loadout())
+	sim.apply_meta_loadouts(loadouts)
 	replica = null
 	latest_snapshot.clear()
 	latest_tick = 0

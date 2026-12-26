@@ -87,6 +87,8 @@ var _port_edit: LineEdit
 var _address_edit: LineEdit
 var _name_edit: LineEdit
 var _codex: Control
+var _ledger: Control
+var _ledger_sfx = null
 var _testing_toast: Label
 var _backdrop: Node2D
 var _stage_box: Control
@@ -106,7 +108,11 @@ func _ready() -> void:
 	if Net.notice != "":
 		_notice_text = Net.notice
 		Net.notice = ""
-	_show_title()
+	if Net.open_ledger:
+		Net.open_ledger = false
+		_show_ledger()
+	else:
+		_show_title()
 	if OS.get_environment("HAUNTED_CAPTURE") == "menu":
 		_capture = true
 		_tour()
@@ -125,13 +131,16 @@ func _ready() -> void:
 	elif OS.get_environment("HAUNTED_CAPTURE") == "bloodmoon":
 		_capture = true
 		_tour_blood_moon()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "meta":
+		_capture = true
+		_tour_meta()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "cemetery":
 		Net.set_stage("cemetery")
 		call_deferred("_play_solo")
 	elif OS.get_environment("HAUNTED_CAPTURE") == "orchard":
 		Net.set_stage("orchard")
 		call_deferred("_play_solo")
-	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "postrun" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla" or OS.get_environment("HAUNTED_CAPTURE") == "offers" or OS.get_environment("HAUNTED_CAPTURE") == "boards" or OS.get_environment("HAUNTED_CAPTURE") == "smg" or OS.get_environment("HAUNTED_CAPTURE") == "finale" or OS.get_environment("HAUNTED_CAPTURE") == "testing" or OS.get_environment("HAUNTED_CAPTURE") == "batch1" or OS.get_environment("HAUNTED_CAPTURE") == "batch2" or OS.get_environment("HAUNTED_CAPTURE") == "warden" or OS.get_environment("HAUNTED_CAPTURE") == "holds" or OS.get_environment("HAUNTED_CAPTURE") == "survivor" or OS.get_environment("HAUNTED_CAPTURE") == "survivor_motion" or OS.get_environment("HAUNTED_CAPTURE") == "goth" or OS.get_environment("HAUNTED_CAPTURE") == "combined" or OS.get_environment("HAUNTED_CAPTURE") == "sky":
+	elif OS.get_environment("HAUNTED_CAPTURE") == "1" or OS.get_environment("HAUNTED_CAPTURE") == "late" or OS.get_environment("HAUNTED_CAPTURE") == "pace" or OS.get_environment("HAUNTED_CAPTURE") == "ui" or OS.get_environment("HAUNTED_CAPTURE") == "armory" or OS.get_environment("HAUNTED_CAPTURE") == "abilities" or OS.get_environment("HAUNTED_CAPTURE") == "accuracy" or OS.get_environment("HAUNTED_CAPTURE") == "survivors" or OS.get_environment("HAUNTED_CAPTURE") == "stats" or OS.get_environment("HAUNTED_CAPTURE") == "postrun" or OS.get_environment("HAUNTED_CAPTURE") == "meta_postrun" or OS.get_environment("HAUNTED_CAPTURE") == "loadout" or OS.get_environment("HAUNTED_CAPTURE") == "cards" or OS.get_environment("HAUNTED_CAPTURE") == "tesla" or OS.get_environment("HAUNTED_CAPTURE") == "offers" or OS.get_environment("HAUNTED_CAPTURE") == "boards" or OS.get_environment("HAUNTED_CAPTURE") == "smg" or OS.get_environment("HAUNTED_CAPTURE") == "finale" or OS.get_environment("HAUNTED_CAPTURE") == "testing" or OS.get_environment("HAUNTED_CAPTURE") == "batch1" or OS.get_environment("HAUNTED_CAPTURE") == "batch2" or OS.get_environment("HAUNTED_CAPTURE") == "warden" or OS.get_environment("HAUNTED_CAPTURE") == "holds" or OS.get_environment("HAUNTED_CAPTURE") == "survivor" or OS.get_environment("HAUNTED_CAPTURE") == "survivor_motion" or OS.get_environment("HAUNTED_CAPTURE") == "goth" or OS.get_environment("HAUNTED_CAPTURE") == "combined" or OS.get_environment("HAUNTED_CAPTURE") == "sky":
 		call_deferred("_play_solo")
 
 func _process(delta: float) -> void:
@@ -271,6 +280,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_codex.call("focus_current")
 			get_viewport().set_input_as_handled()
 		return
+	if _screen == "ledger":
+		if event.is_action_pressed("ui_cancel"):
+			_show_title()
+			get_viewport().set_input_as_handled()
+			return
+		return
 	var navigating := event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")
 	if navigating and get_viewport().gui_get_focus_owner() == null:
 		var button := _first_button(_body)
@@ -310,6 +325,8 @@ func _show_title() -> void:
 	_panel.visible = true
 	if _codex != null:
 		_codex.visible = false
+	if _ledger != null:
+		_ledger.visible = false
 	_hide_stage_box()
 	_notice.visible = _notice_text != ""
 	_notice.text = _notice_text
@@ -325,13 +342,15 @@ func _show_title() -> void:
 	)
 	var stages := UiKit.button("Stage Select", _show_stages, 440, 52)
 	stages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ledger := UiKit.button("Estate Ledger", _show_ledger, 440, 52)
+	ledger.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var utils := _pair_row(
 		UiKit.utility_button("Weapons", _show_weapons, 200, 48),
 		UiKit.utility_button("Settings", _show_settings, 200, 48)
 	)
 	var quit := UiKit.ghost_button("Quit", _quit_game, 160, 44, true)
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_fill([play, defender, coop, stages, utils, quit])
+	_fill([play, defender, coop, stages, ledger, utils, quit])
 
 
 func _pair_row(left: Button, right: Button) -> HBoxContainer:
@@ -358,8 +377,35 @@ func _show_weapons() -> void:
 	_hide_stage_box()
 	_codex.visible = true
 	_codex.call("open", _db)
+	if _ledger != null:
+		_ledger.visible = false
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus != null:
+		focus.release_focus()
+
+
+func _show_ledger() -> void:
+	_screen = "ledger"
+	_set_title_chrome(false)
+	_sync_best_wave()
+	_notice.visible = false
+	_panel.visible = false
+	if _codex != null:
+		_codex.visible = false
+	_hide_stage_box()
+	if _ledger == null:
+		_ledger = preload("res://scripts/view/meta_ledger.gd").new()
+		_ledger.back_pressed.connect(_show_title)
+		_ui.add_child(_ledger)
+		_ledger_sfx = preload("res://scripts/view/sfx_player.gd").new()
+		_ledger_sfx.name = "LedgerSFX"
+		add_child(_ledger_sfx)
+		_ledger_sfx.setup()
+		_ledger.call("bind_sfx", _ledger_sfx)
+	_ledger.visible = true
+	_ledger.call("open")
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null and focus != _ledger:
 		focus.release_focus()
 
 func _toggle_testing() -> void:
@@ -376,6 +422,8 @@ func _show_settings() -> void:
 	_panel.visible = true
 	if _codex != null:
 		_codex.visible = false
+	if _ledger != null:
+		_ledger.visible = false
 	_notice.visible = false
 	var heading := UiKit.label("Settings", 40)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -914,6 +962,8 @@ func _show_stages() -> void:
 	_panel.visible = false
 	if _codex != null:
 		_codex.visible = false
+	if _ledger != null:
+		_ledger.visible = false
 	_build_stage_box(true)
 
 
@@ -1259,6 +1309,29 @@ func _buttons_eat_input(node: Node) -> bool:
 		if _buttons_eat_input(child):
 			return true
 	return false
+
+func _tour_meta() -> void:
+	_frame_window()
+	await _frames(8)
+	MetaProgression.store_path = "user://meta_profile_capture.json"
+	var profile := MetaProgression.default_profile()
+	profile["account_xp"] = 210
+	profile["gold"] = 186
+	profile["upgrades"] = {
+		"foundations": 2,
+		"powder": 1,
+		"loader": 1,
+		"tithe": 0,
+		"lantern": 1,
+		"coffers": 2,
+	}
+	MetaProgression.save_profile(profile)
+	_show_ledger()
+	await _frames(8)
+	await _shot_artifact("meta_upgrades_screen")
+	print("META_CAPTURE_DONE")
+	get_tree().quit(0)
+
 
 func _tour_blood_moon() -> void:
 	_frame_window()
