@@ -26,8 +26,12 @@ func _ready() -> void:
 		return
 	field.sim.players[0].skin = 4
 	field.sim.command_pick(field.sim.players[0].id, "belfry_toll")
+	get_window().size = Vector2i(1280, 720)
+	DisplayServer.window_set_size(Vector2i(1280, 720))
 	await _present(field)
 	await _save("ability_picker_belfry_briar")
+	get_window().size = Vector2i(1920, 1080)
+	DisplayServer.window_set_size(Vector2i(1920, 1080))
 	field.sim.command_pick_ready(field.sim.players[0].id)
 	for _i in 12:
 		await get_tree().process_frame

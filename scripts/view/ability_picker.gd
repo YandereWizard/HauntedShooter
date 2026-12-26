@@ -49,7 +49,7 @@ class IconWell extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(118, 118)
+		custom_minimum_size = Vector2(72, 72)
 
 	func _process(delta: float) -> void:
 		pulse += delta
@@ -58,15 +58,15 @@ class IconWell extends Control:
 	func _draw() -> void:
 		var center := size * 0.5
 		var glow := 0.18 + 0.08 * (0.5 + 0.5 * sin(pulse * 2.2))
-		draw_circle(center, 54.0, Color(accent.r, accent.g, accent.b, glow))
-		draw_circle(center, 42.0, Color("120E18"))
-		draw_arc(center, 42.0, 0.0, TAU, 32, Color(accent.r, accent.g, accent.b, 0.7), 2.0, true)
+		draw_circle(center, 34.0, Color(accent.r, accent.g, accent.b, glow))
+		draw_circle(center, 26.0, Color("120E18"))
+		draw_arc(center, 26.0, 0.0, TAU, 28, Color(accent.r, accent.g, accent.b, 0.7), 2.0, true)
 
 
 class Keycap extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(36, 32)
+		custom_minimum_size = Vector2(32, 26)
 
 	func _draw() -> void:
 		var rect := Rect2(Vector2.ZERO, size)
@@ -152,36 +152,36 @@ func _build() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.039, 0.027, 0.063, 0.72)
 	dim.offset_left = 0.0
-	dim.offset_top = 172.0
+	dim.offset_top = 132.0
 	dim.offset_right = 1920.0
 	dim.offset_bottom = 1080.0
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(dim)
 	_panel = PanelContainer.new()
-	_panel.offset_left = 48.0
-	_panel.offset_top = 196.0
-	_panel.offset_right = 1872.0
-	_panel.offset_bottom = 1004.0
+	_panel.offset_left = 40.0
+	_panel.offset_top = 148.0
+	_panel.offset_right = 1880.0
+	_panel.offset_bottom = 1052.0
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.add_theme_stylebox_override("panel", _panel_style())
 	_root.add_child(_panel)
 	UiKit.decorate_gothic_panel(_panel)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)
-	_title = _label("Choose one ability", 40, Color("F5E9D3"))
+	_title = _label("Choose one ability", 34, Color("F5E9D3"))
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_title)
-	_sub = _label("", 22, Color("A89BB3"))
+	_sub = _label("", 18, Color("A89BB3"))
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_sub)
 	_row = GridContainer.new()
 	_row.columns = 3
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_row.add_theme_constant_override("h_separation", 12)
-	_row.add_theme_constant_override("v_separation", 12)
+	_row.add_theme_constant_override("h_separation", 10)
+	_row.add_theme_constant_override("v_separation", 8)
 	_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_row)
 	_ready_row = HBoxContainer.new()
@@ -195,7 +195,7 @@ func _build() -> void:
 	column.add_child(button_row)
 	_ready_button = UiKit.primary_button("Ready", func() -> void:
 		_emit("ready", "")
-	, 280, 58)
+	, 280, 48)
 	_ready_button.focus_mode = Control.FOCUS_NONE
 	button_row.add_child(_ready_button)
 
@@ -219,9 +219,10 @@ func _card(player: PlayerState, data: AbilityData) -> Button:
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = player.pick_ready
-	button.custom_minimum_size = Vector2(280, 340)
+	button.custom_minimum_size = Vector2(280, 248)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button.clip_contents = true
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.set_meta("selected", selected)
 	button.set_meta("ability_id", data.id)
@@ -235,15 +236,15 @@ func _card(player: PlayerState, data: AbilityData) -> Button:
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 14.0
-	box.offset_top = 10.0
-	box.offset_right = -14.0
-	box.offset_bottom = -12.0
-	box.add_theme_constant_override("separation", 8)
+	box.offset_left = 10.0
+	box.offset_top = 8.0
+	box.offset_right = -10.0
+	box.offset_bottom = -8.0
+	box.add_theme_constant_override("separation", 4)
 	button.add_child(box)
 	var strip := ColorRect.new()
 	strip.color = accent
-	strip.custom_minimum_size = Vector2(0, 6)
+	strip.custom_minimum_size = Vector2(0, 4)
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(strip)
 	var header := HBoxContainer.new()
@@ -257,11 +258,11 @@ func _card(player: PlayerState, data: AbilityData) -> Button:
 	header.add_child(spacer)
 	var key_wrap := Control.new()
 	key_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	key_wrap.custom_minimum_size = Vector2(36, 32)
+	key_wrap.custom_minimum_size = Vector2(32, 26)
 	var keycap := Keycap.new()
 	keycap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	key_wrap.add_child(keycap)
-	var key_label := _label("[E]", 16, Color("F5E9D3"))
+	var key_label := _label("[E]", 14, Color("F5E9D3"))
 	key_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	key_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -275,20 +276,21 @@ func _card(player: PlayerState, data: AbilityData) -> Button:
 	well_wrap.add_child(well)
 	var icon := AbilityIcon.new()
 	icon.kind = data.id
-	icon.custom_minimum_size = Vector2(84, 84)
+	icon.custom_minimum_size = Vector2(52, 52)
 	icon.set_anchors_preset(Control.PRESET_CENTER)
-	icon.offset_left = -42.0
-	icon.offset_top = -42.0
-	icon.offset_right = 42.0
-	icon.offset_bottom = 42.0
+	icon.offset_left = -26.0
+	icon.offset_top = -26.0
+	icon.offset_right = 26.0
+	icon.offset_bottom = 26.0
 	well.add_child(icon)
-	var title := _label(data.display_name, 26, Color("F5E9D3"))
+	var title := _label(data.display_name, 22, Color("F5E9D3"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(title)
-	var body := _label(data.blurb, 15, Color("D4C8DC"))
+	var body := _label(data.blurb, 13, Color("D4C8DC"))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(360, 88)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.custom_minimum_size = Vector2(0, 52)
 	box.add_child(body)
 	var stats := HBoxContainer.new()
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -441,8 +443,8 @@ func _panel_style() -> StyleBoxFlat:
 	style.set_corner_radius_all(18)
 	style.content_margin_left = 18
 	style.content_margin_right = 18
-	style.content_margin_top = 14
-	style.content_margin_bottom = 14
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
 	style.shadow_size = 12
 	style.shadow_color = Color(0, 0, 0, 0.45)
 	style.shadow_offset = Vector2(0, 6)
@@ -455,10 +457,10 @@ func _card_style(fill: Color, border: Color, width: int) -> StyleBoxFlat:
 	style.border_color = border
 	style.set_border_width_all(width)
 	style.set_corner_radius_all(14)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
+	style.content_margin_left = 6
+	style.content_margin_right = 6
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
 	style.shadow_size = 8
 	style.shadow_color = Color(0, 0, 0, 0.35)
 	style.shadow_offset = Vector2(0, 4)

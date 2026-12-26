@@ -23,6 +23,8 @@ func _start() -> void:
 		message = _check_briar(db)
 	if message == "":
 		message = _check_briar_tiers(db)
+	if message == "":
+		message = await _check_picker_layout(db)
 	if message != "":
 		push_error(message)
 		quit(1)
@@ -391,3 +393,54 @@ func _check_briar_tiers(db: ContentDB) -> String:
 	if after > hp_sum - 40.0:
 		return "Overgrown Reckoning did not impale nearby undead (%.1f -> %.1f)" % [hp_sum, after]
 	return ""
+
+
+func _check_picker_layout(db: ContentDB) -> String:
+	var sim := GameSimulation.new()
+	sim.setup(db.config, db.enemies, db.weapons, db.waves, 4, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	sim.players[0].ability_id = "belfry_toll"
+	var picker: Control = load("res://scripts/view/ability_picker.gd").new()
+	root.add_child(picker)
+	picker.set_anchors_preset(Control.PRESET_FULL_RECT)
+	picker.refresh(sim, sim.players[0].id)
+	await process_frame
+	await process_frame
+	await process_frame
+	var row: GridContainer = picker.get("_row")
+	var ready_row: Control = picker.get("_ready_row")
+	if row == null or ready_row == null or row.get_child_count() != 6:
+		picker.queue_free()
+		return "ability picker did not build six cards"
+	var footer_top := ready_row.get_global_rect().position.y
+	for child in row.get_children():
+		var card := child as Control
+		if card == null:
+			continue
+		var pill := _footer_pill(card)
+		if pill == null:
+			picker.queue_free()
+			return "ability card is missing its Choose or EQUIPPED button"
+		var card_rect := card.get_global_rect()
+		var pill_rect := pill.get_global_rect()
+		if pill_rect.position.y < card_rect.position.y + 4.0 or pill_rect.end.y > card_rect.end.y - 4.0:
+			picker.queue_free()
+			return "ability card button spilled outside the card (%.0f..%.0f vs %.0f..%.0f)" % [pill_rect.position.y, pill_rect.end.y, card_rect.position.y, card_rect.end.y]
+		if pill_rect.position.x < card_rect.position.x + 2.0 or pill_rect.end.x > card_rect.end.x - 2.0:
+			picker.queue_free()
+			return "ability card button spilled sideways out of the card"
+		if pill_rect.end.y > footer_top - 8.0:
+			picker.queue_free()
+			return "ability card button overlaps the choosing footer"
+	picker.queue_free()
+	return ""
+
+
+func _footer_pill(card: Control) -> Control:
+	for node in card.find_children("*", "PanelContainer", true, false):
+		var panel := node as PanelContainer
+		if panel == null or panel.get_child_count() == 0:
+			continue
+		var label := panel.get_child(0) as Label
+		if label != null and (label.text == "Choose" or label.text == "✓ EQUIPPED"):
+			return panel
+	return null
