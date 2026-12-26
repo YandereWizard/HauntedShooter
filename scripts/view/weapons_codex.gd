@@ -132,6 +132,10 @@ func _fill_list() -> void:
 		var blurb := Gunfire.rate_blurb(data)
 		if data.unlock_wave > 0:
 			blurb = "Unlocks wave %d · %d coins" % [data.unlock_wave, data.shop_price]
+		var need := MetaProgression.weapon_unlock_level(data.id)
+		var profile := MetaProgression.load_profile()
+		if int(profile.get("account_level", 1)) < need:
+			blurb = "Account Level %d · locked" % need
 		var sub := _label(blurb, 20, Color("5C4030"))
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(sub)
@@ -199,6 +203,12 @@ func _fill_detail() -> void:
 	if data.unlock_wave > 0:
 		cost += " · wave %d" % data.unlock_wave
 	_pair(grid, "Cost", cost)
+	var need := MetaProgression.weapon_unlock_level(data.id)
+	var have := int(MetaProgression.load_profile().get("account_level", 1))
+	if have < need:
+		_pair(grid, "Account", "Unlocks at Level %d" % need)
+	else:
+		_pair(grid, "Account", "Unlocked at Level %d" % need)
 	if data.id == "smg":
 		_pair(grid, "Spread", "%.2f° near, %.2f° far" % [data.spread_degrees, _far_cone(data)])
 	else:

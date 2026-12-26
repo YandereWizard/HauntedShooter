@@ -74,6 +74,13 @@ var spectral_extra: float = 0.0
 var ability_ranks: Dictionary = {}
 ## True after they confirm the pre-wave ability card.
 var pick_ready: bool = false
+## Permanent meta bonuses applied at run start. Isolated tests leave these at 0.
+var meta_damage: float = 0.0
+var meta_reload: float = 0.0
+var meta_coin: float = 0.0
+var meta_start_coins: int = 0
+## Guns this defender may buy. Empty means every gun is available.
+var meta_unlocked: Array[String] = []
 ## Match stats. The host counts them; snapshots copy them so every client agrees.
 var stat_kills: int = 0
 var stat_kills_regular: int = 0
@@ -271,6 +278,11 @@ func to_dict() -> Dictionary:
 		"stat_weapon_counts": weapon_kill_counts(),
 		"stat_weapon_damage_ids": weapon_damage_ids(),
 		"stat_weapon_damage_amounts": weapon_damage_amounts(),
+		"meta_damage": meta_damage,
+		"meta_reload": meta_reload,
+		"meta_coin": meta_coin,
+		"meta_start_coins": meta_start_coins,
+		"meta_unlocked": _string_list(meta_unlocked),
 	}
 
 static func from_dict(data: Dictionary) -> PlayerState:
@@ -370,6 +382,13 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.stat_abilities = int(data.get("stat_abilities", 0))
 	state.stat_streak = int(data.get("stat_streak", 0))
 	state.stat_best_streak = int(data.get("stat_best_streak", 0))
+	state.meta_damage = float(data.get("meta_damage", 0.0))
+	state.meta_reload = float(data.get("meta_reload", 0.0))
+	state.meta_coin = float(data.get("meta_coin", 0.0))
+	state.meta_start_coins = int(data.get("meta_start_coins", 0))
+	state.meta_unlocked = []
+	for entry in data.get("meta_unlocked", []):
+		state.meta_unlocked.append(str(entry))
 	state.coin_cents = int(data.get("coin_cents", int(data.get("coins", 0)) * 100))
 	state.coins = state.coin_cents / 100
 	state.focus_gun = str(data.get("focus_gun", ""))

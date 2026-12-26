@@ -118,6 +118,10 @@ var trap_state: Dictionary = {}
 var mutators: Array[String] = []
 ## Stage this run is defending. Presentation reads it on the stats card.
 var stage_id: String = "northgate"
+## Permanent meta. Isolated tests leave enforcement off and the bonuses at 0.
+var meta_enforce_unlocks: bool = false
+var meta_house_bonus: float = 0.0
+var meta_xp_bonus: float = 0.0
 
 var phase: Phase = Phase.PREP
 var phase_time: float = 0.0
@@ -292,6 +296,9 @@ func setup(
 	wave_players = players.size()
 	mutators = []
 	stage_id = "northgate"
+	meta_enforce_unlocks = false
+	meta_house_bonus = 0.0
+	meta_xp_bonus = 0.0
 	if phase == Phase.PICK:
 		events.append({"kind": "pick", "timeout": AbilityRules.PICK_TIMEOUT})
 	else:
@@ -304,9 +311,41 @@ func configure_run(mutator_ids = [], stage_key: String = "northgate") -> void:
 	stage_id = StageCatalog.resolve_id(stage_key)
 
 
+## Apply permanent upgrades and weapon unlocks after [method setup].
+## Isolated tests skip this and keep the classic night.
+func apply_meta_loadouts(loadouts: Array) -> void:
+	meta_enforce_unlocks = false
+	meta_house_bonus = 0.0
+	meta_xp_bonus = 0.0
+	var house := 0.0
+	var xp_bonus := 0.0
+	for i in players.size():
+		var player := players[i]
+		var loadout: Dictionary = MetaProgression.isolated_loadout()
+		if i < loadouts.size() and typeof(loadouts[i]) == TYPE_DICTIONARY:
+			loadout = loadouts[i]
+		if bool(loadout.get("enforce_unlocks", false)):
+			meta_enforce_unlocks = true
+		player.meta_damage = maxf(float(loadout.get("damage", 0.0)), 0.0)
+		player.meta_reload = maxf(float(loadout.get("reload", 0.0)), 0.0)
+		player.meta_coin = maxf(float(loadout.get("coin", 0.0)), 0.0)
+		player.meta_start_coins = maxi(int(loadout.get("start_coins", 0)), 0)
+		player.meta_unlocked = []
+		for weapon_id in loadout.get("unlocked_weapons", []):
+			player.meta_unlocked.append(str(weapon_id))
+		house = maxf(house, maxf(float(loadout.get("house_hp", 0.0)), 0.0))
+		xp_bonus = maxf(xp_bonus, maxf(float(loadout.get("xp", 0.0)), 0.0))
+		if player.meta_start_coins > 0:
+			player.coins = player.meta_start_coins
+			player.coin_cents = player.coins * 100
+	meta_house_bonus = house
+	meta_xp_bonus = xp_bonus
+	house_hp = house_max()
+
+
 func house_max() -> float:
 	var bonus := 40.0 * float(HouseWorks.tier(self, "foundations")) * RunRules.shared_scale(players.size())
-	return float(RunRules.house_max_hp(players.size())) + bonus
+	return float(RunRules.house_max_hp(players.size())) + bonus + meta_house_bonus
 
 
 func _prayer_covers_defenses() -> bool:
@@ -383,6 +422,24 @@ func weapon_unlocked(data: WeaponData) -> bool:
 	if data == null or data.unlock_wave <= 0:
 		return true
 	return reached_wave() >= data.unlock_wave
+
+
+func weapon_meta_unlocked(player: PlayerState, data: WeaponData) -> bool:
+	if data == null:
+		return false
+	if not meta_enforce_unlocks:
+		return true
+	if player == null:
+		return false
+	if data.id == config.starting_weapon_id:
+		return true
+	if player.meta_unlocked.is_empty():
+		return true
+	return player.meta_unlocked.has(data.id)
+
+
+func weapon_available(player: PlayerState, data: WeaponData) -> bool:
+	return weapon_unlocked(data) and weapon_meta_unlocked(player, data)
 
 
 func repair_price(id: String, full: bool) -> int:
@@ -720,6 +777,9 @@ func snapshot() -> Dictionary:
 		"uncredited_kills": uncredited_kills,
 		"mutators": BloodMoon.packed(mutators),
 		"stage_id": stage_id,
+		"meta_enforce_unlocks": meta_enforce_unlocks,
+		"meta_house_bonus": meta_house_bonus,
+		"meta_xp_bonus": meta_xp_bonus,
 		"players": player_rows,
 		"enemies": enemy_rows,
 		"projectiles": shot_rows,
@@ -816,6 +876,9 @@ func apply_snapshot(data: Dictionary) -> void:
 	uncredited_kills = int(data.get("uncredited_kills", 0))
 	mutators = BloodMoon.sanitize(data.get("mutators", []))
 	stage_id = StageCatalog.resolve_id(str(data.get("stage_id", stage_id)))
+	meta_enforce_unlocks = bool(data.get("meta_enforce_unlocks", false))
+	meta_house_bonus = float(data.get("meta_house_bonus", 0.0))
+	meta_xp_bonus = float(data.get("meta_xp_bonus", 0.0))
 	events.clear()
 
 func waves_cleared() -> int:
@@ -1853,6 +1916,7 @@ func _grant_xp(enemy: EnemyState, _owner_id: int) -> float:
 	if data == null:
 		return 0.0
 	var gained := data.xp_reward * _wave_xp_mult() * 10.0 / float(RunRules.count_tenths(wave_players))
+	gained *= 1.0 + meta_xp_bonus
 	xp += gained
 	if progression == null:
 		return gained
@@ -2147,6 +2211,10 @@ func _stat_sum(player: PlayerState, stat: UpgradeData.Stat) -> float:
 		if data.requires_weapon != "" and data.requires_weapon != player.weapon_id:
 			continue
 		total += data.amount * float(player.stacks[id])
+	if stat == UpgradeData.Stat.DAMAGE:
+		total += player.meta_damage
+	elif stat == UpgradeData.Stat.RELOAD_SPEED:
+		total += player.meta_reload
 	return total
 
 func _quantity_multiplier() -> float:
@@ -2584,7 +2652,10 @@ func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 		var player := players[i]
 		_sync_wallet(player)
 		var before := player.coin_cents
-		player.coin_cents += int(shares[i]) if i < shares.size() else 0
+		var share := int(shares[i]) if i < shares.size() else 0
+		if player.meta_coin > 0.0 and share > 0:
+			share = int(round(float(share) * (1.0 + player.meta_coin)))
+		player.coin_cents += share
 		player.coins = player.coin_cents / 100
 		player.stat_coins_earned += maxi(player.coins - before / 100, 0)
 		Callings.on_coins(self, player, before)
@@ -2909,6 +2980,8 @@ func _gun_offerable(player: PlayerState, data: WeaponData) -> bool:
 		return true
 	if data.unlock_wave > 0 and not weapon_unlocked(data):
 		return false
+	if not weapon_meta_unlocked(player, data):
+		return false
 	if data.shop_price > 0:
 		return weapon_unlocked(data)
 	return config != null and data.id == config.starting_weapon_id
@@ -3134,7 +3207,7 @@ func command_buy_weapon(player_id: int, weapon_id: String, replace_slot: int = -
 		return false
 	if data.shop_price <= 0 or player.coins < data.shop_price:
 		return false
-	if not weapon_unlocked(data):
+	if not weapon_available(player, data):
 		return false
 	_spend(player, data.shop_price)
 	player.owned_weapons.append(weapon_id)

@@ -67,6 +67,7 @@ func _ready() -> void:
 			seed_value = env_seed.to_int()
 		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves_for_stage(Net.current_stage()), seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
 		sim.configure_run(Net.current_mutators(), Net.stage_id)
+		sim.apply_meta_loadouts([MetaProgression.run_loadout()])
 		if sim.players.size() > 0:
 			sim.players[0].skin = Net.solo_skin
 	_shots.sim = sim
@@ -134,6 +135,10 @@ func _ready() -> void:
 		_capturing = true
 		_frame_window()
 		_run_stats_capture()
+	elif OS.get_environment("HAUNTED_CAPTURE") == "meta_postrun" and not _online:
+		_capturing = true
+		_frame_window()
+		_run_meta_postrun_capture()
 	elif OS.get_environment("HAUNTED_CAPTURE") == "postrun" and not _online:
 		_capturing = true
 		_frame_window()
@@ -418,6 +423,8 @@ func _wire_hud() -> void:
 	_hud.on_reroll = _reroll_card
 	_hud.on_retry = _retry_match
 	_hud.on_menu = _leave_to_menu
+	_hud.on_ledger = _leave_to_ledger
+	_hud.sfx = _sfx
 	_hud.on_resume = _close_menu
 	_hud.on_gear = _open_menu
 	_hud.on_settings = _open_settings
@@ -585,6 +592,10 @@ func _leave_to_menu() -> void:
 		Net.session = null
 	Net.extras.clear()
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+func _leave_to_ledger() -> void:
+	Net.open_ledger = true
+	_leave_to_menu()
 
 func _on_match_restarted() -> void:
 	if _session == null:
@@ -2010,12 +2021,40 @@ func _stage_boards_fight() -> void:
 	_fx.pin_muzzles = true
 
 
+func _run_meta_postrun_capture() -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	MatchRecords.store_path = "user://records_capture.cfg"
+	MatchRecords.clear()
+	MetaProgression.store_path = "user://meta_profile_capture.json"
+	var profile := MetaProgression.default_profile()
+	profile["account_xp"] = 70
+	profile["gold"] = 40
+	MetaProgression.save_profile(profile)
+	_hud._meta_award_key = ""
+	_stage_solo_end(true)
+	var player := sim.players[0]
+	player.stat_crits = 86
+	player.stat_rind_chains = 7
+	player.stat_kills_banshee = 22
+	player.stat_kills_coffin = 11
+	player.stat_kills = 360
+	player.stat_kills_colossus = 2
+	player.stat_coins_earned = 420
+	await _shot_artifact("meta_post_run_summary")
+	print("META_POSTRUN_CAPTURE_DONE")
+	get_tree().quit(0)
+
+
 func _run_postrun_capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	MatchRecords.store_path = "user://records_capture.cfg"
 	MatchRecords.clear()
 	MatchRecords.force(8, 40)
+	MetaProgression.store_path = "user://meta_profile_capture.json"
+	MetaProgression.reset()
+	_hud._meta_award_key = ""
 	sim.configure_run(["crimson_tide", "restless_dead"], "cemetery")
 	_stage_solo_end(true)
 	var player := sim.players[0]

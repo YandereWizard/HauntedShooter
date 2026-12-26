@@ -497,7 +497,11 @@ func _held_card(player: PlayerState, data: WeaponData, in_hand: bool, narrow: bo
 func _offer_block(player: PlayerState, data: WeaponData) -> Control:
 	var spec: Dictionary = _gun_spec(player, data)
 	var owned := player.owned_weapons.has(data.id)
-	if not owned and data.unlock_wave > 0 and not _sim.weapon_unlocked(data):
+	if not owned and not _sim.weapon_meta_unlocked(player, data):
+		spec["state"] = "locked"
+		spec["action"] = "Account Lv %d" % MetaProgression.weapon_unlock_level(data.id)
+		spec["price"] = ""
+	elif not owned and data.unlock_wave > 0 and not _sim.weapon_unlocked(data):
 		spec["state"] = "locked"
 		spec["action"] = "Unlocks wave %d" % data.unlock_wave
 		spec["price"] = ""

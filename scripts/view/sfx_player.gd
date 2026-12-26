@@ -38,6 +38,8 @@ const UI_NAMES := {
 	"lose": true,
 	"reload_click": true,
 	"reload_clack": true,
+	"meta_buy": true,
+	"meta_unlock": true,
 }
 
 const GUNSHOTS := {
@@ -54,6 +56,8 @@ const PRIORITY := {
 	"win": 3,
 	"lose": 3,
 	"wave": 3,
+	"meta_unlock": 3,
+	"meta_buy": 2,
 	"ability_flask": 3,
 	"ability_salt": 3,
 	"ability_spectral": 3,
@@ -139,6 +143,7 @@ func setup() -> void:
 		"rind_crack", "rind_burst", "rind_combo", "rind_chain",
 		"shriek", "trap_place", "trap_snare", "gourd_burst", "gourd_carved",
 		"flask_shatter", "flask_hiss", "prayer_bell", "prayer_stagger", "salt_snag", "salt_flash",
+		"meta_buy", "meta_unlock",
 	]
 	for stream_name in names:
 		_load_stream(stream_name)
