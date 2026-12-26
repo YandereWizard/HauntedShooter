@@ -48,6 +48,9 @@ const GUNSHOTS := {
 	"shot_revolver": true,
 	"shot_blunder": true,
 	"shot_crossbow": true,
+	"shot_chandelier": true,
+	"shot_phonograph": true,
+	"shot_toaster": true,
 }
 
 const PRIORITY := {
@@ -76,6 +79,9 @@ const PRIORITY := {
 	"shot_revolver": 2,
 	"shot_blunder": 2,
 	"shot_crossbow": 2,
+	"shot_chandelier": 2,
+	"shot_phonograph": 2,
+	"shot_toaster": 2,
 	"hit_crit": 2,
 	"reload_clack": 2,
 	"shriek": 2,
@@ -99,6 +105,12 @@ const PRIORITY := {
 	"pumpkin": 1,
 	"organ": 1,
 	"organ_chord": 1,
+	"chandelier_splat": 1,
+	"chandelier_reload": 1,
+	"phonograph_ping": 1,
+	"phonograph_reload": 1,
+	"toaster_ding": 1,
+	"toaster_reload": 1,
 	"house": 1,
 	"rind_crack": 1,
 	"gourd_burst": 1,
@@ -133,6 +145,9 @@ func setup() -> void:
 	var names := [
 		"shot", "shot_rifle", "shot_smg", "shot_shotgun", "shot_revolver", "shot_blunder", "shot_crossbow",
 		"zap", "thunder", "censer", "pumpkin", "organ", "organ_chord", "coin", "reload_click", "reload_clack",
+		"shot_chandelier", "chandelier_splat", "chandelier_reload",
+		"shot_phonograph", "phonograph_ping", "phonograph_reload",
+		"shot_toaster", "toaster_ding", "toaster_reload",
 		"chime", "hit", "hit_body", "hit_crit", "death", "death_small", "death_heavy", "house", "wave", "win", "lose",
 		"ability_flask", "ability_salt", "ability_spectral", "ability_lantern", "ability_prayer",
 		"xp_orb", "xp_small", "xp_med", "xp_large",

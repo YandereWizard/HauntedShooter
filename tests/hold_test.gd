@@ -27,7 +27,7 @@ func _start() -> void:
 			quit(1)
 			return
 	var guns := load(str(doc.get("gun_sheet", ""))) as Texture2D
-	if guns == null or guns.get_width() != 2048 or guns.get_height() != 768:
+	if guns == null or guns.get_width() != 2048 or guns.get_height() != 1024:
 		push_error("gun sheet is missing or the wrong size")
 		quit(1)
 		return

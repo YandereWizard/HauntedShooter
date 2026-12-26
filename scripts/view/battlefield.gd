@@ -19,6 +19,7 @@ var _players_root: Node2D
 var _shots
 var _tesla
 var _horde
+var _wacky
 var _batch
 var _fx
 var _wisps
@@ -74,6 +75,8 @@ func _ready() -> void:
 		_tesla.sim = sim
 	if _horde != null:
 		_horde.sim = sim
+	if _wacky != null:
+		_wacky.sim = sim
 	if _batch != null:
 		_batch.sim = sim
 	if _fx != null:
@@ -375,6 +378,10 @@ func _build_tree() -> void:
 	_horde.name = "Horde"
 	_horde.z_index = 3200
 	_world.add_child(_horde)
+	_wacky = preload("res://scripts/view/wacky_fx.gd").new()
+	_wacky.name = "Wacky"
+	_wacky.z_index = 3210
+	_world.add_child(_wacky)
 	_batch = preload("res://scripts/view/batch_fx.gd").new()
 	_batch.name = "BatchFX"
 	_world.add_child(_batch)
@@ -598,6 +605,8 @@ func _on_match_restarted() -> void:
 		_tesla.sim = sim
 	if _horde != null:
 		_horde.sim = sim
+	if _wacky != null:
+		_wacky.sim = sim
 	if _batch != null:
 		_batch.sim = sim
 	if _fx != null:
@@ -767,6 +776,14 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					var horde_sound := str(event.get("sound", ""))
 					if horde_sound != "":
 						_sfx.play_varied(horde_sound)
+			"wacky":
+				if audio:
+					var wacky_sound := str(event.get("sound", ""))
+					if wacky_sound != "":
+						var pitch := 1.0
+						if wacky_sound == "phonograph_ping":
+							pitch = 1.0 + 0.0595 * float(event.get("bounce", 0))
+						_sfx.play_varied(wacky_sound, pitch)
 			"tesla_arc", "tesla_sky":
 				var tesla_look := _build_look(int(event.get("player_id", -1)), "tesla")
 				if _tesla != null:

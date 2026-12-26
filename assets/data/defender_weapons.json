@@ -218,5 +218,29 @@
       14,
       2
     ]
+  },
+  "chandelier": {
+    "texture": "res://assets/art/weapons/chandelier.png",
+    "grip": [62, 204],
+    "muzzle": [448, 154],
+    "mag": [70, 10],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [14, 2]
+  },
+  "phonograph": {
+    "texture": "res://assets/art/weapons/phonograph.png",
+    "grip": [88, 220],
+    "muzzle": [432, 112],
+    "mag": [70, 10],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [14, 2]
+  },
+  "toaster": {
+    "texture": "res://assets/art/weapons/toaster.png",
+    "grip": [196, 232],
+    "muzzle": [408, 128],
+    "mag": [70, 10],
+    "mag_texture": "res://assets/art/weapons/mag.png",
+    "mag_origin": [14, 2]
   }
 }
