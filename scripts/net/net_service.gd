@@ -21,7 +21,7 @@ var testing := false
 var test_speed := 1
 ## Local cosmetic. Off keeps the goth girl. Not synced to other machines.
 var play_survivor := false
-## How fast juice (wisps, flashes, the level-up flourish) should play this frame.
+## How fast juice (XP orbs, flashes, the level-up flourish) should play this frame.
 ## 0 while the match menu is open, so the pause freezes them too.
 var presentation_scale := 1.0
 var player_name := "Defender"

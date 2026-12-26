@@ -18,7 +18,9 @@ Three pauses can sit on the same match:
 - A shop pauses the hill after waves 5, 10, 15, 20, and 25 until every connected player is Ready, or until the host timeout (45 seconds) expires.
 - The Esc menu pauses the hill for everyone. It can open on top of a level-up or a shop. While it is open, card picks wait and the shop countdown does not move. The fight resumes when nobody still has the menu open.
 
-F2 or Tab toggles 1x and 2x. In co-op only the host can change it. 2x steps the simulation twice per frame, so combat and the shop countdown both run twice as fast. Wisps, coin flights, muzzle flashes, and the reload bar use the same presentation scale. The menu sets that scale to zero. Network timeouts stay on the wall clock.
+F2 or Tab toggles 1x and 2x. In co-op only the host can change it. 2x steps the simulation twice per frame, so combat and the shop countdown both run twice as fast. XP orbs, coin flights, muzzle flashes, and the reload bar use the same presentation scale. The menu sets that scale to zero. Network timeouts stay on the wall clock.
+
+Kills credit team XP immediately. The drop on the hill is presentation: small mobs leave one small orb, specials burst two or three medium and small orbs, and elites or the Grave Colossus spill a large cluster. Orb values sum to that kill's XP. They scatter, settle, and magnet to the defender, then the bar banks them.
 
 ## Coins
 

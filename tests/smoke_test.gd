@@ -718,13 +718,13 @@ func _check_wisp_cap() -> String:
 	var layer = WispLayerScript.new()
 	if layer == null:
 		return "wisp layer script did not construct"
-	for _i in 40:
+	for _i in 80:
 		layer.spawn_xp(Vector2(120.0, 400.0), 11.0, false)
 	if layer.count() != layer.MAX_WISPS:
-		return "40 xp bursts left %d wisps, cap is %d" % [layer.count(), layer.MAX_WISPS]
+		return "80 xp bursts left %d orbs, cap is %d" % [layer.count(), layer.MAX_WISPS]
 	layer.spawn_xp(Vector2(120.0, 400.0), 20.0, false)
 	if layer.count() > layer.MAX_WISPS:
-		return "a full wisp layer grew to %d" % layer.count()
+		return "a full orb layer grew to %d" % layer.count()
 	layer.free()
 	return ""
 
