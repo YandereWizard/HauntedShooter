@@ -1,6 +1,6 @@
 extends Control
 
-## Four cards before wave 1. Gothic elevated cards over a moonlit scrim.
+## Ability cards before wave 1. Gothic elevated cards over a moonlit scrim.
 ## Ready is per player.
 
 const COAT_SWATCH: Array[Color] = [
@@ -30,6 +30,16 @@ const LOOK := {
 		"accent": Color("F5D061"),
 		"tint": Color("2F2716"),
 		"role": "WARD · RESET",
+	},
+	"belfry_toll": {
+		"accent": Color("C89B54"),
+		"tint": Color("2A2218"),
+		"role": "TOLL · SHOVE",
+	},
+	"grave_briar": {
+		"accent": Color("5CE1B8"),
+		"tint": Color("1A2822"),
+		"role": "ROOT · THORNS",
 	},
 }
 
@@ -72,7 +82,7 @@ var _key := ""
 var _root: Control
 var _title: Label
 var _sub: Label
-var _row: HBoxContainer
+var _row: GridContainer
 var _ready_row: HBoxContainer
 var _ready_button: Button
 var _panel: PanelContainer
@@ -167,10 +177,11 @@ func _build() -> void:
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_sub)
-	_row = HBoxContainer.new()
+	_row = GridContainer.new()
+	_row.columns = 3
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_row.add_theme_constant_override("separation", 16)
-	_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_row.add_theme_constant_override("h_separation", 12)
+	_row.add_theme_constant_override("v_separation", 12)
 	_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_row)
 	_ready_row = HBoxContainer.new()
@@ -192,7 +203,7 @@ func _build() -> void:
 func _fill(player: PlayerState) -> void:
 	for child in _row.get_children():
 		child.queue_free()
-	var ids := ["flask", "salt", "spectral", "prayer"]
+	var ids := AbilityRules.IDS
 	for id in ids:
 		var data: AbilityData = _sim.abilities.get(id)
 		if data == null:
@@ -208,7 +219,7 @@ func _card(player: PlayerState, data: AbilityData) -> Button:
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = player.pick_ready
-	button.custom_minimum_size = Vector2(400, 500)
+	button.custom_minimum_size = Vector2(280, 340)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT

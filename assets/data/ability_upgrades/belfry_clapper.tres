@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="AbilityUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "belfry_clapper"
+ability_id = "belfry_toll"
+display_name = "Cracked Clapper"
+effect_text = "Tier 1 Cracked Clapper: +25% shockwave radius and 1.5s stun when the toll slams a body into another enemy or the gate. Tier 2 Resonance Echo: a second smaller ring 1.2s later. Tier 3 Requiem Toll: kills inside the shockwave emit a mini-bell pulse and +20% crit damage for 2.5s."
+max_stacks = 3
+price = 28
+charge = 1

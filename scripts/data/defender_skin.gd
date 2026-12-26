@@ -10,3 +10,5 @@ class_name DefenderSkin
 ## True draws a second pistol on the shared dual-hand anchor.
 ## Every other weapon uses the single gun and the support hand.
 @export var dual_pistols: bool = false
+## True draws this skin's own sheet in a match. P1-P4 stay on the default rig.
+@export var sheet_body: bool = false

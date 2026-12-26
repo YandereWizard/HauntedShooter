@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_data.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "belfry_toll"
+display_name = "Belfry Toll"
+short_name = "Belfry Toll"
+blurb = "Drop a phantom iron church bell on the hill. After a short cast the acoustic shockwave shoves the undead outward, interrupts Banshee shrieks, cracks Rindwalker rinds, and Deafens survivors so they miss their first porch bite."
+charge_cost = 16
+duration = 3.0
+damage = 12.0
+radius = 140.0
+knockback = 86.0
+stun = 0.35
+flight = 0.3
+sound = "ability_belfry"

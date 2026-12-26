@@ -6,6 +6,26 @@ class_name AbilityRules
 const SWITCH_COST := 42
 const PICK_TIMEOUT := 20.0
 const DEFAULT_ID := "flask"
+const IDS: Array[String] = ["flask", "salt", "spectral", "prayer", "belfry_toll", "grave_briar"]
+const BELFRY_CAST := 0.3
+const BELFRY_RADIUS := 140.0
+const BELFRY_KNOCK := 86.0
+const BELFRY_DEAFEN := 3.0
+const BELFRY_ECHO_DELAY := 1.2
+const BELFRY_ECHO_SCALE := 0.62
+const BELFRY_SLAM_STUN := 1.5
+const REQUIEM_TIME := 2.5
+const REQUIEM_CRIT := 0.20
+const BRIAR_RADIUS := 150.0
+const BRIAR_TIME := 4.5
+const BRIAR_ROOT := 1.5
+const BRIAR_ROOT_T1 := 2.2
+const BRIAR_SLOW := 0.72
+const BRIAR_DPS := 7.0
+const BRIAR_MULCH := 0.6
+const BRIAR_MULCH_CAP := 3.0
+const BRIAR_THORN_DAMAGE := 18.0
+const BRIAR_THORN_COUNT := 6
 const SALT_AHEAD := 168.0
 const MIN_CHARGE := 8
 const SHIELD_SLOW_TIME := 1.4
@@ -94,7 +114,6 @@ static func stats_for(sim: GameSimulation, player: PlayerState) -> Dictionary:
 		"cost": cost,
 		"duration": data.duration + bonus_duration,
 		"damage": data.damage + bonus_damage,
-		"radius": data.radius + bonus_radius,
 		"slow": clampf(data.slow + bonus_slow, 0.0, 0.55),
 		"width": data.width + bonus_width,
 		"dps": data.dps + bonus_dps,
@@ -111,7 +130,16 @@ static func stats_for(sim: GameSimulation, player: PlayerState) -> Dictionary:
 		"taken": (data.taken if data.taken > 0.0 else (CONSECRATED_TAKEN if data.id == "flask" else 0.0)) + (0.04 * float(stacks) if data.id == "flask" else 0.0),
 		"taken_time": (data.taken_time if data.taken_time > 0.0 else (CONSECRATED_TIME if data.id == "flask" else 0.0)) + (0.25 * float(stacks) if data.id == "flask" else 0.0),
 		"stacks": stacks,
+		"radius": _tuned_radius(data.id, data.radius + bonus_radius, stacks),
 	}
+
+
+static func _tuned_radius(ability_id: String, radius: float, stacks: int) -> float:
+	if ability_id == "belfry_toll" and stacks >= 1:
+		return radius * 1.25
+	if ability_id == "grave_briar" and radius <= 0.0:
+		return BRIAR_RADIUS
+	return radius
 
 
 static func charge_cost(sim: GameSimulation, player: PlayerState) -> int:
@@ -207,6 +235,10 @@ static func cast(sim: GameSimulation, player: PlayerState) -> bool:
 			_open_spectral(sim, player, stats)
 		"prayer":
 			_pray(sim, player, stats)
+		"belfry_toll":
+			_drop_bell(sim, player, stats)
+		"grave_briar":
+			_throw_briar(sim, player, stats)
 		_:
 			player.ability_charge += cost
 			return false
@@ -258,6 +290,10 @@ static func auto_cast(sim: GameSimulation, player: PlayerState) -> bool:
 		ok = not sim.house_shield_on() and (biting >= 1 or ratio < 0.68)
 	elif player.ability_id == "salt":
 		ok = below >= 2
+	elif player.ability_id == "belfry_toll":
+		ok = alive >= 5
+	elif player.ability_id == "grave_briar":
+		ok = alive >= 5
 	if not ok:
 		return false
 	return sim.command_cast(player.id)
@@ -271,6 +307,10 @@ static func tick_status(sim: GameSimulation, delta: float) -> void:
 			enemy.slow_left = maxf(enemy.slow_left - delta, 0.0)
 			if enemy.slow_left <= 0.0:
 				enemy.slow_amount = 0.0
+		if enemy.deafened_left > 0.0:
+			enemy.deafened_left = maxf(enemy.deafened_left - delta, 0.0)
+			if enemy.deafened_left <= 0.0:
+				enemy.deafened_miss = false
 
 
 static func move_scale(enemy: EnemyState) -> float:
@@ -314,12 +354,19 @@ static func tick_effects(sim: GameSimulation, delta: float) -> void:
 	_tick_salts(sim, delta)
 	_tick_shield(sim, delta)
 	_tick_puddles(sim, delta)
+	_tick_bells(sim, delta)
+	_tick_briars(sim, delta)
+	for player in sim.players:
+		if player.requiem_crit_left > 0.0:
+			player.requiem_crit_left = maxf(player.requiem_crit_left - delta, 0.0)
 
 
 static func clear_effects(sim: GameSimulation) -> void:
 	sim.flasks.clear()
 	sim.salts.clear()
 	sim.splashes.clear()
+	sim.bells.clear()
+	sim.briars.clear()
 	sim.clear_house_shield(false)
 	for player in sim.players:
 		player.ability_left = 0.0
@@ -333,6 +380,8 @@ static func effect_snapshot(sim: GameSimulation) -> Dictionary:
 		"flasks": _copy_rows(sim.flasks),
 		"salts": _copy_rows(sim.salts),
 		"splashes": _copy_rows(sim.splashes),
+		"bells": _copy_rows(sim.bells),
+		"briars": _copy_rows(sim.briars),
 		"house_shield": sim.house_shield,
 		"house_shield_max": sim.house_shield_max,
 		"house_shield_left": sim.house_shield_left,
@@ -349,6 +398,8 @@ static func apply_effects(sim: GameSimulation, data: Dictionary) -> void:
 	sim.flasks = _copy_rows(data.get("flasks", []))
 	sim.salts = _copy_rows(data.get("salts", []))
 	sim.splashes = _copy_rows(data.get("splashes", []))
+	sim.bells = _copy_rows(data.get("bells", []))
+	sim.briars = _copy_rows(data.get("briars", []))
 	sim.house_shield = float(data.get("house_shield", 0.0))
 	sim.house_shield_max = float(data.get("house_shield_max", 0.0))
 	sim.house_shield_left = float(data.get("house_shield_left", 0.0))
@@ -495,7 +546,10 @@ static func _tick_flasks(sim: GameSimulation, delta: float) -> void:
 		if float(row["age"]) + 0.0001 < float(row["flight"]):
 			keep.append(row)
 			continue
-		_splash(sim, row)
+		if briar_seed_landed(sim, row):
+			plant_briar_from_seed(sim, row)
+		else:
+			_splash(sim, row)
 	sim.flasks = keep
 
 
@@ -719,3 +773,338 @@ static func _copy_rows(rows: Array) -> Array:
 		if typeof(row) == TYPE_DICTIONARY:
 			out.append((row as Dictionary).duplicate(true))
 	return out
+
+
+static func deafened_blocks_bite(enemy: EnemyState) -> bool:
+	if enemy == null or not enemy.deafened_miss:
+		return false
+	enemy.deafened_miss = false
+	return true
+
+
+static func on_kill(sim: GameSimulation, enemy: EnemyState, owner_id: int) -> void:
+	if enemy == null:
+		return
+	_requiem_on_kill(sim, enemy, owner_id)
+	_mulch_on_kill(sim, enemy, owner_id)
+
+
+static func on_rind_burst(sim: GameSimulation, at: Vector2, owner_id: int) -> void:
+	for briar in sim.briars:
+		var origin := Vector2(float(briar["x"]), float(briar["y"]))
+		if origin.distance_to(at) > float(briar["radius"]) + 8.0:
+			continue
+		_briar_shrapnel(sim, briar, owner_id, 14.0)
+		if int(briar.get("stacks", 0)) >= 3:
+			_overgrown_reckoning(sim, briar, owner_id)
+
+
+static func _drop_bell(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
+	var target := _aim_point(sim, player)
+	sim.bells.append({
+		"id": _next_id(sim),
+		"owner_id": player.id,
+		"x": target.x,
+		"y": target.y,
+		"age": 0.0,
+		"cast": maxf(float(stats.get("flight", BELFRY_CAST)), 0.05),
+		"radius": float(stats.get("radius", BELFRY_RADIUS)),
+		"damage": float(stats.get("damage", 12.0)),
+		"knock": maxf(float(stats.get("knock", BELFRY_KNOCK)), 48.0),
+		"stacks": int(stats.get("stacks", 0)),
+		"echo": false,
+		"rung": false,
+	})
+
+
+static func _throw_briar(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
+	var muzzle := sim.muzzle_position(player)
+	var target := _aim_point(sim, player)
+	var row := {
+		"id": _next_id(sim),
+		"owner_id": player.id,
+		"age": 0.0,
+		"flight": maxf(float(stats.get("flight", 0.48)), 0.05),
+		"sx": muzzle.x,
+		"sy": muzzle.y,
+		"tx": target.x,
+		"ty": target.y,
+		"arc": float(stats.get("arc", 88.0)),
+		"radius": float(stats.get("radius", BRIAR_RADIUS)),
+		"duration": maxf(float(stats.get("duration", BRIAR_TIME)), 0.4),
+		"dps": maxf(float(stats.get("dps", BRIAR_DPS)), 1.0),
+		"stacks": int(stats.get("stacks", 0)),
+		"kind": "briar_seed",
+	}
+	_place_flask(row)
+	sim.flasks.append(row)
+
+
+static func _tick_bells(sim: GameSimulation, delta: float) -> void:
+	var keep: Array = []
+	for row in sim.bells:
+		row["age"] = float(row["age"]) + delta
+		if not bool(row.get("rung", false)) and float(row["age"]) + 0.0001 >= float(row.get("cast", BELFRY_CAST)):
+			_ring_bell(sim, row)
+			row["rung"] = true
+			if int(row.get("stacks", 0)) >= 2 and not bool(row.get("echo", false)):
+				sim.bells.append({
+					"id": _next_id(sim),
+					"owner_id": int(row["owner_id"]),
+					"x": float(row["x"]),
+					"y": float(row["y"]),
+					"age": 0.0,
+					"cast": BELFRY_ECHO_DELAY,
+					"radius": float(row["radius"]) * BELFRY_ECHO_SCALE,
+					"damage": float(row["damage"]) * 0.55,
+					"knock": float(row["knock"]) * 0.7,
+					"stacks": int(row["stacks"]),
+					"echo": true,
+					"rung": false,
+				})
+		if float(row["age"]) < float(row.get("cast", BELFRY_CAST)) + 0.55:
+			keep.append(row)
+	sim.bells = keep
+
+
+static func _ring_bell(sim: GameSimulation, row: Dictionary) -> void:
+	var at := Vector2(float(row["x"]), float(row["y"]))
+	var radius := float(row["radius"])
+	var knock := float(row["knock"])
+	var owner_id := int(row["owner_id"])
+	var stacks := int(row.get("stacks", 0))
+	var hit_ids: Array = []
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		if _distance_to_body(sim, at, enemy) > radius:
+			continue
+		hit_ids.append(enemy.id)
+		var slammed := stacks >= 1 and _slammed_into_crowd_or_gate(sim, enemy, hit_ids)
+		var away := Vector2(enemy.x, enemy.y) - at
+		if away.length() < 1.0:
+			away = Vector2(0.0, 1.0)
+		away = away.normalized()
+		var push := knock
+		if enemy.type_id == "grave_colossus":
+			push *= 0.35
+		enemy.x = clampf(enemy.x + away.x * push, sim.config.spawn_x_min, sim.config.spawn_x_max)
+		enemy.y = clampf(enemy.y + away.y * push, sim.config.attack_line_y - 40.0, sim.config.spawn_y - 4.0)
+		enemy.attacking = false
+		enemy.swing = 0.0
+		enemy.stun_left = maxf(enemy.stun_left, 0.35)
+		enemy.deafened_left = BELFRY_DEAFEN
+		enemy.deafened_miss = true
+		if enemy.type_id == "banshee":
+			_snag_banshee(sim, enemy, sim.player_by_id(owner_id))
+		if Rindwalker.is_shut(enemy):
+			Rindwalker.crack(sim, enemy, owner_id, "belfry_toll")
+		sim.hurt_enemy(enemy, float(row["damage"]), owner_id, Vector2(enemy.x, enemy.y), "", "belfry")
+		if slammed:
+			enemy.stun_left = maxf(enemy.stun_left, BELFRY_SLAM_STUN)
+	sim.events.append({
+		"kind": "ability",
+		"id": "belfry_echo" if bool(row.get("echo", false)) else "belfry_toll",
+		"player_id": owner_id,
+		"sound": "ability_belfry",
+		"pos": at,
+		"radius": radius,
+	})
+
+
+static func _slammed_into_crowd_or_gate(sim: GameSimulation, enemy: EnemyState, _hit_ids: Array) -> bool:
+	if enemy.y <= sim.config.attack_line_y + 36.0:
+		return true
+	for other in sim.enemies:
+		if other.id == enemy.id or other.hp <= 0.0:
+			continue
+		if Vector2(other.x, other.y).distance_to(Vector2(enemy.x, enemy.y)) <= 42.0:
+			return true
+	return false
+
+
+static func _requiem_on_kill(sim: GameSimulation, enemy: EnemyState, owner_id: int) -> void:
+	var owner := sim.player_by_id(owner_id)
+	if owner == null or owner.ability_id != "belfry_toll":
+		return
+	var up := upgrade_for(sim, "belfry_toll")
+	if stacks_of(owner, up) < 3:
+		return
+	var inside := enemy.deafened_left > 2.4
+	if not inside:
+		for row in sim.bells:
+			if not bool(row.get("rung", false)):
+				continue
+			var at := Vector2(float(row["x"]), float(row["y"]))
+			if _distance_to_body(sim, at, enemy) <= float(row["radius"]) + 48.0:
+				inside = true
+				break
+	if not inside:
+		return
+	owner.requiem_crit_left = REQUIEM_TIME
+	var at := Vector2(enemy.x, enemy.y)
+	for other in sim.enemies:
+		if other.id == enemy.id or other.hp <= 0.0:
+			continue
+		if Vector2(other.x, other.y).distance_to(at) > 90.0:
+			continue
+		var away := (Vector2(other.x, other.y) - at).normalized()
+		other.x += away.x * 48.0
+		other.y = minf(other.y + absf(away.y) * 36.0 + 24.0, sim.config.spawn_y - 4.0)
+		other.attacking = false
+	sim.events.append({
+		"kind": "ability",
+		"id": "requiem_toll",
+		"player_id": owner_id,
+		"sound": "ability_belfry",
+		"pos": at,
+		"radius": 90.0,
+	})
+
+
+static func plant_briar_from_seed(sim: GameSimulation, row: Dictionary) -> void:
+	var stacks := int(row.get("stacks", 0))
+	var duration := float(row.get("duration", BRIAR_TIME))
+	sim.briars.append({
+		"id": _next_id(sim),
+		"owner_id": int(row["owner_id"]),
+		"x": float(row["tx"]),
+		"y": float(row["ty"]),
+		"radius": float(row.get("radius", BRIAR_RADIUS)),
+		"time_left": duration,
+		"duration": duration,
+		"dps": float(row.get("dps", BRIAR_DPS)),
+		"stacks": stacks,
+		"rooted": {},
+		"mulch": 0.0,
+	})
+	sim.events.append({
+		"kind": "ability",
+		"id": "grave_briar",
+		"player_id": int(row["owner_id"]),
+		"sound": "ability_briar",
+		"pos": Vector2(float(row["tx"]), float(row["ty"])),
+		"radius": float(row.get("radius", BRIAR_RADIUS)),
+	})
+
+
+static func _tick_briars(sim: GameSimulation, delta: float) -> void:
+	var keep: Array = []
+	for briar in sim.briars:
+		briar["time_left"] = float(briar["time_left"]) - delta
+		var at := Vector2(float(briar["x"]), float(briar["y"]))
+		var radius := float(briar["radius"])
+		var stacks := int(briar.get("stacks", 0))
+		var root_time := BRIAR_ROOT_T1 if stacks >= 1 else BRIAR_ROOT
+		var rooted: Dictionary = briar.get("rooted", {})
+		for enemy in sim.enemies:
+			if enemy.hp <= 0.0:
+				continue
+			if _distance_to_body(sim, at, enemy) > radius:
+				continue
+			var key := str(enemy.id)
+			if not rooted.has(key):
+				rooted[key] = root_time
+				enemy.stun_left = maxf(enemy.stun_left, root_time)
+				enemy.attacking = false
+				enemy.swing = 0.0
+			var left := float(rooted[key]) - delta
+			rooted[key] = left
+			if left > 0.0:
+				enemy.stun_left = maxf(enemy.stun_left, left)
+			else:
+				_apply_slow(enemy, BRIAR_SLOW, 0.45)
+			var dps := float(briar["dps"])
+			if stacks >= 1 and (enemy.type_id == "crawler" or enemy.type_id == "fast_skeleton") and left > 0.0:
+				dps *= 2.0
+			sim.hurt_enemy(enemy, dps * delta, int(briar["owner_id"]), Vector2(enemy.x, enemy.y), "", "briar")
+		briar["rooted"] = rooted
+		if float(briar["time_left"]) <= 0.0:
+			if stacks >= 3:
+				_overgrown_reckoning(sim, briar, int(briar["owner_id"]))
+			continue
+		keep.append(briar)
+	sim.briars = keep
+
+
+static func _mulch_on_kill(sim: GameSimulation, enemy: EnemyState, owner_id: int) -> void:
+	for briar in sim.briars:
+		var at := Vector2(float(briar["x"]), float(briar["y"]))
+		if _distance_to_body(sim, at, enemy) > float(briar["radius"]):
+			continue
+		if int(briar.get("stacks", 0)) < 2:
+			continue
+		var gained := minf(BRIAR_MULCH, BRIAR_MULCH_CAP - float(briar.get("mulch", 0.0)))
+		if gained <= 0.0:
+			continue
+		briar["mulch"] = float(briar.get("mulch", 0.0)) + gained
+		briar["time_left"] = float(briar["time_left"]) + gained
+		briar["duration"] = float(briar["duration"]) + gained
+		var data: EnemyData = sim.enemy_defs.get(enemy.type_id)
+		var bonus := 4.0
+		if data != null:
+			bonus = maxf(data.xp_reward * 0.5, 2.0)
+		sim.xp += bonus
+		sim.events.append({
+			"kind": "died",
+			"enemy_id": enemy.id,
+			"type_id": enemy.type_id,
+			"pos": Vector2(enemy.x, enemy.y),
+			"height": sim.body_height_of(enemy),
+			"xp": bonus,
+			"orbs": [{"tier": XpOrbs.TIER_SMALL, "xp": bonus}],
+			"coins": 0,
+			"owner_id": owner_id,
+			"mulch": true,
+		})
+
+
+static func _briar_shrapnel(sim: GameSimulation, briar: Dictionary, owner_id: int, damage: float) -> void:
+	var at := Vector2(float(briar["x"]), float(briar["y"]))
+	var radius := float(briar["radius"]) + 70.0
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		if _distance_to_body(sim, at, enemy) > radius:
+			continue
+		sim.hurt_enemy(enemy, damage, owner_id, Vector2(enemy.x, enemy.y), "", "briar_shrapnel")
+	sim.events.append({
+		"kind": "ability",
+		"id": "briar_shrapnel",
+		"player_id": owner_id,
+		"sound": "ability_briar",
+		"pos": at,
+		"radius": radius,
+	})
+
+
+static func _overgrown_reckoning(sim: GameSimulation, briar: Dictionary, owner_id: int) -> void:
+	var at := Vector2(float(briar["x"]), float(briar["y"]))
+	var hits := 0
+	var ranked: Array = []
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0:
+			continue
+		ranked.append(enemy)
+	ranked.sort_custom(func(a: EnemyState, b: EnemyState) -> bool:
+		return Vector2(a.x, a.y).distance_to(at) < Vector2(b.x, b.y).distance_to(at)
+	)
+	for enemy in ranked:
+		if hits >= BRIAR_THORN_COUNT:
+			break
+		if Vector2(enemy.x, enemy.y).distance_to(at) > float(briar["radius"]) + 160.0:
+			continue
+		sim.hurt_enemy(enemy, BRIAR_THORN_DAMAGE, owner_id, Vector2(enemy.x, enemy.y), "", "bone_thorn")
+		hits += 1
+	sim.events.append({
+		"kind": "ability",
+		"id": "overgrown_reckoning",
+		"player_id": owner_id,
+		"sound": "ability_briar",
+		"pos": at,
+		"radius": float(briar["radius"]) + 160.0,
+	})
+
+
+static func briar_seed_landed(sim: GameSimulation, row: Dictionary) -> bool:
+	return str(row.get("kind", "")) == "briar_seed"

@@ -30,6 +30,10 @@ var active: bool = true
 var display_name: String = ""
 ## Index into the coat palette. 0 keeps the painted orange coat.
 var coat: int = 0
+## Catalog skin. -1 keeps the join-order P1-P4 default for this coat.
+var skin: int = -1
+## Seconds of Requiem Toll crit bonus left after a Belfry kill.
+var requiem_crit_left: float = 0.0
 ## Character upgrades. Stacks are per defender, not shared.
 var stacks: Dictionary = {}
 var offer_ids: Array[String] = []
@@ -194,6 +198,8 @@ func to_dict() -> Dictionary:
 		"active": active,
 		"display_name": display_name,
 		"coat": coat,
+		"skin": skin,
+		"requiem_crit_left": requiem_crit_left,
 		"choosing": choosing,
 		"resolved": resolved,
 		"reroll_available": reroll_available,
@@ -285,6 +291,8 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.active = bool(data.get("active", true))
 	state.display_name = str(data.get("display_name", ""))
 	state.coat = int(data.get("coat", 0))
+	state.skin = int(data.get("skin", -1))
+	state.requiem_crit_left = float(data.get("requiem_crit_left", 0.0))
 	state.choosing = bool(data.get("choosing", false))
 	state.resolved = bool(data.get("resolved", false))
 	state.reroll_available = bool(data.get("reroll_available", false))

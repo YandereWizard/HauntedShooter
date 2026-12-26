@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_data.gd" id="1_ability"]
+
+[resource]
+script = ExtResource("1_ability")
+id = "grave_briar"
+display_name = "Grave Briar Snare"
+short_name = "Briar Snare"
+blurb = "Hurl a blessed seed-pouch that erupts into thorny roots. Undead walking through are rooted, then heavily slowed, and bleed on the thorns. A Rindwalker that detonates inside flings extra thorn shrapnel."
+charge_cost = 17
+duration = 4.5
+damage = 8.0
+radius = 150.0
+slow = 0.55
+dps = 7.0
+stun = 1.5
+flight = 0.48
+arc = 88.0
+sound = "ability_briar"

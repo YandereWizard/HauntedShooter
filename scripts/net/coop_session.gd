@@ -73,7 +73,7 @@ func host_lobby(port_value: int, player_name: String, db: ContentDB) -> String:
 	notice = ""
 	close_reason = ""
 	return_to_menu = false
-	slots = [_slot(1, 1, local_name, false, true, 0)]
+	slots = [_slot(1, 1, local_name, false, true, 0, 0)]
 	stage_id = StageCatalog.resolve_id(stage_id)
 	mutators = BloodMoon.sanitize(mutators)
 	return ""
@@ -177,6 +177,27 @@ func set_mutators(ids) -> void:
 		return
 	mutators = BloodMoon.sanitize(ids)
 	_send_roster()
+
+
+func cycle_skin(step: int = 1) -> void:
+	if phase != PHASE_LOBBY:
+		return
+	var catalog := load("res://assets/data/defender_catalog.tres") as DefenderCatalog
+	var count := catalog.skin_count() if catalog != null else 6
+	if is_host:
+		_set_slot_skin(local_slot, step, count)
+		_send_roster()
+	elif link != null:
+		link.send(1, {"type": "skin", "step": step}, true)
+
+
+func _set_slot_skin(slot_id: int, step: int, count: int) -> void:
+	for slot in slots:
+		if int(slot["slot"]) != slot_id:
+			continue
+		var current := int(slot.get("skin", slot.get("coat", 0)))
+		slot["skin"] = posmod(current + step, maxi(count, 1))
+		return
 
 
 func set_ready(ready: bool) -> void:
@@ -459,6 +480,13 @@ func _on_message(from_id: int, msg: Dictionary) -> void:
 				pass
 			"ready":
 				_host_ready(from_id, bool(msg.get("ready", false)))
+			"skin":
+				var skin_slot := _slot_of_peer(from_id)
+				if skin_slot >= 0 and phase == PHASE_LOBBY:
+					var catalog := load("res://assets/data/defender_catalog.tres") as DefenderCatalog
+					var count := catalog.skin_count() if catalog != null else 6
+					_set_slot_skin(skin_slot, int(msg.get("step", 1)), count)
+					_send_roster()
 			"input":
 				_host_input(from_id, msg)
 			"pause":
@@ -519,6 +547,7 @@ func _host_hello(peer_id: int, raw_name: String) -> void:
 					if player != null:
 						player.display_name = pname
 						player.coat = int(slot["coat"])
+						player.skin = int(slot.get("skin", slot["coat"]))
 					sim.set_player_active(int(slot["slot"]), true)
 				_send(peer_id, {"type": "welcome", "slot": int(slot["slot"])})
 				_send(peer_id, {"type": "start", "seed": match_seed, "slots": _public_slots(), "speed": sim_speed, "stage": stage_id, "mutators": BloodMoon.packed(mutators)})
@@ -535,7 +564,7 @@ func _host_hello(peer_id: int, raw_name: String) -> void:
 		_reject(peer_id, "The lobby is full (4 players).")
 		return
 	var slot_id := slots.size() + 1
-	slots.append(_slot(slot_id, peer_id, pname, false, true, (slot_id - 1) % 4))
+	slots.append(_slot(slot_id, peer_id, pname, false, true, (slot_id - 1) % 4, (slot_id - 1) % 4))
 	_send(peer_id, {"type": "welcome", "slot": slot_id})
 	_send_roster()
 
@@ -669,6 +698,7 @@ func _build_sim(seed_value: int) -> void:
 		var player := sim.players[i]
 		player.display_name = str(slot["name"])
 		player.coat = int(slot["coat"])
+		player.skin = int(slot.get("skin", slot["coat"]))
 		player.active = bool(slot["active"])
 	replica = null
 	latest_snapshot.clear()
@@ -727,6 +757,7 @@ func _public_slots() -> Array:
 			"ready": bool(slot["ready"]),
 			"active": bool(slot["active"]),
 			"coat": int(slot["coat"]),
+			"skin": int(slot.get("skin", slot["coat"])),
 		})
 	return rows
 
@@ -741,6 +772,7 @@ func _apply_roster(rows: Array) -> void:
 			"ready": bool(row.get("ready", false)),
 			"active": bool(row.get("active", true)),
 			"coat": int(row.get("coat", 0)),
+			"skin": int(row.get("skin", row.get("coat", 0))),
 			"peer": 0,
 		}
 		next.append(slot)
@@ -874,7 +906,7 @@ func _blend_axis(out: Dictionary, older: Dictionary, key: String, field: String,
 		rows[i] = row
 	out[key] = rows
 
-func _slot(slot_id: int, peer_id: int, pname: String, ready: bool, active: bool, coat: int) -> Dictionary:
+func _slot(slot_id: int, peer_id: int, pname: String, ready: bool, active: bool, coat: int, skin: int = -1) -> Dictionary:
 	return {
 		"slot": slot_id,
 		"peer": peer_id,
@@ -882,4 +914,5 @@ func _slot(slot_id: int, peer_id: int, pname: String, ready: bool, active: bool,
 		"ready": ready,
 		"active": active,
 		"coat": coat,
+		"skin": coat if skin < 0 else skin,
 	}

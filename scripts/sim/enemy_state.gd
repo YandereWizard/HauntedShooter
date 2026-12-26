@@ -45,6 +45,9 @@ var haste_amount: float = 0.0
 var shriek_gap: float = 0.0
 ## Seconds of shriek wind-up left. The pulse is already showing; haste lands when this hits 0.
 var shriek_windup: float = 0.0
+## Belfry Toll. While Deafened the next porch bite misses.
+var deafened_left: float = 0.0
+var deafened_miss: bool = false
 
 func to_dict() -> Dictionary:
 	return {
@@ -76,6 +79,8 @@ func to_dict() -> Dictionary:
 		"haste_amount": haste_amount,
 		"shriek_gap": shriek_gap,
 		"shriek_windup": shriek_windup,
+		"deafened_left": deafened_left,
+		"deafened_miss": deafened_miss,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -108,4 +113,6 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.haste_amount = float(data.get("haste_amount", 0.0))
 	state.shriek_gap = float(data.get("shriek_gap", 0.0))
 	state.shriek_windup = float(data.get("shriek_windup", 0.0))
+	state.deafened_left = float(data.get("deafened_left", 0.0))
+	state.deafened_miss = bool(data.get("deafened_miss", false))
 	return state

@@ -67,6 +67,8 @@ func _ready() -> void:
 			seed_value = env_seed.to_int()
 		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves_for_stage(Net.current_stage()), seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
 		sim.configure_run(Net.current_mutators(), Net.stage_id)
+		if sim.players.size() > 0:
+			sim.players[0].skin = Net.solo_skin
 	_shots.sim = sim
 	if _tesla != null:
 		_tesla.sim = sim
@@ -963,6 +965,10 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						_sfx.play("flask_hiss", 1.0, -8.0)
 				elif ability_id == "salt":
 					_fx.salt_pour(event["pos"])
+				elif ability_id == "belfry_toll" or ability_id == "belfry_echo" or ability_id == "requiem_toll":
+					_shake = maxf(_shake, 0.42)
+				elif ability_id == "grave_briar" or ability_id == "briar_shrapnel" or ability_id == "overgrown_reckoning":
+					_shake = maxf(_shake, 0.22)
 				if audio:
 					var sound := str(event.get("sound", ""))
 					if sound != "":
