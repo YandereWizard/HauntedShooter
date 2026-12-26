@@ -114,6 +114,10 @@ var lantern_tier: int = 0
 var drill_tier: int = 0
 ## Potting Shed placements. Host-owned, snapshotted for co-op.
 var trap_state: Dictionary = {}
+## Shared Attic Contraption. Host-owned, snapshotted for co-op.
+var contraption_state: Dictionary = {}
+## Devil's Bargain vote, curse, and stretch payout. Host-owned, snapshotted.
+var bargain_state: Dictionary = {}
 ## Blood Moon mutator ids for this run. Empty is the classic night.
 var mutators: Array[String] = []
 ## Stage this run is defending. Presentation reads it on the stats card.
@@ -257,6 +261,8 @@ func setup(
 	Masterworks.reset(self)
 	HouseWorks.reset(self)
 	Traps.reset(self)
+	AtticContraption.reset(self)
+	DevilsBargain.reset(self)
 	damage_by_weapon = {}
 	defense_state = {}
 	for defense_id in defense_defs.keys():
@@ -424,6 +430,7 @@ func tick(delta: float) -> void:
 		_tick_players(delta, false)
 		_tick_survivors(delta, false)
 		Traps.tick(self, delta)
+		AtticContraption.tick(self, delta)
 		if phase_time >= config.prep_seconds:
 			_begin_combat()
 		return
@@ -433,6 +440,7 @@ func tick(delta: float) -> void:
 	_tick_roster(delta)
 	Rindwalker.tick(self, delta)
 	Traps.tick(self, delta)
+	AtticContraption.tick(self, delta)
 	AbilityRules.tick_status(self, delta)
 	StatusRules.tick(self, delta)
 	Callings.tick(self, delta)
@@ -454,6 +462,7 @@ func tick(delta: float) -> void:
 		phase = Phase.LOST
 		projectiles.clear()
 		AbilityRules.clear_effects(self)
+		DevilsBargain.settle(self, false)
 		events.append({"kind": "lost", "wave": wave_index + 1, "kills": kills})
 		return
 	if _open_level_up_if_needed():
@@ -478,9 +487,9 @@ func command_priority(player_id: int, enemy_id: int) -> void:
 	player.priority_enemy_id = enemy_id
 	player.priority_gourd_id = -1
 	player.gourd_aim_left = 0.0
-	player.priority_time = 2.5 if lantern_tier >= 1 else config.priority_seconds
+	player.priority_time = DevilsBargain.mark_seconds(self, 2.5 if lantern_tier >= 1 else config.priority_seconds)
 	if lantern_tier >= 2:
-		StatusRules.mark_status(self, enemy, "marked", config.priority_seconds, player)
+		StatusRules.mark_status(self, enemy, "marked", DevilsBargain.mark_seconds(self, config.priority_seconds), player)
 
 func player_by_id(player_id: int) -> PlayerState:
 	for player in players:
@@ -702,6 +711,8 @@ func snapshot() -> Dictionary:
 		"status": StatusRules.snapshot(self),
 		"masterworks": Masterworks.snapshot(self),
 		"traps": Traps.snapshot(self),
+		"contraption": AtticContraption.snapshot(self),
+		"bargain": DevilsBargain.snapshot(self),
 		"house_works": house_works.duplicate(true),
 		"pledges": pledges.duplicate(true),
 		"masonry_bought": masonry_bought,
@@ -798,6 +809,8 @@ func apply_snapshot(data: Dictionary) -> void:
 	StatusRules.apply_snapshot(self, data.get("status", {}))
 	Masterworks.apply_snapshot(self, data.get("masterworks", {}))
 	Traps.apply_snapshot(self, data.get("traps", {}))
+	AtticContraption.apply_snapshot(self, data.get("contraption", {}))
+	DevilsBargain.apply_snapshot(self, data.get("bargain", {}))
 	house_works = (data.get("house_works", {}) as Dictionary).duplicate(true)
 	pledges = (data.get("pledges", {}) as Dictionary).duplicate(true)
 	masonry_bought = int(data.get("masonry_bought", 0))
@@ -854,6 +867,8 @@ func _begin_combat() -> void:
 	spawn_timer = 0.0
 	if not spawn_queue.is_empty() and spawn_queue[0] == "grave_colossus":
 		spawn_timer = 6.0
+	DevilsBargain.on_wave_started(self)
+	AtticContraption.on_wave_started(self)
 	events.append({"kind": "wave_started", "wave": wave_index + 1, "size": wave_size})
 
 func _build_queue(wave: WaveData) -> Array[String]:
@@ -2013,6 +2028,7 @@ func _resume_after_cards() -> void:
 		phase = Phase.LOST
 		projectiles.clear()
 		AbilityRules.clear_effects(self)
+		DevilsBargain.settle(self, false)
 		events.append({"kind": "lost", "wave": wave_index + 1, "kills": kills})
 		return
 	if spawn_queue.is_empty() and enemies.is_empty():
@@ -2590,6 +2606,7 @@ func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 		Callings.on_coins(self, player, before)
 		shown += int(shares[i]) if i < shares.size() else 0
 	HouseWorks.apply_tithe(self, shown)
+	DevilsBargain.note_coins(self, shown)
 	return int(round(amount))
 
 
@@ -2664,6 +2681,7 @@ func _advance_after_clear() -> void:
 		phase = Phase.WON
 		projectiles.clear()
 		AbilityRules.clear_effects(self)
+		DevilsBargain.settle(self, true)
 		events.append({"kind": "won", "kills": kills})
 		return
 	var cleared := wave_index + 1
@@ -2937,6 +2955,7 @@ func _open_shop(cleared: int) -> void:
 			player.gun_offers[player.gun_offers.size() - 1] = player.layaway_gun
 		player.layaway_gun = ""
 	_reset_streaks()
+	DevilsBargain.on_shop_opened(self, cleared)
 	purchase_log.append("shop after wave %d" % cleared)
 	events.append({
 		"kind": "shop_opened",
@@ -2949,6 +2968,8 @@ func _close_shop(timed_out: bool) -> void:
 	if phase != Phase.SHOP:
 		return
 	HouseWorks.refund_open(self)
+	AtticContraption.refund_open(self)
+	DevilsBargain.on_shop_closed(self)
 	for player in players:
 		player.shop_ready = false
 	shop_time = 0.0
@@ -3371,6 +3392,13 @@ func command_shop(player_id: int, action: String, id: String, full: bool = true,
 			return command_equip(player_id, id, slot)
 		"trap":
 			return command_buy_trap(player_id, id)
+		"contraption":
+			var buyer := player_by_id(player_id)
+			if buyer == null:
+				return false
+			return AtticContraption.pledge(self, buyer, id, 10 if not full else buyer.coins)
+		"bargain":
+			return DevilsBargain.vote(self, player_by_id(player_id), id)
 		_:
 			return false
 

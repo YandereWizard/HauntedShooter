@@ -34,6 +34,7 @@ KEEP_SUB = {
     "gourd_burst",
     "gourd_carved",
     "house",
+    "chandelier_crash",
 }
 # Fast repeats roll off around 4.5-5 kHz to limit ear fatigue.
 FAST_REPEAT = {
@@ -531,6 +532,50 @@ def trap_snare() -> np.ndarray:
     return snap * 0.55 + iron * 0.5
 
 
+def chandelier_crash() -> np.ndarray:
+    t = t_axis(0.42)
+    brass = np.sin(2 * math.pi * 196.0 * t) * exp_env(t, 6.0)
+    glass = np.sin(2 * math.pi * 1240.0 * t) * exp_env(t, 18.0)
+    crash = white(len(t), 44) * exp_env(t, 11.0)
+    return brass * 0.55 + glass * 0.28 + crash * 0.42
+
+
+def greenhouse_grow() -> np.ndarray:
+    t = t_axis(0.22)
+    sprout = np.sin(2 * math.pi * 392.0 * t) * exp_env(t, 9.0)
+    leaf = np.sin(2 * math.pi * 587.0 * t) * exp_env(t, 14.0)
+    return sprout * 0.55 + leaf * 0.32
+
+
+def moon_mirror() -> np.ndarray:
+    t = t_axis(0.28)
+    env = np.sin(np.clip(t / 0.28, 0.0, 1.0) * math.pi)
+    moon = np.sin(2 * math.pi * 740.0 * t) * 0.42
+    air = np.sin(2 * math.pi * 1110.0 * t) * 0.18
+    return (moon + air) * env
+
+
+def contraption_built() -> np.ndarray:
+    t = t_axis(0.36)
+    low = np.sin(2 * math.pi * 164.0 * t) * exp_env(t, 5.0)
+    high = np.sin(2 * math.pi * 492.0 * t) * exp_env(t, 10.0)
+    return low * 0.5 + high * 0.38
+
+
+def bargain_accept() -> np.ndarray:
+    t = t_axis(0.34)
+    low = np.sin(2 * math.pi * 146.0 * t) * exp_env(t, 5.5)
+    sting = np.sin(2 * math.pi * 311.0 * t) * exp_env(t, 9.0)
+    return low * 0.58 + sting * 0.34
+
+
+def bargain_payout() -> np.ndarray:
+    t = t_axis(0.32)
+    coin_hi = np.sin(2 * math.pi * 880.0 * t) * exp_env(t, 12.0)
+    fifth = np.sin(2 * math.pi * 1320.0 * t) * exp_env(t, 14.0)
+    return coin_hi * 0.5 + fifth * 0.28
+
+
 def flask_shatter() -> np.ndarray:
     t = t_axis(0.28)
     ceramic = np.sin(2 * math.pi * 2140.0 * t) * exp_env(t, 42.0)
@@ -715,6 +760,12 @@ def generate_sfx() -> None:
     write_wav("ability_prayer", prayer_bell())
     write_wav("trap_place", trap_place())
     write_wav("trap_snare", trap_snare())
+    write_wav("chandelier_crash", chandelier_crash())
+    write_wav("greenhouse_grow", greenhouse_grow())
+    write_wav("moon_mirror", moon_mirror())
+    write_wav("contraption_built", contraption_built())
+    write_wav("bargain_accept", bargain_accept())
+    write_wav("bargain_payout", bargain_payout())
     write_wav("flask_shatter", flask_shatter())
     write_wav("flask_hiss", flask_hiss())
     write_wav("prayer_bell", prayer_bell())

@@ -262,6 +262,38 @@ static func placed_count(sim: GameSimulation, player_id: int) -> int:
 	return n
 
 
+static func plant_house_gourd(sim: GameSimulation, x: float, y: float) -> bool:
+	if sim == null or not hill_ok(sim, x, y):
+		return false
+	var state := _state(sim)
+	var trap_uid := int(state.get("next_id", 1))
+	state["next_id"] = trap_uid + 1
+	var row := {
+		"id": trap_uid,
+		"kind": GOURD,
+		"owner_id": 0,
+		"x": x,
+		"y": y,
+		"life": 0.0,
+		"armed": true,
+		"greenhouse": true,
+	}
+	var placed: Array = state.get("placed", [])
+	placed.append(row)
+	state["placed"] = placed
+	sim.trap_state = state
+	sim.events.append({
+		"kind": "trap_placed",
+		"player_id": 0,
+		"id": GOURD,
+		"trap_id": trap_uid,
+		"pos": Vector2(x, y),
+		"charges": 0,
+		"greenhouse": true,
+	})
+	return true
+
+
 static func place(sim: GameSimulation, player: PlayerState, x: float, y: float) -> bool:
 	if sim == null or player == null or not player.active:
 		return false

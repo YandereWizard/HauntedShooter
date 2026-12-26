@@ -28,6 +28,7 @@ var _survivors
 var _ability_ground
 var _ability_air
 var _traps
+var _contraption
 var _trap_placing := false
 var _hud
 var _sfx
@@ -86,6 +87,8 @@ func _ready() -> void:
 		_ability_air.sim = sim
 	if _traps != null:
 		_traps.sim = sim
+	if _contraption != null:
+		_contraption.sim = sim
 	_wire_hud()
 	if _music != null:
 		_music.start_gameplay()
@@ -344,6 +347,9 @@ func _build_tree() -> void:
 	_traps = preload("res://scripts/view/trap_layer.gd").new()
 	_traps.name = "Traps"
 	_world.add_child(_traps)
+	_contraption = preload("res://scripts/view/contraption_layer.gd").new()
+	_contraption.name = "Contraption"
+	_world.add_child(_contraption)
 	_survivors = preload("res://scripts/view/survivor_view.gd").new()
 	_survivors.name = "Survivors"
 	_survivors.setup(_art.get_frames("player"))
@@ -708,6 +714,9 @@ func _sync_views() -> void:
 			_defenses.sync(sim)
 		if player.id == local_player_id:
 			_wisps.defender_pos = Vector2(player.x, sim.config.player_feet_y - sim.config.player_height * 0.68)
+	if _contraption != null:
+		_contraption.sim = sim
+		_contraption.queue_redraw()
 	if _traps != null:
 		_traps.sim = sim
 		var local_trap := sim.player_by_id(local_player_id)
@@ -902,6 +911,36 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 			"trap_bought":
 				if audio:
 					_sfx.play_varied("coin")
+			"contraption_pledge":
+				if audio:
+					_sfx.play_varied("coin")
+			"contraption_built":
+				if audio:
+					_sfx.play("contraption_built", 1.0, -4.0)
+			"chandelier_crash":
+				_fx.spec_burst(event["pos"], float(event.get("radius", 120.0)), Color("F5B951"))
+				_shake = maxf(_shake, 0.62)
+				if audio:
+					_sfx.play("chandelier_crash", 1.0, -3.5)
+			"greenhouse_grow":
+				_fx.spec_burst(event["pos"], 40.0, Color("7CB342"))
+				if audio:
+					_sfx.play("greenhouse_grow", 1.0, -6.0)
+			"moon_mirror":
+				if audio:
+					_sfx.play_varied("moon_mirror", 0.96)
+			"bargain_vote":
+				if audio:
+					_sfx.play_varied("coin", 0.9)
+			"bargain_accepted":
+				if audio:
+					_sfx.play("bargain_accept", 1.0, -4.5)
+			"bargain_paid":
+				if audio:
+					_sfx.play("bargain_payout", 1.0, -4.0)
+			"bargain_elite":
+				if audio:
+					_sfx.play_varied("house", 0.86)
 			"gourd_burst":
 				var carved := bool(event.get("carved", false))
 				_fx.rind_burst(event["pos"], float(event.get("radius", 100.0)), carved, 0)

@@ -80,6 +80,10 @@ const PRIORITY := {
 	"reload_clack": 2,
 	"shriek": 2,
 	"trap_snare": 2,
+	"chandelier_crash": 3,
+	"bargain_accept": 2,
+	"bargain_payout": 2,
+	"contraption_built": 2,
 	"thunder": 2,
 	"shot_smg": 1,
 	"hit_body": 1,
@@ -105,6 +109,8 @@ const PRIORITY := {
 	"gourd_carved": 2,
 	"trap_place": 0,
 	"salt_snag": 1,
+	"greenhouse_grow": 1,
+	"moon_mirror": 0,
 }
 
 var _streams: Dictionary = {}
@@ -139,6 +145,8 @@ func setup() -> void:
 		"rind_crack", "rind_burst", "rind_combo", "rind_chain",
 		"shriek", "trap_place", "trap_snare", "gourd_burst", "gourd_carved",
 		"flask_shatter", "flask_hiss", "prayer_bell", "prayer_stagger", "salt_snag", "salt_flash",
+		"chandelier_crash", "greenhouse_grow", "moon_mirror", "contraption_built",
+		"bargain_accept", "bargain_payout",
 	]
 	for stream_name in names:
 		_load_stream(stream_name)
@@ -171,6 +179,12 @@ func setup() -> void:
 	_ensure_fallback("prayer_stagger", _synth_prayer_stagger)
 	_ensure_fallback("salt_snag", _synth_salt_snag)
 	_ensure_fallback("salt_flash", _synth_salt_flash)
+	_ensure_fallback("chandelier_crash", _chandelier_stream)
+	_ensure_fallback("greenhouse_grow", _greenhouse_stream)
+	_ensure_fallback("moon_mirror", _moon_mirror_stream)
+	_ensure_fallback("contraption_built", _contraption_built_stream)
+	_ensure_fallback("bargain_accept", _bargain_accept_stream)
+	_ensure_fallback("bargain_payout", _bargain_payout_stream)
 	_alias("ability_belfry", "prayer_bell")
 	_alias("ability_briar", "salt_snag")
 	if not _streams.has("ability_belfry"):
@@ -596,6 +610,87 @@ func _trap_place_stream() -> AudioStreamWAV:
 		var thud := sin(TAU * 140.0 * t) * exp(-t * 16.0)
 		var grit := (rng.randf() * 2.0 - 1.0) * exp(-t * 28.0)
 		samples[i] = clampf(thud * 0.7 + grit * 0.35, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _chandelier_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.42)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 44
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 7.5)
+		var brass := sin(TAU * 196.0 * t) * exp(-t * 6.0)
+		var glass := sin(TAU * 1240.0 * t) * exp(-t * 18.0)
+		var crash := (rng.randf() * 2.0 - 1.0) * exp(-t * 11.0)
+		samples[i] = clampf(brass * 0.55 + glass * 0.28 + crash * 0.42, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _greenhouse_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.22)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 10.0)
+		var sprout := sin(TAU * 392.0 * t) * exp(-t * 9.0)
+		var leaf := sin(TAU * 587.0 * t) * exp(-t * 14.0)
+		samples[i] = clampf(sprout * 0.55 + leaf * 0.32, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _moon_mirror_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.28)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := sin(clampf(t / 0.28, 0.0, 1.0) * PI)
+		var moon := sin(TAU * 740.0 * t) * 0.42
+		var air := sin(TAU * 1110.0 * t) * 0.18
+		samples[i] = clampf((moon + air) * env, -1.0, 1.0)
+	return _wav(samples, false)
+
+
+func _contraption_built_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.36)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 6.5)
+		var low := sin(TAU * 164.0 * t) * exp(-t * 5.0)
+		var high := sin(TAU * 492.0 * t) * exp(-t * 10.0)
+		samples[i] = clampf(low * 0.5 + high * 0.38, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _bargain_accept_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.34)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 7.0)
+		var low := sin(TAU * 146.0 * t) * exp(-t * 5.5)
+		var sting := sin(TAU * 311.0 * t) * exp(-t * 9.0)
+		samples[i] = clampf(low * 0.58 + sting * 0.34, -1.0, 1.0) * env
+	return _wav(samples, false)
+
+
+func _bargain_payout_stream() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.32)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	for i in n:
+		var t := float(i) / float(MIX_RATE)
+		var env := exp(-t * 8.0)
+		var coin := sin(TAU * 880.0 * t) * exp(-t * 12.0)
+		var fifth := sin(TAU * 1320.0 * t) * exp(-t * 14.0)
+		samples[i] = clampf(coin * 0.5 + fifth * 0.28, -1.0, 1.0) * env
 	return _wav(samples, false)
 
 

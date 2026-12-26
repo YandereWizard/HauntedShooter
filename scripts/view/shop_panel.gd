@@ -26,6 +26,7 @@ var _shed: VBoxContainer
 var _obituaries
 var _art = null
 var _ready_row: HBoxContainer
+var _bargain_box: VBoxContainer
 var _ready_button: Button
 var _main_row: HBoxContainer
 var _ability_body: HBoxContainer
@@ -102,7 +103,9 @@ func refresh(sim: GameSimulation, local_id: int) -> void:
 	var key := page + "|" + _fingerprint(player, left)
 	_ready_button.text = "Ready" if not player.shop_ready else "Waiting"
 	_ready_button.disabled = player.shop_ready
+	_paint_tabs()
 	if key == _key:
+		_paint_bargain(player)
 		_paint_ready(sim)
 		return
 	_key = key
@@ -140,6 +143,7 @@ func refresh(sim: GameSimulation, local_id: int) -> void:
 		focus_root = _shed_page
 	_wire_focus(focus_root)
 	_wire_replace_neighbors(_guns)
+	_paint_bargain(player)
 	_paint_ready(sim)
 	_open_pinned()
 	if _replace_needs_focus and _replace_weapon_id != "":
@@ -179,6 +183,8 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 	parts.append("trap:" + player.trap_id + ":" + str(player.trap_charges))
 	parts.append("traps:" + ",".join(player.trap_offers))
 	parts.append("obit:" + Obituaries.fingerprint(_sim))
+	parts.append("attic:" + AtticContraption.owned(_sim) + ":" + AtticContraption.pending(_sim) + ":" + str(AtticContraption.pledged(_sim)))
+	parts.append("bargain:" + DevilsBargain.fingerprint(_sim))
 	var lock_ids: Array = preview_locks.keys()
 	lock_ids.sort()
 	for id in lock_ids:
@@ -267,6 +273,12 @@ func _build() -> void:
 	_ready_row.add_theme_constant_override("separation", 14)
 	_ready_row.custom_minimum_size = Vector2(0, 20)
 	column.add_child(_ready_row)
+	_bargain_box = VBoxContainer.new()
+	_bargain_box.name = "DevilsBargain"
+	_bargain_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bargain_box.add_theme_constant_override("separation", 4)
+	_bargain_box.visible = false
+	column.add_child(_bargain_box)
 	var button_row := CenterContainer.new()
 	button_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(button_row)
@@ -350,6 +362,7 @@ func sheet_rect() -> Rect2:
 
 func _tab(text: String, id: String) -> Button:
 	var button := Button.new()
+	button.name = "Tab_" + id
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(118, 40)
@@ -366,6 +379,18 @@ func _tab(text: String, id: String) -> Button:
 		refresh(_sim, _local_id)
 	)
 	return button
+
+
+func _paint_tabs() -> void:
+	if _sheet == null:
+		return
+	for id in ["guns", "ability", "house", "shed"]:
+		var button := _sheet.find_child("Tab_" + id, true, false) as Button
+		if button == null:
+			continue
+		var selected: bool = page == str(id)
+		button.add_theme_stylebox_override("normal", _card_style(Color("F5B951") if selected else Color("E7D3A1"), Color("8A4E16")))
+		button.add_theme_color_override("font_color", Color("2A1C16"))
 
 
 func _fill_abilities(player: PlayerState) -> void:
@@ -830,6 +855,7 @@ func _fill_defenses(player: PlayerState) -> void:
 	_clear(_defenses)
 	_defenses.add_child(_label("House Works", 22, Color("2A1C16")))
 	_defenses.add_child(_label("Shared. Anyone can pledge. Unfinished pledges refund when the shop closes.", 14, Color("6B4A28"), true))
+	_fill_contraption(player)
 	for id in ["foundations", "drill", "lantern"]:
 		var price := HouseWorks.next_price(_sim, id)
 		if price <= 0:
@@ -862,6 +888,110 @@ func _fill_defenses(player: PlayerState) -> void:
 		_defenses.add_child(_defense_card(player, data))
 	_defenses.add_child(_label("Survivors", 22, Color("2A1C16")))
 	_defenses.add_child(_survivor_card(player))
+
+
+func _fill_contraption(player: PlayerState) -> void:
+	_defenses.add_child(_label("The Attic Contraption", 20, Color("2A1C16")))
+	if not AtticContraption.unlocked(_sim):
+		_defenses.add_child(_label("Opens at the wave 15 shop. The team funds one machine for the rest of the run.", 14, Color("6B4A28"), true))
+		return
+	var owned := AtticContraption.owned(_sim)
+	if owned != "":
+		var row := AtticContraption.catalog_row(owned)
+		_defenses.add_child(_offer({
+			"title": str(row.get("name", owned)),
+			"summary": str(row.get("summary", "")),
+			"price": "",
+			"action": "Installed",
+			"state": "owned",
+			"min_size": Vector2(280, 0),
+			"compact": true,
+			"title_size": 18,
+			"summary_size": 15,
+			"action_size": 16,
+		}, "contraption", owned, false))
+		return
+	var price := AtticContraption.price(_sim)
+	var pledged := AtticContraption.pledged(_sim)
+	var pending := AtticContraption.pending(_sim)
+	_defenses.add_child(_label("Pick one. Shared pledge %d / %d coins. Unfinished pledges refund when the shop closes." % [pledged, price], 14, Color("6B4A28"), true))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for contraption_id in AtticContraption.IDS:
+		var card := _contraption_card(player, str(contraption_id), price, pledged, pending)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(card)
+	_defenses.add_child(row)
+
+
+func _contraption_card(player: PlayerState, contraption_id: String, price: int, pledged: int, pending: String) -> Control:
+	var row := AtticContraption.catalog_row(contraption_id)
+	var locked_other := pending != "" and pending != contraption_id
+	var spec := {
+		"title": str(row.get("name", contraption_id)),
+		"summary": str(row.get("summary", "")),
+		"price": "%d / %d coins" % [pledged if pending == contraption_id or pending == "" else 0, price],
+		"action": "Pledge" if player.coins > 0 and not locked_other else ("Team chose another" if locked_other else "Need coins"),
+		"state": "buy" if player.coins > 0 and not locked_other else "broke",
+		"min_size": Vector2(180, 0),
+		"compact": true,
+		"title_size": 16,
+		"summary_size": 13,
+		"action_size": 14,
+		"stats": PackedStringArray([
+			"Shared House Works pledge",
+			"Lasts the rest of the run",
+			"Solo price %d, scaled by team size" % AtticContraption.SOLO_PRICE,
+		]),
+	}
+	if pending == contraption_id:
+		spec["note"] = "Funding this machine  %d / %d" % [pledged, price]
+	return _offer(spec, "contraption", contraption_id, true)
+
+
+func _paint_bargain(player: PlayerState) -> void:
+	if _bargain_box == null:
+		return
+	_clear(_bargain_box)
+	var showing := DevilsBargain.showing(_sim)
+	_bargain_box.visible = showing
+	if not showing:
+		return
+	var curse := DevilsBargain.offered_curse(_sim.reached_wave())
+	var row := DevilsBargain.curse_row(curse)
+	var tally := DevilsBargain.tally(_sim)
+	var mine := DevilsBargain.vote_of(_sim, player.id)
+	var repair := _sim.reached_wave() >= 25
+	var reward := "house repairs" if repair else "an equal coin bonus"
+	var strip := HBoxContainer.new()
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_theme_constant_override("separation", 10)
+	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var copy := VBoxContainer.new()
+	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.add_theme_constant_override("separation", 2)
+	copy.add_child(_label("The Devil's Bargain  ·  %s" % str(row.get("name", curse)), 16, Color("2A1C16")))
+	copy.add_child(_label("%s Survive five waves for %s worth about 15%% of that stretch. Skipping is free.  Vote %d accept · %d skip · you: %s" % [str(row.get("summary", "")), reward, int(tally.get("accepts", 0)), int(tally.get("skips", 0)), "Accept" if mine == "accept" else "Skip"], 13, Color("6B4A28"), true))
+	strip.add_child(copy)
+	var accept := Button.new()
+	accept.text = "Accept curse"
+	accept.focus_mode = Control.FOCUS_NONE
+	accept.custom_minimum_size = Vector2(148, 36)
+	_style_small_button(accept)
+	accept.disabled = mine == "accept"
+	accept.pressed.connect(func() -> void: _emit("bargain", "accept", true))
+	var skip := Button.new()
+	skip.text = "Skip  ·  free"
+	skip.focus_mode = Control.FOCUS_NONE
+	skip.custom_minimum_size = Vector2(132, 36)
+	_style_small_button(skip)
+	skip.pressed.connect(func() -> void: _emit("bargain", "skip", true))
+	strip.add_child(accept)
+	strip.add_child(skip)
+	_bargain_box.add_child(strip)
 
 
 func _defense_card(player: PlayerState, data: DefenseData) -> Control:
