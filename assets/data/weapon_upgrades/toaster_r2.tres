@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "toaster_r2"
+weapon_id = "toaster"
+display_name = "Extra Crispy"
+effect_text = "DMG 22, 1.12/s, Mag 6 / 1.7s. Slugs knock Crawlers and Skeletons backward 28px on pop."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 24
+path_id = "hearth"
+path_name = "Hearth Iron"
+path_rank = 2
+behavior = "extra_crispy"
+wave_gate = 6
+keystone = false
+is_masterwork = false

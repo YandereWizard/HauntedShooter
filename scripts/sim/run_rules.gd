@@ -21,6 +21,7 @@ const ELITES: Array[String] = [
 
 const CORE_GUNS: Array[String] = ["starter_pistol", "rifle", "smg", "shotgun", "crossbow"]
 const SPECIALTY_GUNS: Array[String] = ["revolver", "blunderbuss", "censer", "pumpkin", "tesla", "organ"]
+const WACKY_GUNS: Array[String] = ["chandelier", "phonograph", "toaster"]
 
 const CALLING_LEVEL := 5
 const SECOND_CALLING_LEVEL := 14
@@ -116,6 +117,8 @@ static func is_core_gun(weapon_id: String) -> bool:
 
 
 static func path_rank_count(weapon_id: String) -> int:
+	if WACKY_GUNS.has(weapon_id):
+		return 5
 	return 4 if is_core_gun(weapon_id) else 3
 
 
@@ -130,6 +133,20 @@ static func rank_unlock_wave(weapon_id: String, rank: int) -> int:
 				return 6
 			4:
 				return 10
+			_:
+				return 99
+	if WACKY_GUNS.has(weapon_id):
+		match rank:
+			1:
+				return 1
+			2:
+				return 6
+			3:
+				return 10
+			4:
+				return 14
+			5:
+				return 18
 			_:
 				return 99
 	match rank:

@@ -60,10 +60,11 @@ func refresh() -> void:
 
 func _build() -> void:
 	var panel := PanelContainer.new()
-	panel.offset_left = 36.0
-	panel.offset_top = 16.0
-	panel.offset_right = 1884.0
-	panel.offset_bottom = 1064.0
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = 24.0
+	panel.offset_top = 12.0
+	panel.offset_right = -24.0
+	panel.offset_bottom = -12.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _panel_style())
 	add_child(panel)
@@ -121,7 +122,9 @@ func _build() -> void:
 	var unlock_title := _label("Weapon Unlocks", 24, INK)
 	column.add_child(unlock_title)
 	var unlock_scroll := ScrollContainer.new()
-	unlock_scroll.custom_minimum_size = Vector2(0, 92)
+	unlock_scroll.custom_minimum_size = Vector2(0, 108)
+	unlock_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	unlock_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	unlock_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	unlock_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	column.add_child(unlock_scroll)
@@ -132,13 +135,21 @@ func _build() -> void:
 
 	var upgrade_title := _label("Permanent Upgrades", 24, INK)
 	column.add_child(upgrade_title)
+	var card_scroll := ScrollContainer.new()
+	card_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	card_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	column.add_child(card_scroll)
 	_cards = GridContainer.new()
 	_cards.columns = 3
 	_cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_cards.add_theme_constant_override("h_separation", 14)
 	_cards.add_theme_constant_override("v_separation", 12)
-	column.add_child(_cards)
+	card_scroll.add_child(_cards)
 
 	_status = _label("", 18, Color("8A3A12"))
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -156,7 +167,7 @@ func _fill_unlocks(profile: Dictionary) -> void:
 		var open := level >= need
 		var chip := PanelContainer.new()
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.custom_minimum_size = Vector2(148, 78)
+		chip.custom_minimum_size = Vector2(156, 96)
 		chip.add_theme_stylebox_override("panel", _chip_style(open))
 		var box := VBoxContainer.new()
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -164,9 +175,10 @@ func _fill_unlocks(profile: Dictionary) -> void:
 		chip.add_child(box)
 		var data: WeaponData = db.weapons.get(id)
 		var name := data.display_name if data != null else id
-		var title := _label(name, 16, INK if open else Color("6B5A48"))
+		var title := _label(name, 15, INK if open else Color("6B5A48"))
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title.custom_minimum_size = Vector2(140, 48)
 		box.add_child(title)
 		var badge := _label("Unlocked" if open else "Level %d" % need, 15, Color("8A4E16") if open else Color("8A3A12"))
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -190,7 +202,7 @@ func _upgrade_card(upgrade_id: String, profile: Dictionary, gold: int) -> Contro
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(520, 168)
+	card.custom_minimum_size = Vector2(280, 148)
 	card.add_theme_stylebox_override("panel", _card_style())
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
