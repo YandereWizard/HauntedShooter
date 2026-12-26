@@ -15,6 +15,7 @@ const DANGEROUS := [
 	"troll",
 	"grave_brute",
 	"grave_colossus",
+	"choirless_bishop",
 	"rindwalker",
 	"ghoul",
 ]
@@ -29,6 +30,7 @@ const SHORT_NAMES := {
 	"grave_brute": "Brute",
 	"troll": "Troll",
 	"grave_colossus": "Colossus",
+	"choirless_bishop": "Bishop",
 	"regular_zombie": "Zombie",
 }
 

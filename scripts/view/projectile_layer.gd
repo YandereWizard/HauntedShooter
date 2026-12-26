@@ -57,6 +57,8 @@ func _draw() -> void:
 	if sim == null:
 		return
 	_spread_drawn.clear()
+	for note in sim.bishop_notes:
+		_draw_bishop_note(note)
 	for shot in sim.projectiles:
 		var look := _look(shot)
 		var build := BuildLook.profile_for_shot(sim, shot)
@@ -136,6 +138,19 @@ func _look(shot) -> Dictionary:
 		"trail": trail,
 		"spectral": bool(shot.spectral),
 	}
+
+
+func _draw_bishop_note(note) -> void:
+	var pos := Vector2(float(note.get("x", 0.0)), float(note.get("y", 0.0)))
+	var vel := Vector2(float(note.get("vx", 0.0)), float(note.get("vy", 1.0)))
+	var dir := vel.normalized() if vel.length_squared() > 1.0 else Vector2.UP
+	draw_circle(pos, 11.0, Color(0.78, 0.61, 0.33, 0.92))
+	draw_circle(pos, 6.4, Color(0.96, 0.86, 0.52, 0.96))
+	draw_circle(pos + Vector2(-2.0, -2.0), 2.4, Color(1.0, 0.96, 0.82, 0.95))
+	draw_line(pos - dir * 18.0, pos, Color(0.96, 0.73, 0.32, 0.55), 3.2, true)
+	# Brass note stem so the orb reads as a shootable chord, not a bullet.
+	draw_line(pos + Vector2(7.0, -2.0), pos + Vector2(7.0, -16.0), Color(0.90, 0.78, 0.42, 0.9), 2.0, true)
+	draw_circle(pos + Vector2(11.0, -16.0), 3.0, Color(0.96, 0.84, 0.48, 0.92))
 
 
 func _draw_spectral_tracer(shot, look: Dictionary) -> void:

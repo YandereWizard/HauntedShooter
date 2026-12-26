@@ -145,6 +145,9 @@ var spawn_squad_size: int = 3
 var boss_quiet_done: bool = false
 var next_enemy_id: int = 1
 var next_projectile_id: int = 1
+## Shootable brass-note orbs fired by The Choirless Bishop.
+var bishop_notes: Array = []
+var next_note_id: int = 1
 
 var players: Array[PlayerState] = []
 var enemies: Array[EnemyState] = []
@@ -228,6 +231,7 @@ func setup(
 	boss_quiet_done = false
 	next_enemy_id = 1
 	next_projectile_id = 1
+	ChoirlessBishop.reset(self)
 	players = []
 	enemies = []
 	projectiles = []
@@ -432,6 +436,7 @@ func tick(delta: float) -> void:
 	_tick_banshees(delta)
 	_tick_roster(delta)
 	Rindwalker.tick(self, delta)
+	ChoirlessBishop.tick(self, delta)
 	Traps.tick(self, delta)
 	AbilityRules.tick_status(self, delta)
 	StatusRules.tick(self, delta)
@@ -613,6 +618,8 @@ func float_lift_of(enemy: EnemyState) -> float:
 	var data: EnemyData = enemy_defs.get(enemy.type_id) if enemy != null else null
 	if data == null or not data.floats:
 		return 0.0
+	if enemy.type_id == ChoirlessBishop.ID:
+		return ChoirlessBishop.LIFT * config.depth_scale(enemy.y)
 	return BANSHEE_LIFT * config.depth_scale(enemy.y)
 
 
@@ -676,6 +683,7 @@ func snapshot() -> Dictionary:
 		"boss_quiet_done": boss_quiet_done,
 		"next_enemy_id": next_enemy_id,
 		"next_projectile_id": next_projectile_id,
+		"bishop": ChoirlessBishop.snapshot(self),
 		"rng_seed": rng.seed,
 		"rng_state": rng.state,
 		"aim_rng_seed": aim_rng.seed,
@@ -754,6 +762,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	boss_quiet_done = bool(data.get("boss_quiet_done", false))
 	next_enemy_id = int(data["next_enemy_id"])
 	next_projectile_id = int(data["next_projectile_id"])
+	ChoirlessBishop.apply_snapshot(self, data.get("bishop", {}))
 	rng.seed = int(data["rng_seed"])
 	rng.state = int(data["rng_state"])
 	if data.has("aim_rng_state"):
@@ -852,7 +861,7 @@ func _begin_combat() -> void:
 	spawn_squad_size = 3 + (wave_index % 2)
 	boss_quiet_done = false
 	spawn_timer = 0.0
-	if not spawn_queue.is_empty() and spawn_queue[0] == "grave_colossus":
+	if _queue_is_boss():
 		spawn_timer = 6.0
 	events.append({"kind": "wave_started", "wave": wave_index + 1, "size": wave_size})
 
@@ -900,7 +909,7 @@ func _spawn(delta: float) -> void:
 	if spawn_queue.is_empty():
 		return
 	var wave: WaveData = waves[wave_index]
-	if spawn_queue[0] == "grave_colossus" and not boss_quiet_done:
+	if _queue_is_boss() and not boss_quiet_done:
 		spawn_timer -= delta
 		if spawn_timer > 0.0:
 			return
@@ -911,7 +920,7 @@ func _spawn(delta: float) -> void:
 	var guard := 0
 	var cap := live_cap()
 	while spawn_timer <= 0.0 and not spawn_queue.is_empty() and guard < 6:
-		if spawn_queue[0] == "grave_colossus" and not boss_quiet_done:
+		if _queue_is_boss() and not boss_quiet_done:
 			spawn_timer = 6.0
 			return
 		if not _promote_spawnable():
@@ -943,6 +952,13 @@ func _next_spawn_gap(wave: WaveData) -> float:
 	var intra := minf(0.42, maxf(average * 0.32, 0.16))
 	var gap := float(size) * average - float(size - 1) * intra
 	return maxf(gap, intra)
+
+func _queue_is_boss() -> bool:
+	if spawn_queue.is_empty():
+		return false
+	var data: EnemyData = enemy_defs.get(str(spawn_queue[0]))
+	return data != null and data.is_boss
+
 
 func _live_enemy_count() -> int:
 	var alive := 0
@@ -985,6 +1001,7 @@ func _spawn_one(type_id: String) -> void:
 	enemy.slot_x = _pick_slot_x()
 	_arm_special(enemy)
 	Rindwalker.arm(self, enemy)
+	ChoirlessBishop.arm(self, enemy)
 	enemies.append(enemy)
 	bodies_spawned += 1
 	events.append({"kind": "spawned", "enemy_id": enemy.id, "type_id": type_id})
@@ -1035,6 +1052,8 @@ func _move_enemies(delta: float) -> void:
 		if enemy.hp <= 0.0:
 			continue
 		if enemy.stun_left > 0.0:
+			continue
+		if ChoirlessBishop.is_bishop(enemy):
 			continue
 		var lure := Traps.lure_goal(self, enemy)
 		if lure != Vector2.INF:
@@ -1091,6 +1110,8 @@ func _enemy_attacks(delta: float) -> void:
 	var gate_up := _gate_up()
 	for enemy in enemies:
 		if enemy.stun_left > 0.0 or not enemy.attacking or enemy.hp <= 0.0:
+			continue
+		if ChoirlessBishop.is_bishop(enemy):
 			continue
 		var data: EnemyData = enemy_defs.get(enemy.type_id)
 		if data == null:
@@ -1555,7 +1576,7 @@ func _tick_projectiles(delta: float) -> void:
 		shot.x += shot.vx * delta
 		shot.y += shot.vy * delta
 		shot.age += delta
-		var hit := Traps.projectile_hits_gourd(self, shot, previous) or _projectile_hit(shot, previous)
+		var hit := Traps.projectile_hits_gourd(self, shot, previous) or ChoirlessBishop.note_hit_by_shot(self, shot, previous) or _projectile_hit(shot, previous)
 		var life_cap := 1.6
 		var role := str(shot.extra.get("role", ""))
 		if float(shot.extra.get("homing", 0.0)) > 0.0 or role == "stake" or role == "pellet" or role == "bat" or bool(shot.extra.get("robin", false)):
@@ -1662,6 +1683,8 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	amount *= 1.0 + StatusRules.taken_bonus(self, enemy, player_by_id(owner_id))
 	amount *= 1.0 + StatusRules.consecrated_bonus(self, enemy)
 	amount *= AbilityRules.spectral_punch(self, enemy, owner_id, weapon_id)
+	amount *= ChoirlessBishop.spectral_scale(self, enemy, owner_id)
+	amount = ChoirlessBishop.on_hurt(self, enemy, amount, crit)
 	amount *= _flask_ally_scale(enemy, owner_id)
 	amount *= Specializations.armor_factor(self, player_by_id(owner_id), weapon_id, enemy)
 	if style != "rind_burst":
@@ -1695,6 +1718,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	var applied := minf(amount, enemy.hp)
 	enemy.hp -= applied
 	enemy.quiet_time = 0.0
+	ChoirlessBishop.after_hurt(self, enemy)
 	Masterworks.share_tether(self, enemy, applied, owner_id, style)
 	if enemy.type_id == "ghoul" and enemy.hp > 0.0:
 		enemy.frenzy_left = GHOUL_FRENZY_TIME
@@ -1814,6 +1838,8 @@ func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
 			player.stat_kills_colossus += 1
 		"rindwalker":
 			player.stat_kills_rindwalker += 1
+		"choirless_bishop":
+			player.stat_kills_colossus += 1
 	if weapon_id != "":
 		player.stat_weapon_kills[weapon_id] = int(player.stat_weapon_kills.get(weapon_id, 0)) + 1
 	player.stat_streak += 1
@@ -2196,6 +2222,7 @@ func _roster_speed_scale(enemy: EnemyState, data: EnemyData) -> float:
 		scale *= GHOUL_FRENZY_SCALE
 	if enemy.haste_left > 0.0:
 		scale *= 1.0 + clampf(enemy.haste_amount, 0.0, 0.4)
+	scale *= ChoirlessBishop.speed_scale(enemy)
 	return scale
 
 
@@ -2556,6 +2583,8 @@ func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	var amount := float(Economy.coins_for(data, wave_index)) * _wave_coin_mult()
 	amount *= BloodMoon.coin_multiplier(mutators)
+	if ChoirlessBishop.is_bishop(enemy):
+		amount = float(ChoirlessBishop.coins_for(self, data))
 	if amount <= 0.0:
 		return 0
 	if RunRules.is_elite(enemy.type_id):
