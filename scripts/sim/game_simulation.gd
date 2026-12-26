@@ -368,6 +368,12 @@ func reached_wave() -> int:
 	return wave_index + 1
 
 
+func shot_range(base: float) -> float:
+	if base <= 0.0:
+		return base
+	return base * BloodMoon.range_scale(mutators)
+
+
 func weapon_unlocked(data: WeaponData) -> bool:
 	if data == null or data.unlock_wave <= 0:
 		return true
@@ -871,7 +877,9 @@ func _build_queue(wave: WaveData) -> Array[String]:
 				queue.append(bucket.pop_back())
 				pending = true
 	if BloodMoon.has(mutators, BloodMoon.RESTLESS_DEAD):
-		queue = BloodMoon.mix_queue(queue, reached_wave(), rng, enemy_defs)
+		var mix_rng := RandomNumberGenerator.new()
+		mix_rng.seed = BloodMoon.mix_seed(int(rng.seed), reached_wave())
+		queue = BloodMoon.mix_queue(queue, reached_wave(), mix_rng, enemy_defs, waves)
 	return queue
 
 func _shuffle(items: Array) -> void:
@@ -1309,7 +1317,7 @@ func _fire_survivor(survivor: SurvivorState, target: EnemyState, weapon: WeaponD
 	if lantern_tier >= 2 and StatusRules._marked(self, target):
 		shot.damage *= 1.08
 	shot.pierce = weapon.base_pierce
-	shot.max_range = weapon.max_range
+	shot.max_range = shot_range(weapon.max_range)
 	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
 	shot.weapon_id = weapon.id
 	projectiles.append(shot)
@@ -1373,7 +1381,7 @@ func _fire_gourd(player: PlayerState, gourd: Dictionary, weapon: WeaponData) -> 
 	shot.vx = velocity.x
 	shot.vy = velocity.y
 	shot.damage = weapon.damage
-	shot.max_range = weapon.max_range
+	shot.max_range = shot_range(weapon.max_range)
 	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
 	shot.weapon_id = weapon.id
 	projectiles.append(shot)
@@ -1422,7 +1430,7 @@ func _fire(player: PlayerState, target: EnemyState, weapon: WeaponData) -> void:
 		_stat_sum(player, UpgradeData.Stat.PIERCE),
 		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.PIERCE, weapon_upgrades)
 	) + Specializations.bonus_pierce(self, player, weapon)
-	shot.max_range = weapon.max_range
+	shot.max_range = shot_range(weapon.max_range)
 	shot.kind = weapon.flash_style if weapon.flash_style != "" else "pistol"
 	shot.weapon_id = weapon.id
 	if AbilityRules.spectral_on(player):

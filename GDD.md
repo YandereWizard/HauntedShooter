@@ -47,9 +47,9 @@ Each player spends their own coins. Boards, the gate, and window survivors are s
 
 The next wave starts when every connected player presses Ready. A disconnected defender does not block the group. Rejoining during the shop clears that player's ready flag. If the host countdown hits zero, the host closes the shop for everyone.
 
-The Obituaries is a free newspaper strip across the top of the shop. It lists the new and dangerous enemies in the next five waves, using the same 30-wave tables on every stage.
+The Obituaries is a free newspaper strip across the top of the shop. It lists the new and dangerous enemies in the next five waves from the active stage's 30-wave tables, so Orchard debuts print on that night. NEW and DANGER chips sort ahead of the rest, and each wave can show four short names. Restless Dead mixes those same tables before the strip prints.
 
-The Potting Shed sells yard traps. Each defender holds one trap slot. A pack costs 18 for three Grave Snares, 20 for three Salt Jars, 24 for two Scarecrows, or 26 for two Volunteer Gourds. The Gourd joins the shed from the wave-10 shop. Each shop shows three traps. Press T, then click the hill to plant. A Grave Snare roots the first body for 2 seconds, or an elite for 1 second; the Colossus is only slowed. A Salt Jar leaves an 8 second patch that slows 25% and marks bodies salted for Purge. A Scarecrow lures nearby undead for up to 6 seconds. A Volunteer Gourd bursts when shot, and a Rindwalker burst pops it too. If one player plants the gourd and another pops it, the burst is 50% stronger and calls Carved.
+The Potting Shed sells yard traps. Each defender holds one trap slot. A pack costs 14 for three Grave Snares, 16 for three Salt Jars, 18 for two Scarecrows, or 20 for two Volunteer Gourds. The Gourd joins the shed from the wave-10 shop. Each shop shows three traps. Press T, then click the hill to plant. A Grave Snare roots the first body for 2.3 seconds, or an elite for about 1.15 seconds; the Colossus is only slowed. A Salt Jar leaves an 8.5 second patch that slows 30% and marks bodies salted for Purge and for a Lit Rindwalker burst. A Scarecrow lures nearby undead for up to 6.5 seconds. A Volunteer Gourd bursts when shot, and a Rindwalker burst pops it too. If one player plants the gourd and another pops it, the burst is 50% stronger and calls Carved. Buying a different trap refunds half the unused charges and says so on the card. On the wave-5 shop, a pistol-only wallet that would drop under 46 coins after a trap shows an amber Rifle warning, and the Shed still sells the pack.
 
 Shop upgrades are separate from level-up cards. They are bought per gun: damage, fire rate, magazine, reload, and accuracy. The rifle can buy one extra pierce. Accuracy is four ranks and tightens the cone, cuts bloom, and speeds recovery. A track's price is its base times one more than the stacks already owned. The Armory also sells the three tiers of the ability that defender has equipped. The title screen's Weapons page reads these same files.
 
@@ -63,10 +63,10 @@ Switching in the Armory costs 42 coins. The meter clears. Tiers already bought s
 
 | Ability | Charge | Base effect | Each of 3 tiers | Tier prices |
 | --- | --- | --- | --- | --- |
-| Holy Water Flask | 15 | 16 damage, radius 64, 40% slow for 2.2s, Consecrated +22% damage taken for 3.5s, 85px puddle for 3.0s | +8 radius, +5 damage, +0.3s slow, -1 charge | 28, 56, 84 |
+| Holy Water Flask | 15 | 16 damage, radius 64, 40% slow for 2.2s, Consecrated +22% damage taken for 3.5s, 85px puddle for 3.0s | +8 radius, +5 damage, +0.3s slow, +10 puddle radius, +0.35s puddle, +4% Consecrated, +0.25s Consecrated, -1 charge | 22, 44, 66 |
 | Salt Line | 17 | 6.5s barrier, 220 wide, 11 damage per second, snags banshees, amplifies a Lit Rindwalker burst on the line | +0.45s, +18 width, +2 damage per second, -1 charge | 30, 60, 90 |
 | Spectral Rounds | 19 | 5.75s, damage ×1.28, +1 pierce, no reload, +0.25s per kill (max +2.0s), rind punch-through | +0.35s, +5% damage, -1 charge. Tier 3 also +1 pierce | 32, 64, 96 |
-| Holy Prayer | 14 | 9.0s ward, shield 16% of house max HP, porch knockback, shriek cleanse, stagger when the ward ends | +3% shield, +0.7s, +12% recoil slow, +0.12s stun, +6 held repair, -1 charge | 26, 52, 78 |
+| Holy Prayer | 15 | 8.0s ward, shield 13% of house max HP, porch knockback, shriek cleanse, stagger when the ward ends | +3% shield, +0.7s, +12% recoil slow, +0.12s stun, +6 held repair, -1 charge | 26, 52, 78 |
 
 Maxing one track costs 156 to 192 coins, which is most of a run once the guns and the defenses are paid for. The slow stays a slow: flask tiers do not raise the 40%.
 
@@ -132,16 +132,16 @@ Stage Select and the co-op lobby can raise optional mutators before a run. None 
 
 | Mutator | Risk | Reward |
 | --- | --- | --- |
-| Crimson Tide | Faster waves | +25% coins |
+| Crimson Tide | Faster waves | +15% coins |
 | Cursed Porcelain | Lower gate HP | +25% headshot/crit damage |
 | Restless Dead | Heavier special and Rindwalker mix | Faster ability charge |
-| Endless Fog | Heavier fog and a dimmer porch light | +20% bounty |
-| Iron Harvest | Tougher elites | Extra Keystone rewards on elite kills |
+| Endless Fog | Heavier fog, dimmer porch light, shorter gun range | +12% bounty |
+| Iron Harvest | Tougher elites | +30% elite coins |
 
 Active mutators appear as compact pills on the HUD and on the post-run stats card.
 
 ## Post-run stats
 
-Victory and defeat open a stats card with the stage, the wave reached, any Blood Moon mutators, total kills, headshots/criticals, Rindwalker chain detonations, Banshees and Coffin Bearers stopped, shots fired and accuracy, coins earned, and abilities cast. Personal bests for wave, kills, headshots, chains, coins, and abilities save in `user://records.cfg`. A NEW BEST badge marks each record that run beat.
+Victory and defeat open a stats card with the stage, the wave reached, any Blood Moon mutators, total kills, headshots/criticals, Rindwalker chain detonations, Banshees and Coffin Bearers stopped, shots fired and accuracy, coins earned, abilities cast, and a run Score. Score is kills, wave reached, crits, and remaining building HP, multiplied by the Blood Moon score multiplier. Defeat titles and the HP line use that stage's building name (House, Chapel, Mill). Personal bests for wave, kills, headshots, chains, coins, abilities, and score save in `user://records.cfg`. A NEW BEST badge marks each record that run beat.
 
 A survivor picks a target the same way every client does. Among enemies inside pistol range whose head is on screen, it shoots the one closest to the house (the smallest feet y). A tie goes to the body nearer that window. Aim spread uses the match's aim RNG, after the players have fired, so a snapshot reproduces it.

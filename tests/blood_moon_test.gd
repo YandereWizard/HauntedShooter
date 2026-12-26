@@ -173,14 +173,17 @@ func _check_records() -> String:
 		"rind_chains": 1,
 		"coins": 40,
 		"abilities": 2,
+		"score": 880,
 	})
-	if not bool(first["new_wave"]) or not bool(first["new_kills"]) or not bool(first["new_crits"]):
+	if not bool(first["new_wave"]) or not bool(first["new_kills"]) or not bool(first["new_crits"]) or not bool(first["new_score"]):
 		return "first run should earn new-best badges"
 	var loaded := MatchRecords.load_best()
 	if int(loaded["wave"]) != 6 or int(loaded["kills"]) != 20 or int(loaded["crits"]) != 4:
 		return "personal bests did not persist"
 	if int(loaded["rind_chains"]) != 1 or int(loaded["coins"]) != 40 or int(loaded["abilities"]) != 2:
 		return "chain, coin, or ability bests did not persist"
+	if int(loaded["score"]) != 880:
+		return "best score did not persist"
 	var second := MatchRecords.consider_run({
 		"wave": 5,
 		"kills": 25,
@@ -188,6 +191,7 @@ func _check_records() -> String:
 		"rind_chains": 1,
 		"coins": 30,
 		"abilities": 1,
+		"score": 640,
 	})
 	if bool(second["new_wave"]):
 		return "a lower wave should not be a new best"
@@ -198,6 +202,14 @@ func _check_records() -> String:
 	var again := MatchRecords.load_best()
 	if int(again["kills"]) != 25 or int(again["crits"]) != 4:
 		return "reload lost the updated kill best or the held crit best"
+	if int(again["score"]) != 880:
+		return "a lower score replaced the saved best"
+	var scored := BloodMoon.run_score(20, 6, 4, 400.0, [])
+	if scored <= 0:
+		return "run score stayed at 0"
+	var boosted := BloodMoon.run_score(20, 6, 4, 400.0, [BloodMoon.CRIMSON_TIDE])
+	if boosted <= scored:
+		return "Blood Moon score multiplier did not raise the run score"
 	MatchRecords.clear()
 	MatchRecords.store_path = MatchRecords.PATH
 	return ""
@@ -257,6 +269,24 @@ func _check_restless_dead(db: ContentDB) -> String:
 			specials_mixed += 1
 	if specials_mixed <= specials_base:
 		return "restless dead did not add specials (%d vs %d)" % [specials_mixed, specials_base]
+	var orchard := GameSimulation.new()
+	var orchard_stage := StageCatalog.by_id("orchard")
+	orchard.setup(db.config, db.enemies, db.weapons, db.waves_for_stage(orchard_stage), 8, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	orchard.configure_run([BloodMoon.RESTLESS_DEAD], "orchard")
+	orchard.phase = GameSimulation.Phase.COMBAT
+	orchard.wave_index = 5
+	var orchard_wave: WaveData = orchard.waves[5]
+	var orchard_mixed: Array[String] = orchard._build_queue(orchard_wave)
+	var saw_ghoul := false
+	for type_id in orchard_mixed:
+		if type_id == "ghoul":
+			saw_ghoul = true
+	if not saw_ghoul:
+		return "orchard restless dead hid the wave-6 Ghoul debut"
+	if BloodMoon.debut_wave(orchard.waves, "ghoul") != 6:
+		return "orchard ghoul debut was not read from the stage wave table"
+	if BloodMoon.debut_wave(db.waves, "ghoul") != 10:
+		return "northgate ghoul debut drifted"
 	plain.players[0].ability_id = "flask"
 	restless.players[0].ability_id = "flask"
 	AbilityRules.add_charge(plain, plain.players[0], 2)
@@ -279,6 +309,10 @@ func _check_endless_fog(db: ContentDB) -> String:
 	fog.hurt_enemy(foe_b, 20.0, 1, Vector2(foe_b.x, foe_b.y), "starter_pistol")
 	if fog.players[0].coin_cents <= plain.players[0].coin_cents:
 		return "endless fog did not raise the bounty"
+	if BloodMoon.range_scale(fog.mutators) >= 0.999:
+		return "endless fog did not shorten gun range"
+	if absf(fog.shot_range(1000.0) - 880.0) > 0.1:
+		return "endless fog range scale was %.1f, wanted 880" % fog.shot_range(1000.0)
 	return ""
 
 
@@ -299,6 +333,9 @@ func _check_iron_harvest(db: ContentDB) -> String:
 	iron.hurt_enemy(foe_b, 20.0, 1, Vector2(foe_b.x, foe_b.y), "starter_pistol")
 	if iron.players[0].coin_cents <= plain.players[0].coin_cents:
 		return "iron harvest did not add the extra elite reward"
+	var harvest := BloodMoon.entry(BloodMoon.IRON_HARVEST)
+	if str(harvest.get("reward", "")).find("+30% elite coins") < 0:
+		return "iron harvest reward copy did not name the elite coin payout"
 	return ""
 
 

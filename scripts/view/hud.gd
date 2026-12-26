@@ -626,11 +626,15 @@ func _fill_end(sim: GameSimulation) -> void:
 	var won := sim.phase == GameSimulation.Phase.WON
 	var total := maxi(sim.waves.size(), 1)
 	var reached := total if won else sim.wave_reached()
-	var title := _label("Victory" if won else "The house fell", 42, Color("F0C975") if won else Color("FF9A8A"))
+	var stage := StageCatalog.by_id(sim.stage_id)
+	var house_name := "House"
+	if stage != null and str(stage.health_label) != "":
+		house_name = str(stage.health_label)
+	var fallen := "The %s fell" % house_name.to_lower()
+	var title := _label("Victory" if won else fallen, 42, Color("F0C975") if won else Color("FF9A8A"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_box.add_child(title)
-	var stage := StageCatalog.by_id(sim.stage_id)
 	var stage_name := stage.display_name if stage != null else "Northgate Mansion"
 	var sub_text := "%s   ·   %s" % [stage_name, "Cleared wave %d of %d" % [total, total] if won else "Fell on wave %d of %d" % [reached, total]]
 	var sub := _label(sub_text, 22, Color("F5E9D3"))
@@ -693,7 +697,7 @@ func _fill_end(sim: GameSimulation) -> void:
 	var lost := int(round(sim.damage_to_house))
 	_end_box.add_child(_team_line([
 		"Waves cleared  %d" % sim.waves_cleared(),
-		"House  %d / %d" % [left, max_hp],
+		"%s  %d / %d" % [house_name, left, max_hp],
 		"HP lost  %d" % lost,
 	], 22))
 	_end_box.add_child(_team_line([
@@ -701,7 +705,7 @@ func _fill_end(sim: GameSimulation) -> void:
 		"Defenses bought  %d" % sim.defenses_bought,
 		"Time  %s" % _clock(sim.match_time),
 	], 22))
-	var best := _label("Best wave %d     Most kills %d     Best headshots %d" % [int(record["wave"]), int(record["kills"]), int(record["crits"])], 20, Color("E7D3A1"))
+	var best := _label("Best wave %d     Most kills %d     Best headshots %d     Best score %d" % [int(record["wave"]), int(record["kills"]), int(record["crits"]), int(record.get("score", 0))], 20, Color("E7D3A1"))
 	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_box.add_child(best)
@@ -815,6 +819,7 @@ func _run_summary(sim: GameSimulation, me: PlayerState) -> Dictionary:
 		abilities = me.stat_abilities
 	var won := sim.phase == GameSimulation.Phase.WON
 	var reached := sim.waves.size() if won else sim.wave_reached()
+	var score := BloodMoon.run_score(kills, reached, crits, sim.house_hp, sim.mutators)
 	return {
 		"wave": reached,
 		"kills": kills,
@@ -826,6 +831,7 @@ func _run_summary(sim: GameSimulation, me: PlayerState) -> Dictionary:
 		"hits": hits,
 		"coins": coins,
 		"abilities": abilities,
+		"score": score,
 	}
 
 
@@ -867,6 +873,7 @@ func _stats_card(sim: GameSimulation, summary: Dictionary, record: Dictionary, c
 	_add_stat_cell(grid, "Accuracy", accuracy, false)
 	_add_stat_cell(grid, "Coins earned", str(int(summary["coins"])), bool(record.get("new_coins", false)))
 	_add_stat_cell(grid, "Abilities cast", str(int(summary["abilities"])), bool(record.get("new_abilities", false)))
+	_add_stat_cell(grid, "Score", str(int(summary.get("score", 0))), bool(record.get("new_score", false)))
 	wrap.add_child(grid)
 	return card
 

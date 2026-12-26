@@ -38,6 +38,7 @@ func _ready() -> void:
 	await _shot_shop(field, 10, "house", "shop_house_wave10_qa")
 	await _shot_traps(field, false, "yard_traps_northgate_qa2")
 	await _shot_chapel(field)
+	await _shot_orchard(field)
 	print("SHOP_ADDITIONS_CAPTURE_DONE")
 	get_tree().quit(0)
 
@@ -99,6 +100,60 @@ func _shot_traps(field: Node, _chapel: bool, shot_name: String) -> void:
 	_sync(field)
 	await _settle()
 	await _save(shot_name)
+
+
+func _shot_orchard(field: Node) -> void:
+	var orchard := StageCatalog.by_id("orchard")
+	var db: ContentDB = field._db
+	if field._environment != null and orchard != null:
+		field._environment.build(db.config, orchard)
+	if field._defenses != null and orchard != null:
+		field._defenses.build(db.config, orchard)
+	field.sim.setup(db.config, db.enemies, db.weapons, db.waves_for_stage(orchard), 7, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	field.sim.configure_run([], "orchard")
+	for player in field.sim.players:
+		field.sim.command_pick(player.id, "flask")
+		field.sim.command_pick_ready(player.id)
+	field.sim.set_menu_hold(true)
+	field.sim.pending_level_ups = 0
+	field.sim.enemies.clear()
+	field.sim.projectiles.clear()
+	field.sim.spawn_queue.clear()
+	var player: PlayerState = field.sim.players[0]
+	player.coins = 54
+	player.coin_cents = 5400
+	player.owned_weapons = ["starter_pistol"]
+	player.loadout = ["starter_pistol", ""]
+	player.trap_id = Traps.SNARE
+	player.trap_charges = 2
+	player.shop_ready = false
+	field.sim.phase = GameSimulation.Phase.SHOP
+	field.sim.wave_index = 4
+	field.sim.shop_time = 6.0
+	Traps.roll_offers(field.sim, player)
+	if field.sim.weapons.has("rifle"):
+		player.gun_offers = ["rifle", "shotgun", "smg"]
+	if field._hud != null and field._hud.shop_panel != null:
+		field._hud.shop_panel.page = "shed"
+		field._hud.shop_panel._key = ""
+	_sync(field)
+	await _settle()
+	await _save("orchard_wave5_shop_obituaries_shed_qa")
+	field.sim.phase = GameSimulation.Phase.LOST
+	field.sim.house_hp = 0.0
+	field.sim.wave_index = 11
+	player.stat_kills = 86
+	player.stat_crits = 14
+	player.stat_shots = 210
+	player.stat_hits = 148
+	player.stat_coins_earned = 122
+	player.stat_abilities = 7
+	if field._hud != null:
+		field._hud._end_key = ""
+		field._hud.refresh(field.sim)
+	_sync(field)
+	await _settle()
+	await _save("orchard_postrun_mill_fell_score_qa")
 
 
 func _shot_chapel(field: Node) -> void:

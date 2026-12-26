@@ -20,6 +20,7 @@ static func load_best() -> Dictionary:
 		"rind_chains": _read_int(file, loaded, "rind_chains"),
 		"coins": _read_int(file, loaded, "coins"),
 		"abilities": _read_int(file, loaded, "abilities"),
+		"score": _read_int(file, loaded, "score"),
 	}
 
 
@@ -38,12 +39,14 @@ static func consider_run(run: Dictionary) -> Dictionary:
 	var rind_chains := maxi(int(run.get("rind_chains", prior["rind_chains"])), 0)
 	var coins := maxi(int(run.get("coins", prior["coins"])), 0)
 	var abilities := maxi(int(run.get("abilities", prior["abilities"])), 0)
+	var score := maxi(int(run.get("score", prior["score"])), 0)
 	var new_wave := wave > int(prior["wave"])
 	var new_kills := kills > int(prior["kills"])
 	var new_crits := run.has("crits") and crits > int(prior["crits"])
 	var new_chains := run.has("rind_chains") and rind_chains > int(prior["rind_chains"])
 	var new_coins := run.has("coins") and coins > int(prior["coins"])
 	var new_abilities := run.has("abilities") and abilities > int(prior["abilities"])
+	var new_score := run.has("score") and score > int(prior["score"])
 	var best := {
 		"wave": maxi(wave, int(prior["wave"])),
 		"kills": maxi(kills, int(prior["kills"])),
@@ -51,14 +54,16 @@ static func consider_run(run: Dictionary) -> Dictionary:
 		"rind_chains": maxi(rind_chains, int(prior["rind_chains"])) if run.has("rind_chains") else int(prior["rind_chains"]),
 		"coins": maxi(coins, int(prior["coins"])) if run.has("coins") else int(prior["coins"]),
 		"abilities": maxi(abilities, int(prior["abilities"])) if run.has("abilities") else int(prior["abilities"]),
+		"score": maxi(score, int(prior["score"])) if run.has("score") else int(prior["score"]),
 		"new_wave": new_wave,
 		"new_kills": new_kills,
 		"new_crits": new_crits,
 		"new_rind_chains": new_chains,
 		"new_coins": new_coins,
 		"new_abilities": new_abilities,
+		"new_score": new_score,
 	}
-	best["improved"] = new_wave or new_kills or new_crits or new_chains or new_coins or new_abilities
+	best["improved"] = new_wave or new_kills or new_crits or new_chains or new_coins or new_abilities or new_score
 	if bool(best["improved"]):
 		_write(best)
 	return best
@@ -73,11 +78,12 @@ static func force(wave: int, kills: int) -> void:
 		"rind_chains": int(prior["rind_chains"]),
 		"coins": int(prior["coins"]),
 		"abilities": int(prior["abilities"]),
+		"score": int(prior["score"]),
 	})
 
 
 static func clear() -> void:
-	_write({"wave": 0, "kills": 0, "crits": 0, "rind_chains": 0, "coins": 0, "abilities": 0})
+	_write({"wave": 0, "kills": 0, "crits": 0, "rind_chains": 0, "coins": 0, "abilities": 0, "score": 0})
 
 
 static func _read_int(file: ConfigFile, loaded: bool, key: String) -> int:
@@ -95,4 +101,5 @@ static func _write(best: Dictionary) -> void:
 	file.set_value("best", "rind_chains", int(best.get("rind_chains", 0)))
 	file.set_value("best", "coins", int(best.get("coins", 0)))
 	file.set_value("best", "abilities", int(best.get("abilities", 0)))
+	file.set_value("best", "score", int(best.get("score", 0)))
 	file.save(store_path)

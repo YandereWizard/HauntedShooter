@@ -50,6 +50,10 @@ func build(can_edit: bool, selected = []) -> void:
 	head.add_child(grow)
 	_bonus = UiKit.label("", 20, Color("F0C975"))
 	_bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_bonus.clip_text = false
+	_bonus.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_bonus.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_bonus.custom_minimum_size = Vector2(280, 0)
 	head.add_child(_bonus)
 	var hint := UiKit.label("Optional. Off keeps the classic night.", 16, Color("A89BB3"))
 	box.add_child(hint)

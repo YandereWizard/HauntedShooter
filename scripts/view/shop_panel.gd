@@ -802,6 +802,15 @@ func _trap_card(player: PlayerState, row: Dictionary) -> Control:
 			"Charges cap at %d" % Traps.CHARGE_CAP,
 		]),
 	}
+	var notes: PackedStringArray = PackedStringArray()
+	var rifle_note := Traps.rifle_warning(_sim, player, trap_id)
+	if rifle_note != "":
+		notes.append(rifle_note)
+	var swap := Traps.swap_note(player, trap_id)
+	if swap != "":
+		notes.append(swap)
+	if not notes.is_empty():
+		spec["note"] = "  ".join(notes)
 	if not Traps.unlocked(trap_id, _sim.reached_wave()):
 		spec["state"] = "locked"
 		spec["action"] = "Opens at the wave 10 shop"

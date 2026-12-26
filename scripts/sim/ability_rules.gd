@@ -106,10 +106,10 @@ static func stats_for(sim: GameSimulation, player: PlayerState) -> Dictionary:
 		"repair": data.repair + bonus_repair,
 		"flight": data.flight,
 		"arc": data.arc,
-		"puddle_radius": data.puddle_radius if data.puddle_radius > 0.0 else (PUDDLE_RADIUS if data.id == "flask" else 0.0),
-		"puddle_duration": data.puddle_duration if data.puddle_duration > 0.0 else (PUDDLE_TIME if data.id == "flask" else 0.0),
-		"taken": data.taken if data.taken > 0.0 else (CONSECRATED_TAKEN if data.id == "flask" else 0.0),
-		"taken_time": data.taken_time if data.taken_time > 0.0 else (CONSECRATED_TIME if data.id == "flask" else 0.0),
+		"puddle_radius": (data.puddle_radius if data.puddle_radius > 0.0 else (PUDDLE_RADIUS if data.id == "flask" else 0.0)) + (10.0 * float(stacks) if data.id == "flask" else 0.0),
+		"puddle_duration": (data.puddle_duration if data.puddle_duration > 0.0 else (PUDDLE_TIME if data.id == "flask" else 0.0)) + (0.35 * float(stacks) if data.id == "flask" else 0.0),
+		"taken": (data.taken if data.taken > 0.0 else (CONSECRATED_TAKEN if data.id == "flask" else 0.0)) + (0.04 * float(stacks) if data.id == "flask" else 0.0),
+		"taken_time": (data.taken_time if data.taken_time > 0.0 else (CONSECRATED_TIME if data.id == "flask" else 0.0)) + (0.25 * float(stacks) if data.id == "flask" else 0.0),
 		"stacks": stacks,
 	}
 
@@ -562,6 +562,8 @@ static func _tick_salts(sim: GameSimulation, delta: float) -> void:
 static func on_salt_line(sim: GameSimulation, enemy: EnemyState) -> bool:
 	if enemy == null:
 		return false
+	if sim != null and float(StatusRules.row(sim, enemy).get("salted", 0.0)) > 0.0:
+		return true
 	for line in sim.salts:
 		var half := float(line["half_width"])
 		if enemy.x < float(line["x"]) - half or enemy.x > float(line["x"]) + half:

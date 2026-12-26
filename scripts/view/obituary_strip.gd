@@ -121,11 +121,11 @@ func _wave_column(card: Dictionary) -> Control:
 	var chips := HBoxContainer.new()
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chips.alignment = BoxContainer.ALIGNMENT_CENTER
-	chips.add_theme_constant_override("separation", 4)
+	chips.add_theme_constant_override("separation", 3)
 	box.add_child(chips)
 	var shown := 0
 	for row in enemies:
-		if shown >= 3:
+		if shown >= 4:
 			break
 		shown += 1
 		chips.add_child(_chip(row))
