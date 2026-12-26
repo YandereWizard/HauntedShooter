@@ -17,7 +17,7 @@ const RANK_BOSS := "boss"
 const SMALL_IDS: Array[String] = ["regular_zombie", "fast_skeleton", "crawler"]
 const MEDIUM_IDS: Array[String] = ["ghoul", "heavy_zombie", "banshee", "rindwalker"]
 const ELITE_IDS: Array[String] = ["coffin_bearer", "grave_brute", "troll"]
-const BOSS_IDS: Array[String] = ["grave_colossus"]
+const BOSS_IDS: Array[String] = ["grave_colossus", "choirless_bishop"]
 
 
 static func rank_for(type_id: String) -> String:
@@ -77,6 +77,24 @@ static func has_tier(orbs: Array, tier: String) -> bool:
 static func _pattern(type_id: String) -> Array:
 	match rank_for(type_id):
 		RANK_BOSS:
+			if type_id == "choirless_bishop":
+				# Wide fountain: 2 Large + 4 Medium + 8 Small.
+				return [
+					{"tier": TIER_LARGE, "weight": 2.6},
+					{"tier": TIER_LARGE, "weight": 2.6},
+					{"tier": TIER_MEDIUM, "weight": 1.35},
+					{"tier": TIER_MEDIUM, "weight": 1.35},
+					{"tier": TIER_MEDIUM, "weight": 1.35},
+					{"tier": TIER_MEDIUM, "weight": 1.35},
+					{"tier": TIER_SMALL, "weight": 0.7},
+					{"tier": TIER_SMALL, "weight": 0.7},
+					{"tier": TIER_SMALL, "weight": 0.7},
+					{"tier": TIER_SMALL, "weight": 0.7},
+					{"tier": TIER_SMALL, "weight": 0.7},
+					{"tier": TIER_SMALL, "weight": 0.7},
+					{"tier": TIER_SMALL, "weight": 0.7},
+					{"tier": TIER_SMALL, "weight": 0.7},
+				]
 			# Fountain: two radiant souls plus a ring of medium and small sparks.
 			return [
 				{"tier": TIER_LARGE, "weight": 2.6},

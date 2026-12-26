@@ -12,6 +12,14 @@ var _walk: Array = []
 var _attack: Array = []
 var _hurt: Array = []
 var _death: Array = []
+var _idle: Array = []
+var _telegraph: Array = []
+var _p2_walk: Array = []
+var _p2_attack: Array = []
+var _p2_telegraph: Array = []
+var _bishop_phase := 1
+var _choir_aura := false
+var _bishop_windup := 0.0
 var _attack_scale: float = 1.0
 var _shown_height: float = 80.0
 var _shown_radius: float = 22.0
@@ -46,6 +54,11 @@ func setup(kind: String, art: Dictionary) -> void:
 	_attack = art.get("attack", [])
 	_hurt = art.get("hurt", [])
 	_death = art.get("death", [])
+	_idle = art.get("idle", [])
+	_telegraph = art.get("telegraph", [])
+	_p2_walk = art.get("p2_walk", [])
+	_p2_attack = art.get("p2_attack", [])
+	_p2_telegraph = art.get("p2_telegraph", [])
 	_attack_scale = float(art.get("attack_scale", 1.0))
 	_sprite = Sprite2D.new()
 	_sprite.centered = true
@@ -73,7 +86,10 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	var height := sim.body_height_of(enemy)
 	_shown_height = height
 	_shown_radius = sim.body_radius_of(enemy)
-	_floats = sim.float_lift_of(enemy) > 0.0 or type_id == "banshee"
+	_floats = sim.float_lift_of(enemy) > 0.0 or type_id == "banshee" or type_id == ChoirlessBishop.ID
+	_bishop_phase = enemy.bishop_phase
+	_choir_aura = enemy.choir_aura_left > 0.0
+	_bishop_windup = enemy.bishop_windup
 	_sync_light(enemy, sim)
 	_rind_phase = enemy.rind_phase
 	_rind_ratio = 1.0 if enemy.rind_max <= 0.0 else clampf(enemy.rind_hp / enemy.rind_max, 0.0, 1.0)
@@ -87,23 +103,40 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	_shelter_radius = Rindwalker.SHELTER_RADIUS * _depth if type_id == Rindwalker.ID else 0.0
 	_sync_shelter(enemy, sim)
 	var tex: Texture2D = null
-	var striking := enemy.attacking and enemy.swing > 0.02 and not _attack.is_empty()
+	var walk_frames := _walk
+	var attack_frames := _attack
+	var telegraph_frames := _telegraph
+	if type_id == ChoirlessBishop.ID and _bishop_phase >= 2:
+		if not _p2_walk.is_empty():
+			walk_frames = _p2_walk
+		if not _p2_attack.is_empty():
+			attack_frames = _p2_attack
+		if not _p2_telegraph.is_empty():
+			telegraph_frames = _p2_telegraph
+	var striking := enemy.attacking and enemy.swing > 0.02 and not attack_frames.is_empty()
 	if flash > 0.0 and not _hurt.is_empty():
 		tex = _hurt[0]
 		striking = false
+	elif type_id == ChoirlessBishop.ID and _bishop_windup > 0.02 and not telegraph_frames.is_empty():
+		var tframe := int((ChoirlessBishop.TELEGRAPH - _bishop_windup) * 6.0) % telegraph_frames.size()
+		tex = telegraph_frames[tframe]
+		striking = false
 	elif striking:
 		var frame := 0
-		if _attack.size() > 1:
-			frame = int(enemy.swing * 8.0) % _attack.size()
-		tex = _attack[frame]
-	elif not _walk.is_empty():
-		if enemy.attacking:
-			tex = _walk[0]
+		if attack_frames.size() > 1:
+			frame = int(enemy.swing * 8.0) % attack_frames.size()
+		tex = attack_frames[frame]
+	elif not walk_frames.is_empty():
+		if type_id == ChoirlessBishop.ID:
+			var hover := int(Time.get_ticks_msec() / 220) % walk_frames.size()
+			tex = walk_frames[hover]
+		elif enemy.attacking:
+			tex = walk_frames[0]
 		else:
 			# Distance, not a clock, so a slower walk plays the cycle slower
 			# and the planted foot stays with the ground.
-			var index := int(_travel / _step_pixels()) % _walk.size()
-			tex = _walk[index]
+			var index := int(_travel / _step_pixels()) % walk_frames.size()
+			tex = walk_frames[index]
 	if tex == null:
 		_sprite.texture = null
 		queue_redraw()
@@ -121,8 +154,9 @@ func sync(enemy: EnemyState, sim: GameSimulation, priority: bool, targeted: bool
 	var tex_h := float(tex.get_height())
 	var tex_w := float(tex.get_width())
 	var lift := 0.0
-	if type_id == "banshee":
-		var float_bob := sin(float(enemy.id) * 1.7 + Time.get_ticks_msec() * 0.004) * 10.0
+	if type_id == "banshee" or type_id == ChoirlessBishop.ID:
+		var bob_amp := 10.0 if type_id == "banshee" else 6.0
+		var float_bob := sin(float(enemy.id) * 1.7 + Time.get_ticks_msec() * 0.004) * bob_amp
 		lift = sim.float_lift_of(enemy) + float_bob * sim.config.depth_scale(enemy.y)
 		# Wispy hems taper to a thin tip. Keep that tip as the float sole, but
 		# plant the shadow under the body instead of the trailing strand.
@@ -195,6 +229,8 @@ func _step_pixels() -> float:
 			return 48.0
 		"rindwalker":
 			return 28.0
+		"choirless_bishop":
+			return 22.0
 		_:
 			return 16.0
 
@@ -293,8 +329,9 @@ func _draw() -> void:
 	# of the blob instead of above it. The banshee's shadow stays on the
 	# ground under the float, fainter and wider than a walker's.
 	var center := Vector2(_foot.x, _foot.y + ry * 0.08)
-	if _floats or type_id == "banshee":
-		DrawUtil.soft_ellipse(self, Vector2(_foot.x, 3.0), radius * 1.05, ry * 0.78, Color(0.01, 0.02, 0.02, 0.20))
+	if _floats or type_id == "banshee" or type_id == ChoirlessBishop.ID:
+		var shadow_a := 0.34 if type_id == ChoirlessBishop.ID else 0.20
+		DrawUtil.soft_ellipse(self, Vector2(_foot.x, 3.0), radius * 1.05, ry * 0.78, Color(0.01, 0.02, 0.02, shadow_a))
 	else:
 		DrawUtil.soft_ellipse(self, center, radius, ry, Color(0.01, 0.015, 0.02, 0.46))
 	if _sprite.texture == null:
@@ -321,6 +358,12 @@ func _draw() -> void:
 		_draw_shelter_ward()
 	if type_id == Rindwalker.ID:
 		_draw_rindwalker()
+	if _choir_aura:
+		var ground := Vector2(_foot.x, 2.0)
+		draw_arc(Vector2(0.0, -_shown_height * 0.48), radius * 1.28, 0.0, TAU, 24, Color("5CE1E6"), 3.0, true)
+		DrawUtil.soft_ellipse(self, ground, radius * 1.2, ry * 1.1, Color(0.36, 0.88, 0.90, 0.16))
+	if type_id == ChoirlessBishop.ID and _bishop_phase < 2:
+		draw_arc(Vector2(0.0, -_shown_height * 0.42), ChoirlessBishop.AURA_RADIUS * 0.22, 0.0, TAU, 28, Color(0.36, 0.88, 0.90, 0.28), 2.0, true)
 
 
 func _sync_shelter(enemy: EnemyState, sim: GameSimulation) -> void:

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = "choirless_bishop"
+display_name = "The Choirless Bishop"
+max_health = 680.0
+move_speed = 18.0
+attack_damage = 11.0
+attack_interval = 5.50
+attack_windup = 1.40
+attack_range = 340.0
+body_height = 324.0
+body_radius = 96.0
+xp_reward = 96.0
+coin_reward = 85
+armor = 0.12
+is_boss = true
+floats = true

@@ -70,6 +70,9 @@ const PRIORITY := {
 	"rind_burst": 3,
 	"rind_chain": 3,
 	"boss_roar": 3,
+	"bishop_spawn": 3,
+	"bishop_shatter": 3,
+	"bishop_blast": 2,
 	"shot": 2,
 	"shot_rifle": 2,
 	"shot_shotgun": 2,
@@ -137,6 +140,7 @@ func setup() -> void:
 		"ability_flask", "ability_salt", "ability_spectral", "ability_lantern", "ability_prayer",
 		"xp_orb", "xp_small", "xp_med", "xp_large",
 		"rind_crack", "rind_burst", "rind_combo", "rind_chain",
+		"bishop_spawn", "bishop_blast", "bishop_shatter",
 		"shriek", "trap_place", "trap_snare", "gourd_burst", "gourd_carved",
 		"flask_shatter", "flask_hiss", "prayer_bell", "prayer_stagger", "salt_snag", "salt_flash",
 	]
@@ -259,8 +263,8 @@ func play_xp(amount: float = 0.0, tier: String = "") -> bool:
 
 func death_cue(type_id: String) -> String:
 	match type_id:
-		"heavy_zombie", "grave_brute", "troll", "coffin_bearer", "grave_colossus":
-			return "death_heavy" if has_stream("death_heavy") else "death"
+		"heavy_zombie", "grave_brute", "troll", "coffin_bearer", "grave_colossus", "choirless_bishop":
+			return "bishop_shatter" if type_id == "choirless_bishop" and has_stream("bishop_shatter") else ("death_heavy" if has_stream("death_heavy") else "death")
 		"rindwalker":
 			return "death_heavy" if has_stream("death_heavy") else "death"
 		_:
@@ -287,8 +291,8 @@ func xp_cue(amount: float, tier: String = "") -> String:
 	return "chime"
 
 
-func duck_stinger(hold: float = 0.55) -> void:
-	AudioBuses.duck_stinger(hold)
+func duck_stinger(hold: float = 0.55, amount_db: float = AudioBuses.DUCK_DB) -> void:
+	AudioBuses.duck_stinger(hold, amount_db)
 
 
 func start_fuse(pitch: float = 0.82) -> void:
