@@ -40,12 +40,14 @@ func _start() -> void:
 	if message == "":
 		message = _check_chain_events(db)
 	if message == "":
-		message = _check_procedural_audio()
+		message = await _check_procedural_audio()
 	if message != "":
 		push_error(message)
 		quit(1)
 		return
 	print("RINDWALKER PASS")
+	for _i in 8:
+		await process_frame
 	quit(0)
 
 func _fresh(db: ContentDB, seed_value: int, players: int = 1) -> GameSimulation:
@@ -406,10 +408,16 @@ func _check_procedural_audio() -> String:
 	sfx.setup()
 	for stream_name in ["rind_crack", "rind_burst", "rind_combo", "rind_chain", "rind_fuse"]:
 		if not sfx.has_stream(stream_name):
-			sfx.queue_free()
+			if sfx.has_method("stop_all"):
+				sfx.stop_all()
+			sfx.free()
 			return "procedural stream %s is missing" % stream_name
 	sfx.start_fuse(0.9)
 	sfx.set_fuse_pitch(1.4)
 	sfx.stop_fuse()
-	sfx.queue_free()
+	if sfx.has_method("stop_all"):
+		sfx.stop_all()
+	sfx.free()
+	for _i in 12:
+		await process_frame
 	return ""

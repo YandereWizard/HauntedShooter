@@ -1588,7 +1588,8 @@ func _projectile_hit(shot: ProjectileState, previous: Vector2) -> bool:
 			_note_shot_hit(shot)
 		var hp_before := best.hp
 		var style := str(shot.extra.get("style", ""))
-		hurt_enemy(best, BatchGuns.outgoing_damage(self, shot, best), shot.owner_id, current, shot.weapon_id, style)
+		var crit_hit := bool(shot.extra.get("crit", false)) or bool(shot.extra.get("headshot", false))
+		hurt_enemy(best, BatchGuns.outgoing_damage(self, shot, best), shot.owner_id, current, shot.weapon_id, style, crit_hit)
 		var killed_now := hp_before > 0.0 and best.hp <= 0.0
 		BatchGuns.on_struck(self, shot, best, current)
 		Specializations.on_projectile_hit(self, shot, best, current, killed_now)
@@ -1640,7 +1641,7 @@ func _remove_dead() -> void:
 
 ## Credits the kill immediately. The HUD may draw the bar behind the real total
 ## while XP orbs are still scattering and magnetizing; that delay is presentation only.
-func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "", style: String = "") -> void:
+func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "", style: String = "", crit: bool = false) -> void:
 	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0 or is_untargetable(enemy):
 		return
 	amount *= TeslaGun.taken_multiplier(self, enemy, owner_id)
@@ -1673,6 +1674,8 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 			"killed": false,
 			"style": style,
 			"weapon_id": weapon_id,
+			"crit": crit,
+			"headshot": crit,
 		})
 		return
 	var applied := minf(amount, enemy.hp)
@@ -1698,6 +1701,8 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 		"style": style,
 		"weapon_id": weapon_id,
 		"owner_id": owner_id,
+		"crit": crit,
+		"headshot": crit,
 	})
 	StatusRules.try_combos(self, enemy, player_by_id(owner_id), style in ["splash", "burst", "spirit", "pillar"], bool(style == "high_noon" or style == "beam"))
 	if killed:

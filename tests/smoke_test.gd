@@ -1394,23 +1394,28 @@ func _check_testing_visuals(db: ContentDB) -> String:
 	shot.vy = 720.0
 	var look: Dictionary = layer._look(shot)
 	if float(look["length"]) < 30.0 or float(look["trail"]) < 100.0:
+		layer.free()
 		_restore_testing(net, style, saved_testing)
 		return "the loud SMG streak changed"
 	var quiet: Dictionary = style.quiet_metrics(look, "smg", false, 1, sim)
 	if float(quiet["length"]) >= float(look["length"]) or float(quiet["length"]) > 34.0 or float(quiet["width"]) > 2.4 or float(quiet["length"]) < 18.0:
+		layer.free()
 		_restore_testing(net, style, saved_testing)
 		return "the quiet SMG streak is not a short visible dash (%.1f x %.1f)" % [float(quiet["length"]), float(quiet["width"])]
 	var other: Dictionary = style.quiet_metrics(look, "smg", false, 2, sim)
 	var mine: Color = quiet["color"]
 	var theirs: Color = other["color"]
 	if is_equal_approx(mine.r, theirs.r) and is_equal_approx(mine.g, theirs.g) and is_equal_approx(mine.b, theirs.b):
+		layer.free()
 		_restore_testing(net, style, saved_testing)
 		return "two coats share one tracer tint"
 	var pellet_look := {"length": 16.0, "width": 3.5, "color": Color("E8C070"), "tip": Color.WHITE}
 	var pellet: Dictionary = style.quiet_metrics(pellet_look, "pellet", false, 1, sim)
 	if float(pellet["length"]) > 16.5:
+		layer.free()
 		_restore_testing(net, style, saved_testing)
 		return "a pellet streak stayed long enough to smear a volley"
+	layer.free()
 	_restore_testing(net, style, saved_testing)
 	return ""
 

@@ -277,7 +277,7 @@ static func _fire_arc(sim: GameSimulation, player: PlayerState, weapon: WeaponDa
 	if first != null:
 		var point := sim._body_center(first)
 		links.append([muzzle, point])
-		_zap(sim, player, first, base * dump_mult * _falloff(0, full), point)
+		_zap(sim, player, first, base * dump_mult * _falloff(0, full), point, bool(rolled["crit"]))
 		hit_ids.append(first.id)
 		if drop_ball:
 			(_state(sim)["balls"] as Array).append({
@@ -287,9 +287,9 @@ static func _fire_arc(sim: GameSimulation, player: PlayerState, weapon: WeaponDa
 				"owner": player.id,
 			})
 		if dumping:
-			_dump_chain(sim, player, first, base * dump_mult, full, overload, reach, hit_ids, links)
+			_dump_chain(sim, player, first, base * dump_mult, full, overload, reach, hit_ids, links, bool(rolled["crit"]))
 		else:
-			_hop_chain(sim, player, first, base * dump_mult, full, extra, reach, hit_ids, links)
+			_hop_chain(sim, player, first, base * dump_mult, full, extra, reach, hit_ids, links, bool(rolled["crit"]))
 	else:
 		var tip := muzzle + dir * (weapon.max_range if weapon.max_range > 0.0 else 720.0)
 		links.append([muzzle, tip])
@@ -337,7 +337,7 @@ static func _fire_arc(sim: GameSimulation, player: PlayerState, weapon: WeaponDa
 	})
 
 
-static func _dump_chain(sim: GameSimulation, player: PlayerState, first: EnemyState, boosted: float, full: bool, overload: bool, reach: float, hit_ids: Array[int], links: Array) -> void:
+static func _dump_chain(sim: GameSimulation, player: PlayerState, first: EnemyState, boosted: float, full: bool, overload: bool, reach: float, hit_ids: Array[int], links: Array, crit: bool = false) -> void:
 	var origin := sim._body_center(first)
 	var near: Array = []
 	for enemy in sim.enemies:
@@ -357,7 +357,7 @@ static func _dump_chain(sim: GameSimulation, player: PlayerState, first: EnemySt
 		var center: Vector2 = row["center"]
 		var hop := 1.0 if full else DUMP_HOP
 		links.append([origin, center])
-		_zap(sim, player, enemy, boosted * hop, center)
+		_zap(sim, player, enemy, boosted * hop, center, crit)
 		hit_ids.append(enemy.id)
 	if not overload:
 		return
@@ -369,11 +369,11 @@ static func _dump_chain(sim: GameSimulation, player: PlayerState, first: EnemySt
 			break
 		var center := sim._body_center(nxt)
 		links.append([origin, center])
-		_zap(sim, player, nxt, boosted * (1.0 if full else DUMP_HOP), center)
+		_zap(sim, player, nxt, boosted * (1.0 if full else DUMP_HOP), center, crit)
 		hit_ids.append(nxt.id)
 
 
-static func _hop_chain(sim: GameSimulation, player: PlayerState, first: EnemyState, base: float, full: bool, extra: int, reach: float, hit_ids: Array[int], links: Array) -> void:
+static func _hop_chain(sim: GameSimulation, player: PlayerState, first: EnemyState, base: float, full: bool, extra: int, reach: float, hit_ids: Array[int], links: Array, crit: bool = false) -> void:
 	var current := first
 	for hop in extra:
 		var nxt := _nearest_from(sim, sim._body_center(current), hit_ids, reach)
@@ -381,12 +381,12 @@ static func _hop_chain(sim: GameSimulation, player: PlayerState, first: EnemySta
 			break
 		var center := sim._body_center(nxt)
 		links.append([sim._body_center(current), center])
-		_zap(sim, player, nxt, base * _falloff(hop + 1, full), center)
+		_zap(sim, player, nxt, base * _falloff(hop + 1, full), center, crit)
 		hit_ids.append(nxt.id)
 		current = nxt
 
 
-static func _zap(sim: GameSimulation, player: PlayerState, enemy: EnemyState, amount: float, at: Vector2) -> void:
+static func _zap(sim: GameSimulation, player: PlayerState, enemy: EnemyState, amount: float, at: Vector2, crit: bool = false) -> void:
 	if has_behavior(sim, player, "static_hair"):
 		_state(sim)["frazzle"][str(enemy.id)] = HAIR_PAUSE
 		enemy.stun_left = maxf(enemy.stun_left, HAIR_PAUSE)
@@ -399,12 +399,12 @@ static func _zap(sim: GameSimulation, player: PlayerState, enemy: EnemyState, am
 	if extra_hop:
 		StatusRules.consume_combo(sim, enemy, "conduct")
 		sim.events.append({"kind": "combo", "id": "conduct", "pos": Vector2(enemy.x, enemy.y)})
-	sim.hurt_enemy(enemy, amount, player.id, at, WEAPON_ID)
+	sim.hurt_enemy(enemy, amount, player.id, at, WEAPON_ID, "", crit)
 	Masterworks.heal_monster(sim, player)
 	if extra_hop:
 		var nxt := _nearest_from(sim, sim._body_center(enemy), [enemy.id], CHAIN_RANGE)
 		if nxt != null:
-			sim.hurt_enemy(nxt, amount * 0.7, player.id, sim._body_center(nxt), WEAPON_ID)
+			sim.hurt_enemy(nxt, amount * 0.7, player.id, sim._body_center(nxt), WEAPON_ID, "", crit)
 
 
 static func _release_if_held(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> void:

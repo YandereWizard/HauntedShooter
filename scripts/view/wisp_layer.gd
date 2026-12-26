@@ -282,12 +282,17 @@ func _land(orb: Dictionary) -> void:
 	else:
 		_streak = mini(_streak + 1, 6)
 	_since_chime = 0.0
-	var pitch := 1.0 + float(_streak) * 0.06
-	if str(orb.get("tier", "")) == XpOrbs.TIER_LARGE:
-		pitch += 0.08
-	elif str(orb.get("tier", "")) == XpOrbs.TIER_MEDIUM:
-		pitch += 0.03
-	_sfx.play("chime", pitch)
+	var amount := float(orb.get("xp", 0.0))
+	var tier := str(orb.get("tier", XpOrbs.TIER_SMALL))
+	if _sfx.has_method("play_xp"):
+		_sfx.play_xp(amount, tier)
+	else:
+		var pitch := 1.0 + float(_streak) * 0.06
+		if tier == XpOrbs.TIER_LARGE:
+			pitch += 0.08
+		elif tier == XpOrbs.TIER_MEDIUM:
+			pitch += 0.03
+		_sfx.play("chime", pitch)
 
 func _draw() -> void:
 	for orb in _flight:
