@@ -166,7 +166,7 @@ static func tick_holder(sim: GameSimulation, player: PlayerState, weapon: Weapon
 		_state(sim)["stream"].erase(str(player.id))
 		_begin_reload(sim, player, weapon)
 		return
-	if not allow_fire or player.swap_left > 0.0:
+	if not allow_fire:
 		_state(sim)["stream"].erase(str(player.id))
 		return
 	if weapon.id == CENSER:

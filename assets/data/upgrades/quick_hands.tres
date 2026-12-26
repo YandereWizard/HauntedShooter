@@ -6,7 +6,7 @@
 script = ExtResource("1_up")
 id = "quick_hands"
 display_name = "Quick Hands"
-effect_text = "Swapping guns reloads 25% of the stowed gun's magazine"
+effect_text = "Reloads finish 25% faster"
 icon = "quick_hands"
 max_stacks = 2
 stat = 0

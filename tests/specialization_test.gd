@@ -69,9 +69,7 @@ func _arm(sim: GameSimulation, weapon_id: String) -> PlayerState:
 	var player := sim.players[0]
 	_own(player, "starter_pistol")
 	_own(player, weapon_id)
-	player.weapon_id = weapon_id
-	player.loadout = ["starter_pistol", weapon_id]
-	player.active_slot = 1 if weapon_id != "starter_pistol" else 0
+	player.take_gun(weapon_id)
 	player.cooldown = 0.0
 	player.reload_left = 0.0
 	player.reload_duration = 0.0
