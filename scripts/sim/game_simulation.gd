@@ -13,8 +13,6 @@ class_name GameSimulation
 enum Phase { PREP, COMBAT, WON, LOST, LEVEL_UP, SHOP, PICK }
 
 const STEP_HINT := 1.0 / 60.0
-## Twenty-one sim steps. A swap cannot fire until this elapses.
-const SWAP_LOCK := 21.0 / 60.0
 ## Shops open after these cleared waves. Wave 30 is the win, so it does not.
 const SHOP_CLEARS: Array[int] = [5, 10, 15, 20, 25]
 const BANSHEE_PHASE := 0.8
@@ -273,9 +271,7 @@ func setup(
 		player.active = true
 		player.weapon_id = config.starting_weapon_id
 		player.owned_weapons = [player.weapon_id]
-		player.loadout = [player.weapon_id, ""]
-		player.active_slot = 0
-		player.swap_left = 0.0
+		player.take_gun(player.weapon_id)
 		var starter: WeaponData = weapons.get(player.weapon_id)
 		player.ammo = starter.magazine_size if starter != null else 0
 		player.ammo_by_gun[player.weapon_id] = player.ammo
@@ -1175,7 +1171,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 			player.goal_x = player.x
 			continue
 		player.cooldown = maxf(player.cooldown - delta, 0.0)
-		player.swap_left = maxf(player.swap_left - delta, 0.0)
+		player.swap_left = 0.0
 		if player.fire_slow_left > 0.0:
 			player.fire_slow_left = maxf(player.fire_slow_left - delta, 0.0)
 			if player.fire_slow_left <= 0.0:
@@ -1203,20 +1199,20 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		else:
 			player.no_target_time = 0.0
 		var ghost := AbilityRules.spectral_on(player)
-		if allow_fire and gourd.is_empty() and target != null and player.cooldown <= 0.0 and player.swap_left <= 0.0 and player.reload_left <= 0.0 and (player.ammo > 0 or _magazine_size(player, weapon) <= 0):
+		if allow_fire and gourd.is_empty() and target != null and player.cooldown <= 0.0 and player.reload_left <= 0.0 and (player.ammo > 0 or _magazine_size(player, weapon) <= 0):
 			if Masterworks.intercept_fire(self, player, target, weapon):
 				var mw_rate := aimed_shots_per_second(player, weapon, target) * Masterworks.rate_scale(self, player, weapon)
 				player.cooldown = 1.0 / maxf(mw_rate, 0.01)
 				continue
 		if TeslaGun.handles(weapon):
-			if allow_fire and not gourd.is_empty() and player.cooldown <= 0.0 and player.swap_left <= 0.0:
+			if allow_fire and not gourd.is_empty() and player.cooldown <= 0.0:
 				Traps.pop_aimed(self, player)
 				player.cooldown = 1.0 / maxf(weapon.shots_per_second, 0.01)
 				continue
 			TeslaGun.tick_holder(self, player, weapon, target, delta, allow_fire)
 			continue
 		if HordeGuns.handles(weapon):
-			if allow_fire and not gourd.is_empty() and player.cooldown <= 0.0 and player.swap_left <= 0.0:
+			if allow_fire and not gourd.is_empty() and player.cooldown <= 0.0:
 				Traps.pop_aimed(self, player)
 				player.cooldown = 1.0 / maxf(weapon.shots_per_second, 0.01)
 				continue
@@ -1236,7 +1232,7 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		if not ghost and mag > 0 and player.ammo < mag and player.no_target_time >= weapon.idle_reload_seconds:
 			_begin_reload(player, weapon)
 			continue
-		if not allow_fire or player.cooldown > 0.0 or player.swap_left > 0.0:
+		if not allow_fire or player.cooldown > 0.0:
 			continue
 		if not gourd.is_empty():
 			_fire_gourd(player, gourd, weapon)
@@ -2108,11 +2104,16 @@ func _reload_seconds(player: PlayerState, weapon: WeaponData) -> float:
 	var override := Masterworks.reload_override(self, player, weapon)
 	if override >= 0.0:
 		return override
-	return Gunfire.reload_seconds(
+	var seconds := Gunfire.reload_seconds(
 		weapon,
 		_stat_sum(player, UpgradeData.Stat.RELOAD_SPEED),
 		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.RELOAD, weapon_upgrades)
 	) * BatchGuns.reload_scale(self, player, weapon)
+	# Quick Hands used to refill a holstered gun on swap. With one gun it shortens the reload.
+	var hands := int(player.stacks.get("quick_hands", 0))
+	if hands > 0:
+		seconds *= pow(0.75, float(hands))
+	return seconds
 
 func _begin_reload(player: PlayerState, weapon: WeaponData) -> void:
 	if player.reload_left > 0.0 or _magazine_size(player, weapon) <= 0:
@@ -2135,6 +2136,7 @@ func _finish_reload(player: PlayerState, weapon: WeaponData) -> void:
 	TeslaGun.on_recharged(self, player, weapon)
 	BatchGuns.on_reload(self, player, weapon)
 	Specializations.on_reload_finished(self, player, weapon)
+	Masterworks.on_swap(self, player)
 
 func _stat_sum(player: PlayerState, stat: UpgradeData.Stat) -> float:
 	var total := 0.0
@@ -2818,10 +2820,8 @@ func _roll_gun_offers(player: PlayerState) -> void:
 		return
 	_ensure_loadout(player)
 	var held := {}
-	for i in mini(player.loadout.size(), 2):
-		var carried := str(player.loadout[i])
-		if carried != "":
-			held[carried] = true
+	if player.weapon_id != "":
+		held[player.weapon_id] = true
 	var ids: Array = weapons.keys()
 	ids.sort()
 	var pool: Array[String] = []
@@ -3003,8 +3003,8 @@ func command_shop_ready(player_id: int, ready: bool) -> bool:
 	return true
 
 
-func command_equip(player_id: int, weapon_id: String, replace_slot: int = -1) -> bool:
-	if phase != Phase.COMBAT and phase != Phase.PREP and phase != Phase.SHOP:
+func command_equip(player_id: int, weapon_id: String, _replace_slot: int = -1) -> bool:
+	if phase != Phase.SHOP:
 		return false
 	var player := player_by_id(player_id)
 	if player == null or not player.active:
@@ -3012,90 +3012,44 @@ func command_equip(player_id: int, weapon_id: String, replace_slot: int = -1) ->
 	if not player.owned_weapons.has(weapon_id) or not weapons.has(weapon_id):
 		return false
 	_ensure_loadout(player)
-	var existing := player.loadout.find(weapon_id)
-	if existing >= 0:
-		return _activate_loadout_slot(player, existing)
-	# A gun that is not in hand comes back only from this visit's offers.
-	if phase == Phase.SHOP and not player.gun_offers.has(weapon_id):
-		return false
-	if player.swap_left > 0.0 and phase != Phase.SHOP:
-		return false
-	var index := player.loadout.find("")
-	if index < 0:
-		if replace_slot < 0 or replace_slot > 1:
-			return false
-		index = replace_slot
-	player.loadout[index] = weapon_id
-	var other := 1 - index
-	if player.loadout[other] == weapon_id:
-		player.loadout[other] = ""
-	return _activate_loadout_slot(player, index)
+	return _hold_gun(player, weapon_id)
 
 
-## Slot 0 swaps the two carried guns. Slots 1 and 2 draw that loadout slot.
-## Space and gamepad Y send slot 0. There is no direct slot key.
-func command_weapon_slot(player_id: int, slot: int) -> bool:
-	if slot <= 0:
-		return command_swap(player_id)
-	if slot > 2:
-		return false
-	if phase != Phase.COMBAT and phase != Phase.PREP and phase != Phase.SHOP:
-		return false
-	var player := player_by_id(player_id)
-	if player == null or not player.active:
-		return false
-	_ensure_loadout(player)
-	return _activate_loadout_slot(player, slot - 1)
+## Mid-wave swapping is disabled. Kept so old co-op clients do not error.
+func command_weapon_slot(_player_id: int, _slot: int) -> bool:
+	return false
 
 
-func command_swap(player_id: int) -> bool:
-	if phase != Phase.COMBAT and phase != Phase.PREP and phase != Phase.SHOP:
-		return false
-	var player := player_by_id(player_id)
-	if player == null or not player.active:
-		return false
-	_ensure_loadout(player)
-	return _activate_loadout_slot(player, 1 - player.active_slot)
+func command_swap(_player_id: int) -> bool:
+	return false
 
 
 func _ensure_loadout(player: PlayerState) -> void:
-	if player.loadout.size() > 2:
-		player.loadout = [player.loadout[0], player.loadout[1]]
-	while player.loadout.size() < 2:
-		player.loadout.append("")
-	if player.active_slot < 0 or player.active_slot > 1:
-		player.active_slot = 0
-	if player.loadout[0] == "" and player.loadout[1] == "" and player.weapon_id != "":
-		player.loadout[0] = player.weapon_id
+	var held := player.weapon_id
+	if held == "":
+		for gun_id in player.loadout:
+			if str(gun_id) != "":
+				held = str(gun_id)
+				break
+	if held == "" and player.owned_weapons.size() > 0:
+		held = player.owned_weapons[0]
+	player.take_gun(held)
 
 
-func _activate_loadout_slot(player: PlayerState, index: int) -> bool:
+func _hold_gun(player: PlayerState, weapon_id: String) -> bool:
 	_ensure_loadout(player)
-	if index < 0 or index > 1:
-		return false
-	var weapon_id := str(player.loadout[index])
 	if weapon_id == "" or not weapons.has(weapon_id):
 		return false
-	if player.active_slot == index and player.weapon_id == weapon_id:
+	if player.weapon_id == weapon_id:
+		player.take_gun(weapon_id)
 		return true
-	if player.swap_left > 0.0 and phase != Phase.SHOP:
-		return false
 	if player.weapon_id != "":
 		player.ammo_by_gun[player.weapon_id] = player.ammo
-		var hands := int(player.stacks.get("quick_hands", 0))
-		if hands > 0:
-			var stowed: WeaponData = weapons.get(player.weapon_id)
-			if stowed != null:
-				var mag := _magazine_size(player, stowed)
-				var add := int(round(float(mag) * 0.25 * float(hands)))
-				player.ammo_by_gun[player.weapon_id] = mini(player.ammo + add, mag)
-	# The gun going away does not finish its reload in the holster.
 	player.reload_left = 0.0
 	player.reload_duration = 0.0
 	player.no_target_time = 0.0
 	player.bloom = 0.0
-	player.active_slot = index
-	player.weapon_id = weapon_id
+	player.take_gun(weapon_id)
 	var weapon: WeaponData = weapons[weapon_id]
 	if player.ammo_by_gun.has(weapon_id):
 		player.ammo = int(player.ammo_by_gun[weapon_id])
@@ -3105,12 +3059,7 @@ func _activate_loadout_slot(player: PlayerState, index: int) -> bool:
 	if cap > 0:
 		player.ammo = mini(player.ammo, cap)
 	player.ammo_by_gun[weapon_id] = player.ammo
-	var live := phase == Phase.COMBAT or phase == Phase.PREP
-	if live:
-		player.swap_left = SWAP_LOCK
-		player.cooldown = maxf(player.cooldown, SWAP_LOCK)
-	else:
-		player.swap_left = 0.0
+	player.swap_left = 0.0
 	TeslaGun.clear_charge(self, player.id)
 	HordeGuns.on_swap(self, player.id)
 	Masterworks.on_swap(self, player)
@@ -3130,8 +3079,6 @@ func command_buy_weapon(player_id: int, weapon_id: String, replace_slot: int = -
 	if player.owned_weapons.has(weapon_id):
 		return command_equip(player_id, weapon_id, replace_slot)
 	_ensure_loadout(player)
-	if player.loadout.find("") < 0 and (replace_slot < 0 or replace_slot > 1):
-		return false
 	if data.shop_price <= 0 or player.coins < data.shop_price:
 		return false
 	if not weapon_unlocked(data):

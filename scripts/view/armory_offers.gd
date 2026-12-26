@@ -62,7 +62,7 @@ const _LEVEL_SUMMARY := {
 	"crit_damage": "Crits and headshots hit harder",
 	"pierce": "Bullets pierce one more",
 	"projectile_speed": "Steady Aim: faster bullets, tighter cone",
-	"quick_hands": "Swapping reloads part of the stowed gun",
+	"quick_hands": "Reloads finish faster",
 	"follow_finger": "Marked targets take more from you",
 	"first_impressions": "First hit on a fresh enemy hits harder",
 	"hold_the_line": "Enemies on the house take more",

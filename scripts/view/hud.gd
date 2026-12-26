@@ -9,7 +9,6 @@ var _ammo_label: Label
 var _reload_bar: ProgressBar
 var _reload_label: Label
 var _reload_tint := ""
-var _holster_label: Label
 var _shown_weapon := ""
 var _swap_flash := 0.0
 var _wave_label: Label
@@ -199,7 +198,6 @@ func refresh(sim: GameSimulation) -> void:
 	if shooter == null:
 		_ammo_label.text = "0 / ∞"
 		_show_reload(false, 0.0, "")
-		_holster_label.text = ""
 		_coins_label.text = "Coins  0"
 		if _trap_label != null:
 			_trap_label.visible = false
@@ -209,7 +207,6 @@ func refresh(sim: GameSimulation) -> void:
 		var gun_name := gun.display_name if gun != null else "Gun"
 		_ammo_label.text = _ammo_line(sim, shooter, gun, gun_name)
 		_show_reload_for(shooter)
-		_holster_label.text = _holster_line(sim, shooter)
 		if shooter.weapon_id != _shown_weapon:
 			if _shown_weapon != "":
 				_swap_flash = 0.34
@@ -286,7 +283,7 @@ func _ability_tooltip(sim: GameSimulation, shooter: PlayerState, stats: Dictiona
 	return "%s\n%s" % [name, blurb]
 
 
-## Parents the meter into AbilityGap, under the ammo, holster, and level lines.
+## Parents the meter into AbilityGap, under the ammo and level lines.
 ## The meter does not know about the rest of the HUD.
 func _mount_ability_meter(slot: Control) -> void:
 	_ability_meter = preload("res://scripts/view/ability_meter.gd").new()
@@ -347,8 +344,6 @@ func _build_top_bar() -> void:
 	_reload_label = _label("", 18, Color("D6F4FF"))
 	_reload_label.visible = false
 	left.add_child(_reload_label)
-	_holster_label = _label("", 16, Color("B7A88A"))
-	left.add_child(_holster_label)
 	_level_label = _label("Lv 1    0 / 45", 20, Color("F6E7C8"))
 	left.add_child(_level_label)
 	# The climb starts at the bottom edge, so this meter stays under the level text.
@@ -464,7 +459,7 @@ func _build_banner() -> void:
 	_banner_sub = _label("Starts in 4", 32)
 	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_banner_sub)
-	_hint = _label("Click a monster to focus fire.  Space swaps guns.", 24)
+	_hint = _label("Click a monster to focus fire.", 24)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_hint)
 	_badge_caption = _label("Coming up the hill", 18, Color("E7D3A1"))
@@ -1365,7 +1360,7 @@ func set_match_chrome(menu_open: bool, banner: String, speed: int) -> void:
 	if _hint_speed != null:
 		_hint_speed.visible = ShotStyle.testing() and not menu_open and banner == "" and not ended and not _shopping()
 	if _pause_body != null and overlay_mode != "leave":
-		var body := "The hill holds still for everyone.\nSpace or Y swaps guns."
+		var body := "The hill holds still for everyone."
 		if ShotStyle.testing():
 			body += "\nF2: speed"
 		if _pause_body.text != body:
@@ -1480,7 +1475,7 @@ func _build_pause() -> void:
 	_pause_title = _label("Paused", 46)
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_page.add_child(_pause_title)
-	_pause_body = _label("The hill holds still for everyone.\nSpace or Y swaps guns.", 22)
+	_pause_body = _label("The hill holds still for everyone.", 22)
 	_pause_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pause_body.custom_minimum_size = Vector2(440, 0)
@@ -1631,23 +1626,6 @@ func _show_reload(showing: bool, ratio: float, caption: String) -> void:
 		return
 	_reload_bar.value = ratio * 100.0
 	_reload_label.text = caption
-
-
-func _holster_line(sim: GameSimulation, shooter: PlayerState) -> String:
-	if shooter.loadout.size() < 2:
-		return "Empty"
-	var other := 1 - clampi(shooter.active_slot, 0, 1)
-	var holster_id := str(shooter.loadout[other])
-	if holster_id == "":
-		return "Empty"
-	var gun: WeaponData = sim.weapons.get(holster_id)
-	var gun_name := gun.display_name if gun != null else "Gun"
-	var rounds := int(shooter.ammo_by_gun.get(holster_id, gun.magazine_size if gun != null else 0))
-	var mag := sim.magazine_size(shooter, gun) if gun != null else 0
-	if mag > 0:
-		rounds = mini(rounds, mag)
-		return "%s   %d / %d" % [gun_name, rounds, mag]
-	return "%s   %d / ∞" % [gun_name, rounds]
 
 
 func _paint_ammo_flash() -> void:

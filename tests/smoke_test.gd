@@ -200,13 +200,13 @@ func _run() -> int:
 		push_error(loadout_error)
 		failed = true
 	else:
-		print("PASS two-gun loadout, swap lock, and slot replace")
+		print("PASS single-gun loadout, shop replace, and snapshot restore")
 	var offer_error := _check_gun_offers(db)
 	if offer_error != "":
 		push_error(offer_error)
 		failed = true
 	else:
-		print("PASS gun offers, cancel, and slot replace")
+		print("PASS gun offers and shop replace")
 	var shop_error := _check_shop(db)
 	if shop_error != "":
 		push_error(shop_error)
@@ -1430,6 +1430,20 @@ func _fresh(db: ContentDB, seed_value: int) -> GameSimulation:
 	sim.setup(db.config, db.enemies, db.weapons, db.waves, seed_value, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses)
 	return sim
 
+
+## Combat cannot swap guns. Tests that need a fixture gun draw it through the shop.
+func _hold(sim: GameSimulation, weapon_id: String) -> bool:
+	var player := sim.players[0]
+	if player == null:
+		return false
+	if not player.owned_weapons.has(weapon_id):
+		player.owned_weapons.append(weapon_id)
+	var was := sim.phase
+	sim.phase = GameSimulation.Phase.SHOP
+	var ok := sim.command_equip(player.id, weapon_id)
+	sim.phase = was
+	return ok and sim.players[0].weapon_id == weapon_id
+
 func _check_squad(db: ContentDB) -> String:
 	var solo := GameSimulation.new()
 	solo.setup(db.config, db.enemies, db.weapons, db.waves, 3, 1, db.upgrades, db.progression)
@@ -2013,7 +2027,7 @@ func _check_accuracy(db: ContentDB) -> String:
 	if not player.owned_weapons.has("smg"):
 		player.owned_weapons.append("smg")
 	player.ammo_by_gun["smg"] = 28
-	if not sim.command_equip(player.id, "smg") or player.weapon_id != "smg":
+	if not _hold(sim, "smg") or player.weapon_id != "smg":
 		return "could not equip the SMG for the far cone"
 	player.ammo = 28
 	player.reload_left = 0.0
@@ -2038,7 +2052,7 @@ func _check_accuracy(db: ContentDB) -> String:
 		player.owned_weapons.append("rifle")
 	player.ammo_by_gun["rifle"] = 5
 	player.swap_left = 0.0
-	if not sim.command_equip(player.id, "rifle", 0) or player.weapon_id != "rifle":
+	if not _hold(sim, "rifle") or player.weapon_id != "rifle":
 		return "could not equip the rifle for sights"
 	player.bloom = 0.0
 	var bare := sim.cone_degrees(player, distant)
@@ -2136,7 +2150,7 @@ func _smg_magazine(db: ContentDB, seed_value: int, feet_y: float) -> Dictionary:
 	if not player.owned_weapons.has("smg"):
 		player.owned_weapons.append("smg")
 	player.ammo_by_gun["smg"] = 28
-	if not sim.command_equip(player.id, "smg") or player.weapon_id != "smg":
+	if not _hold(sim, "smg") or player.weapon_id != "smg":
 		return {"hits": 0, "shots": 0, "rate": 0.0}
 	player.ammo = 28
 	player.reload_left = 0.0
@@ -2516,108 +2530,66 @@ func snap_bloom(snap: Dictionary, slot: int) -> float:
 func _check_loadout(db: ContentDB) -> String:
 	var sim := _fresh(db, 4)
 	var player := sim.players[0]
-	if player.loadout.size() != 2 or player.loadout[0] != "starter_pistol" or player.loadout[1] != "":
-		return "a new defender does not start with the pistol and an empty slot"
+	if player.loadout.size() != 1 or player.loadout[0] != "starter_pistol":
+		return "a new defender does not start with only the pistol"
 	if player.active_slot != 0 or player.weapon_id != "starter_pistol":
-		return "the pistol did not start in slot 1"
+		return "the pistol did not start in the single slot"
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
 	sim.pending_level_ups = 0
-	if sim.command_swap(player.id):
-		return "swapped into an empty slot"
+	if sim.command_swap(player.id) or sim.command_weapon_slot(player.id, 0) or sim.command_equip(player.id, "starter_pistol"):
+		return "a mid-wave swap or equip was allowed"
 	sim.phase = GameSimulation.Phase.SHOP
 	player.coins = 400
 	player.gun_offers = ["rifle", "smg", "tesla", "starter_pistol"]
 	if not sim.command_buy_weapon(player.id, "rifle") or player.weapon_id != "rifle":
-		return "the rifle did not fill the empty slot"
-	if player.loadout[0] != "starter_pistol" or player.loadout[1] != "rifle" or player.active_slot != 1:
-		return "the rifle did not take slot 2 (%s)" % ",".join(player.loadout)
+		return "the rifle did not replace the pistol"
+	if player.loadout.size() != 1 or player.loadout[0] != "rifle" or player.active_slot != 0:
+		return "the rifle did not become the only gun in hand (%s)" % ",".join(player.loadout)
 	if int(player.ammo_by_gun.get("starter_pistol", -1)) != 8:
-		return "the holstered pistol lost its magazine"
-	player.ammo = 2
-	player.ammo_by_gun["rifle"] = 2
-	player.ammo_by_gun["starter_pistol"] = 5
-	sim.phase = GameSimulation.Phase.COMBAT
-	sim.enemies.clear()
-	sim.projectiles.clear()
-	player.cooldown = 0.0
-	player.reload_left = 0.0
-	player.reload_duration = 0.0
-	player.swap_left = 0.0
-	if not sim.command_swap(player.id) or player.weapon_id != "starter_pistol" or player.ammo != 5:
-		return "swap did not restore the pistol magazine (ammo %d)" % player.ammo
-	if int(player.ammo_by_gun.get("rifle", -1)) != 2:
-		return "the rifle magazine was not kept on swap"
-	if player.swap_left < 0.3:
-		return "swap lock is %.3f, wanted about 0.35s" % player.swap_left
-	var foe := _plant(player.x, db.config.attack_line_y + 40.0, 8000.0)
-	sim.enemies = [foe]
-	for _i in 20:
-		sim.tick(STEP)
-		sim.consume_events()
-	if not sim.projectiles.is_empty() or player.ammo != 5:
-		return "the defender fired during the swap"
-	var fired := false
-	for _i in 20:
-		sim.tick(STEP)
-		sim.consume_events()
-		if not sim.projectiles.is_empty():
-			fired = true
-			break
-	if not fired:
-		return "the defender did not fire after the swap lock"
-	sim.projectiles.clear()
-	sim.enemies.clear()
-	player.cooldown = 0.0
-	player.swap_left = 0.0
-	player.ammo = 4
-	player.reload_left = 1.2
-	player.reload_duration = 2.3
-	if not sim.command_swap(player.id) or player.weapon_id != "rifle":
-		return "could not swap away from a reload"
-	if player.reload_left > 0.0 or player.reload_duration > 0.0:
-		return "the drawn gun came out reloading"
-	if int(player.ammo_by_gun.get("starter_pistol", -1)) != 4:
-		return "cancelling the reload changed the pistol magazine"
-	sim.phase = GameSimulation.Phase.SHOP
-	var coins := player.coins
-	if sim.command_buy_weapon(player.id, "smg"):
-		return "the SMG replaced a gun without a chosen slot"
-	if player.coins != coins:
-		return "a refused buy spent coins"
-	player.gun_ranks["rifle_pierce"] = 1
-	if not sim.command_buy_weapon(player.id, "smg", 0):
-		return "could not replace slot 1 with the SMG"
-	if player.loadout[0] != "smg" or player.loadout[1] != "rifle":
-		return "replace did not leave the rifle in slot 2 (%s)" % ",".join(player.loadout)
+		return "the replaced pistol lost its magazine"
 	if not player.owned_weapons.has("starter_pistol"):
-		return "the replaced pistol was deleted"
-	if int(player.gun_ranks.get("rifle_pierce", 0)) != 1:
-		return "the rifle lost its upgrade when another slot changed"
-	coins = player.coins
-	if not sim.command_equip(player.id, "starter_pistol", 1):
+		return "buying the rifle deleted the pistol"
+	player.gun_ranks["rifle_pierce"] = 1
+	if not sim.command_buy_weapon(player.id, "smg") or player.weapon_id != "smg":
+		return "could not replace the rifle with the SMG"
+	if player.loadout.size() != 1 or player.loadout[0] != "smg":
+		return "replace did not leave only the SMG in hand (%s)" % ",".join(player.loadout)
+	if not player.owned_weapons.has("rifle") or int(player.gun_ranks.get("rifle_pierce", 0)) != 1:
+		return "the rifle lost its upgrade when it left the hands"
+	var coins := player.coins
+	if not sim.command_equip(player.id, "starter_pistol"):
 		return "could not re-equip the owned pistol"
 	if player.coins != coins:
 		return "re-equipping an owned pistol cost coins"
-	if player.loadout[1] != "starter_pistol" or player.weapon_id != "starter_pistol":
-		return "the pistol did not return to slot 2"
+	if player.weapon_id != "starter_pistol" or player.loadout[0] != "starter_pistol":
+		return "the pistol did not return to the single slot"
 	if not player.owned_weapons.has("rifle") or int(player.gun_ranks.get("rifle_pierce", 0)) != 1:
-		return "the holstered rifle lost its upgrade"
+		return "the stowed rifle lost its upgrade"
 	var kept_rifle := int(player.ammo_by_gun.get("rifle", -1))
 	var snap := sim.snapshot()
-	player.loadout = ["", ""]
-	player.weapon_id = ""
+	player.take_gun("")
 	player.ammo = 0
 	sim.apply_snapshot(snap)
 	var restored := sim.players[0]
-	if restored.loadout.size() < 2 or restored.loadout[0] != "smg" or restored.loadout[1] != "starter_pistol":
-		return "snapshot did not restore the loadout"
-	if restored.weapon_id != "starter_pistol":
+	if restored.loadout.size() != 1 or restored.loadout[0] != "starter_pistol":
+		return "snapshot did not restore the single-gun loadout"
+	if restored.weapon_id != "starter_pistol" or restored.active_slot != 0:
 		return "snapshot did not restore the gun in hand"
 	if int(restored.ammo_by_gun.get("rifle", -1)) != kept_rifle:
 		return "snapshot dropped the rifle magazine"
 	if not restored.owned_weapons.has("rifle") or int(restored.gun_ranks.get("rifle_pierce", 0)) != 1:
 		return "snapshot dropped an owned gun or its upgrade"
+	var old := restored.to_dict()
+	old["loadout"] = ["starter_pistol", "rifle"]
+	old["active_slot"] = 1
+	old["weapon_id"] = "rifle"
+	old["swap_left"] = 0.3
+	var migrated := PlayerState.from_dict(old)
+	if migrated.weapon_id != "rifle" or migrated.loadout.size() != 1 or migrated.loadout[0] != "rifle":
+		return "an old two-slot snapshot did not collapse to the gun in hand"
+	if migrated.active_slot != 0 or migrated.swap_left > 0.0:
+		return "an old snapshot kept a second slot or a swap lock"
 	return ""
 
 
@@ -2671,15 +2643,13 @@ func _check_gun_offers(db: ContentDB) -> String:
 		return "the next shop offered %s" % ",".join(player.gun_offers)
 	var thin := _open_shop_at(db, 5, 1, 4)
 	var holder := thin.players[0]
-	holder.loadout = ["starter_pistol", "rifle"]
+	holder.take_gun("rifle")
 	holder.owned_weapons = ["starter_pistol", "rifle"]
-	holder.weapon_id = "starter_pistol"
-	holder.active_slot = 0
 	thin._roll_gun_offers(holder)
 	if holder.gun_offers.size() != 3:
-		return "two held guns left %d offers (%s)" % [holder.gun_offers.size(), ",".join(holder.gun_offers)]
-	if holder.gun_offers.has("starter_pistol") or holder.gun_offers.has("rifle"):
-		return "offers included a gun that was already held"
+		return "the held rifle left %d offers (%s)" % [holder.gun_offers.size(), ",".join(holder.gun_offers)]
+	if holder.gun_offers.has("rifle"):
+		return "offers included the gun already in hand"
 	for locked_id in ["crossbow", "censer", "pumpkin", "organ", "tesla"]:
 		if holder.gun_offers.has(locked_id):
 			return "wave 5 shop offered a locked gun (%s)" % ",".join(holder.gun_offers)
@@ -2702,15 +2672,15 @@ func _check_gun_offers(db: ContentDB) -> String:
 	buyer.coins = 300
 	buyer.gun_ranks["rifle_pierce"] = 1
 	buyer.gun_offers = ["rifle", "smg", "starter_pistol"]
-	if not back.command_buy_weapon(buyer.id, "rifle") or not back.command_buy_weapon(buyer.id, "smg", 0):
-		return "could not fill both slots before taking a gun back"
+	if not back.command_buy_weapon(buyer.id, "rifle") or not back.command_buy_weapon(buyer.id, "smg"):
+		return "could not replace the gun in hand before taking a gun back"
 	buyer.gun_offers = ["starter_pistol"]
 	var wallet := buyer.coins
-	if not back.command_equip(buyer.id, "starter_pistol", 1):
-		return "an owned gun on offer could not be equipped"
+	if not back.command_equip(buyer.id, "starter_pistol"):
+		return "an owned gun could not be equipped"
 	if buyer.coins != wallet:
 		return "equipping an owned gun spent coins"
-	if buyer.loadout[1] != "starter_pistol" or int(buyer.gun_ranks.get("rifle_pierce", 0)) != 1:
+	if buyer.weapon_id != "starter_pistol" or int(buyer.gun_ranks.get("rifle_pierce", 0)) != 1:
 		return "taking the pistol back dropped the rifle upgrade or the slot"
 	wallet = buyer.coins
 	if back.command_buy_weapon(buyer.id, "tesla"):
@@ -2733,8 +2703,7 @@ func _check_gun_offers(db: ContentDB) -> String:
 	var pilot := late.players[0]
 	pilot.coins = 400
 	pilot.owned_weapons = ["starter_pistol", "rifle", "smg"]
-	pilot.loadout = ["rifle", "smg"]
-	pilot.weapon_id = "rifle"
+	pilot.take_gun("rifle")
 	pilot.gun_offers = ["starter_pistol"]
 	if ShopAI._buy_tesla(late, pilot):
 		return "the AI bought the tesla when it was not offered"
@@ -2777,17 +2746,20 @@ func _check_replace_prompt(db: ContentDB) -> String:
 	if panel.find_card("Rifle") == null or panel.find_card("SMG") == null or panel.find_card("Tesla Coil") == null:
 		panel.free()
 		return "the armory did not show three offers"
-	if not _has_label(panel, "Today's offers") or not _has_label(panel, "Space or Y swaps"):
+	if not _has_label(panel, "Today's offers") or not _has_label(panel, "In hand"):
 		panel.free()
-		return "the offers heading or the swap hint is missing"
+		return "the offers heading or the in-hand line is missing"
+	if _has_label(panel, "Space or Y swaps") or _has_label(panel, "Holster") or _has_label(panel, "Replace which gun?"):
+		panel.free()
+		return "the shop still showed a second slot or a swap hint"
 	var rifle = panel.find_card("Rifle")
 	rifle.chosen.emit()
 	if _has_label(panel, "Replace which gun?"):
 		panel.free()
-		return "an empty slot still asked which gun to replace"
-	if player.loadout[1] != "rifle" or player.coins != 154:
+		return "Buy still asked which gun to replace"
+	if player.weapon_id != "rifle" or player.coins != 154:
 		panel.free()
-		return "Buy did not fill the empty slot (loadout %s, coins %d)" % [",".join(player.loadout), player.coins]
+		return "Buy did not put the rifle in hand (gun %s, coins %d)" % [player.weapon_id, player.coins]
 	panel.refresh(sim, player.id)
 	var smg = panel.find_card("SMG")
 	if smg == null:
@@ -2795,66 +2767,15 @@ func _check_replace_prompt(db: ContentDB) -> String:
 		return "the SMG left the offers after the rifle purchase"
 	var coins := player.coins
 	smg.chosen.emit()
-	if not _has_label(panel, "Replace which gun?"):
-		panel.free()
-		return "Buy did not open the replace prompt"
-	if player.coins != coins:
-		panel.free()
-		return "opening the prompt spent coins"
-	var cancel := _live_button(panel, "ReplaceCancel")
-	var slot1 := _live_button(panel, "ReplaceSlot1")
-	var slot0 := _live_button(panel, "ReplaceSlot0")
-	if cancel == null or slot0 == null or slot1 == null:
-		panel.free()
-		return "the replace prompt is missing a gun or Cancel"
-	if slot0.text != "Pistol" or slot1.text != "Rifle" or cancel.text != "Cancel":
-		panel.free()
-		return "replace buttons read %s / %s / %s" % [slot0.text, slot1.text, cancel.text]
-	if slot1.get_theme_font_size("font_size") < 20 or cancel.get_theme_font_size("font_size") < 20:
-		panel.free()
-		return "replace text is under 20px"
-	if slot1.focus_mode != Control.FOCUS_ALL or slot1.focus_neighbor_left == NodePath(""):
-		panel.free()
-		return "replace buttons are outside the gamepad focus chain"
-	if not slot0.has_focus():
-		panel.free()
-		return "the replace prompt did not take gamepad focus"
-	cancel.pressed.emit()
-	if player.coins != coins or player.loadout[1] != "rifle":
-		panel.free()
-		return "Cancel spent coins or changed a slot"
 	if _has_label(panel, "Replace which gun?"):
 		panel.free()
-		return "Cancel left the prompt open"
-	smg = panel.find_card("SMG")
-	smg.chosen.emit()
-	var dim := panel.find_child("Dim", true, false) as Control
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	dim.gui_input.emit(click)
-	if player.coins != coins or player.loadout[1] != "rifle":
+		return "Buy opened a replace prompt"
+	if player.weapon_id != "smg" or player.coins != coins - 46:
 		panel.free()
-		return "clicking elsewhere spent coins or changed a slot"
-	if _has_label(panel, "Replace which gun?"):
-		panel.free()
-		return "clicking elsewhere left the prompt open"
-	smg = panel.find_card("SMG")
-	smg.chosen.emit()
-	slot1 = _live_button(panel, "ReplaceSlot1")
-	slot1.pressed.emit()
-	if player.loadout[0] != "starter_pistol" or player.loadout[1] != "smg":
-		panel.free()
-		return "replace did not land in the chosen slot (%s)" % ",".join(player.loadout)
-	if player.coins != coins - 46:
-		panel.free()
-		return "replace spent %d, wanted 46" % (coins - player.coins)
+		return "the SMG did not replace the rifle (gun %s, coins %d)" % [player.weapon_id, player.coins]
 	if int(player.gun_ranks.get("rifle_pierce", 0)) != 1 or not player.owned_weapons.has("rifle"):
 		panel.free()
 		return "replacing the rifle deleted it or its upgrade"
-	if _has_label(panel, "Replace which gun?"):
-		panel.free()
-		return "the prompt stayed open after the purchase"
 	panel.free()
 	return ""
 
@@ -2968,12 +2889,10 @@ func _check_shop(db: ContentDB) -> String:
 		buyer.gun_offers.append("smg")
 	if not sim.command_buy_weapon(buyer.id, "rifle") or buyer.weapon_id != "rifle":
 		return "buying the rifle did not equip it"
-	if buyer.loadout.size() < 2 or buyer.loadout[1] != "rifle" or buyer.loadout[0] != "starter_pistol":
-		return "the rifle did not take the empty slot"
-	if sim.command_buy_weapon(buyer.id, "smg"):
-		return "the SMG replaced a gun without a chosen slot"
-	if not sim.command_buy_weapon(buyer.id, "smg", 0) or buyer.loadout[0] != "smg" or not buyer.owned_weapons.has("starter_pistol"):
-		return "could not replace slot 1 with the SMG"
+	if buyer.loadout.size() != 1 or buyer.loadout[0] != "rifle" or buyer.weapon_id != "rifle":
+		return "the rifle did not replace the pistol"
+	if not sim.command_buy_weapon(buyer.id, "smg") or buyer.weapon_id != "smg" or not buyer.owned_weapons.has("starter_pistol"):
+		return "could not replace the rifle with the SMG"
 	sim.wave_index = 9
 	if int(buyer.gun_ranks.get("rifle_a1_sights", 0)) <= 0 and not sim.grant_rank(buyer.id, "rifle_a1_sights"):
 		buyer.gun_ranks.clear()
@@ -3280,7 +3199,7 @@ func _check_match_stats(db: ContentDB) -> String:
 	var player := sim.players[0]
 	if not player.owned_weapons.has("rifle"):
 		player.owned_weapons.append("rifle")
-	if not sim.command_equip(player.id, "rifle"):
+	if not _hold(sim, "rifle"):
 		return "could not equip the rifle for the stats fixture"
 	player.ammo = 5
 	player.reload_left = 0.0
@@ -3393,7 +3312,7 @@ func _check_match_stats(db: ContentDB) -> String:
 		return "restored hits exceed shots"
 	if restored.stat_kills + sim.survivor_kills != sim.kills:
 		return "restored kills do not match the sim"
-	# A shot already in the air keeps the gun that fired it, even if the defender swaps.
+	# A shot already in the air keeps the gun that fired it, even if the shop later equips another gun.
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.enemies.clear()
 	sim.projectiles.clear()
@@ -3405,8 +3324,8 @@ func _check_match_stats(db: ContentDB) -> String:
 	player.reload_left = 0.0
 	player.reload_duration = 0.0
 	player.ammo = 8
-	if not sim.command_swap(player.id) or player.weapon_id != "starter_pistol":
-		return "could not draw the pistol before a credited swap"
+	if not _hold(sim, "starter_pistol") or player.weapon_id != "starter_pistol":
+		return "could not draw the pistol before a credited shot"
 	player.swap_left = 0.0
 	player.cooldown = 0.0
 	var far := _plant(player.x, db.config.spawn_y - 80.0, 20.0)
@@ -3418,8 +3337,11 @@ func _check_match_stats(db: ContentDB) -> String:
 		return "the pistol did not stamp the shot that was still in flight"
 	player.swap_left = 0.0
 	player.cooldown = 0.0
-	if not sim.command_swap(player.id) or player.weapon_id != "rifle":
-		return "could not swap while a pistol shot was in flight"
+	if not _hold(sim, "rifle") or player.weapon_id != "rifle":
+		return "could not equip the rifle while a pistol shot was in flight"
+	# The shop can change guns while a shot is still flying. Hold fire so the
+	# rifle does not steal the kill before that pistol round lands.
+	player.cooldown = 50.0
 	var guard := 0
 	while far.hp > 0.0 and guard < 200:
 		sim.tick(STEP)
@@ -3428,9 +3350,9 @@ func _check_match_stats(db: ContentDB) -> String:
 	if far.hp > 0.0:
 		return "the in-flight pistol shot never landed"
 	if int(player.stat_weapon_kills.get("starter_pistol", 0)) != 1:
-		return "a swapped-away pistol shot was credited to %s" % player.favourite_weapon_id()
+		return "a pistol shot was credited to %s" % player.favourite_weapon_id()
 	if int(player.stat_weapon_kills.get("rifle", 0)) != 2:
-		return "swapping moved a rifle kill onto another gun"
+		return "equipping the rifle moved a rifle kill onto another gun"
 	if player.favourite_weapon_id() != "rifle":
 		return "favourite gun became %s after one pistol kill" % player.favourite_weapon_id()
 	return ""
@@ -3716,20 +3638,18 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 	shop.wave_index = 14
 	if not shop.command_buy_weapon(buyer.id, "tesla") or buyer.weapon_id != "tesla":
 		return "tesla did not unlock at the wave 15 shop"
-	if buyer.loadout.find("tesla") < 0:
-		return "tesla did not land in an empty slot"
+	if buyer.weapon_id != "tesla" or buyer.loadout.find("tesla") < 0:
+		return "tesla did not replace the gun in hand"
 	var full := _fresh(db, 5)
 	full.phase = GameSimulation.Phase.SHOP
 	full.wave_index = 14
 	var holder := full.players[0]
 	holder.coins = 500
 	holder.gun_offers = ["rifle", "smg", "tesla"]
-	if not full.command_buy_weapon(holder.id, "rifle") or not full.command_buy_weapon(holder.id, "smg", 0):
-		return "could not fill both gun slots"
-	if full.command_buy_weapon(holder.id, "tesla"):
-		return "tesla bought while both slots were full"
-	if not full.command_buy_weapon(holder.id, "tesla", 1) or holder.loadout[1] != "tesla":
-		return "replace slot did not take the tesla"
+	if not full.command_buy_weapon(holder.id, "rifle") or not full.command_buy_weapon(holder.id, "smg"):
+		return "could not replace the gun in hand twice"
+	if not full.command_buy_weapon(holder.id, "tesla") or holder.weapon_id != "tesla":
+		return "the tesla did not replace the SMG"
 	if WeaponPaths.locked_path(buyer, "tesla", shop.weapon_upgrades) == "":
 		if shop.grant_rank(buyer.id, "tesla_a2_capacitor"):
 			return "capacitor skipped rank 1"
@@ -3780,7 +3700,8 @@ func _check_tesla_rules(db: ContentDB, weapon: WeaponData) -> String:
 	ai.house_hp = ai.house_max()
 	var pilot := ai.players[0]
 	pilot.coins = 400
-	pilot.owned_weapons = ["starter_pistol", "rifle", "smg"]
+	pilot.owned_weapons = ["starter_pistol", "smg"]
+	pilot.take_gun("smg")
 	pilot.gun_offers = ["tesla", "starter_pistol"]
 	if ShopAI._buy_tesla(ai, pilot):
 		return "shop AI bought the tesla before the wave 15 shop"
@@ -3974,7 +3895,7 @@ func _arm_tesla(sim: GameSimulation) -> PlayerState:
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
 	sim.pending_level_ups = 0
-	sim.command_equip(player.id, "tesla")
+	_hold(sim, "tesla")
 	player.ammo = 5
 	player.cooldown = 0.0
 	player.reload_left = 0.0
@@ -4126,8 +4047,7 @@ func _check_batch_guns(db: ContentDB) -> String:
 	var player := sim.players[0]
 	player.x = sim.config.walk_center()
 	player.owned_weapons = ["starter_pistol", "shotgun"]
-	player.loadout = ["starter_pistol", "shotgun"]
-	if not sim.command_equip(player.id, "shotgun"):
+	if not _hold(sim, "shotgun"):
 		return "could not equip the shotgun"
 	player.swap_left = 0.0
 	player.cooldown = 0.0
@@ -4154,9 +4074,8 @@ func _check_batch_guns(db: ContentDB) -> String:
 	if _count_kind(sim, "shotgun") != 9:
 		return "Extra Pellets fired %d, wanted 9" % _count_kind(sim, "shotgun")
 	player.owned_weapons.append("revolver")
-	player.loadout = ["revolver", "shotgun"]
 	player.gun_ranks["revolver_a4_sixth"] = 1
-	if not sim.command_equip(player.id, "revolver"):
+	if not _hold(sim, "revolver"):
 		return "could not equip the revolver"
 	player = sim.players[0]
 	player.swap_left = 0.0
@@ -4188,8 +4107,7 @@ func _check_batch_guns(db: ContentDB) -> String:
 	if spirit.hp >= 500.0:
 		return "silver duel did not damage the banshee"
 	player.owned_weapons.append("blunderbuss")
-	player.loadout = ["blunderbuss", "shotgun"]
-	if not sim.command_equip(player.id, "blunderbuss"):
+	if not _hold(sim, "blunderbuss"):
 		return "could not equip the blunderbuss"
 	player = sim.players[0]
 	player.swap_left = 0.0
@@ -4236,9 +4154,8 @@ func _check_batch_guns(db: ContentDB) -> String:
 	if player.stat_shots != 1 or player.stat_hits != 1:
 		return "salt blast counted shots=%d hits=%d" % [player.stat_shots, player.stat_hits]
 	player.owned_weapons.append("crossbow")
-	player.loadout = ["crossbow", "shotgun"]
 	player.gun_ranks["crossbow_b2_volatile"] = 1
-	if not sim.command_equip(player.id, "crossbow"):
+	if not _hold(sim, "crossbow"):
 		return "could not equip the crossbow"
 	player = sim.players[0]
 	player.swap_left = 0.0
@@ -4365,9 +4282,8 @@ func _shotgun_volley(db: ContentDB, seed_value: int, feet_y: float) -> Dictionar
 	player.x = sim.config.walk_center()
 	if not player.owned_weapons.has("shotgun"):
 		player.owned_weapons.append("shotgun")
-	player.loadout = ["starter_pistol", "shotgun"]
 	player.ammo_by_gun["shotgun"] = 2
-	if not sim.command_equip(player.id, "shotgun") or player.weapon_id != "shotgun":
+	if not _hold(sim, "shotgun") or player.weapon_id != "shotgun":
 		return {"hits": 0, "shots": 0, "damage": 0.0, "reached": false, "traveled": 0.0, "hit": false}
 	player.swap_left = 0.0
 	player.ammo = 2

@@ -2,14 +2,13 @@ extends RefCounted
 class_name ShopAI
 
 ## What an unattended defender buys. One purchase per call, then Ready.
-## Two guns are carried. The pistol starts in slot 1. A new gun is bought only
-## when it is one of this visit's offers. The first shop takes the rifle. The
-## SMG fills the other slot, unless this seed is holding a specialty there.
-## From the shop after wave 10 a seed can replace the SMG with the censer, the
-## pumpkin launcher, or the organ. The rifle stays. In a fight a crypt gun comes
-## out for the bunch or the spirit it was bought for, the censer covers the
-## porch, the pumpkin comes out for a clump, and the organ comes out for a
-## crowd. The rifle and the coil handle a thin hill. Coins stay on that defender.
+## One gun is carried. The pistol starts in hand. A new gun is bought only
+## when it is one of this visit's offers, and it replaces the gun in hand.
+## The first shop takes the rifle. The SMG is bought only while the rifle is
+## still missing. From the shop after wave 10 an odd seed can replace the
+## rifle with its featured specialty. From the shop after wave 15 an even
+## seed can replace the rifle with the coil or a horde gun. Mid-wave swapping
+## is off. Coins stay on that defender.
 ## A window survivor is one extra base pistol for the whole team. Guns and
 ## boards come first, then at most one new window per shop.
 
@@ -18,10 +17,7 @@ static func settle(sim: GameSimulation, player_id: int) -> bool:
 	if player == null:
 		return false
 	_prefer_gun(sim, player, true)
-	if player.owned_weapons.has("rifle"):
-		sim.command_focus(player.id, "rifle")
-	elif player.weapon_id != "":
-		sim.command_focus(player.id, player.weapon_id)
+	_focus_held(sim, player)
 	var guard := 0
 	while guard < 14:
 		guard += 1
@@ -29,25 +25,45 @@ static func settle(sim: GameSimulation, player_id: int) -> bool:
 			break
 		player = sim.player_by_id(player_id)
 		_prefer_gun(sim, player, true)
-	if player.owned_weapons.has("rifle"):
-		sim.command_focus(player.id, "rifle")
+	_prefer_gun(sim, player, true)
+	_focus_held(sim, player)
 	return sim.command_shop_ready(player_id, true)
 
 
-## Call during combat. Crowds and heavies bring the rifle out; otherwise the SMG.
-static func pick_gun(sim: GameSimulation, player: PlayerState) -> void:
-	if player == null or not player.active:
-		return
-	if sim.phase != GameSimulation.Phase.COMBAT and sim.phase != GameSimulation.Phase.PREP:
-		return
-	_prefer_gun(sim, player, false)
+## Mid-wave swapping is disabled. The shop leaves the chosen gun in hand.
+static func pick_gun(_sim: GameSimulation, _player: PlayerState) -> void:
+	return
+
+
+static func _focus_held(sim: GameSimulation, player: PlayerState) -> void:
+	if player.weapon_id != "":
+		sim.command_focus(player.id, player.weapon_id)
+	elif player.owned_weapons.has("rifle"):
+		sim.command_focus(player.id, "rifle")
+
+
+## The gun this seed means to carry after the shop closes.
+static func _held_plan(sim: GameSimulation, player: PlayerState) -> String:
+	var featured := sim._featured_special()
+	if featured != "" and player.owned_weapons.has(featured):
+		return featured
+	for id in ["censer", "pumpkin", "organ", "tesla"]:
+		if player.owned_weapons.has(id):
+			return id
+	if player.owned_weapons.has("rifle"):
+		return "rifle"
+	if player.owned_weapons.has("smg"):
+		return "smg"
+	return player.weapon_id
 
 
 static func _prefer_gun(sim: GameSimulation, player: PlayerState, prefer_smg: bool) -> void:
-	if not prefer_smg and player.swap_left > 0.0:
+	if sim.phase == GameSimulation.Phase.SHOP:
+		var plan := _held_plan(sim, player)
+		if plan != "" and plan != player.weapon_id and player.owned_weapons.has(plan):
+			sim.command_equip(player.id, plan)
 		return
-	# Finish a pumpkin reload in hand. Swapping away would throw the shells out.
-	if not prefer_smg and player.weapon_id == "pumpkin" and player.reload_left > 0.0:
+	if not prefer_smg:
 		return
 	var smg_slot := _carried_slot(player, "smg")
 	var rifle_slot := _carried_slot(player, "rifle")
@@ -193,7 +209,7 @@ static func _buy_one(sim: GameSimulation, player: PlayerState) -> bool:
 		# far spray does not hold the hill by itself through wave 10.
 		if sim.wave_index < 9 and not player.owned_weapons.has("rifle") and _offered(player, "rifle") and _pay_weapon(sim, player, "rifle", 0):
 			return sim.command_buy_weapon(player.id, "rifle", _drop_slot(player))
-		var smg_ready := _offered(player, "smg") and not player.owned_weapons.has("smg") and _pay_weapon(sim, player, "smg", reserve)
+		var smg_ready := _offered(player, "smg") and not player.owned_weapons.has("smg") and not player.owned_weapons.has("rifle") and _pay_weapon(sim, player, "smg", reserve)
 		if smg_ready:
 			return sim.command_buy_weapon(player.id, "smg", _drop_slot(player))
 		if not player.owned_weapons.has("smg") and not player.owned_weapons.has("rifle"):
@@ -320,7 +336,7 @@ static func _repair(sim: GameSimulation, player: PlayerState, allow: bool) -> bo
 static func _buy_masterwork(sim: GameSimulation, player: PlayerState) -> bool:
 	if sim.reached_wave() < RunRules.MASTERWORK_SHOP_WAVE or player.forged_this_shop:
 		return false
-	for weapon_id in player.loadout:
+	for weapon_id in player.owned_weapons:
 		var id := str(weapon_id)
 		if id == "":
 			continue
@@ -362,8 +378,14 @@ static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
 		cores += 1
 	if player.owned_weapons.has("rifle"):
 		cores += 1
-	# The coil still waits for a real gun. A specialty can stand in for the second core.
-	if cores == 0 or (cores < 2 and not _owns_special(player)):
+	# The coil still waits for a real gun.
+	if cores == 0 and not _owns_special(player):
+		return false
+	# Even seeds can trade the rifle for the coil from the wave-15 shop.
+	# Odd seeds keep the specialty they already chose.
+	if _owns_special(player):
+		return false
+	if player.owned_weapons.has("rifle") and sim._featured_special() != "":
 		return false
 	var data: WeaponData = sim.weapons.get("tesla")
 	if data == null or not sim.weapon_unlocked(data):
@@ -371,8 +393,6 @@ static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
 	var ratio := sim.house_hp / maxf(sim.house_max(), 1.0)
 	if not player.owned_weapons.has("tesla"):
 		# The coil replaces whichever gun is in the other hand. A crypt specialty stays.
-		if _owns_special(player):
-			return false
 		if not _offered(player, "tesla"):
 			return false
 		if ratio < 0.30:
@@ -387,18 +407,22 @@ static func _buy_tesla(sim: GameSimulation, player: PlayerState) -> bool:
 	return false
 
 
-## The shop after a gun unlocks can replace the SMG with it. The rifle stays
-## when it is still in hand. Rank 1 locks a path.
+## The shop after a gun unlocks can replace the gun in hand. Even seeds may
+## trade the rifle for a horde gun. Odd seeds keep their specialty. Rank 1
+## locks a path.
 static func _buy_horde(sim: GameSimulation, player: PlayerState) -> bool:
-	if not player.owned_weapons.has("smg") or not player.owned_weapons.has("rifle"):
+	if _owns_special(player):
+		return false
+	if player.owned_weapons.has("rifle") and sim._featured_special() != "":
+		return false
+	if not player.owned_weapons.has("smg") and not player.owned_weapons.has("rifle"):
 		return false
 	var want := _horde_pick(sim, player)
 	if want == "":
 		return false
 	if player.owned_weapons.has(want):
 		return _buy_horde_rank(sim, player, want)
-	var smg_slot := _carried_slot(player, "smg")
-	if smg_slot < 0:
+	if player.weapon_id != "smg" and player.weapon_id != "rifle":
 		return false
 	var data: WeaponData = sim.weapons.get(want)
 	if data == null or not sim.weapon_unlocked(data) or not _offered(player, want):
@@ -408,7 +432,7 @@ static func _buy_horde(sim: GameSimulation, player: PlayerState) -> bool:
 		return false
 	if player.coins < data.shop_price + 8:
 		return false
-	return sim.command_buy_weapon(player.id, want, smg_slot)
+	return sim.command_buy_weapon(player.id, want, _drop_slot(player))
 
 
 static func _buy_horde_rank(_sim: GameSimulation, _player: PlayerState, _weapon_id: String) -> bool:
@@ -468,18 +492,20 @@ static func _owns_special(player: PlayerState) -> bool:
 	return false
 
 
-## A specialty replaces the pistol only. Rifle and SMG stay in hand.
-static func _can_take_gun(player: PlayerState) -> bool:
-	if player.loadout.size() < 2:
+## A specialty can replace the pistol, the SMG, or the rifle on an odd seed.
+static func _can_take_gun(sim: GameSimulation, player: PlayerState) -> bool:
+	if _owns_special(player):
+		return false
+	if sim._featured_special() != "" and sim.wave_index >= 9 and (player.owned_weapons.has("rifle") or player.weapon_id == "rifle"):
 		return true
-	if str(player.loadout[0]) == "" or str(player.loadout[1]) == "":
-		return true
-	return str(player.loadout[0]) == "starter_pistol" or str(player.loadout[1]) == "starter_pistol"
+	if player.owned_weapons.has("rifle") or player.weapon_id == "rifle":
+		return false
+	return player.weapon_id == "" or player.weapon_id == "starter_pistol" or player.weapon_id == "smg"
 
 
 ## One core gun stays. The other slot takes a specialty when the missing core gun is not on offer.
 static func _buy_special(sim: GameSimulation, player: PlayerState) -> bool:
-	if not _can_take_gun(player) or _owns_special(player):
+	if not _can_take_gun(sim, player) or _owns_special(player):
 		return false
 	var order: Array[String] = ["shotgun", "revolver", "blunderbuss", "crossbow"]
 	var prefer: String = order[int(sim.offer_rng.seed) % order.size()]
@@ -544,15 +570,6 @@ static func _carried_slot(player: PlayerState, weapon_id: String) -> int:
 	return -1
 
 
-## Slot to overwrite once both are full. An empty slot is left for the sim.
-## The pistol is the one that leaves the hands, so the rifle and the SMG stay.
-static func _drop_slot(player: PlayerState) -> int:
-	if player.loadout.size() < 2:
-		return -1
-	for i in 2:
-		if str(player.loadout[i]) == "":
-			return -1
-	for i in 2:
-		if str(player.loadout[i]) == "starter_pistol":
-			return i
-	return 1 - clampi(player.active_slot, 0, 1)
+## Buying always replaces the single gun in hand.
+static func _drop_slot(_player: PlayerState) -> int:
+	return 0

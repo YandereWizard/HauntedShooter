@@ -123,7 +123,7 @@ func _shot_orchard(field: Node) -> void:
 	player.coins = 54
 	player.coin_cents = 5400
 	player.owned_weapons = ["starter_pistol"]
-	player.loadout = ["starter_pistol", ""]
+	player.take_gun("starter_pistol")
 	player.trap_id = Traps.SNARE
 	player.trap_charges = 2
 	player.shop_ready = false

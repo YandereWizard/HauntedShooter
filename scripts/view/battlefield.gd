@@ -292,12 +292,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if sim.phase == GameSimulation.Phase.LEVEL_UP:
 		return
-	if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.COMBAT or sim.phase == GameSimulation.Phase.PREP:
-		var echoed := event is InputEventKey and (event as InputEventKey).echo
-		if not echoed and event.is_action_pressed("swap_weapon"):
-			_weapon_slot(0)
-			get_viewport().set_input_as_handled()
-			return
 	if sim.phase == GameSimulation.Phase.SHOP or sim.phase == GameSimulation.Phase.PICK:
 		_trap_placing = false
 		return
@@ -460,13 +454,23 @@ func _shop_action(action: String, id: String, full: bool, slot: int = -1) -> voi
 		sim.command_shop(local_player_id, action, id, full, slot)
 
 
-func _weapon_slot(slot: int) -> void:
-	if sim == null:
-		return
-	if _online and _session != null:
-		_session.send_weapon_slot(slot)
-	else:
-		sim.command_weapon_slot(local_player_id, slot)
+func _weapon_slot(_slot: int) -> void:
+	return
+
+
+## Capture fixtures still need to put a gun in hand. Combat itself cannot swap.
+func _draw_capture_gun(who: PlayerState, weapon_id: String, _slot: int = -1) -> bool:
+	if who == null or sim == null:
+		return false
+	if not who.owned_weapons.has(weapon_id):
+		who.owned_weapons.append(weapon_id)
+	var was := sim.phase
+	sim.phase = GameSimulation.Phase.SHOP
+	var ok := sim.command_equip(who.id, weapon_id)
+	sim.phase = was
+	if not ok:
+		who.take_gun(weapon_id)
+	return who.weapon_id == weapon_id
 
 
 func _toggle_trap_place() -> void:
@@ -1561,10 +1565,8 @@ func _run_accuracy_capture() -> void:
 func _run_card_capture() -> void:
 	await get_tree().process_frame
 	var player := sim.players[0]
-	player.weapon_id = "rifle"
 	player.owned_weapons = ["starter_pistol", "rifle"]
-	player.loadout = ["rifle", "starter_pistol"]
-	player.active_slot = 0
+	player.take_gun("rifle")
 	player.gun_ranks = {"rifle_reload": 2, "rifle_accuracy": 3}
 	player.coins = 46
 	player.shop_ready = false
@@ -1641,7 +1643,7 @@ func _run_armory_capture() -> void:
 	player.cooldown = 10.0
 	player.reload_left = 0.0
 	for gun in ["starter_pistol", "rifle", "smg"]:
-		sim.command_equip(player.id, gun, 0)
+		_draw_capture_gun(player, gun)
 		player.x = sim.config.walk_center()
 		player.goal_x = player.x
 		await _shot("gun_" + gun)
@@ -1677,7 +1679,7 @@ func _run_armory_capture() -> void:
 	mid.hp = 500.0
 	mid.slot_x = 980.0
 	sim.enemies = [left, right, mid]
-	sim.command_equip(player.id, "starter_pistol", 0)
+	_draw_capture_gun(player, "starter_pistol")
 	player.cooldown = 999.0
 	for _i in 160:
 		sim.tick(STEP)
@@ -2144,8 +2146,8 @@ func _run_loadout_capture() -> void:
 	sim.house_hp = sim.house_max() * 0.72
 	sim.kills = 48
 	player = sim.players[0]
-	sim.command_weapon_slot(player.id, 1)
-	player.ammo = 8
+	_draw_capture_gun(player, "rifle")
+	player.ammo = 5
 	player.ammo_by_gun["starter_pistol"] = 8
 	player.ammo_by_gun["rifle"] = 5
 	player.reload_left = 0.0
@@ -2182,10 +2184,6 @@ func _run_loadout_capture() -> void:
 	_hud._swap_flash = 0.0
 	_hud._shown_weapon = player.weapon_id
 	await _shot("loadout_hud")
-	sim.command_swap(player.id)
-	for _i in 6:
-		sim.tick(STEP)
-		sim.consume_events()
 	player.cooldown = 0.2
 	player.x = sim.config.walk_center()
 	player.goal_x = player.x
@@ -2202,29 +2200,24 @@ func _run_offers_capture() -> void:
 	player.ability_id = "flask"
 	player.ability_charge = 4
 	player.shop_ready = false
-	player.weapon_id = "starter_pistol"
 	player.owned_weapons = ["starter_pistol"]
-	player.loadout = ["starter_pistol", ""]
-	player.active_slot = 0
+	player.take_gun("starter_pistol")
 	player.gun_offers = ["rifle", "smg", "tesla"]
 	sim.phase = GameSimulation.Phase.SHOP
 	sim.shop_time = 8.0
 	sim.wave_index = 14
 	if _hud.shop_panel != null:
 		_hud.shop_panel.page = "guns"
-		_hud.shop_panel._replace_weapon_id = ""
+		_hud.shop_panel._key = ""
 	await _shot("armory_offers")
-	player.loadout = ["starter_pistol", "rifle"]
 	player.owned_weapons = ["starter_pistol", "rifle"]
-	player.weapon_id = "starter_pistol"
-	player.active_slot = 0
+	player.take_gun("rifle")
 	player.ammo_by_gun["rifle"] = 5
-	player.gun_offers = ["smg", "tesla"]
+	player.gun_offers = ["smg", "tesla", "starter_pistol"]
 	player.coins = 180
 	player.shop_ready = false
 	if _hud.shop_panel != null:
-		_hud.shop_panel._replace_weapon_id = "smg"
-		_hud.shop_panel._replace_needs_focus = false
+		_hud.shop_panel.page = "guns"
 		_hud.shop_panel._key = ""
 	await _shot("armory_replace_prompt")
 	print("OFFERS_CAPTURE_DONE")
@@ -2244,7 +2237,7 @@ func _run_smg_capture() -> void:
 	sim.spawn_queue.clear()
 	sim.pending_level_ups = 0
 	sim.wave_index = 8
-	if not sim.command_equip(player.id, "smg"):
+	if not _draw_capture_gun(player, "smg"):
 		print("SMG_CAPTURE_EQUIP_FAIL")
 		get_tree().quit(1)
 		return
@@ -2331,9 +2324,8 @@ func _run_batch1_capture() -> void:
 			player.owned_weapons.append(id)
 	var cells: Array[Image] = []
 	for id in guns:
-		player.loadout = ["starter_pistol", id]
 		player.ammo_by_gun[id] = 6
-		sim.command_equip(player.id, id)
+		_draw_capture_gun(player, id)
 		player.swap_left = 0.0
 		player.cooldown = 30.0
 		player.x = sim.config.walk_center()
@@ -2359,11 +2351,8 @@ func _run_batch1_capture() -> void:
 	}
 	for id in guns:
 		var weapon: WeaponData = sim.weapons[id]
-		# Both slots stay full after the hold sheet, and equip refuses a gun
-		# that is not already in hand unless a slot is named. Put it in hand first.
-		player.loadout = ["starter_pistol", id]
 		player.ammo_by_gun[id] = weapon.magazine_size
-		if not sim.command_equip(player.id, id):
+		if not _draw_capture_gun(player, id):
 			push_error("capture could not equip %s" % id)
 		player.swap_left = 0.0
 		player.cooldown = 0.0
@@ -2421,9 +2410,8 @@ func _run_batch1_capture() -> void:
 	# One loud frame so the salt cone can be compared with Testing on.
 	Net.set_testing(true)
 	var loud: WeaponData = sim.weapons["blunderbuss"]
-	player.loadout = ["starter_pistol", "blunderbuss"]
 	player.ammo_by_gun["blunderbuss"] = loud.magazine_size
-	sim.command_equip(player.id, "blunderbuss")
+	_draw_capture_gun(player, "blunderbuss")
 	player.swap_left = 0.0
 	player.cooldown = 0.0
 	player.reload_left = 0.0
@@ -2452,10 +2440,8 @@ func _run_batch1_capture() -> void:
 	print("shot guns_batch1_testing equipped=", player.weapon_id, " testing=", ShotStyle.testing())
 	await _shot("guns_batch1_testing")
 	Net.set_testing(false)
-	player.weapon_id = "starter_pistol"
-	player.loadout = ["starter_pistol", ""]
 	player.owned_weapons = ["starter_pistol"]
-	player.active_slot = 0
+	player.take_gun("starter_pistol")
 	player.gun_offers = ["shotgun", "revolver", "blunderbuss", "crossbow"]
 	player.shop_ready = false
 	player.coins = 220
@@ -2704,8 +2690,8 @@ func _run_batch2_capture() -> void:
 	Net.set_testing(false)
 	_clear_avatars()
 	solo = _batch_defender(1, sim.config.walk_center(), "censer")
-	solo.loadout = ["censer", "pumpkin"]
 	solo.owned_weapons = ["censer", "pumpkin", "organ"]
+	solo.take_gun("censer")
 	solo.coins = 400
 	solo.shop_ready = false
 	solo.gun_offers = ["organ"]
@@ -2730,10 +2716,8 @@ func _batch_defender(id: int, x: float, weapon_id: String) -> PlayerState:
 	player.coat = id - 1
 	player.display_name = "Defender %d" % id
 	player.active = true
-	player.weapon_id = weapon_id
 	player.owned_weapons = [weapon_id]
-	player.loadout = [weapon_id, ""]
-	player.active_slot = 0
+	player.take_gun(weapon_id)
 	var weapon: WeaponData = sim.weapons.get(weapon_id)
 	player.ammo = weapon.magazine_size if weapon != null else 10
 	player.ammo_by_gun[weapon_id] = player.ammo
@@ -2784,7 +2768,7 @@ func _run_tesla_capture() -> void:
 	player.x = sim.config.walk_center()
 	player.goal_x = player.x
 	sim.phase = GameSimulation.Phase.COMBAT
-	sim.command_equip(player.id, "tesla")
+	_draw_capture_gun(player, "tesla")
 	player.ammo = 0
 	player.cooldown = 0.0
 	player.bloom = 0.0
@@ -2864,7 +2848,7 @@ func _run_tesla_capture() -> void:
 	player.reload_left = 0.0
 	await _shot_crop("tesla_hold", _player_crop(player))
 	sim.phase = GameSimulation.Phase.SHOP
-	sim.command_equip(player.id, "tesla")
+	_draw_capture_gun(player, "tesla")
 	sim.shop_time = 8.0
 	sim.wave_index = 14
 	player.shop_ready = false
@@ -2989,10 +2973,8 @@ func _stage_warden(count: int) -> void:
 		player.coat = i
 		player.active = true
 		player.choosing = false
-		player.weapon_id = "starter_pistol"
 		player.owned_weapons = ["starter_pistol"]
-		player.loadout = ["starter_pistol", ""]
-		player.active_slot = 0
+		player.take_gun("starter_pistol")
 		player.ammo = 8
 		player.reload_left = 0.0
 		player.reload_duration = 0.0
@@ -3064,7 +3046,7 @@ func _stage_testing_fight() -> void:
 			player.owned_weapons.append(gun)
 		var weapon: WeaponData = sim.weapons[gun]
 		player.ammo_by_gun[gun] = weapon.magazine_size
-		if not sim.command_equip(player.id, gun):
+		if not _draw_capture_gun(player, gun):
 			push_error("testing capture could not equip %s" % gun)
 		player.ammo = weapon.magazine_size
 		player.reload_left = 0.0
@@ -3423,10 +3405,8 @@ func _run_groundskeeper_capture() -> void:
 		if not player.owned_weapons.has(weapon_id):
 			player.owned_weapons.append(weapon_id)
 		player.swap_left = 0.0
-		if not sim.command_equip(player.id, weapon_id, 0):
-			player.weapon_id = weapon_id
-			player.loadout = [weapon_id, ""]
-			player.active_slot = 0
+		if not _draw_capture_gun(player, weapon_id):
+			player.take_gun(weapon_id)
 		player.swap_left = 0.0
 		player.cooldown = 0.0
 		var short := str(weapon_id).trim_prefix("starter_")
@@ -3481,10 +3461,8 @@ func _run_holds_capture() -> void:
 		if not player.owned_weapons.has(weapon_id):
 			player.owned_weapons.append(weapon_id)
 		player.swap_left = 0.0
-		if not sim.command_equip(player.id, weapon_id, 0):
-			player.weapon_id = weapon_id
-			player.loadout = [weapon_id, ""]
-			player.active_slot = 0
+		if not _draw_capture_gun(player, weapon_id):
+			player.take_gun(weapon_id)
 		# A live swap lock would eat the shot. The capture only needs the pose.
 		player.swap_left = 0.0
 		player.cooldown = 0.0
@@ -3591,8 +3569,7 @@ func _run_combined_capture() -> void:
 	for gun in ["starter_pistol", "shotgun", "rifle"]:
 		if not player.owned_weapons.has(gun):
 			player.owned_weapons.append(gun)
-	player.weapon_id = "starter_pistol"
-	player.loadout = ["starter_pistol", "shotgun"]
+	player.take_gun("starter_pistol")
 	player.choosing = true
 	player.resolved = false
 	player.reroll_available = true
@@ -3624,13 +3601,11 @@ func _run_goth_capture() -> void:
 	player.reload_left = 0.0
 	player.reload_duration = 0.0
 	player.swap_left = 0.0
-	player.weapon_id = "starter_pistol"
 	if not player.owned_weapons.has("starter_pistol"):
 		player.owned_weapons.append("starter_pistol")
 	if not player.owned_weapons.has("smg"):
 		player.owned_weapons.append("smg")
-	player.loadout = ["starter_pistol", "smg"]
-	player.active_slot = 0
+	player.take_gun("starter_pistol")
 	_sync_views()
 	var avatar: PlayerView = _player_views.get(player.id)
 	var feet := int(sim.config.player_feet_y)
@@ -3713,9 +3688,8 @@ func _run_goth_capture() -> void:
 	player.reload_duration = 0.0
 	player.swap_left = 0.0
 	player.cooldown = 0.0
-	if not sim.command_equip(player.id, "smg", 1):
-		player.weapon_id = "smg"
-		player.active_slot = 1
+	if not _draw_capture_gun(player, "smg"):
+		player.take_gun("smg")
 	player.swap_left = 0.0
 	player.cooldown = 0.0
 	var smg_foe := _stage_enemy(6, "regular_zombie", player.x + 4.0, sim.config.attack_line_y + 16.0, true)

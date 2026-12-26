@@ -426,7 +426,7 @@ func _clear_of_cards(rect: Rect2, own: Rect2) -> Vector2:
 			y += 8.0
 			continue
 		# Leave room for the line of text that sits just above the next card.
-		# A snug slot would cover "Holster" even though it misses the card.
+		# Leave room for the line of text that sits just above the next card.
 		var gap := _space_below(moved)
 		var score := (200000.0 if gap >= 48.0 else 0.0) - absf(y - rect.position.y)
 		if score > best_score:
@@ -488,7 +488,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if _info != null and _info.get_global_rect().has_point(mouse.global_position):
 		return
-	# Space is ui_accept and, on another branch, the weapon swap. Buying stays a click.
+	# Buying stays a click. Space is ui_accept on the focused card.
 	accept_event()
 	chosen.emit()
 

@@ -90,9 +90,7 @@ func _stage_keystone_shot(field: Node) -> void:
 	field.sim.boss_quiet_done = true
 	var player: PlayerState = field.sim.players[0]
 	player.owned_weapons.append("starter_pistol")
-	player.weapon_id = "starter_pistol"
-	player.loadout = ["starter_pistol", ""]
-	player.active_slot = 0
+	player.take_gun("starter_pistol")
 	# Heavy Caliber Keystone plus The Reaper, so the still shows a tinted tracer
 	# instead of High Noon's hitscan locks.
 	player.gun_ranks["pistol_b1_heavy"] = 1
