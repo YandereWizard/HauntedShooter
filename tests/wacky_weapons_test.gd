@@ -15,6 +15,7 @@ func _start() -> void:
 	var db := ContentDB.load_default()
 	var checks := [
 		["content", _check_content(db)],
+		["loadout", _check_loadout(db)],
 		["ranks", _check_ranks(db)],
 		["chandelier", _check_chandelier(db)],
 		["phonograph", _check_phonograph(db)],
@@ -53,9 +54,7 @@ func _fresh(db: ContentDB, seed_value: int = 4) -> GameSimulation:
 func _arm(sim: GameSimulation, weapon_id: String, ranks: int) -> PlayerState:
 	var player := sim.players[0]
 	player.owned_weapons = ["starter_pistol", weapon_id]
-	player.loadout = [weapon_id, "starter_pistol"]
-	player.weapon_id = weapon_id
-	player.active_slot = 0
+	player.take_gun(weapon_id)
 	player.gun_ranks.clear()
 	for rank in range(1, ranks + 1):
 		player.gun_ranks["%s_r%d" % [weapon_id, rank]] = 1
@@ -138,6 +137,38 @@ func _check_content(db: ContentDB) -> String:
 		return "phonograph shot wav missing"
 	if not FileAccess.file_exists("res://assets/audio/toaster_ding.wav"):
 		return "toaster ding wav missing"
+	return ""
+
+
+func _check_loadout(db: ContentDB) -> String:
+	var sim := _fresh(db)
+	sim.wave_index = 18
+	var player := _arm(sim, "chandelier", 0)
+	if player.loadout.size() != 1 or str(player.loadout[0]) != "chandelier" or player.weapon_id != "chandelier":
+		return "chandelier did not become the only gun in hand (%s)" % ",".join(player.loadout)
+	if player.active_slot != 0:
+		return "chandelier left a second slot active"
+	sim.phase = GameSimulation.Phase.COMBAT
+	if sim.command_swap(player.id) or sim.command_weapon_slot(player.id, 1):
+		return "a mid-wave swap succeeded while holding the chandelier"
+	sim.phase = GameSimulation.Phase.SHOP
+	player.coins = 400
+	player.coin_cents = 40000
+	player.gun_offers = ["toaster", "phonograph", "rifle"]
+	if not sim.command_buy_weapon(player.id, "toaster") or player.weapon_id != "toaster":
+		return "buying the toaster did not replace the chandelier"
+	if player.loadout.size() != 1 or str(player.loadout[0]) != "toaster" or player.active_slot != 0:
+		return "the toaster did not become the only gun in hand (%s)" % ",".join(player.loadout)
+	if not player.owned_weapons.has("chandelier"):
+		return "replacing the chandelier deleted it from owned guns"
+	if not sim.command_equip(player.id, "chandelier") or player.weapon_id != "chandelier":
+		return "could not re-equip the owned chandelier"
+	if player.loadout.size() != 1 or str(player.loadout[0]) != "chandelier":
+		return "re-equip left more than one gun in hand (%s)" % ",".join(player.loadout)
+	if not sim.command_buy_weapon(player.id, "phonograph") or player.weapon_id != "phonograph":
+		return "buying the phonograph did not replace the chandelier"
+	if player.loadout.size() != 1 or str(player.loadout[0]) != "phonograph":
+		return "the phonograph did not become the only gun in hand (%s)" % ",".join(player.loadout)
 	return ""
 
 
@@ -500,8 +531,7 @@ func _check_stress(db: ContentDB) -> String:
 		var player: PlayerState = sim.players[i]
 		var gun: String = guns[i]
 		player.owned_weapons.append(gun)
-		player.loadout = [gun, "starter_pistol"]
-		player.weapon_id = gun
+		player.take_gun(gun)
 		player.gun_ranks["%s_r1" % gun] = 1
 		player.gun_ranks["%s_r2" % gun] = 1
 		player.ammo = 8

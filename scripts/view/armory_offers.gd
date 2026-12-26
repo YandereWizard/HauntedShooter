@@ -24,6 +24,9 @@ const _GUN_SUMMARY := {
 	"revolver": "Silver rounds that bite spirits",
 	"blunderbuss": "A salt blast that staggers a crowd",
 	"crossbow": "Heavy stakes that pierce a line",
+	"chandelier": "Lobs hot-wax candle orbs that puddle and slow the hill",
+	"phonograph": "Fires spinning cursed vinyl that ricochets between the dead",
+	"toaster": "Pops sticky toast-slugs that DING and burst on the hillside",
 }
 const _UPGRADE_SUMMARY := {
 	"pistol_damage": "Pistol hits harder",

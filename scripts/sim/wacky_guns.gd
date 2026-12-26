@@ -629,7 +629,7 @@ static func _after_shot(sim: GameSimulation, player: PlayerState, weapon: Weapon
 static func _begin_reload(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> void:
 	if player.reload_left > 0.0 or magazine_size(sim, player, weapon) <= 0:
 		return
-	var duration := reload_seconds(sim, player, weapon)
+	var duration := sim._reload_seconds(player, weapon)
 	player.reload_duration = duration
 	player.reload_left = duration
 	sim.events.append({"kind": "reload_started", "player_id": player.id})

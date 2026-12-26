@@ -209,9 +209,7 @@ func _crowd(field: Node) -> void:
 func _arm(field: Node, weapon_id: String, ranks: int) -> void:
 	var player: PlayerState = field.sim.players[0]
 	player.owned_weapons = ["starter_pistol", weapon_id]
-	player.loadout = [weapon_id, "starter_pistol"]
-	player.weapon_id = weapon_id
-	player.active_slot = 0
+	player.take_gun(weapon_id)
 	player.gun_ranks.clear()
 	for rank in range(1, ranks + 1):
 		player.gun_ranks["%s_r%d" % [weapon_id, rank]] = 1

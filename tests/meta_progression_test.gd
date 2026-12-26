@@ -61,6 +61,23 @@ func _check_xp_and_unlocks() -> String:
 		return "organ should stay locked before account level 10"
 	if not MetaProgression.weapon_unlocked_at("organ", 10):
 		return "organ should unlock at account level 10"
+	if MetaProgression.weapon_unlocked_at("chandelier", 10):
+		return "chandelier should stay locked before account level 11"
+	if not MetaProgression.weapon_unlocked_at("chandelier", 11):
+		return "chandelier should unlock at account level 11"
+	if MetaProgression.weapon_unlocked_at("phonograph", 11):
+		return "phonograph should stay locked before account level 12"
+	if not MetaProgression.weapon_unlocked_at("phonograph", 12):
+		return "phonograph should unlock at account level 12"
+	if MetaProgression.weapon_unlocked_at("toaster", 12):
+		return "toaster should stay locked before account level 13"
+	if not MetaProgression.weapon_unlocked_at("toaster", 13):
+		return "toaster should unlock at account level 13"
+	var late := MetaProgression.unlocked_weapons_for_level(13)
+	if not late.has("chandelier") or not late.has("phonograph") or not late.has("toaster"):
+		return "level 13 should list the three late guns"
+	if MetaProgression.WEAPON_ORDER.size() != 14:
+		return "weapon unlock order should include the three late guns"
 	var xp := MetaProgression.run_xp(12, 80, 1, false)
 	if xp < 12 * 12:
 		return "run XP ignored waves cleared"
@@ -218,6 +235,9 @@ func _check_locked_shop(db: ContentDB) -> String:
 		return "rifle should be available at account level 1"
 	if sim.weapon_meta_unlocked(sim.players[0], smg):
 		return "SMG should be locked at account level 1"
+	var chandelier: WeaponData = db.weapons["chandelier"]
+	if sim.weapon_meta_unlocked(sim.players[0], chandelier):
+		return "chandelier should be locked at account level 1"
 	sim.wave_index = 5
 	sim.phase = GameSimulation.Phase.SHOP
 	sim.players[0].coins = 200
