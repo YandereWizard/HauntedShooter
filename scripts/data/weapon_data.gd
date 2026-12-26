@@ -45,7 +45,7 @@ class_name WeaponData
 ## A higher weight is more likely to be one of the three cards.
 @export var offer_weight: float = 1.0
 ## Shop list order. The pistol, rifle, and SMG are 1, 2, and 3.
-## A defender carries two of these, chosen in the armory, not by this number.
+## A defender carries one of these, chosen in the armory, not by this number.
 @export var slot: int = 1
 ## Added to the shared muzzle x so a longer barrel flashes at the muzzle.
 @export var muzzle_forward: float = 0.0

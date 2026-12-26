@@ -56,9 +56,7 @@ func _shot_wave5(field: Node) -> void:
 	var player: PlayerState = field.sim.players[0]
 	player.coins = 120
 	player.owned_weapons = ["starter_pistol"]
-	player.loadout = ["starter_pistol", ""]
-	player.weapon_id = "starter_pistol"
-	player.active_slot = 0
+	player.take_gun("starter_pistol")
 	player.gun_offers = ["rifle", "shotgun", "smg"]
 	player.shop_ready = false
 	field.sim.phase = GameSimulation.Phase.SHOP
@@ -76,9 +74,7 @@ func _shot_wave15(field: Node) -> void:
 	var player: PlayerState = field.sim.players[0]
 	player.coins = 420
 	player.owned_weapons = ["starter_pistol", "rifle", "shotgun"]
-	player.loadout = ["rifle", "shotgun"]
-	player.weapon_id = "rifle"
-	player.active_slot = 0
+	player.take_gun("rifle")
 	player.focus_gun = "rifle"
 	player.gun_offers = ["smg", "crossbow", "tesla"]
 	player.gun_ranks = {

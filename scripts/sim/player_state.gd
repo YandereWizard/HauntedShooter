@@ -46,11 +46,11 @@ var resolved: bool = false
 var coins: int = 0
 ## Gun ids this defender has bought. The starter is always here.
 var owned_weapons: Array[String] = []
-## Two carried guns. Index 0 is slot 1. An empty string is an open slot.
+## The one gun in hand. Kept as an array so older snapshots still round-trip.
 var loadout: Array[String] = []
-## Which [member loadout] index is in hand.
+## Always 0. A defender carries a single active weapon.
 var active_slot: int = 0
-## Seconds left before this defender can fire after a swap.
+## Kept for snapshot compatibility. Weapon swapping is disabled, so this stays 0.
 var swap_left: float = 0.0
 ## Shop upgrade id -> stacks. Separate from character [member stacks].
 var gun_ranks: Dictionary = {}
@@ -150,13 +150,11 @@ func to_dict() -> Dictionary:
 	if owned.is_empty() and weapon_id != "":
 		owned.append(weapon_id)
 	var carried: Array = []
-	var slots: Array[String] = loadout.duplicate()
-	while slots.size() < 2:
-		slots.append("")
-	if slots[0] == "" and slots[1] == "" and weapon_id != "":
-		slots[0] = weapon_id
-	for i in 2:
-		carried.append(slots[i])
+	var held := weapon_id
+	if held == "" and loadout.size() > 0:
+		held = str(loadout[0])
+	if held != "":
+		carried.append(held)
 	var gun_ids: Array = []
 	for rank_id in gun_ranks.keys():
 		gun_ids.append(str(rank_id))
@@ -210,8 +208,8 @@ func to_dict() -> Dictionary:
 		"owned_weapons": owned,
 		"loadout": carried,
 		"gun_offers": _string_list(gun_offers),
-		"active_slot": active_slot,
-		"swap_left": swap_left,
+		"active_slot": 0,
+		"swap_left": 0.0,
 		"shop_ready": shop_ready,
 		"gun_ids": gun_ids,
 		"gun_stacks": gun_stacks,
@@ -312,20 +310,28 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	if state.owned_weapons.is_empty() and state.weapon_id != "":
 		state.owned_weapons.append(state.weapon_id)
 	state.loadout = []
+	var incoming: Array[String] = []
 	for entry in data.get("loadout", []):
-		state.loadout.append(str(entry))
-	while state.loadout.size() < 2:
-		state.loadout.append("")
-	if state.loadout.size() > 2:
-		state.loadout = [state.loadout[0], state.loadout[1]]
+		incoming.append(str(entry))
+	var held := state.weapon_id
+	var old_slot := clampi(int(data.get("active_slot", 0)), 0, maxi(incoming.size() - 1, 0))
+	if incoming.size() > 0:
+		var slotted := str(incoming[old_slot]) if old_slot < incoming.size() else ""
+		if slotted != "":
+			held = slotted
+		elif held == "":
+			for gun_id in incoming:
+				if str(gun_id) != "":
+					held = str(gun_id)
+					break
+	if held == "" and state.owned_weapons.size() > 0:
+		held = state.owned_weapons[0]
+	state.take_gun(held)
 	state.gun_offers = []
 	for entry in data.get("gun_offers", []):
 		state.gun_offers.append(str(entry))
-	state.active_slot = clampi(int(data.get("active_slot", 0)), 0, 1)
-	state.swap_left = maxf(float(data.get("swap_left", 0.0)), 0.0)
-	if state.loadout[0] == "" and state.loadout[1] == "" and state.weapon_id != "":
-		state.loadout[0] = state.weapon_id
-		state.active_slot = 0
+	state.active_slot = 0
+	state.swap_left = 0.0
 	state.gun_ranks = {}
 	var gun_ids: Array = data.get("gun_ids", [])
 	var gun_stacks: Array = data.get("gun_stacks", [])
@@ -403,6 +409,16 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	for i in damage_ids.size():
 		state.stat_weapon_damage[str(damage_ids[i])] = float(damage_amounts[i])
 	return state
+
+
+## Puts [param gun_id] in the single active slot. Used by tests and shop equips.
+func take_gun(gun_id: String) -> void:
+	weapon_id = gun_id
+	loadout.clear()
+	if gun_id != "":
+		loadout.append(gun_id)
+	active_slot = 0
+	swap_left = 0.0
 
 
 func _string_list(values: Array) -> Array:

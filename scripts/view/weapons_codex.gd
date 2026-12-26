@@ -72,7 +72,7 @@ func _build() -> void:
 		back_pressed.emit()
 	)
 	header.add_child(_back)
-	var note := _label("You carry two guns. Space or Y swaps them. Each shop offers three guns you are not holding. A new gun fills an empty slot, or replaces the one you choose after you buy it. Bought guns stay owned. Weapon paths are chosen when you level up.", 20, Color("6B4A28"))
+	var note := _label("You carry one gun. Each shop offers three guns you are not holding. Buying or equipping a gun replaces the one in hand. Bought guns stay owned, so you can switch back in a later shop. Weapon paths are chosen when you level up.", 20, Color("6B4A28"))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(note)
 	var body := HBoxContainer.new()
