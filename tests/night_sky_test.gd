@@ -2,6 +2,7 @@ extends SceneTree
 
 ## The night sky twinkles, breathes, and crosses on a clock that can be seeked.
 ## The moon glides toward the edge across each shop cycle, then resets.
+## A kill or a burst of kills eases the disc onward without a single-frame jump.
 ##   godot --headless --path . -s res://tests/night_sky_test.gd
 
 
@@ -188,11 +189,11 @@ func _check_moon(db: ContentDB, env) -> String:
 	if before_lerp.distance_to(mid) > 2.0:
 		return "a single kill teleported the moon (%s -> %s)" % [mid, before_lerp]
 	var last := before_lerp
-	for _frame in 90:
+	for _frame in 150:
 		env.sync_moon(sim)
 		env._process(1.0 / 60.0)
 		var now: Vector2 = env.sky_moon_at()
-		if now.distance_to(last) > 18.0:
+		if now.distance_to(last) > 2.0:
 			return "moon jumped %s px in one frame" % now.distance_to(last)
 		var bound_step := _moon_bound_error(env, now, half, "wave 5 lerp")
 		if bound_step != "":
@@ -200,6 +201,9 @@ func _check_moon(db: ContentDB, env) -> String:
 		last = now
 	if last.x <= mid.x + 4.0:
 		return "the moon did not ease onward after a wave 5 kill"
+	var glide_why := _check_moon_kill_glide(env, sim, half)
+	if glide_why != "":
+		return glide_why
 	# Next cycle after the shop: rise/reset toward the left sky again.
 	_pose_wave(sim, {"wave": 5, "killed": 18, "size": 18, "phase": GameSimulation.Phase.SHOP})
 	env.sync_moon(sim)
@@ -212,13 +216,13 @@ func _check_moon(db: ContentDB, env) -> String:
 		return "closing the shop teleported the moon (%s -> %s)" % [shop_hold, reset_start]
 	last = reset_start
 	var rose := false
-	for _frame in 320:
+	for _frame in 360:
 		env.sync_moon(sim)
 		env._process(1.0 / 60.0)
 		var now: Vector2 = env.sky_moon_at()
 		if now.y + 1.0 < shop_hold.y:
 			rose = true
-		if now.distance_to(last) > 18.0:
+		if now.distance_to(last) > 14.0:
 			return "moon reset jumped %s px in one frame" % now.distance_to(last)
 		var bound_reset := _moon_bound_error(env, now, half, "cycle reset")
 		if bound_reset != "":
@@ -300,7 +304,7 @@ func _check_moon_on_cemetery(db: ContentDB, sim: GameSimulation) -> String:
 		return "cemetery shop moon %s is not near the right edge" % shop_at
 	_pose_wave(sim, {"wave": 6, "killed": 0, "size": 12, "phase": GameSimulation.Phase.PREP})
 	env.sync_moon(sim)
-	for _frame in 320:
+	for _frame in 360:
 		env.sync_moon(sim)
 		env._process(1.0 / 60.0)
 		var now: Vector2 = env.sky_moon_at()
@@ -365,7 +369,7 @@ func _check_moon_on_orchard(db: ContentDB, sim: GameSimulation) -> String:
 		return "orchard shop moon %s is not near the right edge" % shop_at
 	_pose_wave(sim, {"wave": 6, "killed": 0, "size": 12, "phase": GameSimulation.Phase.PREP})
 	env.sync_moon(sim)
-	for _frame in 320:
+	for _frame in 360:
 		env.sync_moon(sim)
 		env._process(1.0 / 60.0)
 		var now: Vector2 = env.sky_moon_at()
@@ -380,6 +384,112 @@ func _check_moon_on_orchard(db: ContentDB, sim: GameSimulation) -> String:
 	env.queue_redraw()
 	RenderingServer.force_draw(false, 0.0)
 	env.queue_free()
+	return ""
+
+
+func _check_moon_kill_glide(env, sim: GameSimulation, half: Vector2) -> String:
+	# Real wave 1 is five bodies, so each kill is a large slice of the arc.
+	_pose_wave(sim, {"wave": 1, "killed": 0, "size": 5, "phase": GameSimulation.Phase.COMBAT})
+	env.sync_moon(sim)
+	env.snap_moon()
+	var start: Vector2 = env.sky_moon_at()
+	var start_progress: float = env.sky_moon_progress()
+	_pose_wave(sim, {"wave": 1, "killed": 1, "size": 5, "phase": GameSimulation.Phase.COMBAT})
+	env.sync_moon(sim)
+	var after_kill: Vector2 = env.sky_moon_at()
+	if after_kill.distance_to(start) > 1.0:
+		return "a wave 1 kill snapped the moon (%s -> %s)" % [start, after_kill]
+	if env.sky_moon_target() <= start_progress + 0.02:
+		return "a wave 1 kill did not raise the moon target"
+	var last := after_kill
+	var first_progress: float = env.sky_moon_progress()
+	var saw_mid := false
+	for frame in 240:
+		env.sync_moon(sim)
+		env._process(1.0 / 60.0)
+		var now: Vector2 = env.sky_moon_at()
+		var progress: float = env.sky_moon_progress()
+		if now.distance_to(last) > 2.0:
+			return "wave 1 kill jumped the moon %s px in one frame" % now.distance_to(last)
+		if progress + 0.0001 < first_progress:
+			return "wave 1 kill moon progress went backward (%s then %s)" % [first_progress, progress]
+		if frame == 20 and progress > start_progress + 0.002 and progress < env.sky_moon_target() - 0.004:
+			saw_mid = true
+		var bound := _moon_bound_error(env, now, half, "wave 1 kill glide")
+		if bound != "":
+			return bound
+		first_progress = progress
+		last = now
+	if not saw_mid:
+		return "wave 1 kill moon did not ease through an in-between pose"
+	if absf(env.sky_moon_progress() - env.sky_moon_target()) > 0.01:
+		return "wave 1 kill moon lagged at %s, target %s" % [env.sky_moon_progress(), env.sky_moon_target()]
+	if last.x <= start.x + 2.0:
+		return "wave 1 kill moon did not glide onward (%s -> %s)" % [start, last]
+	# A burst of kills must stay on the same calm cap, then still finish the step.
+	_pose_wave(sim, {"wave": 3, "killed": 2, "size": 7, "phase": GameSimulation.Phase.COMBAT})
+	env.sync_moon(sim)
+	env.snap_moon()
+	var burst_start: Vector2 = env.sky_moon_at()
+	_pose_wave(sim, {"wave": 3, "killed": 5, "size": 7, "phase": GameSimulation.Phase.COMBAT})
+	env.sync_moon(sim)
+	if env.sky_moon_at().distance_to(burst_start) > 1.0:
+		return "a three-kill burst snapped the moon"
+	last = burst_start
+	var burst_peak := 0.0
+	for _frame in 360:
+		env.sync_moon(sim)
+		env._process(1.0 / 60.0)
+		var now: Vector2 = env.sky_moon_at()
+		burst_peak = maxf(burst_peak, now.distance_to(last))
+		if now.distance_to(last) > 2.0:
+			return "kill burst jumped the moon %s px in one frame" % now.distance_to(last)
+		var burst_bound := _moon_bound_error(env, now, half, "wave 3 burst glide")
+		if burst_bound != "":
+			return burst_bound
+		last = now
+	if burst_peak < 0.04:
+		return "kill burst moon never started gliding"
+	if absf(env.sky_moon_progress() - env.sky_moon_target()) > 0.012:
+		return "kill burst moon lagged at %s, target %s" % [env.sky_moon_progress(), env.sky_moon_target()]
+	if last.x <= burst_start.x + 20.0:
+		return "kill burst moon did not travel onward (%s -> %s)" % [burst_start, last]
+	# Wave end / shop: even if the disc is behind, it still reaches the right edge.
+	_pose_wave(sim, {"wave": 5, "killed": 4, "size": 9, "phase": GameSimulation.Phase.COMBAT})
+	env.sync_moon(sim)
+	env.snap_moon()
+	_pose_wave(sim, {"wave": 5, "killed": 9, "size": 9, "phase": GameSimulation.Phase.SHOP})
+	env.sync_moon(sim)
+	last = env.sky_moon_at()
+	for _frame in 720:
+		env.sync_moon(sim)
+		env._process(1.0 / 60.0)
+		var now: Vector2 = env.sky_moon_at()
+		if now.distance_to(last) > 2.0:
+			return "shop catch-up jumped the moon %s px in one frame" % now.distance_to(last)
+		var shop_bound := _moon_bound_error(env, now, half, "shop catch-up")
+		if shop_bound != "":
+			return shop_bound
+		last = now
+	if env.sky_moon_progress() < 0.98:
+		return "shop moon stayed behind at progress %s" % env.sky_moon_progress()
+	if last.x < 1920.0 - half.x - 80.0:
+		return "shop moon did not finish its arc (%s)" % last
+	# A coffin spill that inflates the wave must not tug the moon backward.
+	_pose_wave(sim, {"wave": 4, "killed": 6, "size": 8, "phase": GameSimulation.Phase.COMBAT})
+	env.sync_moon(sim)
+	env.snap_moon()
+	var held: float = env.sky_moon_progress()
+	var held_at: Vector2 = env.sky_moon_at()
+	_pose_wave(sim, {"wave": 4, "killed": 6, "size": 11, "phase": GameSimulation.Phase.COMBAT})
+	env.sync_moon(sim)
+	for _frame in 45:
+		env.sync_moon(sim)
+		env._process(1.0 / 60.0)
+	if env.sky_moon_progress() + 0.002 < held:
+		return "a coffin spill pulled the moon backward (%s -> %s)" % [held, env.sky_moon_progress()]
+	if env.sky_moon_at().x + 1.0 < held_at.x:
+		return "a coffin spill slid the moon left (%s -> %s)" % [held_at, env.sky_moon_at()]
 	return ""
 
 
