@@ -1639,7 +1639,7 @@ func _remove_dead() -> void:
 	enemies = keep
 
 ## Credits the kill immediately. The HUD may draw the bar behind the real total
-## while soul wisps are still in flight; that delay is presentation only.
+## while XP orbs are still scattering and magnetizing; that delay is presentation only.
 func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "", style: String = "") -> void:
 	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0 or is_untargetable(enemy):
 		return
@@ -1743,6 +1743,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "", style:
 		"pos": Vector2(enemy.x, enemy.y),
 		"height": body_height_of(enemy),
 		"xp": gained,
+		"orbs": XpOrbs.drops(enemy.type_id, gained),
 		"coins": coins,
 		"owner_id": shown,
 	})
@@ -2329,6 +2330,7 @@ func _burst_coffin_open(enemy: EnemyState) -> void:
 		"pos": Vector2(enemy.x, enemy.y),
 		"height": body_height_of(enemy),
 		"xp": 0.0,
+		"orbs": [],
 		"coins": 0,
 		"owner_id": 0,
 	})

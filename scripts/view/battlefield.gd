@@ -812,7 +812,12 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if wisps:
 					var feet: Vector2 = event["pos"]
 					var height := float(event.get("height", 90.0))
-					_wisps.spawn_xp(feet + Vector2(0.0, -height * 0.45), float(event.get("xp", 0.0)), audio)
+					var origin := feet + Vector2(0.0, -height * 0.18)
+					var orbs: Array = event.get("orbs", [])
+					if orbs is Array and not orbs.is_empty():
+						_wisps.spawn_orbs(origin, orbs, audio)
+					else:
+						_wisps.spawn_xp(origin, float(event.get("xp", 0.0)), audio)
 					var coins := int(event.get("coins", 0))
 					if coins > 0 and _coins != null:
 						var killer := int(event.get("owner_id", -1))
