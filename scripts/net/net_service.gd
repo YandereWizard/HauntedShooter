@@ -38,6 +38,8 @@ var stage_id := "northgate"
 var mutators: Array[String] = []
 ## Solo defender catalog index. 0 keeps the Pistol Guard default.
 var solo_skin := 0
+## Set by the post-run Estate Ledger button so the title opens that screen.
+var open_ledger := false
 
 func _ready() -> void:
 	_ensure_buses()
