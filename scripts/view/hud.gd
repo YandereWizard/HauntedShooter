@@ -78,6 +78,7 @@ var _remote_title: Label
 var _shown_speed := 1
 var _coins_label: Label
 var _trap_label: Label
+var _curse_label: Label
 var _level_label: Label
 var _xp_line: Control
 var _xp_ratio := 0.0
@@ -204,6 +205,9 @@ func refresh(sim: GameSimulation) -> void:
 		if _trap_label != null:
 			_trap_label.visible = false
 			_trap_label.text = ""
+		if _curse_label != null:
+			_curse_label.visible = false
+			_curse_label.text = ""
 	else:
 		var gun: WeaponData = sim.weapons.get(shooter.weapon_id)
 		var gun_name := gun.display_name if gun != null else "Gun"
@@ -224,6 +228,16 @@ func refresh(sim: GameSimulation) -> void:
 			var holding := shooter.trap_id != "" and shooter.trap_charges > 0
 			_trap_label.visible = holding
 			_trap_label.text = "[T] %s (x%d)" % [Traps.display_name(shooter.trap_id), shooter.trap_charges] if holding else ""
+		if _curse_label != null:
+			var bits: PackedStringArray = PackedStringArray()
+			var curse := DevilsBargain.active_curse(sim)
+			if curse != "":
+				bits.append(DevilsBargain.curse_name(curse))
+			var machine := AtticContraption.owned(sim)
+			if machine != "":
+				bits.append(AtticContraption.display_name(machine))
+			_curse_label.visible = not bits.is_empty()
+			_curse_label.text = "  ·  ".join(bits)
 	_refresh_ability(sim, shooter)
 	_refresh_level_up(sim)
 	if shop_panel != null:
@@ -421,6 +435,11 @@ func _build_top_bar() -> void:
 	_trap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_trap_label.visible = false
 	right.add_child(_trap_label)
+	_curse_label = _label("", 16, Color("F5B951"))
+	_curse_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_curse_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_curse_label.visible = false
+	right.add_child(_curse_label)
 	_mutator_row = HBoxContainer.new()
 	_mutator_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mutator_row.alignment = BoxContainer.ALIGNMENT_END
