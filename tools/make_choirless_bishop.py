@@ -104,7 +104,7 @@ def _blank() -> tuple[Image.Image, ImageDraw.ImageDraw]:
     return img, ImageDraw.Draw(img)
 
 
-def _pipes(draw: ImageDraw.ImageDraw, bob: int, glow: bool, burst: float, phase2: bool) -> None:
+def _pipes(draw: ImageDraw.ImageDraw, bob: int, glow: bool, burst: float, phase2: bool, broken: int = 0) -> None:
     """Six organ pipes fanned as jagged wings behind the shoulders."""
     specs = [
         (-268, -318, 50, 258, -18),
@@ -117,10 +117,17 @@ def _pipes(draw: ImageDraw.ImageDraw, bob: int, glow: bool, burst: float, phase2
     core = FIRE if phase2 else CYAN
     core_h = FIRE_H if phase2 else CYAN_H
     for i, (ox, top, width, length, tilt) in enumerate(specs):
-        spread = burst * (16 + i * 4)
+        spread = burst * (12 + i * 3)
         x = CX + ox + int(math.copysign(spread, ox))
-        y = 210 + top // 8 + bob
-        lean = tilt + burst * (10 if ox > 0 else -10)
+        if burst > 0.0 or broken > 0:
+            x = max(92, min(W - 92, x))
+        y = 210 + top // 8 + bob + broken * 10
+        lean = tilt + burst * (8 if ox > 0 else -8) + broken * (5 if ox > 0 else -5)
+        if broken >= 2 and i in (0, 5):
+            length = int(length * 0.62)
+        if broken >= 3:
+            length = int(length * 0.48)
+            y += 36
         rad = math.radians(lean)
         dx, dy = math.sin(rad), math.cos(rad)
         px, py = math.cos(rad), -math.sin(rad)
@@ -139,8 +146,11 @@ def _pipes(draw: ImageDraw.ImageDraw, bob: int, glow: bool, burst: float, phase2
         if glow:
             draw.ellipse([tip[0] - 10, tip[1] - 8, tip[0] + 10, tip[1] + 14], fill=core_h)
         # Pipe stays visually joined to the shoulder plate.
-        join = (CX + int(ox * 0.42), 292 + bob)
+        join = (CX + int(ox * 0.42), 292 + bob + broken * 8)
         _poly(draw, [left_b, right_b, join], BRASS_S, width=4)
+        if broken >= 2 and i in (1, 4):
+            crack = (tip[0] + dx * length * 0.45, tip[1] + dy * length * 0.45)
+            draw.line([crack, (crack[0] + (10 if ox > 0 else -10), crack[1] + 18)], fill=INK, width=4)
 
 
 def _rose(draw: ImageDraw.ImageDraw, bob: int, flare: bool, cracked: bool, flash: bool) -> None:
@@ -166,32 +176,77 @@ def _rose(draw: ImageDraw.ImageDraw, bob: int, flare: bool, cracked: bool, flash
         draw.line([(cx - 28, cy - 40), (cx - 6, cy - 4), (cx + 18, cy + 36)], fill=INK, width=4)
         draw.line([(cx + 8, cy - 44), (cx + 22, cy + 8)], fill=FIRE_H, width=3)
         draw.polygon([(cx - 8, cy + 6), (cx + 26, cy + 18), (cx + 4, cy + 40)], fill=FIRE)
+        draw.polygon([(cx - 34, cy - 8), (cx - 10, cy - 22), (cx - 4, cy + 4)], fill=CYAN_H)
+        draw.polygon([(cx + 12, cy - 18), (cx + 36, cy - 6), (cx + 18, cy + 16)], fill=FIRE_H)
 
 
-def _miter(draw: ImageDraw.ImageDraw, bob: int, tilt: float, split: float, snap: float) -> None:
+def _miter(draw: ImageDraw.ImageDraw, bob: int, cracked: bool, death: int, snap: float) -> None:
     peak_y = 78 + bob + int(snap * 10)
-    left_peak = (CX - 78 - int(split * 36) + int(tilt * 18), peak_y + 36)
-    right_peak = (CX + 78 + int(split * 36) + int(tilt * 18), peak_y + 18)
     band_y = 188 + bob
+    if not cracked and death <= 0:
+        left_peak = (CX - 78, peak_y + 36)
+        right_peak = (CX + 78, peak_y + 18)
+        _facet(
+            draw,
+            [left_peak, (CX - 8, peak_y - 8), (CX - 18, band_y), (CX - 92, band_y + 8)],
+            BRASS,
+            BRASS_S,
+        )
+        _facet(
+            draw,
+            [right_peak, (CX + 10, peak_y - 22), (CX + 96, band_y + 4), (CX + 16, band_y)],
+            BRASS_H,
+            BRASS,
+        )
+        draw.rectangle([CX - 96, band_y - 6, CX + 96, band_y + 22], fill=CRIMSON, outline=INK, width=4)
+        draw.rectangle([CX - 18, band_y - 2, CX + 18, band_y + 18], fill=BRASS_H, outline=INK, width=3)
+        return
+    # Phase 2 / death: two cracked halves stay centered on the skull.
+    gap = 14 + death * 18
+    lift = death * 18
+    lean = 6 + death * 4
+    left_peak = (CX - 62 - gap // 2 - lean, peak_y + 10 - lift)
+    right_peak = (CX + 62 + gap // 2 + lean, peak_y + 10 - lift)
     _facet(
         draw,
-        [left_peak, (CX - 8 + int(tilt * 10), peak_y - 8), (CX - 18, band_y), (CX - 92, band_y + 8)],
+        [
+            left_peak,
+            (CX - 8 - gap // 2, peak_y - 18 - lift),
+            (CX - 6 - gap // 2, band_y - lift // 2),
+            (CX - 92 - gap // 4, band_y + 6),
+        ],
         BRASS,
         BRASS_S,
     )
     _facet(
         draw,
-        [right_peak, (CX + 10 + int(tilt * 10), peak_y - 22), (CX + 96, band_y + 4), (CX + 16, band_y)],
+        [
+            right_peak,
+            (CX + 8 + gap // 2, peak_y - 18 - lift),
+            (CX + 92 + gap // 4, band_y + 4),
+            (CX + 6 + gap // 2, band_y - lift // 2),
+        ],
         BRASS_H,
         BRASS,
     )
     draw.rectangle([CX - 96, band_y - 6, CX + 96, band_y + 22], fill=CRIMSON, outline=INK, width=4)
     draw.rectangle([CX - 18, band_y - 2, CX + 18, band_y + 18], fill=BRASS_H, outline=INK, width=3)
+    # Jagged crack and furnace glow sit in the split, never off to one side.
+    crack = [
+        (CX - 2, peak_y + 8 - lift),
+        (CX + 6, peak_y + 36 - lift),
+        (CX - 8, peak_y + 62 - lift // 2),
+        (CX + 4, band_y - 8),
+    ]
+    draw.line(crack, fill=FIRE_H, width=4)
+    draw.line([(CX + 1, peak_y + 18 - lift), (CX - 4, peak_y + 50 - lift)], fill=INK, width=3)
+    draw.ellipse([CX - 16, peak_y + 42 - lift, CX + 16, peak_y + 78 - lift], fill=FIRE)
+    draw.ellipse([CX - 8, peak_y + 50 - lift, CX + 8, peak_y + 68 - lift], fill=FIRE_H)
 
 
 def _skull(draw: ImageDraw.ImageDraw, bob: int, snap: float, eyes) -> None:
     ox = int(snap * 16)
-    top = 196 + bob + int(snap * 8)
+    top = 196 + bob + int(snap * 8) - int(max(snap - 1.0, 0.0) * 10)
     _facet(
         draw,
         [(CX - 52 + ox, top + 18), (CX + 50 + ox, top + 10), (CX + 58 + ox, top + 78), (CX - 56 + ox, top + 84)],
@@ -211,9 +266,14 @@ def _skull(draw: ImageDraw.ImageDraw, bob: int, snap: float, eyes) -> None:
         draw.rectangle([x, top + 74, x + 8, top + 86], fill=BONE_H, outline=INK)
 
 
-def _robe(draw: ImageDraw.ImageDraw, bob: int, sway: int, slam: float) -> None:
-    shoulder_y = 286 + bob
-    hem = SOLE - 78 + int(slam * 10)
+def _robe(draw: ImageDraw.ImageDraw, bob: int, sway: int, slam: float, crumple: int = 0) -> None:
+    shoulder_y = 286 + bob + crumple * 22
+    hem = SOLE - 78 + int(slam * 10) + crumple * 10
+    if crumple >= 2:
+        hem = min(hem, SOLE - 70)
+    if crumple >= 3:
+        hem = SOLE - 86
+        shoulder_y = 520 + bob
     _facet(
         draw,
         [
@@ -262,8 +322,10 @@ def _arms(draw: ImageDraw.ImageDraw, bob: int, pose: str) -> None:
         draw.rectangle([hx - 10, hy + 8, hx + 10, hy + 22], fill=BONE_S, outline=INK, width=2)
 
 
-def _wisps(draw: ImageDraw.ImageDraw, bob: int, sway: int) -> None:
+def _wisps(draw: ImageDraw.ImageDraw, bob: int, sway: int, clamp: bool = False) -> None:
     base_y = SOLE - 86 + bob
+    if clamp:
+        base_y = min(base_y, SOLE - 78)
     links = [(-34, 0), (0, 8), (32, -2)]
     for i, (ox, oy) in enumerate(links):
         x = CX + ox + sway
@@ -273,7 +335,7 @@ def _wisps(draw: ImageDraw.ImageDraw, bob: int, sway: int) -> None:
             draw.ellipse([x - 9, yy, x + 9, yy + 14], outline=CHAIN, width=4)
             draw.arc([x - 7, yy + 2, x + 7, yy + 12], 200, 340, fill=CHAIN_H, width=2)
         # Last link stays above the hover pad.
-        tip_y = min(y + 64, SOLE - 8)
+        tip_y = min(y + 64, SOLE - (12 if clamp else 8))
         draw.polygon([(x - 6, tip_y - 8), (x + 6, tip_y - 8), (x, tip_y)], fill=CHAIN)
 
 
@@ -293,12 +355,123 @@ def _shards(draw: ImageDraw.ImageDraw, bob: int, stage: int) -> None:
         (110, 340, BRASS),
         (-130, 250, BRASS_H),
         (40, 400, FIRE),
+        (-60, 470, BRASS),
+        (86, 500, CYAN_H),
     ]
-    for i, (ox, oy, color) in enumerate(bits):
-        dist = 12 + stage * 16 + i * 3
+    for i, (ox, oy, color) in enumerate(bits[: 4 + stage * 2]):
+        dist = 10 + stage * 18 + i * 3
         x = CX + ox + int(math.copysign(dist, ox if ox != 0 else 1))
-        y = oy + bob + stage * 16
+        y = oy + bob + stage * 22
+        if stage >= 3:
+            y = min(y + 80, SOLE - 36)
         _poly(draw, [(x, y), (x + 16, y + 6), (x + 4, y + 20)], color, width=3)
+
+
+def _burst_core(draw: ImageDraw.ImageDraw, bob: int, stage: int) -> None:
+    cx, cy = CX, 338 + bob
+    radius = 78 + stage * 18
+    draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], outline=FIRE_H, width=6)
+    draw.ellipse([cx - radius + 16, cy - radius + 16, cx + radius - 16, cy + radius - 16], outline=CYAN_H, width=4)
+    for i in range(10):
+        ang = math.radians(i * 36 + stage * 8)
+        inner = 34
+        outer = radius + 18
+        x0 = cx + math.cos(ang) * inner
+        y0 = cy + math.sin(ang) * inner
+        x1 = cx + math.cos(ang) * outer
+        y1 = cy + math.sin(ang) * outer
+        color = FIRE_H if i % 2 == 0 else CYAN_H
+        draw.line([(x0, y0), (x1, y1)], fill=color, width=5)
+        _poly(draw, [(x1, y1), (x1 + 10, y1 + 4), (x1 + 3, y1 + 14)], FIRE if i % 2 == 0 else CYAN, width=2)
+
+
+def _draw_death(bob: int, sway: int, stage: int) -> Image.Image:
+    """Three-beat shatter: crack burst, splay/crumple, then a fading heap."""
+    img, draw = _blank()
+    eyes = FIRE
+    if stage == 1:
+        _pipes(draw, bob - 10, True, 0.52, True, broken=1)
+        _robe(draw, bob + 8, sway, 0.0, crumple=1)
+        _arms(draw, bob - 4, "telegraph")
+        _burst_core(draw, bob + 8, 1)
+        _rose(draw, bob + 8, True, True, False)
+        _miter(draw, bob - 8, True, 1, 2.0)
+        _skull(draw, bob - 18, 2.4, eyes)
+        _wisps(draw, bob, sway, clamp=True)
+        _shards(draw, bob, 1)
+    elif stage == 2:
+        _pipes(draw, bob + 28, True, 0.58, True, broken=2)
+        # Crumpled robe: shoulders drop and the hem bunches instead of hanging straight.
+        _facet(
+            draw,
+            [
+                (CX - 156, 368 + bob),
+                (CX + 154, 360 + bob),
+                (CX + 168 + sway, 560 + bob),
+                (CX + 70, 628 + bob),
+                (CX - 18, 640 + bob),
+                (CX - 150 + sway, 572 + bob),
+            ],
+            ROBE,
+            ROBE_S,
+        )
+        _poly(draw, [(CX - 36, 380 + bob), (CX + 40, 374 + bob), (CX + 28, 600 + bob), (CX - 30, 612 + bob)], CRIMSON, width=3)
+        _arms(draw, bob + 70, "attack")
+        _burst_core(draw, bob + 50, 2)
+        _rose(draw, bob + 58, True, True, False)
+        _miter(draw, bob - 18, True, 2, 1.0)
+        _skull(draw, bob + 22, 1.6, eyes)
+        # Chain bits stay on the crumpled hem instead of hanging as a detached fringe.
+        for ox in (-34, 0, 32):
+            x = CX + ox + sway
+            y = 628 + bob
+            draw.ellipse([x - 9, y, x + 9, y + 14], outline=CHAIN, width=4)
+            draw.polygon([(x - 6, y + 16), (x + 6, y + 16), (x, y + 26)], fill=CHAIN)
+        _shards(draw, bob + 18, 2)
+        # Broken pipe tips stay joined to the splayed wings.
+        _poly(draw, [(CX - 228, 268 + bob), (CX - 176, 250 + bob), (CX - 160, 308 + bob), (CX - 214, 324 + bob)], BRASS, width=4)
+        _poly(draw, [(CX + 172, 254 + bob), (CX + 226, 272 + bob), (CX + 210, 328 + bob), (CX + 158, 310 + bob)], BRASS_H, width=4)
+        draw.line([(CX - 176, 308 + bob), (CX - 128, 368 + bob)], fill=BRASS_S, width=6)
+        draw.line([(CX + 172, 310 + bob), (CX + 126, 368 + bob)], fill=BRASS_S, width=6)
+    else:
+        heap_y = 548 + bob
+        _facet(
+            draw,
+            [
+                (CX - 150, heap_y),
+                (CX + 146, heap_y - 8),
+                (CX + 128 + sway, SOLE - 92),
+                (CX + 20, SOLE - 78),
+                (CX - 36, SOLE - 84),
+                (CX - 132 + sway, SOLE - 96),
+            ],
+            ROBE,
+            ROBE_S,
+        )
+        _poly(draw, [(CX - 70, heap_y + 10), (CX + 18, heap_y + 4), (CX + 8, SOLE - 110), (CX - 62, SOLE - 104)], CRIMSON, width=3)
+        _burst_core(draw, heap_y - 338 + 10, 2)
+        _rose(draw, heap_y - 338 + 18, True, True, False)
+        _poly(draw, [(CX - 118, heap_y - 18), (CX - 52, heap_y - 46), (CX - 34, heap_y + 8), (CX - 108, heap_y + 22)], BRASS, width=4)
+        _poly(draw, [(CX + 40, heap_y - 40), (CX + 112, heap_y - 16), (CX + 96, heap_y + 28), (CX + 28, heap_y + 10)], BRASS_H, width=4)
+        draw.line([(CX - 8, heap_y - 28), (CX + 10, heap_y + 6)], fill=FIRE_H, width=4)
+        _skull(draw, heap_y - 196 + 8, 0.8, eyes)
+        _shards(draw, bob + 40, 3)
+        _poly(draw, [(CX - 188, heap_y + 36), (CX - 142, heap_y + 22), (CX - 130, heap_y + 70), (CX - 176, heap_y + 82)], BRASS_S, width=3)
+        _poly(draw, [(CX + 138, heap_y + 28), (CX + 186, heap_y + 40), (CX + 170, heap_y + 88), (CX + 124, heap_y + 74)], BRASS, width=3)
+        _poly(draw, [(CX - 230, heap_y + 8), (CX - 196, heap_y - 18), (CX - 178, heap_y + 28), (CX - 214, heap_y + 48)], BRASS, width=3)
+        _poly(draw, [(CX + 176, heap_y - 10), (CX + 222, heap_y + 6), (CX + 206, heap_y + 52), (CX + 164, heap_y + 34)], BRASS_H, width=3)
+        draw.line([(CX - 196, heap_y + 28), (CX - 150, heap_y + 40)], fill=BRASS_S, width=4)
+        draw.line([(CX + 176, heap_y + 34), (CX + 138, heap_y + 48)], fill=BRASS_S, width=4)
+        draw.ellipse([CX - 48, SOLE - 108, CX + 52, SOLE - 78], fill=CHAIN, outline=INK, width=3)
+    _rim(img)
+    _bleed(img)
+    if stage >= 3:
+        import numpy as np
+        arr = np.array(img)
+        fade = arr[:, :, 3] >= 40
+        arr[fade, 3] = np.maximum((arr[fade, 3].astype(np.float32) * 0.62).astype(np.uint8), 188)
+        img.paste(Image.fromarray(arr, "RGBA"))
+    return img
 
 
 def draw_frame(
@@ -310,27 +483,22 @@ def draw_frame(
     death: int = 0,
     flash: bool = False,
 ) -> Image.Image:
+    if death:
+        return _draw_death(bob, sway, death)
     img, draw = _blank()
     glow = pose in ("telegraph", "attack")
-    burst = 0.0 if death <= 0 else 0.22 * death
-    tilt = 10.0 if phase2 else 0.0
-    split = 0.0 if death <= 0 else 0.4 * death
     snap = 1.0 if pose == "hurt" else 0.0
     slam = 1.0 if pose == "attack" else 0.0
     eyes = FIRE if phase2 else CYAN
-    _pipes(draw, bob, glow or death > 0, burst, phase2)
+    _pipes(draw, bob, glow, 0.0, phase2)
     _robe(draw, bob, sway, slam)
-    _arms(draw, bob, "idle" if death else pose)
-    _rose(draw, bob, pose == "telegraph" or flash, phase2 or death > 0, flash)
-    _miter(draw, bob, tilt, split, snap)
+    _arms(draw, bob, pose)
+    _rose(draw, bob, pose == "telegraph" or flash, phase2, flash)
+    _miter(draw, bob, phase2, 0, snap)
     _skull(draw, bob, snap, eyes)
     _wisps(draw, bob, sway)
     if pose == "telegraph":
         _steam(draw, bob)
-    if death:
-        _shards(draw, bob, death)
-        if death >= 3:
-            draw.polygon([(CX - 40, 300 + bob), (CX + 36, 292 + bob), (CX + 8, 348 + bob)], fill=FIRE_S)
     _rim(img)
     _bleed(img)
     return img
@@ -422,6 +590,20 @@ def qa_frames(paths: dict[str, Path]) -> list[str]:
                     amber += 1
         if amber < 12:
             problems.append("%s is missing the amber rim-light" % name)
+        if name.startswith("choirless_bishop_p2_") or "death" in name:
+            crown = []
+            for y in range(36, 190):
+                for x in range(CX - 130, CX + 130):
+                    r, g, b, a = pix[x, y]
+                    if a > 180 and r > 150 and 90 < g < 220 and b < 170 and r >= g - 5:
+                        crown.append(x)
+            if crown:
+                left = CX - min(crown)
+                right = max(crown) - CX
+                if abs(right - left) > 28:
+                    problems.append("%s mitre is skewed (left %d right %d)" % (name, left, right))
+                if max(crown) > CX + 148 or min(crown) < CX - 148:
+                    problems.append("%s mitre leaves the skull crown" % name)
     return problems
 
 
