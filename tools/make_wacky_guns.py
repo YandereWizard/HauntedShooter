@@ -180,14 +180,14 @@ def _cell() -> Image.Image:
 
 
 def paint_icon(kind: str) -> Image.Image:
-    im = Image.new("RGBA", (446, 290), (0, 0, 0, 0))
+    from make_wacky_icons import paint_chandelier as icon_chandelier
+    from make_wacky_icons import paint_phonograph as icon_phonograph
+    from make_wacky_icons import paint_toaster as icon_toaster
     if kind == "chandelier":
-        paint_chandelier(im, 4, 28, "idle")
-    elif kind == "phonograph":
-        paint_phonograph(im, 0, 18, "idle")
-    else:
-        paint_toaster(im, 4, 16, "idle")
-    return im
+        return icon_chandelier()
+    if kind == "phonograph":
+        return icon_phonograph()
+    return icon_toaster()
 
 
 def paint_fx(kind: str) -> Image.Image:

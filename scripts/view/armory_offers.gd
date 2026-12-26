@@ -214,6 +214,7 @@ static func gun(sim: GameSimulation, player: PlayerState, data: WeaponData) -> D
 		"stats": lines,
 		"heading": data.display_name,
 		"accent": _gun_accent(data.id),
+		"icon": data.id,
 		"min_size": Vector2(450, 132),
 	}
 

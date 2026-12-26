@@ -122,6 +122,8 @@ var mutators: Array[String] = []
 var stage_id: String = "northgate"
 ## Permanent meta. Isolated tests leave enforcement off and the bonuses at 0.
 var meta_enforce_unlocks: bool = false
+## Sandbox Mode lifts account and wave gates so every gun can be bought from the first shop.
+var sandbox_unlock_all: bool = false
 var meta_house_bonus: float = 0.0
 var meta_xp_bonus: float = 0.0
 
@@ -306,6 +308,7 @@ func setup(
 	mutators = []
 	stage_id = "northgate"
 	meta_enforce_unlocks = false
+	sandbox_unlock_all = false
 	meta_house_bonus = 0.0
 	meta_xp_bonus = 0.0
 	if phase == Phase.PICK:
@@ -324,6 +327,7 @@ func configure_run(mutator_ids = [], stage_key: String = "northgate") -> void:
 ## Isolated tests skip this and keep the classic night.
 func apply_meta_loadouts(loadouts: Array) -> void:
 	meta_enforce_unlocks = false
+	sandbox_unlock_all = false
 	meta_house_bonus = 0.0
 	meta_xp_bonus = 0.0
 	var house := 0.0
@@ -335,6 +339,8 @@ func apply_meta_loadouts(loadouts: Array) -> void:
 			loadout = loadouts[i]
 		if bool(loadout.get("enforce_unlocks", false)):
 			meta_enforce_unlocks = true
+		if bool(loadout.get("sandbox_unlock_all", false)):
+			sandbox_unlock_all = true
 		player.meta_damage = maxf(float(loadout.get("damage", 0.0)), 0.0)
 		player.meta_reload = maxf(float(loadout.get("reload", 0.0)), 0.0)
 		player.meta_coin = maxf(float(loadout.get("coin", 0.0)), 0.0)
@@ -428,7 +434,11 @@ func shot_range(base: float) -> float:
 
 
 func weapon_unlocked(data: WeaponData) -> bool:
-	if data == null or data.unlock_wave <= 0:
+	if data == null:
+		return false
+	if sandbox_unlock_all:
+		return true
+	if data.unlock_wave <= 0:
 		return true
 	return reached_wave() >= data.unlock_wave
 
@@ -436,6 +446,8 @@ func weapon_unlocked(data: WeaponData) -> bool:
 func weapon_meta_unlocked(player: PlayerState, data: WeaponData) -> bool:
 	if data == null:
 		return false
+	if sandbox_unlock_all:
+		return true
 	if not meta_enforce_unlocks:
 		return true
 	if player == null:
@@ -800,6 +812,7 @@ func snapshot() -> Dictionary:
 		"mutators": BloodMoon.packed(mutators),
 		"stage_id": stage_id,
 		"meta_enforce_unlocks": meta_enforce_unlocks,
+		"sandbox_unlock_all": sandbox_unlock_all,
 		"meta_house_bonus": meta_house_bonus,
 		"meta_xp_bonus": meta_xp_bonus,
 		"players": player_rows,
@@ -903,6 +916,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	mutators = BloodMoon.sanitize(data.get("mutators", []))
 	stage_id = StageCatalog.resolve_id(str(data.get("stage_id", stage_id)))
 	meta_enforce_unlocks = bool(data.get("meta_enforce_unlocks", false))
+	sandbox_unlock_all = bool(data.get("sandbox_unlock_all", false))
 	meta_house_bonus = float(data.get("meta_house_bonus", 0.0))
 	meta_xp_bonus = float(data.get("meta_xp_bonus", 0.0))
 	events.clear()
@@ -2980,6 +2994,18 @@ func _roll_gun_offers(player: PlayerState) -> void:
 		if weight <= 0.0:
 			weight = 1.0
 		weights.append(weight)
+	# Sandbox lists every gun the defender is not holding, so the first shop
+	# can put the late wacky guns on the counter without waiting for wave 16.
+	if sandbox_unlock_all:
+		pool.sort_custom(func(a: String, b: String) -> bool:
+			var aw := WackyGuns.is_wacky(a)
+			var bw := WackyGuns.is_wacky(b)
+			if aw != bw:
+				return aw
+			return MetaProgression.WEAPON_ORDER.find(a) < MetaProgression.WEAPON_ORDER.find(b)
+		)
+		player.gun_offers = pool
+		return
 	var picked: Array[String] = []
 	var want := mini(GUN_OFFER_COUNT, pool.size())
 	while picked.size() < want and not pool.is_empty():

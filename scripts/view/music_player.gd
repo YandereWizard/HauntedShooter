@@ -33,6 +33,23 @@ var _stage_id := "northgate"
 var _ambience_path := AMBIENCE_PATH
 
 
+func halt() -> void:
+	if ambience_player != null:
+		ambience_player.stop()
+		ambience_player.stream = null
+	if boss_player != null:
+		boss_player.stop()
+		boss_player.stream = null
+	ambience_stream = null
+	boss_stream = null
+
+
+func _exit_tree() -> void:
+	## Headless suites quit while the night bed is still looping. Stop and drop
+	## the streams so the Ogg playback objects are not left alive at exit.
+	halt()
+
+
 func setup() -> void:
 	AudioBuses.ensure_layout()
 	if ambience_player != null and boss_player != null:

@@ -41,6 +41,8 @@ var _action_size := 22
 var _min_size := Vector2(320, 140)
 var _compact := false
 var _inline_pips := false
+var _icon_id := ""
+var _icon_side := 0.0
 var _hover := false
 var _preview_hover := false
 var _info_hot := false
@@ -90,6 +92,8 @@ func configure(spec: Dictionary) -> void:
 	_action_size = int(spec.get("action_size", 22))
 	_compact = bool(spec.get("compact", false))
 	_inline_pips = bool(spec.get("inline_pips", false))
+	_icon_id = str(spec.get("icon", ""))
+	_icon_side = 64.0 if _icon_id != "" else (48.0 if _compact else 56.0)
 	var asked: Vector2 = spec.get("min_size", Vector2(320, 140))
 	_min_size = asked
 	_stats = PackedStringArray()
@@ -129,11 +133,27 @@ func configure(spec: Dictionary) -> void:
 	var title := _label(title_text, _title_size, colors["title"])
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
-	box.add_child(title)
 	var summary := _label(_summary, _summary_size, colors["body"])
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
-	box.add_child(summary)
+	if _icon_id != "":
+		var head := HBoxContainer.new()
+		head.name = "GunHead"
+		head.mouse_filter = MOUSE_FILTER_IGNORE
+		head.add_theme_constant_override("separation", 8)
+		var icon := WeaponIcons.portrait(_icon_id, _icon_side)
+		head.add_child(icon)
+		var copy := VBoxContainer.new()
+		copy.mouse_filter = MOUSE_FILTER_IGNORE
+		copy.size_flags_horizontal = SIZE_EXPAND_FILL
+		copy.add_theme_constant_override("separation", 2)
+		copy.add_child(title)
+		copy.add_child(summary)
+		head.add_child(copy)
+		box.add_child(head)
+	else:
+		box.add_child(title)
+		box.add_child(summary)
 	if _note != "":
 		var note := _label(_note, 13, Color("B86A12"))
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -236,8 +256,14 @@ func _fit(box: VBoxContainer) -> void:
 	for child in box.get_children():
 		if child is UpgradeGlyph:
 			height += 92.0
-	height += font.get_multiline_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _title_size).y
-	height += gap + font.get_multiline_string_size(_summary, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _summary_size).y
+	if _icon_id != "":
+		var copy_w := maxf(inner_w - _icon_side - 8.0, 64.0)
+		var text_h := font.get_multiline_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, copy_w, _title_size).y
+		text_h += gap + font.get_multiline_string_size(_summary, HORIZONTAL_ALIGNMENT_LEFT, copy_w, _summary_size).y
+		height += maxf(_icon_side, text_h)
+	else:
+		height += font.get_multiline_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _title_size).y
+		height += gap + font.get_multiline_string_size(_summary, HORIZONTAL_ALIGNMENT_LEFT, inner_w, _summary_size).y
 	if _note != "":
 		height += gap + font.get_multiline_string_size(_note, HORIZONTAL_ALIGNMENT_LEFT, inner_w, 13).y
 	if _max_rank > 0 and not _inline_pips:

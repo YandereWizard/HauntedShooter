@@ -20,12 +20,40 @@ var _cards: GridContainer
 var _back: Button
 var _status: Label
 var _sfx = null
+var _sandbox: CheckButton
+var _preview: PanelContainer
+var _preview_icon: TextureRect
+var _preview_name: Label
+var _preview_unlock: Label
+var _preview_blurb: Label
+var _preview_paths: VBoxContainer
+var _selected_weapon := "starter_pistol"
+var _db: ContentDB
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fill_screen()
 	_build()
+
+
+func _fill_screen() -> void:
+	anchor_left = 0.0
+	anchor_top = 0.0
+	anchor_right = 1.0
+	anchor_bottom = 1.0
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = 0.0
+	offset_bottom = 0.0
+	var view := Vector2(1920, 1080)
+	if get_viewport() != null:
+		var seen := get_viewport().get_visible_rect().size
+		if seen.x >= 8.0 and seen.y >= 8.0:
+			view = seen
+	if size.x < 8.0 or size.y < 8.0:
+		position = Vector2.ZERO
+		size = view
 
 
 func bind_sfx(sfx) -> void:
@@ -34,12 +62,41 @@ func bind_sfx(sfx) -> void:
 
 func open() -> void:
 	visible = true
+	_fill_screen()
 	refresh()
 	if _back != null:
 		_back.grab_focus()
 
 
+func selected_weapon() -> String:
+	return _selected_weapon
+
+
+func select_weapon(weapon_id: String) -> void:
+	if weapon_id == "":
+		return
+	_selected_weapon = weapon_id
+	refresh()
+
+
+func preview_snapshot() -> Dictionary:
+	return {
+		"weapon_id": _selected_weapon,
+		"name": _preview_name.text if _preview_name != null else "",
+		"unlock": _preview_unlock.text if _preview_unlock != null else "",
+		"blurb": _preview_blurb.text if _preview_blurb != null else "",
+		"paths": _path_text(),
+		"icon": _preview_icon != null and _preview_icon.texture != null,
+	}
+
+
+func sandbox_toggle() -> CheckButton:
+	return _sandbox
+
+
 func refresh() -> void:
+	if _db == null:
+		_db = ContentDB.load_default()
 	var profile := MetaProgression.load_profile()
 	var bar := MetaProgression.xp_into_level(int(profile["account_xp"]))
 	if _level != null:
@@ -54,13 +111,18 @@ func refresh() -> void:
 	if _xp_bar != null:
 		_xp_bar.max_value = 1.0
 		_xp_bar.value = float(bar["ratio"])
+	if _sandbox != null:
+		_sandbox.set_pressed_no_signal(MetaProgression.sandbox_on())
 	_fill_unlocks(profile)
+	_fill_preview(profile)
 	_fill_cards(profile)
 
 
 func _build() -> void:
 	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.anchor_right = 1.0
+	panel.anchor_bottom = 1.0
 	panel.offset_left = 24.0
 	panel.offset_top = 12.0
 	panel.offset_right = -24.0
@@ -70,7 +132,7 @@ func _build() -> void:
 	add_child(panel)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 
 	var header := HBoxContainer.new()
@@ -98,6 +160,26 @@ func _build() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(note)
 
+	var sandbox_row := HBoxContainer.new()
+	sandbox_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sandbox_row.add_theme_constant_override("separation", 12)
+	column.add_child(sandbox_row)
+	_sandbox = CheckButton.new()
+	_sandbox.name = "SandboxToggle"
+	_sandbox.text = "Sandbox Mode (Unlock All Guns)"
+	_sandbox.focus_mode = Control.FOCUS_ALL
+	_sandbox.add_theme_font_size_override("font_size", 20)
+	_sandbox.add_theme_color_override("font_color", INK)
+	_sandbox.add_theme_color_override("font_pressed_color", INK)
+	_sandbox.add_theme_color_override("font_hover_color", INK)
+	_sandbox.toggled.connect(_on_sandbox_toggled)
+	sandbox_row.add_child(_sandbox)
+	var sandbox_note := _label("Test any gun from the first shop. Your saved level, XP, gold, and ranks stay as they are.", 16, INK_SOFT)
+	sandbox_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sandbox_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sandbox_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sandbox_row.add_child(sandbox_note)
+
 	var progress := HBoxContainer.new()
 	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	progress.add_theme_constant_override("separation", 16)
@@ -122,16 +204,62 @@ func _build() -> void:
 	var unlock_title := _label("Weapon Unlocks", 24, INK)
 	column.add_child(unlock_title)
 	var unlock_scroll := ScrollContainer.new()
-	unlock_scroll.custom_minimum_size = Vector2(0, 108)
+	unlock_scroll.custom_minimum_size = Vector2(0, 142)
 	unlock_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	unlock_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	unlock_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	unlock_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	unlock_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	column.add_child(unlock_scroll)
 	_unlock_row = HBoxContainer.new()
 	_unlock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_unlock_row.add_theme_constant_override("separation", 8)
+	_unlock_row.add_theme_constant_override("separation", 6)
 	unlock_scroll.add_child(_unlock_row)
+
+	_preview = PanelContainer.new()
+	_preview.name = "WeaponPreview"
+	_preview.mouse_filter = Control.MOUSE_FILTER_STOP
+	_preview.custom_minimum_size = Vector2(0, 218)
+	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview.add_theme_stylebox_override("panel", _card_style())
+	column.add_child(_preview)
+	var preview_row := HBoxContainer.new()
+	preview_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_row.add_theme_constant_override("separation", 14)
+	_preview.add_child(preview_row)
+	_preview_icon = WeaponIcons.portrait("starter_pistol", 84.0)
+	_preview_icon.name = "PreviewIcon"
+	preview_row.add_child(_preview_icon)
+	var preview_copy := VBoxContainer.new()
+	preview_copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_copy.add_theme_constant_override("separation", 2)
+	preview_row.add_child(preview_copy)
+	var preview_head := HBoxContainer.new()
+	preview_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_head.add_theme_constant_override("separation", 12)
+	preview_copy.add_child(preview_head)
+	_preview_name = _label("Pistol", 26, INK)
+	_preview_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_head.add_child(_preview_name)
+	_preview_unlock = _label("Unlocked", 20, Color("8A4E16"))
+	_preview_unlock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	preview_head.add_child(_preview_unlock)
+	_preview_blurb = _label("", 16, INK_SOFT)
+	_preview_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preview_copy.add_child(_preview_blurb)
+	var path_scroll := ScrollContainer.new()
+	path_scroll.custom_minimum_size = Vector2(0, 132)
+	path_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	path_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	path_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	path_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	path_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	preview_copy.add_child(path_scroll)
+	_preview_paths = VBoxContainer.new()
+	_preview_paths.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview_paths.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview_paths.add_theme_constant_override("separation", 1)
+	path_scroll.add_child(_preview_paths)
 
 	var upgrade_title := _label("Permanent Upgrades", 24, INK)
 	column.add_child(upgrade_title)
@@ -156,34 +284,106 @@ func _build() -> void:
 	column.add_child(_status)
 
 
+func _on_sandbox_toggled(on: bool) -> void:
+	MetaProgression.set_sandbox(on)
+	if on:
+		_status.text = "Sandbox Mode is on. Every gun is open for testing."
+	else:
+		_status.text = "Sandbox Mode is off. Account unlocks are back."
+	if _sfx != null and _sfx.has_method("play"):
+		_sfx.play("meta_buy")
+	refresh()
+
+
 func _fill_unlocks(profile: Dictionary) -> void:
 	for child in _unlock_row.get_children():
 		_unlock_row.remove_child(child)
 		child.queue_free()
 	var level := int(profile.get("account_level", 1))
-	var db := ContentDB.load_default()
+	if _db == null:
+		_db = ContentDB.load_default()
+	if not MetaProgression.WEAPON_ORDER.has(_selected_weapon):
+		_selected_weapon = "starter_pistol"
 	for id in MetaProgression.WEAPON_ORDER:
-		var need := MetaProgression.weapon_unlock_level(id)
-		var open := level >= need
-		var chip := PanelContainer.new()
-		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.custom_minimum_size = Vector2(156, 96)
-		chip.add_theme_stylebox_override("panel", _chip_style(open))
+		var open := MetaProgression.weapon_open(id, level)
+		var chip := Button.new()
+		chip.name = "UnlockChip_%s" % id
+		chip.focus_mode = Control.FOCUS_ALL
+		chip.custom_minimum_size = Vector2(124, 134)
+		chip.mouse_filter = Control.MOUSE_FILTER_STOP
+		chip.add_theme_stylebox_override("normal", _chip_style(open, id == _selected_weapon))
+		chip.add_theme_stylebox_override("hover", _chip_style(true, true))
+		chip.add_theme_stylebox_override("pressed", _chip_style(open, true))
+		chip.add_theme_stylebox_override("focus", _chip_style(open, true))
 		var box := VBoxContainer.new()
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.set_anchors_preset(Control.PRESET_FULL_RECT)
+		box.offset_left = 6.0
+		box.offset_top = 6.0
+		box.offset_right = -6.0
+		box.offset_bottom = -6.0
 		box.add_theme_constant_override("separation", 2)
 		chip.add_child(box)
-		var data: WeaponData = db.weapons.get(id)
+		var wacky := WeaponPreview.WACKY.has(id)
+		box.add_child(WeaponIcons.portrait_box(id, Vector2(64, 64) if wacky else Vector2(108, 48)))
+		var data: WeaponData = _db.weapons.get(id)
 		var name := data.display_name if data != null else id
-		var title := _label(name, 15, INK if open else Color("6B5A48"))
+		var title := _label(name, 12, INK if open else Color("6B5A48"))
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		title.custom_minimum_size = Vector2(140, 48)
+		title.custom_minimum_size = Vector2(112, 28)
 		box.add_child(title)
-		var badge := _label("Unlocked" if open else "Level %d" % need, 15, Color("8A4E16") if open else Color("8A3A12"))
+		var badge := _label(WeaponPreview.unlock_label(id, level), 13, Color("8A4E16") if open else Color("8A3A12"))
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(badge)
+		var picked := id
+		chip.pressed.connect(func() -> void:
+			select_weapon(picked)
+		)
 		_unlock_row.add_child(chip)
+
+
+func _fill_preview(profile: Dictionary) -> void:
+	if _db == null:
+		_db = ContentDB.load_default()
+	var data: WeaponData = _db.weapons.get(_selected_weapon)
+	var level := int(profile.get("account_level", 1))
+	if _preview_icon != null:
+		_preview_icon.texture = WeaponIcons.texture(_selected_weapon)
+	if data == null:
+		_preview_name.text = _selected_weapon
+		_preview_unlock.text = ""
+		_preview_blurb.text = ""
+		_clear_paths()
+		return
+	_preview_name.text = data.display_name
+	_preview_unlock.text = WeaponPreview.unlock_label(data.id, level)
+	_preview_blurb.text = WeaponPreview.blurb(data)
+	_clear_paths()
+	var wacky := WeaponPreview.WACKY.has(data.id)
+	for line in WeaponPreview.path_lines(_db, data.id):
+		var hot := wacky and (line.find("Rank 3") >= 0 or line.find("Rank 5") >= 0)
+		var row := _label(line, 14 if not hot else 15, Color("8A4E16") if hot else INK)
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_preview_paths.add_child(row)
+
+
+func _clear_paths() -> void:
+	if _preview_paths == null:
+		return
+	for child in _preview_paths.get_children():
+		_preview_paths.remove_child(child)
+		child.queue_free()
+
+
+func _path_text() -> String:
+	if _preview_paths == null:
+		return ""
+	var bits: PackedStringArray = PackedStringArray()
+	for child in _preview_paths.get_children():
+		if child is Label:
+			bits.append((child as Label).text)
+	return "\n".join(bits)
 
 
 func _fill_cards(profile: Dictionary) -> void:
@@ -301,11 +501,11 @@ func _card_style() -> StyleBoxFlat:
 	return style
 
 
-func _chip_style(open: bool) -> StyleBoxFlat:
+func _chip_style(open: bool, selected: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = PAPER_HOT if open else Color("E4D3AE")
-	style.border_color = Color("8A4E16") if open else Color("8C7250")
-	style.set_border_width_all(2)
+	style.border_color = AMBER if selected else (Color("8A4E16") if open else Color("8C7250"))
+	style.set_border_width_all(3 if selected else 2)
 	style.set_corner_radius_all(10)
 	style.content_margin_left = 8
 	style.content_margin_right = 8

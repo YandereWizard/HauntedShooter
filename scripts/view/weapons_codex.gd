@@ -134,7 +134,7 @@ func _fill_list() -> void:
 			blurb = "Unlocks wave %d · %d coins" % [data.unlock_wave, data.shop_price]
 		var need := MetaProgression.weapon_unlock_level(data.id)
 		var profile := MetaProgression.load_profile()
-		if int(profile.get("account_level", 1)) < need:
+		if not MetaProgression.weapon_open(data.id, int(profile.get("account_level", 1))):
 			blurb = "Account Level %d · locked" % need
 		var sub := _label(blurb, 20, Color("5C4030"))
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -205,8 +205,10 @@ func _fill_detail() -> void:
 	_pair(grid, "Cost", cost)
 	var need := MetaProgression.weapon_unlock_level(data.id)
 	var have := int(MetaProgression.load_profile().get("account_level", 1))
-	if have < need:
+	if not MetaProgression.weapon_open(data.id, have):
 		_pair(grid, "Account", "Unlocks at Level %d" % need)
+	elif MetaProgression.sandbox_on() and have < need:
+		_pair(grid, "Account", "Unlocked · Sandbox Mode")
 	else:
 		_pair(grid, "Account", "Unlocked at Level %d" % need)
 	if data.id == "smg":

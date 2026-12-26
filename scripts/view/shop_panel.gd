@@ -34,9 +34,9 @@ var _ability_scroll: ScrollContainer
 var _sheet: PanelContainer
 var page := "guns"
 const SHEET_WIDTH_RATIO := 0.70
-const SHEET_HEIGHT_RATIO := 0.76
+const SHEET_HEIGHT_RATIO := 0.788
 const SHEET_MAX_WIDTH_RATIO := 0.75
-const SHEET_MAX_HEIGHT_RATIO := 0.78
+const SHEET_MAX_HEIGHT_RATIO := 0.788
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -174,6 +174,7 @@ func _fingerprint(player: PlayerState, left: float) -> String:
 	parts.append("obit:" + Obituaries.fingerprint(_sim))
 	parts.append("attic:" + AtticContraption.owned(_sim) + ":" + AtticContraption.pending(_sim) + ":" + str(AtticContraption.pledged(_sim)))
 	parts.append("bargain:" + DevilsBargain.fingerprint(_sim))
+	parts.append("sandbox:" + ("1" if _sim.sandbox_unlock_all else "0"))
 	var lock_ids: Array = preview_locks.keys()
 	lock_ids.sort()
 	for id in lock_ids:
@@ -433,7 +434,10 @@ func _fill_guns(player: PlayerState) -> void:
 			_guns.add_child(_label("Owned guns", 22, Color("2A1C16")))
 		owned_shown += 1
 		_guns.add_child(_held_card(player, owned_data, false, false))
-	_guns.add_child(_label("Today's offers", 22, Color("2A1C16")))
+	if _sim.sandbox_unlock_all:
+		_guns.add_child(_label("Sandbox Mode · every unlocked gun", 22, Color("2A1C16")))
+	else:
+		_guns.add_child(_label("Today's offers", 22, Color("2A1C16")))
 	var shown := 0
 	for offer_id in player.gun_offers:
 		if _holding(player, offer_id):

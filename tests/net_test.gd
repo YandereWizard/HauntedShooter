@@ -454,6 +454,11 @@ func _on_menu_settings(menu: Node) -> void:
 		_ui = "play"
 
 func _on_match_frame(battle: Node) -> void:
+	if _ui == "match_quit":
+		_halt_match_audio(battle)
+		if _frame >= _click_frame + 4:
+			quit(0)
+		return
 	if _ui == "loading":
 		_set_test_speed(1)
 		var host := CoopSession.new()
@@ -548,7 +553,20 @@ func _on_match_frame(battle: Node) -> void:
 			return
 		_set_test_speed(1)
 		print("NET PASS")
-		quit(0)
+		_halt_match_audio(battle)
+		_ui = "match_quit"
+		_click_frame = _frame
+		return
+func _halt_match_audio(battle: Node) -> void:
+	if battle == null:
+		return
+	var music := battle.get_node_or_null("Music")
+	if music != null and music.has_method("halt"):
+		music.call("halt")
+	var sfx := battle.get_node_or_null("SFX")
+	if sfx != null and sfx.has_method("stop_all"):
+		sfx.call("stop_all")
+
 
 func _net() -> Node:
 	return root.get_node("Net")
