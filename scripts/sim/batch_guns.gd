@@ -726,6 +726,9 @@ static func _pierce_of(sim: GameSimulation, player: PlayerState, weapon: WeaponD
 	)
 	if AbilityRules.spectral_on(player):
 		pierce += int(AbilityRules.stats_for(sim, player).get("pierce", 0))
+		var bishop := ChoirlessBishop.living(sim)
+		if bishop != null and bishop.bishop_phase >= 2:
+			pierce += 2
 	pierce += Specializations.bonus_pierce(sim, player, weapon)
 	return pierce
 

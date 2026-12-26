@@ -16,7 +16,7 @@ const HEALTH_SCALE: PackedFloat32Array = [
 ]
 
 const ELITES: Array[String] = [
-	"heavy_zombie", "coffin_bearer", "grave_brute", "troll", "grave_colossus",
+	"heavy_zombie", "coffin_bearer", "grave_brute", "troll", "grave_colossus", "choirless_bishop",
 ]
 
 const CORE_GUNS: Array[String] = ["starter_pistol", "rifle", "smg", "shotgun", "crossbow"]

@@ -14,6 +14,7 @@ const DUCK_ATTACK := 0.08
 const DUCK_RELEASE := 0.6
 
 static var duck_amount := 0.0
+static var duck_db := DUCK_DB
 static var _duck_phase := "idle"
 static var _duck_t := 0.0
 static var _duck_hold := 0.55
@@ -40,10 +41,11 @@ static func ensure_layout() -> void:
 	_ensure_bus(UI, "Master", -4.0)
 
 
-static func duck_stinger(hold: float = 0.55) -> void:
+static func duck_stinger(hold: float = 0.55, amount_db: float = DUCK_DB) -> void:
 	ensure_layout()
 	_capture_bases()
 	_duck_hold = clampf(hold, 0.4, 0.8)
+	duck_db = amount_db
 	_duck_phase = "attack"
 	_duck_t = 0.0
 
@@ -74,6 +76,7 @@ static func tick_duck(delta: float) -> void:
 
 static func restore_now() -> void:
 	duck_amount = 0.0
+	duck_db = DUCK_DB
 	_duck_phase = "idle"
 	_duck_t = 0.0
 	_apply_duck()
@@ -131,4 +134,4 @@ static func _apply_duck() -> void:
 		var base := _user_base_db(bus_name)
 		if AudioServer.is_bus_mute(idx) and base <= -79.0:
 			continue
-		AudioServer.set_bus_volume_db(idx, base + DUCK_DB * duck_amount)
+		AudioServer.set_bus_volume_db(idx, base + duck_db * duck_amount)

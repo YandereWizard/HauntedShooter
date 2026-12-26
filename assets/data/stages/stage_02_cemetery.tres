@@ -46,6 +46,7 @@ wisp_tint = Color(0.62, 0.74, 0.82, 1)
 star_tint = Color(0.90, 0.95, 1.0, 1)
 prop_layout = "cemetery"
 gate_style = "cemetery"
+wave_dir = "res://assets/data/waves_cemetery"
 wave_health_mult = 1.0
 wave_speed_mult = 1.0
 house_max_hp_mult = 1.0

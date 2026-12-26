@@ -64,8 +64,10 @@ func _check() -> String:
 		return "level 3 path should be orchard litter"
 	if absf(cemetery.wave_health_mult - 1.0) > 0.001 or absf(cemetery.wave_speed_mult - 1.0) > 0.001:
 		return "level 2 should keep the authored 30-wave balance"
-	if str(north.wave_dir) != "" or str(cemetery.wave_dir) != "":
-		return "levels 1 and 2 should keep the shared wave folder"
+	if str(north.wave_dir) != "":
+		return "level 1 should keep the shared wave folder"
+	if str(cemetery.wave_dir).find("waves_cemetery") < 0:
+		return "level 2 should load the Chapel wave folder"
 	if str(orchard.wave_dir).find("waves_orchard") < 0:
 		return "level 3 should load its own wave folder"
 
@@ -85,7 +87,19 @@ func _check() -> String:
 	if orchard_waves.size() != 30:
 		return "orchard wave table is %d waves" % orchard_waves.size()
 	if db.waves_for_stage(north).size() != 30 or db.waves_for_stage(cemetery).size() != 30:
-		return "levels 1 and 2 lost the shared 30-wave table"
+		return "levels 1 and 2 lost their 30-wave tables"
+	var chapel_waves: Array = db.waves_for_stage(cemetery)
+	var chapel20: WaveData = chapel_waves[19]
+	var chapel30: WaveData = chapel_waves[29]
+	if str(chapel20.lead_with) != "choirless_bishop" or not chapel20.enemy_ids.has("choirless_bishop"):
+		return "chapel wave 20 should lead with The Choirless Bishop"
+	if chapel20.enemy_ids.has("grave_colossus"):
+		return "chapel wave 20 still fields the Grave Colossus"
+	if str(chapel30.lead_with) != "choirless_bishop":
+		return "chapel wave 30 should lead with The Choirless Bishop"
+	var north20: WaveData = db.waves[19]
+	if str(north20.lead_with) != "grave_colossus":
+		return "northgate wave 20 should keep the Grave Colossus"
 	var wave1: WaveData = orchard_waves[0]
 	var wave5: WaveData = orchard_waves[4]
 	var wave8: WaveData = orchard_waves[7]

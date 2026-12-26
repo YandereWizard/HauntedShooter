@@ -34,6 +34,8 @@ KEEP_SUB = {
     "gourd_burst",
     "gourd_carved",
     "house",
+    "bishop_spawn",
+    "bishop_blast",
 }
 # Fast repeats roll off around 4.5-5 kHz to limit ear fatigue.
 FAST_REPEAT = {
@@ -673,6 +675,56 @@ def ambience_orchard() -> tuple[np.ndarray, np.ndarray]:
     return loop_crossfade(highpass(left, 80.0), highpass(right, 80.0))
 
 
+def bishop_spawn() -> np.ndarray:
+    # Detuned D-minor gothic organ chord (D2+A2+F3+C4) plus a low iron bell.
+    t = t_axis(1.35)
+    chord = (
+        0.34 * np.sin(2 * math.pi * 73.42 * t)
+        + 0.28 * np.sin(2 * math.pi * 110.00 * t)
+        + 0.22 * np.sin(2 * math.pi * 174.61 * t)
+        + 0.16 * np.sin(2 * math.pi * 261.63 * t)
+        + 0.10 * np.sin(2 * math.pi * 74.10 * t)
+    )
+    chord *= np.clip(t / 0.08, 0.0, 1.0) * exp_env(t, 1.15)
+    bell_t = t_axis(1.1)
+    bell = np.sin(2 * math.pi * 196.0 * bell_t) * exp_env(bell_t, 3.4)
+    bell += 0.35 * np.sin(2 * math.pi * 392.0 * bell_t) * exp_env(bell_t, 5.0)
+    out = np.zeros_like(t)
+    mix_at(out, chord, 0.0, 1.0)
+    mix_at(out, bell, 0.04, 0.55)
+    return out
+
+
+def bishop_blast() -> np.ndarray:
+    # 1.2s bellows inhale / rising fifth (D4->A4) into a 90 Hz brass slam.
+    inhale_t = t_axis(1.2)
+    hiss = bandpass(white(len(inhale_t), 901), 400.0, 2400.0) * np.linspace(0.05, 0.42, len(inhale_t))
+    fifth = pitch_drop_sine(inhale_t, 293.66, 440.0) * np.linspace(0.08, 0.28, len(inhale_t))
+    slam_t = t_axis(0.42)
+    slam = np.sin(2 * math.pi * 90.0 * slam_t) * exp_env(slam_t, 7.5)
+    slam += 0.28 * bandpass(white(len(slam_t), 902), 800.0, 3200.0) * exp_env(slam_t, 14.0)
+    out = np.zeros(len(inhale_t) + len(slam_t) - int(0.04 * RATE))
+    mix_at(out, hiss + fifth, 0.0, 1.0)
+    mix_at(out, slam, 1.16, 1.0)
+    return out
+
+
+def bishop_shatter() -> np.ndarray:
+    t = t_axis(1.15)
+    out = np.zeros_like(t)
+    rng = rng_for(910)
+    for i, hz in enumerate((2480.0, 3120.0, 3860.0, 4520.0, 4780.0)):
+        ct = t_axis(0.28)
+        chime = np.sin(2 * math.pi * hz * ct) * exp_env(ct, 9.0 + i)
+        mix_at(out, chime, 0.04 * i, 0.22)
+    snap = white(int(0.08 * RATE), 911) * exp_env(t_axis(0.08), 28.0)
+    mix_at(out, snap, 0.0, 0.45)
+    clatter = bandpass(white(int(0.55 * RATE), 912), 180.0, 1400.0) * exp_env(t_axis(0.55), 6.0)
+    mix_at(out, clatter, 0.12, 0.38)
+    _ = rng
+    return out
+
+
 def generate_sfx() -> None:
     for name in GUN_SPECS:
         write_wav(name, gunshot(name))
@@ -722,6 +774,9 @@ def generate_sfx() -> None:
     write_wav("salt_snag", salt_snag())
     write_wav("salt_flash", salt_flash())
     write_wav("shriek", shriek())
+    write_wav("bishop_spawn", bishop_spawn())
+    write_wav("bishop_blast", bishop_blast())
+    write_wav("bishop_shatter", bishop_shatter())
 
 
 def generate_ambience() -> None:

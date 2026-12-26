@@ -45,7 +45,7 @@ const SALT_BURST_RADIUS := 1.32
 const SALT_BURST_DAMAGE := 1.38
 
 static func charge_value(type_id: String) -> int:
-	if type_id == "grave_colossus":
+	if type_id == "grave_colossus" or type_id == "choirless_bishop":
 		return 5
 	if type_id == "troll":
 		return 3
@@ -566,6 +566,7 @@ static func _splash(sim: GameSimulation, row: Dictionary) -> void:
 			continue
 		_apply_slow(enemy, float(row["slow"]), float(row["slow_time"]))
 		StatusRules.apply_consecrated(sim, enemy, taken, taken_time, owner)
+		ChoirlessBishop.on_flask(sim, enemy)
 		sim.hurt_enemy(enemy, float(row["damage"]), int(row["owner_id"]), at)
 	var puddle_radius := maxf(float(row.get("puddle_radius", PUDDLE_RADIUS)), radius)
 	var linger := maxf(float(row.get("puddle_duration", PUDDLE_TIME)), 0.4)
@@ -659,6 +660,7 @@ static func _soak_puddle(sim: GameSimulation, splash: Dictionary) -> void:
 			continue
 		_apply_slow(enemy, slow, PUDDLE_SLOW_REFRESH)
 		StatusRules.apply_consecrated(sim, enemy, taken, taken_time, owner)
+		ChoirlessBishop.on_flask(sim, enemy)
 
 
 static func _prayer_pulse(sim: GameSimulation, player: PlayerState, stats: Dictionary) -> void:
@@ -675,8 +677,9 @@ static func _prayer_pulse(sim: GameSimulation, player: PlayerState, stats: Dicti
 		if enemy.y > porch:
 			continue
 		var push := knock
-		if enemy.type_id == "grave_colossus":
+		if enemy.type_id == "grave_colossus" or enemy.type_id == "choirless_bishop":
 			push *= 0.35
+		push *= ChoirlessBishop.knock_scale(enemy)
 		enemy.y = minf(enemy.y + push, sim.config.spawn_y - 4.0)
 		enemy.attacking = false
 		enemy.swing = 0.0
@@ -886,8 +889,9 @@ static func _ring_bell(sim: GameSimulation, row: Dictionary) -> void:
 			away = Vector2(0.0, 1.0)
 		away = away.normalized()
 		var push := knock
-		if enemy.type_id == "grave_colossus":
+		if enemy.type_id == "grave_colossus" or enemy.type_id == "choirless_bishop":
 			push *= 0.35
+		push *= ChoirlessBishop.knock_scale(enemy)
 		enemy.x = clampf(enemy.x + away.x * push, sim.config.spawn_x_min, sim.config.spawn_x_max)
 		enemy.y = clampf(enemy.y + away.y * push, sim.config.attack_line_y - 40.0, sim.config.spawn_y - 4.0)
 		enemy.attacking = false
@@ -899,6 +903,7 @@ static func _ring_bell(sim: GameSimulation, row: Dictionary) -> void:
 			_snag_banshee(sim, enemy, sim.player_by_id(owner_id))
 		if Rindwalker.is_shut(enemy):
 			Rindwalker.crack(sim, enemy, owner_id, "belfry_toll")
+		ChoirlessBishop.on_belfry(sim, enemy)
 		sim.hurt_enemy(enemy, float(row["damage"]), owner_id, Vector2(enemy.x, enemy.y), "", "belfry")
 		if slammed:
 			enemy.stun_left = maxf(enemy.stun_left, BELFRY_SLAM_STUN)

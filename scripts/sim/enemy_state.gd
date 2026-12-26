@@ -48,6 +48,16 @@ var shriek_windup: float = 0.0
 ## Belfry Toll. While Deafened the next porch bite misses.
 var deafened_left: float = 0.0
 var deafened_miss: bool = false
+## Choirless Bishop runtime. Escorts use the aura and strip timers.
+var bishop_phase: int = 1
+var bishop_windup: float = 0.0
+var bishop_barrage: float = 0.0
+var bishop_summon: float = 0.0
+var bishop_channel: float = 0.0
+var bishop_toll_hp: float = 1.0
+var choir_aura_left: float = 0.0
+var choir_strip_left: float = 0.0
+var brittle_left: float = 0.0
 
 func to_dict() -> Dictionary:
 	return {
@@ -81,6 +91,15 @@ func to_dict() -> Dictionary:
 		"shriek_windup": shriek_windup,
 		"deafened_left": deafened_left,
 		"deafened_miss": deafened_miss,
+		"bishop_phase": bishop_phase,
+		"bishop_windup": bishop_windup,
+		"bishop_barrage": bishop_barrage,
+		"bishop_summon": bishop_summon,
+		"bishop_channel": bishop_channel,
+		"bishop_toll_hp": bishop_toll_hp,
+		"choir_aura_left": choir_aura_left,
+		"choir_strip_left": choir_strip_left,
+		"brittle_left": brittle_left,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -115,4 +134,13 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.shriek_windup = float(data.get("shriek_windup", 0.0))
 	state.deafened_left = float(data.get("deafened_left", 0.0))
 	state.deafened_miss = bool(data.get("deafened_miss", false))
+	state.bishop_phase = int(data.get("bishop_phase", 1))
+	state.bishop_windup = float(data.get("bishop_windup", 0.0))
+	state.bishop_barrage = float(data.get("bishop_barrage", 0.0))
+	state.bishop_summon = float(data.get("bishop_summon", 0.0))
+	state.bishop_channel = float(data.get("bishop_channel", 0.0))
+	state.bishop_toll_hp = float(data.get("bishop_toll_hp", 1.0))
+	state.choir_aura_left = float(data.get("choir_aura_left", 0.0))
+	state.choir_strip_left = float(data.get("choir_strip_left", 0.0))
+	state.brittle_left = float(data.get("brittle_left", 0.0))
 	return state

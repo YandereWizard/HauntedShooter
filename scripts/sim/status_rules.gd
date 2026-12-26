@@ -122,7 +122,7 @@ static func apply_slow(sim: GameSimulation, enemy: EnemyState, amount: float, ti
 	if enemy == null or enemy.hp <= 0.0:
 		return
 	var scaled := amount * Callings.slow_scale(owner)
-	var cap := RunRules.COLOSSUS_SLOW_CAP if enemy.type_id == "grave_colossus" else RunRules.SLOW_CAP
+	var cap := RunRules.COLOSSUS_SLOW_CAP if enemy.type_id == "grave_colossus" or enemy.type_id == "choirless_bishop" else RunRules.SLOW_CAP
 	enemy.slow_amount = minf(maxf(enemy.slow_amount, scaled), cap)
 	enemy.slow_left = maxf(enemy.slow_left, time * Callings.slow_scale(owner))
 	note_touch(sim, enemy, owner.id if owner != null else 0, "slow")
@@ -134,7 +134,7 @@ static func apply_hard_control(sim: GameSimulation, enemy: EnemyState, duration:
 	if enemy == null or enemy.hp <= 0.0 or duration <= 0.0:
 		return
 	var data := row(sim, enemy)
-	if enemy.type_id == "grave_colossus":
+	if enemy.type_id == "grave_colossus" or enemy.type_id == "choirless_bishop":
 		if float(data.get("colossus_control", 0.0)) > 0.0:
 			return
 		apply_slow(sim, enemy, RunRules.COLOSSUS_SLOW_CAP, duration, owner)

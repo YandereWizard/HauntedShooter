@@ -806,6 +806,30 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						_sfx.play_varied("hit")
 					if bool(hit_look.get("active", false)):
 						_sfx.play_harmonic(float(hit_look.get("pitch", 1.0)) + 0.08, -18.0)
+			"bishop_spawn":
+				if audio:
+					_sfx.play("bishop_spawn", 1.0, -3.5)
+					if _sfx.has_method("duck_stinger"):
+						_sfx.duck_stinger(0.8, -5.0)
+			"bishop_telegraph":
+				if audio:
+					_sfx.play("bishop_blast", 0.86, -10.0)
+			"bishop_blast":
+				_fx.spec_burst(event["pos"], 70.0, Color("C89B54"))
+				if audio:
+					_sfx.play("bishop_blast", 1.0, -4.5)
+			"bishop_shatter":
+				_fx.spec_burst(event["pos"], 96.0, Color("F27D52"))
+				_shake = maxf(_shake, 0.48)
+				if audio:
+					_sfx.play("bishop_shatter", 1.0, -3.5)
+			"bishop_toll":
+				_fx.spec_burst(event["pos"], float(event.get("radius", 220.0)), Color("F27D52"))
+				_shake = maxf(_shake, 0.36)
+				if audio:
+					_sfx.play("bishop_shatter", 0.92, -6.0)
+			"bishop_note_shot", "bishop_note_hit":
+				_fx.spec_burst(event["pos"], 28.0, Color("C89B54"))
 			"died":
 				var dying: EnemyView = _enemy_views.get(event["enemy_id"])
 				var tex: Texture2D = null

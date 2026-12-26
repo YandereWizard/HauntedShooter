@@ -27,6 +27,7 @@ const ATTACK_SCALE := {
 	"grave_brute": 1.0,
 	"grave_colossus": 1.0,
 	"rindwalker": 1.06,
+	"choirless_bishop": 1.0,
 }
 
 const _FILES := {
@@ -200,6 +201,46 @@ const _FILES := {
 		],
 		"attack": ["res://assets/art/characters/rindwalker_attack.png"],
 	},
+	"choirless_bishop": {
+		"idle": [
+			"res://assets/art/characters/choirless_bishop_idle.png",
+			"res://assets/art/characters/choirless_bishop_walk_a.png",
+			"res://assets/art/characters/choirless_bishop_walk_b.png",
+			"res://assets/art/characters/choirless_bishop_walk_c.png",
+		],
+		"walk": [
+			"res://assets/art/characters/choirless_bishop_walk_a.png",
+			"res://assets/art/characters/choirless_bishop_walk_b.png",
+			"res://assets/art/characters/choirless_bishop_walk_c.png",
+		],
+		"attack": [
+			"res://assets/art/characters/choirless_bishop_attack_a.png",
+			"res://assets/art/characters/choirless_bishop_attack_b.png",
+		],
+		"hurt": ["res://assets/art/characters/choirless_bishop_hurt.png"],
+		"death": [
+			"res://assets/art/characters/choirless_bishop_death_a.png",
+			"res://assets/art/characters/choirless_bishop_death_b.png",
+			"res://assets/art/characters/choirless_bishop_death_c.png",
+		],
+		"telegraph": [
+			"res://assets/art/characters/choirless_bishop_telegraph_a.png",
+			"res://assets/art/characters/choirless_bishop_telegraph_b.png",
+		],
+		"p2_walk": [
+			"res://assets/art/characters/choirless_bishop_p2_walk_a.png",
+			"res://assets/art/characters/choirless_bishop_p2_walk_b.png",
+			"res://assets/art/characters/choirless_bishop_p2_walk_c.png",
+		],
+		"p2_attack": [
+			"res://assets/art/characters/choirless_bishop_p2_attack_a.png",
+			"res://assets/art/characters/choirless_bishop_p2_attack_b.png",
+		],
+		"p2_telegraph": [
+			"res://assets/art/characters/choirless_bishop_p2_telegraph_a.png",
+			"res://assets/art/characters/choirless_bishop_p2_telegraph_b.png",
+		],
+	},
 }
 
 var frames: Dictionary = {}
@@ -214,6 +255,10 @@ func load_all() -> void:
 			"attack": _load_list(entry["attack"]),
 			"hurt": _load_list(entry.get("hurt", [])),
 			"death": _load_list(entry.get("death", [])),
+			"telegraph": _load_list(entry.get("telegraph", [])),
+			"p2_walk": _load_list(entry.get("p2_walk", [])),
+			"p2_attack": _load_list(entry.get("p2_attack", [])),
+			"p2_telegraph": _load_list(entry.get("p2_telegraph", [])),
 			"attack_scale": float(ATTACK_SCALE.get(id, 1.0)),
 		}
 
