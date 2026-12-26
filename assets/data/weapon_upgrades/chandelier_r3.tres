@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "chandelier_r3"
+weapon_id = "chandelier"
+display_name = "Warm Tallow"
+effect_text = "DMG 28, 1.08/s, Mag 6 / 1.6s. Wax-coated enemies take +20% burn and explosion damage."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 30
+path_id = "tallow"
+path_name = "Hot Tallow"
+path_rank = 3
+behavior = "warm_tallow"
+wave_gate = 10
+keystone = true
+is_masterwork = false

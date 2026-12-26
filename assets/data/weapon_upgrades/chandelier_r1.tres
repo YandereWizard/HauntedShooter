@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "chandelier_r1"
+weapon_id = "chandelier"
+display_name = "Wider Puddle"
+effect_text = "DMG 21, 0.92/s, Mag 5 / 1.8s. Puddle 58px, 25% slow, coats zombies in wax."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 18
+path_id = "tallow"
+path_name = "Hot Tallow"
+path_rank = 1
+behavior = "wax_coat"
+wave_gate = 1
+keystone = false
+is_masterwork = false

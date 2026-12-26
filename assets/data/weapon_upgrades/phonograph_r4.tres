@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "phonograph_r4"
+weapon_id = "phonograph"
+display_name = "Cyan Groove"
+effect_text = "DMG 24, 1.50/s, Mag 10 / 1.6s. 4 bounces; discs travel 20% faster with a cyan trail."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 38
+path_id = "vinyl"
+path_name = "Cursed Vinyl"
+path_rank = 4
+behavior = "cyan_groove"
+wave_gate = 14
+keystone = false
+is_masterwork = false

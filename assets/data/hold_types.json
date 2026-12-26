@@ -449,6 +449,63 @@
         184.0,
         176.0
       ]
+    },
+    "chandelier": {
+      "origin": [
+        0,
+        768
+      ],
+      "grip": [
+        62.0,
+        204.0
+      ],
+      "muzzle": [
+        448.0,
+        154.0
+      ],
+      "grip2": [
+        168.0,
+        148.0
+      ],
+      "scale": 1.70
+    },
+    "phonograph": {
+      "origin": [
+        512,
+        768
+      ],
+      "grip": [
+        88.0,
+        220.0
+      ],
+      "muzzle": [
+        432.0,
+        112.0
+      ],
+      "grip2": [
+        168.0,
+        156.0
+      ],
+      "scale": 1.36
+    },
+    "toaster": {
+      "origin": [
+        1024,
+        768
+      ],
+      "grip": [
+        196.0,
+        232.0
+      ],
+      "muzzle": [
+        408.0,
+        128.0
+      ],
+      "grip2": [
+        268.0,
+        156.0
+      ],
+      "scale": 1.28
     }
   },
   "fx": {
@@ -620,6 +677,39 @@
       "impact_scale": 0.16,
       "impact_life": 0.34
     },
+    "chandelier": {
+      "texture": "res://assets/art/fx/fx_chandelier.png",
+      "cell": 256,
+      "frames": 6,
+      "projectile_frames": [0, 1],
+      "impact_frames": [2, 3, 4, 5],
+      "nose_x": 128,
+      "projectile_scale": 0.16,
+      "impact_scale": 0.22,
+      "impact_life": 0.32
+    },
+    "phonograph": {
+      "texture": "res://assets/art/fx/fx_phonograph.png",
+      "cell": 256,
+      "frames": 6,
+      "projectile_frames": [0, 1],
+      "impact_frames": [2, 3, 4, 5],
+      "nose_x": 128,
+      "projectile_scale": 0.18,
+      "impact_scale": 0.22,
+      "impact_life": 0.28
+    },
+    "toaster": {
+      "texture": "res://assets/art/fx/fx_toaster.png",
+      "cell": 256,
+      "frames": 6,
+      "projectile_frames": [0, 1],
+      "impact_frames": [2, 3, 4, 5],
+      "nose_x": 128,
+      "projectile_scale": 0.16,
+      "impact_scale": 0.22,
+      "impact_life": 0.32
+    },
     "censer": {
       "texture": "res://assets/art/fx/fx_censer.png",
       "cell": 256,
@@ -717,6 +807,27 @@
       "fx": "censer",
       "projectile": false,
       "impact": "ground"
+    },
+    "chandelier": {
+      "hold": "smg",
+      "gun": "chandelier",
+      "fx": "chandelier",
+      "projectile": false,
+      "impact": "burst"
+    },
+    "phonograph": {
+      "hold": "smg",
+      "gun": "phonograph",
+      "fx": "phonograph",
+      "projectile": false,
+      "impact": "each"
+    },
+    "toaster": {
+      "hold": "smg",
+      "gun": "toaster",
+      "fx": "toaster",
+      "projectile": false,
+      "impact": "burst"
     }
   }
 }

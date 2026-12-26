@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "toaster_r5"
+weapon_id = "toaster"
+display_name = "Burnt Offering"
+effect_text = "DMG 34, 1.38/s, Mag 8 / 1.3s. A DING-pop kill ejects 2 blazing crust-shards that stick and chain-pop."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 48
+path_id = "hearth"
+path_name = "Hearth Iron"
+path_rank = 5
+behavior = "burnt_offering"
+wave_gate = 18
+keystone = false
+is_masterwork = false

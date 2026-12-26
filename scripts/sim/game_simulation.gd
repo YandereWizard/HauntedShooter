@@ -174,6 +174,8 @@ var tesla_state: Dictionary = {}
 var horde_state: Dictionary = {}
 ## Shotgun bats, salt, stakes, gravestones, and revolver timers. Owned by BatchGuns.
 var batch_state: Dictionary = {}
+## Chandelier wax, phonograph vinyl, and toaster slugs. Owned by WackyGuns.
+var wacky_state: Dictionary = {}
 ## Level-up specialization timers: streaks, burns, bleeds, and launched bodies.
 var spec_state: Dictionary = {}
 ## Damage actually applied, by weapon id. The smoke report reads this.
@@ -262,6 +264,7 @@ func setup(
 	TeslaGun.reset(self)
 	HordeGuns.reset(self)
 	BatchGuns.reset(self)
+	WackyGuns.reset(self)
 	Specializations.reset(self)
 	StatusRules.reset(self)
 	Masterworks.reset(self)
@@ -512,6 +515,7 @@ func tick(delta: float) -> void:
 	TeslaGun.tick_world(self, delta)
 	HordeGuns.tick_world(self, delta)
 	BatchGuns.tick_world(self, delta)
+	WackyGuns.tick_world(self, delta)
 	_flush_coffins()
 	_remove_dead()
 	_enemy_attacks(delta)
@@ -607,6 +611,8 @@ func aimed_shots_per_second(player: PlayerState, weapon: WeaponData, target: Ene
 		return 0.05
 	var stacks := 1.0 + _stat_sum(player, UpgradeData.Stat.FIRE_RATE)
 	stacks += Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.FIRE_RATE, weapon_upgrades)
+	if WackyGuns.handles(weapon):
+		return WackyGuns.shots_per_second(self, player, weapon)
 	var rate := Gunfire.aimed_rate(weapon, stacks, aim_distance_t(player, target))
 	rate *= Specializations.rate_scale(self, player, weapon)
 	if player.fire_slow_left > 0.0:
@@ -768,6 +774,7 @@ func snapshot() -> Dictionary:
 		"tesla": TeslaGun.snapshot(self),
 		"horde": HordeGuns.snapshot(self),
 		"batch": BatchGuns.snapshot(self),
+		"wacky": WackyGuns.snapshot(self),
 		"spec": Specializations.snapshot(self),
 		"status": StatusRules.snapshot(self),
 		"masterworks": Masterworks.snapshot(self),
@@ -870,6 +877,7 @@ func apply_snapshot(data: Dictionary) -> void:
 	TeslaGun.apply(self, data.get("tesla", {}))
 	HordeGuns.apply(self, data.get("horde", {}))
 	BatchGuns.apply(self, data.get("batch", {}))
+	WackyGuns.apply(self, data.get("wacky", {}))
 	Specializations.apply(self, data.get("spec", {}))
 	StatusRules.apply_snapshot(self, data.get("status", {}))
 	Masterworks.apply_snapshot(self, data.get("masterworks", {}))
@@ -1317,6 +1325,13 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 				continue
 			HordeGuns.tick_holder(self, player, weapon, target, delta, allow_fire)
 			continue
+		if WackyGuns.handles(weapon):
+			if allow_fire and not gourd.is_empty() and player.cooldown <= 0.0 and player.swap_left <= 0.0:
+				Traps.pop_aimed(self, player)
+				player.cooldown = 1.0 / maxf(weapon.shots_per_second, 0.01)
+				continue
+			WackyGuns.tick_holder(self, player, weapon, target, delta, allow_fire)
+			continue
 		if ghost and player.reload_left > 0.0:
 			_finish_reload(player, weapon)
 		if not ghost and player.reload_left > 0.0:
@@ -1754,6 +1769,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0 or is_untargetable(enemy):
 		return
 	amount *= TeslaGun.taken_multiplier(self, enemy, owner_id)
+	amount *= WackyGuns.taken_multiplier(self, enemy, owner_id, weapon_id, style)
 	amount *= 1.0 + StatusRules.taken_bonus(self, enemy, player_by_id(owner_id))
 	amount *= 1.0 + StatusRules.consecrated_bonus(self, enemy)
 	amount *= AbilityRules.spectral_punch(self, enemy, owner_id, weapon_id)
@@ -1867,6 +1883,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "", style:
 	})
 	TeslaGun.on_kill(self, enemy, owner_id)
 	HordeGuns.on_kill(self, enemy, owner_id)
+	WackyGuns.on_kill(self, enemy, owner_id, weapon_id, style)
 	Specializations.on_kill(self, enemy, owner_id, weapon_id)
 	Masterworks.note_kill_for_frenzy(self, player_by_id(owner_id))
 	Masterworks.note_burn_death(self, enemy)
@@ -2200,6 +2217,9 @@ func _magazine_size(player: PlayerState, weapon: WeaponData) -> int:
 	var override := Masterworks.magazine_override(self, player, weapon)
 	if override >= 0:
 		return override
+	var wacky := WackyGuns.magazine_size(self, player, weapon)
+	if wacky >= 0:
+		return wacky
 	return Gunfire.magazine_size(
 		weapon,
 		_stat_sum(player, UpgradeData.Stat.MAGAZINE),
@@ -2210,11 +2230,16 @@ func _reload_seconds(player: PlayerState, weapon: WeaponData) -> float:
 	var override := Masterworks.reload_override(self, player, weapon)
 	if override >= 0.0:
 		return override
-	var seconds := Gunfire.reload_seconds(
-		weapon,
-		_stat_sum(player, UpgradeData.Stat.RELOAD_SPEED),
-		Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.RELOAD, weapon_upgrades)
-	) * BatchGuns.reload_scale(self, player, weapon)
+	var wacky := WackyGuns.reload_seconds(self, player, weapon)
+	var seconds := 0.0
+	if wacky >= 0.0:
+		seconds = wacky
+	else:
+		seconds = Gunfire.reload_seconds(
+			weapon,
+			_stat_sum(player, UpgradeData.Stat.RELOAD_SPEED),
+			Gunfire.rank_sum(player, weapon.id, WeaponUpgradeData.Effect.RELOAD, weapon_upgrades)
+		) * BatchGuns.reload_scale(self, player, weapon)
 	# Quick Hands used to refill a holstered gun on swap. With one gun it shortens the reload.
 	var hands := int(player.stacks.get("quick_hands", 0))
 	if hands > 0:

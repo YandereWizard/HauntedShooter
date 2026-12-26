@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "chandelier_r5"
+weapon_id = "chandelier"
+display_name = "Grand Ballroom Drop"
+effect_text = "DMG 38, 1.22/s, Mag 8 / 1.4s. Every 4th shot launches a mini-chandelier that shatters into 4 flaming wax orbs and ignites Lit Rindwalkers."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 48
+path_id = "tallow"
+path_name = "Hot Tallow"
+path_rank = 5
+behavior = "ballroom_drop"
+wave_gate = 18
+keystone = false
+is_masterwork = false

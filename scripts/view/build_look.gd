@@ -29,6 +29,9 @@ const PATHS := {
 	"mad": {"muzzle": Color("8A6BFF"), "trail": Color("C4B0FF"), "spark": Color("E4DCFF"), "pitch": 1.40, "kind": "arcane"},
 	"fortissimo": {"muzzle": Color("E8C070"), "trail": Color("F6E0A8"), "spark": Color("FFF3C4"), "pitch": 1.10, "kind": "brass"},
 	"hymnal": {"muzzle": Color("9B7AD4"), "trail": Color("C8B0E8"), "spark": Color("E8DCF8"), "pitch": 1.24, "kind": "arcane"},
+	"tallow": {"muzzle": Color("F5B951"), "trail": Color("EFE6D2"), "spark": Color("FFDF6E"), "pitch": 1.06, "kind": "gold"},
+	"vinyl": {"muzzle": Color("5CE1E6"), "trail": Color("D4A85A"), "spark": Color("F5B951"), "pitch": 1.18, "kind": "brass"},
+	"hearth": {"muzzle": Color("F27D52"), "trail": Color("D99B4E"), "spark": Color("F5B951"), "pitch": 0.94, "kind": "ember"},
 }
 
 

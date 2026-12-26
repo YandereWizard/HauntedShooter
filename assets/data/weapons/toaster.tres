@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+id = "toaster"
+hold_type = "smg"
+display_name = "The Gargoyle Toaster-Cannon"
+damage = 16.0
+shots_per_second = 0.95
+far_rate_scale = 1.0
+projectile_speed = 640.0
+max_range = 1400.0
+magazine_size = 4
+reload_seconds = 1.9
+idle_reload_seconds = 1.6
+base_pierce = 0
+spread_degrees = 1.4
+spread_far_degrees = 2.2
+bloom_per_shot = 0.3
+bloom_max = 1.0
+bloom_recover = 2.0
+range_slowdown = false
+shop_price = 95
+offer_weight = 0.45
+slot = 10
+muzzle_forward = 26.0
+muzzle_height_frac = 0.36
+shot_sound = "shot_toaster"
+flash_style = "toaster"
+unlock_wave = 18
+respec_price = 25
+tagline = "Pops sticky toast-slugs that DING and burst on the hillside."

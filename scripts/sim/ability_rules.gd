@@ -567,7 +567,7 @@ static func _splash(sim: GameSimulation, row: Dictionary) -> void:
 		_apply_slow(enemy, float(row["slow"]), float(row["slow_time"]))
 		StatusRules.apply_consecrated(sim, enemy, taken, taken_time, owner)
 		ChoirlessBishop.on_flask(sim, enemy)
-		sim.hurt_enemy(enemy, float(row["damage"]), int(row["owner_id"]), at)
+		sim.hurt_enemy(enemy, float(row["damage"]), int(row["owner_id"]), at, "", "flask")
 	var puddle_radius := maxf(float(row.get("puddle_radius", PUDDLE_RADIUS)), radius)
 	var linger := maxf(float(row.get("puddle_duration", PUDDLE_TIME)), 0.4)
 	sim.splashes.append({
