@@ -150,7 +150,9 @@ func apply_audio() -> void:
 	_ensure_buses()
 	_set_bus("Master", volume)
 	_set_bus("Music", music_volume)
+	_set_bus("Ambience", music_volume)
 	_set_bus("SFX", sfx_volume)
+	_set_bus("UI", sfx_volume)
 
 func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -166,7 +168,9 @@ func apply_display() -> void:
 
 func _ensure_buses() -> void:
 	_ensure_bus("Music")
+	_ensure_bus("Ambience")
 	_ensure_bus("SFX")
+	_ensure_bus("UI")
 
 func _ensure_bus(bus_name: String) -> void:
 	if AudioServer.get_bus_index(bus_name) >= 0:
@@ -174,10 +178,19 @@ func _ensure_bus(bus_name: String) -> void:
 	AudioServer.add_bus()
 	var idx := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(idx, bus_name)
-	AudioServer.set_bus_send(idx, "Master")
+	var send := "Master"
+	if AudioServer.get_bus_index(send) < 0:
+		send = "Master"
+	AudioServer.set_bus_send(idx, send)
 
 func _set_bus(bus_name: String, linear: float) -> void:
 	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		# Headless or a missing layout still needs a valid index; never mute Master
+		# just because a named bus failed to appear.
+		idx = AudioServer.get_bus_index("Master")
+		if idx < 0 or bus_name != "Master":
+			return
 	if idx < 0:
 		return
 	if linear <= 0.001:

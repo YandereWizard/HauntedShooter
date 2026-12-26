@@ -128,20 +128,26 @@ func _check_survivor_motion(db: ContentDB) -> String:
 	var goth := PlayerView.new()
 	var anim = JSON.parse_string(FileAccess.get_file_as_string("res://assets/data/defender_anims.json"))
 	if not (anim is Dictionary):
+		goth.free()
 		return "defender anims did not parse"
 	goth._anim = anim
 	goth._reloading = false
 	var body := PlayerState.new()
 	body.active = true
 	if goth._hold_kind(body, true, true, 0.0) != "aim":
+		goth.free()
 		return "goth hold sheet no longer plants the crouch while she is stepping"
 	if goth._hold_kind(body, true, true, 0.9) != "fire":
+		goth.free()
 		return "goth fire pose dropped while she is stepping"
 	if goth._hold_kind(body, true, false, 0.0) != "walk":
+		goth.free()
 		return "goth walk cycle dropped when she has no target"
 	goth._reloading = true
 	if goth._hold_kind(body, true, true, 0.0) != "reload":
+		goth.free()
 		return "goth reload dropped"
+	goth.free()
 	var idle := load("res://assets/art/characters/player_idle.png") as Texture2D
 	var shoot := load("res://assets/art/characters/player_shoot.png") as Texture2D
 	if idle == null or shoot == null:
@@ -225,7 +231,7 @@ func _check_survivor_motion(db: ContentDB) -> String:
 	view.sync(player, sim)
 	if not rig.shown_crouched:
 		return "a reload while planted did not kneel"
-	view.queue_free()
+	view.free()
 	return ""
 
 

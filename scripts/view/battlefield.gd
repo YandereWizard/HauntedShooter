@@ -797,7 +797,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				if view != null:
 					view.punch()
 				if audio:
-					_sfx.play_varied("hit")
+					var crit_hit := bool(event.get("crit", false)) or bool(event.get("headshot", false))
+					if _sfx.has_method("play_hit"):
+						_sfx.play_hit(crit_hit)
+					else:
+						_sfx.play_varied("hit")
 					if bool(hit_look.get("active", false)):
 						_sfx.play_harmonic(float(hit_look.get("pitch", 1.0)) + 0.08, -18.0)
 			"died":
@@ -824,7 +828,10 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						var mine := killer == local_player_id or sim.players.size() <= 1
 						_coins.spawn(feet + Vector2(0.0, -height * 0.35), coins, mine, audio and mine)
 				if audio:
-					_sfx.play_varied("death")
+					if _sfx.has_method("play_death"):
+						_sfx.play_death(str(event.get("type_id", "")))
+					else:
+						_sfx.play_varied("death")
 			"scream":
 				_fx.scream(event["pos"], float(event.get("radius", 220.0)))
 			"shriek_telegraph":
@@ -870,6 +877,8 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						_sfx.play("rind_chain", 1.0 + 0.12 * float(chain), -4.0)
 				elif audio:
 					_sfx.play("rind_burst", 1.0, -4.5)
+				if audio and _sfx.has_method("duck_stinger"):
+					_sfx.duck_stinger(0.65)
 			"rind_relight":
 				_fx.rind_crack(event["pos"], float(event.get("radius", 150.0)))
 				if audio:
@@ -958,6 +967,8 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					var sound := str(event.get("sound", ""))
 					if sound != "":
 						_sfx.play_varied(sound)
+					if _sfx.has_method("duck_stinger"):
+						_sfx.duck_stinger(0.55)
 			"wave_started":
 				if audio:
 					_sfx.play("wave", 1.0)

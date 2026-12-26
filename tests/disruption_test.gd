@@ -299,11 +299,17 @@ func _check_shriek_audio() -> String:
 	root.add_child(sfx)
 	sfx.setup()
 	if not sfx._streams.has("shriek"):
-		sfx.queue_free()
+		if sfx.has_method("stop_all"):
+			sfx.stop_all()
+		sfx.free()
 		return "synthesized shriek cue was missing"
 	var stream: AudioStreamWAV = sfx._streams["shriek"]
 	if stream == null or stream.data.size() < 1000:
-		sfx.queue_free()
+		if sfx.has_method("stop_all"):
+			sfx.stop_all()
+		sfx.free()
 		return "synthesized shriek cue was empty"
-	sfx.queue_free()
+	if sfx.has_method("stop_all"):
+		sfx.stop_all()
+	sfx.free()
 	return ""

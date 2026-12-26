@@ -277,7 +277,7 @@ static func _censer_tick(sim: GameSimulation, player: PlayerState, weapon: Weapo
 		hit = true
 		var at := sim._body_center(enemy)
 		var before := enemy.hp
-		sim.hurt_enemy(enemy, amount, player.id, at, CENSER)
+		sim.hurt_enemy(enemy, amount, player.id, at, CENSER, "", bool(rolled["crit"]))
 		Masterworks.note_weapon_hit(sim, player, CENSER, enemy, before > 0.0 and enemy.hp <= 0.0)
 		_ignite(sim, enemy, player.id, profile.x, profile.y)
 		if has_behavior(sim, player, CENSER, "incense_haze"):
@@ -388,7 +388,7 @@ static func _tick_organ(sim: GameSimulation, player: PlayerState, weapon: Weapon
 			continue
 		if not _in_cone(sim, muzzle, dir, enemy, reach, ORGAN_CONE):
 			continue
-		_organ_hit(sim, player, enemy, amount, push, choir)
+		_organ_hit(sim, player, enemy, amount, push, choir, bool(organ_roll["crit"]))
 		hit = true
 		var along := (sim._body_center(enemy) - muzzle).dot(dir)
 		if along > far:
@@ -421,9 +421,9 @@ static func _tick_organ(sim: GameSimulation, player: PlayerState, weapon: Weapon
 	})
 
 
-static func _organ_hit(sim: GameSimulation, player: PlayerState, enemy: EnemyState, amount: float, push: float, choir: bool) -> void:
+static func _organ_hit(sim: GameSimulation, player: PlayerState, enemy: EnemyState, amount: float, push: float, choir: bool, crit: bool = false) -> void:
 	var before := enemy.hp
-	sim.hurt_enemy(enemy, amount, player.id, sim._body_center(enemy), ORGAN)
+	sim.hurt_enemy(enemy, amount, player.id, sim._body_center(enemy), ORGAN, "", crit)
 	Masterworks.note_weapon_hit(sim, player, ORGAN, enemy, before > 0.0 and enemy.hp <= 0.0)
 	if enemy.hp <= 0.0:
 		return
@@ -492,11 +492,12 @@ static func _explode_pumpkin(sim: GameSimulation, item: Dictionary, land: Vector
 			"grin": bool(item["grin"]),
 			"cluster": bool(item["cluster"]),
 			"seeds": bool(item["seeds"]),
+			"crit": bool(item.get("crit", false)),
 			"hits": [],
 		})
 		_push_flash(sim, {"kind": "burst", "x": land.x, "y": land.y, "r": 48.0, "life": 0.35, "giant": true, "trail": _arc_trail(item)})
 		return
-	if _splash(sim, owner, land, radius, damage, PUMPKIN):
+	if _splash(sim, owner, land, radius, damage, PUMPKIN, bool(item.get("crit", false))):
 		_note_connect(sim, owner, bool(item.get("crit", false)))
 	if bool(item["grin"]):
 		_add_zone(sim, "grins", land, radius, GRIN_TIME, GRIN_SLOW)
@@ -571,7 +572,7 @@ static func _tick_rollers(sim: GameSimulation, delta: float) -> void:
 		if float(roller["life"]) > 0.0:
 			keep.append(roller)
 			continue
-		_splash(sim, int(roller["owner"]), at, GIANT_RADIUS, float(roller["splash"]), PUMPKIN)
+		_splash(sim, int(roller["owner"]), at, GIANT_RADIUS, float(roller["splash"]), PUMPKIN, bool(roller.get("crit", false)))
 		if bool(roller["grin"]):
 			_add_zone(sim, "grins", at, GIANT_RADIUS, GRIN_TIME, GRIN_SLOW)
 		if bool(roller["cluster"]):
@@ -582,7 +583,7 @@ static func _tick_rollers(sim: GameSimulation, delta: float) -> void:
 	_state(sim)["rollers"] = keep
 
 
-static func _splash(sim: GameSimulation, owner: int, at: Vector2, radius: float, damage: float, weapon_id: String) -> bool:
+static func _splash(sim: GameSimulation, owner: int, at: Vector2, radius: float, damage: float, weapon_id: String, crit: bool = false) -> bool:
 	if damage <= 0.0:
 		return false
 	var hit := false
@@ -592,7 +593,7 @@ static func _splash(sim: GameSimulation, owner: int, at: Vector2, radius: float,
 		if at.distance_to(sim._body_center(enemy)) > radius + sim.body_radius_of(enemy) * 0.25:
 			continue
 		hit = true
-		sim.hurt_enemy(enemy, damage, owner, sim._body_center(enemy), weapon_id)
+		sim.hurt_enemy(enemy, damage, owner, sim._body_center(enemy), weapon_id, "", crit)
 	return hit
 
 

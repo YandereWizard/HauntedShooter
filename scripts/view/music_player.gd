@@ -4,6 +4,9 @@ extends Node
 ## battlefield. Restarts reuse those players instead of stacking new ones.
 
 const AMBIENCE_PATH := "res://assets/audio/haunted_ambience.ogg"
+const AMBIENCE_MANSION := "res://assets/audio/ambience_mansion.ogg"
+const AMBIENCE_CHAPEL := "res://assets/audio/ambience_chapel.ogg"
+const AMBIENCE_ORCHARD := "res://assets/audio/ambience_orchard.ogg"
 const BOSS_PATH := "res://assets/audio/boss_theme.ogg"
 ## Gentle bed so gunshots stay in front. The source sits near -21 LUFS.
 const AMBIENCE_DB := -18.0
@@ -26,20 +29,26 @@ var _boss_mix := 0.0
 var _paused := false
 var _ended := false
 var _started := false
+var _stage_id := "northgate"
+var _ambience_path := AMBIENCE_PATH
 
 
 func setup() -> void:
+	AudioBuses.ensure_layout()
 	if ambience_player != null and boss_player != null:
 		return
 	_ensure_music_bus()
-	ambience_stream = load_looping_ogg(AMBIENCE_PATH)
+	_stage_id = _detect_stage_id()
+	_ambience_path = ambience_path_for_stage(_stage_id)
+	ambience_stream = load_looping_ogg(_ambience_path)
 	boss_stream = load_looping_ogg(BOSS_PATH)
-	ambience_player = _make_player("Ambience", ambience_stream, AMBIENCE_DB)
-	boss_player = _make_player("BossTheme", boss_stream, SILENT_DB)
+	ambience_player = _make_player("Ambience", ambience_stream, AMBIENCE_DB, AudioBuses.AMBIENCE)
+	boss_player = _make_player("BossTheme", boss_stream, SILENT_DB, AudioBuses.MUSIC)
 
 
 func start_gameplay() -> void:
 	setup()
+	set_stage(_detect_stage_id())
 	_ended = false
 	_started = true
 	_apply_pause()
@@ -76,9 +85,74 @@ func sync_match(sim: GameSimulation, db: ContentDB, paused: bool) -> void:
 
 
 func set_boss_active(active: bool) -> void:
-	_boss_wanted = active and not _ended
+	var next := active and not _ended
+	if next and not _boss_wanted:
+		AudioBuses.duck_stinger(0.7)
+	_boss_wanted = next
 	if _boss_wanted:
 		_ensure_boss_playing()
+
+
+func set_stage(stage_id: String) -> void:
+	var resolved := stage_id.strip_edges()
+	if resolved == "":
+		resolved = "northgate"
+	var path := ambience_path_for_stage(resolved)
+	_stage_id = resolved
+	if path == _ambience_path and ambience_stream != null:
+		return
+	_ambience_path = path
+	ambience_stream = load_looping_ogg(path)
+	if ambience_player == null:
+		return
+	var was_playing := ambience_player.playing
+	ambience_player.stream = ambience_stream
+	if was_playing and ambience_stream != null:
+		ambience_player.play()
+
+
+func stage_id() -> String:
+	return _stage_id
+
+
+func ambience_path() -> String:
+	return _ambience_path
+
+
+static func ambience_path_for_stage(stage_id: String) -> String:
+	match stage_id:
+		"cemetery":
+			if _ogg_available(AMBIENCE_CHAPEL):
+				return AMBIENCE_CHAPEL
+		"orchard":
+			if _ogg_available(AMBIENCE_ORCHARD):
+				return AMBIENCE_ORCHARD
+		_:
+			if _ogg_available(AMBIENCE_MANSION):
+				return AMBIENCE_MANSION
+	if _ogg_available(AMBIENCE_PATH):
+		return AMBIENCE_PATH
+	return AMBIENCE_MANSION
+
+
+static func _ogg_available(res_path: String) -> bool:
+	if ResourceLoader.exists(res_path):
+		return true
+	if FileAccess.file_exists(res_path):
+		return true
+	var disk := ProjectSettings.globalize_path(res_path)
+	return disk != "" and FileAccess.file_exists(disk)
+
+
+func _detect_stage_id() -> String:
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var net := (loop as SceneTree).root.get_node_or_null("Net")
+		if net != null:
+			var stage := str(net.get("stage_id"))
+			if stage != "":
+				return stage
+	return "northgate"
 
 
 func set_paused(paused: bool) -> void:
@@ -209,7 +283,7 @@ static func _load_ogg_from_disk(res_path: String) -> AudioStream:
 	return null
 
 
-func _make_player(player_name: String, stream: AudioStream, volume_db: float) -> AudioStreamPlayer:
+func _make_player(player_name: String, stream: AudioStream, volume_db: float, bus_name: String = AudioBuses.MUSIC) -> AudioStreamPlayer:
 	var existing := get_node_or_null(player_name)
 	var player: AudioStreamPlayer
 	if existing is AudioStreamPlayer:
@@ -218,7 +292,7 @@ func _make_player(player_name: String, stream: AudioStream, volume_db: float) ->
 		player = AudioStreamPlayer.new()
 		player.name = player_name
 		add_child(player)
-	player.bus = "Music"
+	player.bus = AudioBuses.safe_bus(bus_name)
 	player.volume_db = volume_db
 	player.stream = stream
 	return player
@@ -265,9 +339,11 @@ func _apply_pause() -> void:
 
 
 func _ensure_music_bus() -> void:
+	AudioBuses.ensure_layout()
 	if AudioServer.get_bus_index("Music") >= 0:
 		return
 	AudioServer.add_bus()
 	var idx := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(idx, "Music")
-	AudioServer.set_bus_send(idx, "Master")
+	var master := AudioBuses.safe_bus("Master")
+	AudioServer.set_bus_send(idx, master)

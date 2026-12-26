@@ -1,82 +1,293 @@
 extends Node
 
+## Priority-managed combat and UI voices. Existing play()/play_varied() callers
+## keep working; new cues resolve through the same pool.
+
 const BASE_DB := -8.0
-const MIX_RATE := 22050
+const MIX_RATE := 44100
+const SFX_VOICES := 16
+const UI_VOICES := 4
+const XP_SEMITONES: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17]
+const XP_RESET_S := 0.65
+
+const MIN_INTERVAL_MS := {
+	"hit_body": 35,
+	"hit": 35,
+	"hit_crit": 50,
+	"xp_orb": 45,
+	"xp_small": 45,
+	"xp_med": 45,
+	"xp_large": 45,
+	"chime": 45,
+	"coin": 55,
+	"death_small": 60,
+	"death": 60,
+	"shot_smg": 40,
+	"salt_snag": 90,
+}
+
+const UI_NAMES := {
+	"chime": true,
+	"xp_orb": true,
+	"xp_small": true,
+	"xp_med": true,
+	"xp_large": true,
+	"coin": true,
+	"wave": true,
+	"win": true,
+	"lose": true,
+	"reload_click": true,
+	"reload_clack": true,
+}
+
+const GUNSHOTS := {
+	"shot": true,
+	"shot_rifle": true,
+	"shot_smg": true,
+	"shot_shotgun": true,
+	"shot_revolver": true,
+	"shot_blunder": true,
+	"shot_crossbow": true,
+}
+
+const PRIORITY := {
+	"win": 3,
+	"lose": 3,
+	"wave": 3,
+	"ability_flask": 3,
+	"ability_salt": 3,
+	"ability_spectral": 3,
+	"ability_lantern": 3,
+	"ability_prayer": 3,
+	"flask_shatter": 3,
+	"flask_hiss": 3,
+	"prayer_bell": 3,
+	"prayer_stagger": 3,
+	"salt_flash": 3,
+	"rind_combo": 3,
+	"rind_burst": 3,
+	"rind_chain": 3,
+	"boss_roar": 3,
+	"shot": 2,
+	"shot_rifle": 2,
+	"shot_shotgun": 2,
+	"shot_revolver": 2,
+	"shot_blunder": 2,
+	"shot_crossbow": 2,
+	"hit_crit": 2,
+	"reload_clack": 2,
+	"shriek": 2,
+	"trap_snare": 2,
+	"thunder": 2,
+	"shot_smg": 1,
+	"hit_body": 1,
+	"hit": 1,
+	"death": 1,
+	"death_small": 1,
+	"death_heavy": 1,
+	"xp_orb": 1,
+	"xp_small": 1,
+	"xp_med": 1,
+	"xp_large": 1,
+	"chime": 1,
+	"coin": 1,
+	"reload_click": 1,
+	"zap": 1,
+	"censer": 1,
+	"pumpkin": 1,
+	"organ": 1,
+	"organ_chord": 1,
+	"house": 1,
+	"rind_crack": 1,
+	"gourd_burst": 1,
+	"gourd_carved": 2,
+	"trap_place": 0,
+	"salt_snag": 1,
+}
 
 var _streams: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
+var _sfx_voices: Array[AudioStreamPlayer] = []
+var _ui_voices: Array[AudioStreamPlayer] = []
+var _voice_priority: Dictionary = {}
+var _voice_started: Dictionary = {}
+var _voice_name: Dictionary = {}
 var _fuse: AudioStreamPlayer
 var _harmonics: Dictionary = {}
+var _last_play_ms: Dictionary = {}
+var _xp_combo := 0
+var _xp_last_ms := -100000
+var _clock_ms := -1
+var last_played := ""
+var last_pitch := 1.0
+var last_priority := 1
+var last_stolen := false
+var play_count := 0
+var drop_count := 0
+
 
 func setup() -> void:
-	for name in ["shot", "shot_rifle", "shot_smg", "shot_shotgun", "shot_revolver", "shot_blunder", "shot_crossbow", "zap", "thunder", "censer", "pumpkin", "organ", "organ_chord", "coin", "reload_click", "reload_clack", "chime", "hit", "death", "house", "wave", "win", "lose", "ability_flask", "ability_salt", "ability_spectral", "ability_lantern", "ability_prayer"]:
-		var path := "res://assets/audio/%s.wav" % name
-		if ResourceLoader.exists(path):
-			_streams[name] = load(path)
-	# Holy Prayer uses the existing chime. Keep the lantern sting loaded so old
-	# captures and any leftover event still play.
+	AudioBuses.ensure_layout()
+	var names := [
+		"shot", "shot_rifle", "shot_smg", "shot_shotgun", "shot_revolver", "shot_blunder", "shot_crossbow",
+		"zap", "thunder", "censer", "pumpkin", "organ", "organ_chord", "coin", "reload_click", "reload_clack",
+		"chime", "hit", "hit_body", "hit_crit", "death", "death_small", "death_heavy", "house", "wave", "win", "lose",
+		"ability_flask", "ability_salt", "ability_spectral", "ability_lantern", "ability_prayer",
+		"xp_orb", "xp_small", "xp_med", "xp_large",
+		"rind_crack", "rind_burst", "rind_combo", "rind_chain",
+		"shriek", "trap_place", "trap_snare", "gourd_burst", "gourd_carved",
+		"flask_shatter", "flask_hiss", "prayer_bell", "prayer_stagger", "salt_snag", "salt_flash",
+	]
+	for stream_name in names:
+		_load_stream(stream_name)
+	_alias("hit", "hit_body")
+	_alias("death", "death_small")
+	_alias("chime", "xp_small")
+	_alias("xp_orb", "xp_small")
 	if not _streams.has("ability_prayer"):
-		if _streams.has("chime"):
+		if _streams.has("prayer_bell"):
+			_streams["ability_prayer"] = _streams["prayer_bell"]
+		elif _streams.has("chime"):
 			_streams["ability_prayer"] = _streams["chime"]
 		elif _streams.has("ability_lantern"):
 			_streams["ability_prayer"] = _streams["ability_lantern"]
-	_streams["rind_crack"] = _crack_stream()
-	_streams["rind_burst"] = _burst_stream(false)
-	_streams["rind_combo"] = _burst_stream(true)
-	_streams["rind_chain"] = _chain_stream()
+	_ensure_fallback("rind_crack", _crack_stream)
+	_ensure_fallback("rind_burst", func() -> AudioStreamWAV: return _burst_stream(false))
+	_ensure_fallback("rind_combo", func() -> AudioStreamWAV: return _burst_stream(true))
+	_ensure_fallback("rind_chain", _chain_stream)
+	# Keep the looping fuse procedural so headless tests can free the player
+	# without leaving an imported looping WAV playback behind.
 	_streams["rind_fuse"] = _fuse_stream()
-	_streams["shriek"] = _synth_shriek()
-	_streams["trap_place"] = _trap_place_stream()
-	_streams["trap_snare"] = _trap_snare_stream()
-	_streams["gourd_burst"] = _burst_stream(false)
-	_streams["gourd_carved"] = _burst_stream(true)
-	_streams["flask_shatter"] = _synth_flask_shatter()
-	_streams["flask_hiss"] = _synth_flask_hiss()
-	_streams["prayer_bell"] = _synth_prayer_bell()
-	_streams["prayer_stagger"] = _synth_prayer_stagger()
-	_streams["salt_snag"] = _synth_salt_snag()
-	_streams["salt_flash"] = _synth_salt_flash()
-	for _i in 8:
-		var voice := AudioStreamPlayer.new()
-		voice.bus = "SFX"
-		voice.volume_db = BASE_DB
-		add_child(voice)
-		_voices.append(voice)
-	_fuse = AudioStreamPlayer.new()
-	_fuse.bus = "SFX"
-	_fuse.volume_db = BASE_DB - 2.0
-	_fuse.stream = _streams["rind_fuse"]
-	add_child(_fuse)
+	_ensure_fallback("shriek", _synth_shriek)
+	_ensure_fallback("trap_place", _trap_place_stream)
+	_ensure_fallback("trap_snare", _trap_snare_stream)
+	_ensure_fallback("gourd_burst", func() -> AudioStreamWAV: return _burst_stream(false))
+	_ensure_fallback("gourd_carved", func() -> AudioStreamWAV: return _burst_stream(true))
+	_ensure_fallback("flask_shatter", _synth_flask_shatter)
+	_ensure_fallback("flask_hiss", _synth_flask_hiss)
+	_ensure_fallback("prayer_bell", _synth_prayer_bell)
+	_ensure_fallback("prayer_stagger", _synth_prayer_stagger)
+	_ensure_fallback("salt_snag", _synth_salt_snag)
+	_ensure_fallback("salt_flash", _synth_salt_flash)
+	if _streams.has("rind_fuse") and _streams["rind_fuse"] is AudioStreamWAV:
+		var fuse_wav := (_streams["rind_fuse"] as AudioStreamWAV).duplicate() as AudioStreamWAV
+		fuse_wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		fuse_wav.loop_begin = 0
+		fuse_wav.loop_end = int(fuse_wav.data.size() / 2.0)
+		_streams["rind_fuse"] = fuse_wav
+	if _voices.is_empty():
+		for i in SFX_VOICES:
+			_sfx_voices.append(_make_voice("SFX_%d" % i, AudioBuses.safe_bus(AudioBuses.SFX)))
+		for i in UI_VOICES:
+			_ui_voices.append(_make_voice("UI_%d" % i, AudioBuses.safe_bus(AudioBuses.UI)))
+		_voices.append_array(_sfx_voices)
+		_voices.append_array(_ui_voices)
+	if _fuse == null:
+		_fuse = AudioStreamPlayer.new()
+		_fuse.name = "Fuse"
+		_fuse.bus = AudioBuses.safe_bus(AudioBuses.SFX)
+		_fuse.volume_db = BASE_DB - 2.0
+		_fuse.stream = _streams.get("rind_fuse")
+		add_child(_fuse)
 
 
-func has_stream(name: String) -> bool:
-	return _streams.has(name) and _streams[name] != null
+func has_stream(stream_name: String) -> bool:
+	return _streams.has(stream_name) and _streams[stream_name] != null
 
 
-func play(name: String, pitch: float = 1.0, volume_db: float = BASE_DB) -> void:
-	if not _streams.has(name):
-		return
-	var voice: AudioStreamPlayer = null
-	for candidate in _voices:
-		if not candidate.playing:
-			voice = candidate
-			break
-	if voice == null:
-		voice = _voices[0]
-	voice.stream = _streams[name]
-	voice.pitch_scale = pitch
-	voice.volume_db = volume_db
-	voice.play()
+func voice_count() -> int:
+	return _voices.size()
 
-## ±8% pitch and a small loudness wobble, so a sound that fires over and over does not grate.
-## `pitch` is the center. A defense hit stays higher than a house hit.
-func play_varied(name: String, pitch: float = 1.0) -> void:
-	play(name, pitch * randf_range(0.92, 1.08), BASE_DB + randf_range(-1.6, 1.2))
+
+func sfx_voice_count() -> int:
+	return _sfx_voices.size()
+
+
+func ui_voice_count() -> int:
+	return _ui_voices.size()
+
+
+func playing_count() -> int:
+	var count := 0
+	for voice in _voices:
+		if voice.playing:
+			count += 1
+	return count
+
+
+func xp_combo_index() -> int:
+	return _xp_combo
+
+
+func debug_set_time_ms(now_ms: int) -> void:
+	_clock_ms = now_ms
+
+
+func debug_advance_ms(delta_ms: int) -> void:
+	_clock_ms = _now_ms() + delta_ms
+
+
+func play(sound_name: String, pitch: float = 1.0, volume_db: float = BASE_DB) -> bool:
+	return _play_resolved(sound_name, pitch, volume_db, false)
+
+
+func play_varied(sound_name: String, pitch: float = 1.0) -> bool:
+	if GUNSHOTS.has(sound_name):
+		return _play_resolved(sound_name, pitch, BASE_DB, true)
+	return play(sound_name, pitch * randf_range(0.92, 1.08), BASE_DB + randf_range(-1.6, 1.2))
+
+
+func play_hit(crit: bool) -> bool:
+	return play_varied("hit_crit" if crit else "hit_body")
+
+
+func play_death(type_id: String) -> bool:
+	return play_varied(death_cue(type_id))
+
+
+func play_xp(amount: float = 0.0, tier: String = "") -> bool:
+	return play(xp_cue(amount, tier), 1.0, BASE_DB)
+
+
+func death_cue(type_id: String) -> String:
+	match type_id:
+		"heavy_zombie", "grave_brute", "troll", "coffin_bearer", "grave_colossus":
+			return "death_heavy" if has_stream("death_heavy") else "death"
+		"rindwalker":
+			return "death_heavy" if has_stream("death_heavy") else "death"
+		_:
+			return "death_small" if has_stream("death_small") else "death"
+
+
+func xp_cue(amount: float, tier: String = "") -> String:
+	match tier:
+		"large":
+			if has_stream("xp_large"):
+				return "xp_large"
+		"medium", "med":
+			if has_stream("xp_med"):
+				return "xp_med"
+		"small":
+			if has_stream("xp_small"):
+				return "xp_small"
+	if amount >= 24.0 and has_stream("xp_large"):
+		return "xp_large"
+	if amount >= 12.0 and has_stream("xp_med"):
+		return "xp_med"
+	if has_stream("xp_small"):
+		return "xp_small"
+	return "chime"
+
+
+func duck_stinger(hold: float = 0.55) -> void:
+	AudioBuses.duck_stinger(hold)
 
 
 func start_fuse(pitch: float = 0.82) -> void:
 	if _fuse == null:
 		return
+	if _fuse.stream == null:
+		_fuse.stream = _streams.get("rind_fuse")
 	_fuse.pitch_scale = pitch
 	if not _fuse.playing:
 		_fuse.play()
@@ -85,18 +296,208 @@ func start_fuse(pitch: float = 0.82) -> void:
 func set_fuse_pitch(pitch: float) -> void:
 	if _fuse == null:
 		return
+	if _fuse.stream == null:
+		_fuse.stream = _streams.get("rind_fuse")
 	_fuse.pitch_scale = clampf(pitch, 0.7, 1.9)
 	if not _fuse.playing:
 		_fuse.play()
 
 
 func stop_fuse() -> void:
-	if _fuse != null and _fuse.playing:
+	if _fuse == null:
+		return
+	if _fuse.playing:
 		_fuse.stop()
+	_fuse.stream = null
 
 
 func fuse_playing() -> bool:
 	return _fuse != null and _fuse.playing
+
+
+func stop_all() -> void:
+	for voice in _voices:
+		if voice.playing:
+			voice.stop()
+		voice.stream = null
+	stop_fuse()
+	if _fuse != null:
+		_fuse.stream = null
+	_streams.clear()
+	_harmonics.clear()
+	AudioBuses.restore_now()
+
+
+func _process(delta: float) -> void:
+	AudioBuses.tick_duck(delta)
+
+
+func _exit_tree() -> void:
+	stop_all()
+
+
+func play_harmonic(pitch: float = 1.0, volume_db: float = -16.0) -> void:
+	var key := snappedf(clampf(pitch, 0.7, 1.7), 0.02)
+	if not _harmonics.has(key):
+		_harmonics[key] = _make_harmonic(key)
+	var stream: AudioStream = _harmonics[key]
+	if stream == null:
+		return
+	_start_voice(stream, "harmonic", 1.0, volume_db, 1, false)
+
+
+func _play_resolved(sound_name: String, pitch: float, volume_db: float, gun_jitter: bool) -> bool:
+	var resolved := _resolve_name(sound_name)
+	if not _streams.has(resolved) or _streams[resolved] == null:
+		return false
+	if _blocked_by_cooldown(resolved):
+		drop_count += 1
+		return false
+	var use_pitch := pitch
+	var use_db := volume_db
+	if _is_xp(resolved):
+		use_pitch = _next_xp_pitch()
+	elif gun_jitter or GUNSHOTS.has(resolved):
+		use_pitch = pitch * randf_range(0.95, 1.05)
+		use_db = volume_db + randf_range(-1.0, 0.5)
+	var priority := int(PRIORITY.get(resolved, PRIORITY.get(sound_name, 1)))
+	var ui := UI_NAMES.has(resolved) or UI_NAMES.has(sound_name)
+	var started := _start_voice(_streams[resolved], resolved, use_pitch, use_db, priority, ui)
+	if started:
+		_last_play_ms[resolved] = _now_ms()
+		if resolved != sound_name:
+			_last_play_ms[sound_name] = _now_ms()
+		last_played = resolved
+		last_pitch = use_pitch
+		last_priority = priority
+		play_count += 1
+	else:
+		drop_count += 1
+	return started
+
+
+func _resolve_name(sound_name: String) -> String:
+	if _streams.has(sound_name) and _streams[sound_name] != null:
+		return sound_name
+	match sound_name:
+		"hit":
+			return "hit_body" if has_stream("hit_body") else sound_name
+		"death":
+			return "death_small" if has_stream("death_small") else sound_name
+		"chime", "xp_orb":
+			return "xp_small" if has_stream("xp_small") else "chime"
+		_:
+			return sound_name
+
+
+func _is_xp(sound_name: String) -> bool:
+	return sound_name in ["chime", "xp_orb", "xp_small", "xp_med", "xp_large"]
+
+
+func _blocked_by_cooldown(sound_name: String) -> bool:
+	if not MIN_INTERVAL_MS.has(sound_name):
+		return false
+	if not _last_play_ms.has(sound_name):
+		return false
+	return _now_ms() - int(_last_play_ms[sound_name]) < int(MIN_INTERVAL_MS[sound_name])
+
+
+func _next_xp_pitch() -> float:
+	var now := _now_ms()
+	if now - _xp_last_ms >= int(XP_RESET_S * 1000.0):
+		_xp_combo = 0
+	var idx := clampi(_xp_combo, 0, XP_SEMITONES.size() - 1)
+	var pitch := pow(2.0, float(XP_SEMITONES[idx]) / 12.0)
+	_xp_combo = mini(_xp_combo + 1, XP_SEMITONES.size() - 1)
+	_xp_last_ms = now
+	return pitch
+
+
+func _start_voice(stream: AudioStream, sound_name: String, pitch: float, volume_db: float, priority: int, ui: bool) -> bool:
+	var pool: Array[AudioStreamPlayer] = _ui_voices if ui else _sfx_voices
+	if pool.is_empty():
+		pool = _voices
+	var voice := _pick_voice(pool, priority)
+	if voice == null:
+		last_stolen = false
+		return false
+	voice.stream = stream
+	voice.pitch_scale = pitch
+	voice.volume_db = volume_db
+	voice.play()
+	_voice_priority[voice] = priority
+	_voice_started[voice] = _now_ms()
+	_voice_name[voice] = sound_name
+	return true
+
+
+func _pick_voice(pool: Array[AudioStreamPlayer], priority: int) -> AudioStreamPlayer:
+	last_stolen = false
+	for candidate in pool:
+		if not candidate.playing:
+			return candidate
+	var best: AudioStreamPlayer = null
+	var best_priority := 99
+	var best_started := 1 << 30
+	for candidate in pool:
+		var cand_priority := int(_voice_priority.get(candidate, 1))
+		if cand_priority > priority:
+			continue
+		if priority < 3 and cand_priority >= 3:
+			continue
+		var started := int(_voice_started.get(candidate, 0))
+		if best == null or cand_priority < best_priority or (cand_priority == best_priority and started < best_started):
+			best = candidate
+			best_priority = cand_priority
+			best_started = started
+	if best != null:
+		last_stolen = true
+		best.stop()
+	return best
+
+
+func _make_voice(voice_name: String, bus_name: String) -> AudioStreamPlayer:
+	var voice := AudioStreamPlayer.new()
+	voice.name = voice_name
+	voice.bus = bus_name
+	voice.volume_db = BASE_DB
+	add_child(voice)
+	_voice_priority[voice] = 0
+	_voice_started[voice] = 0
+	_voice_name[voice] = ""
+	return voice
+
+
+func _load_stream(stream_name: String) -> void:
+	var path := "res://assets/audio/%s.wav" % stream_name
+	if ResourceLoader.exists(path):
+		_streams[stream_name] = load(path)
+		return
+	if FileAccess.file_exists(path):
+		var disk := ProjectSettings.globalize_path(path)
+		if disk != "" and FileAccess.file_exists(disk):
+			var wav := AudioStreamWAV.load_from_file(disk)
+			if wav != null:
+				_streams[stream_name] = wav
+
+
+func _alias(from_name: String, to_name: String) -> void:
+	if has_stream(from_name):
+		return
+	if has_stream(to_name):
+		_streams[from_name] = _streams[to_name]
+
+
+func _ensure_fallback(stream_name: String, maker: Callable) -> void:
+	if has_stream(stream_name):
+		return
+	_streams[stream_name] = maker.call()
+
+
+func _now_ms() -> int:
+	if _clock_ms >= 0:
+		return _clock_ms
+	return Time.get_ticks_msec()
 
 
 func _crack_stream() -> AudioStreamWAV:
@@ -167,7 +568,6 @@ func _fuse_stream() -> AudioStreamWAV:
 			crackle = (rng.randf() * 2.0 - 1.0) * 0.85
 		var tone := sin(TAU * 190.0 * t) * 0.08
 		samples[i] = clampf(hiss * 0.42 + crackle + tone, -1.0, 1.0)
-	# Soften the loop join so the hiss does not click.
 	var fade := int(MIX_RATE * 0.02)
 	for i in fade:
 		var w := float(i) / float(fade)
@@ -223,30 +623,8 @@ func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	return wav
 
 
-## Crisp layered harmonic for a Keystone or Masterwork shot or hit.
-## Generated once per pitch so the accent stays procedural and does not need a wav.
-func play_harmonic(pitch: float = 1.0, volume_db: float = -16.0) -> void:
-	var key := snappedf(clampf(pitch, 0.7, 1.7), 0.02)
-	if not _harmonics.has(key):
-		_harmonics[key] = _make_harmonic(key)
-	var stream: AudioStream = _harmonics[key]
-	if stream == null:
-		return
-	var voice: AudioStreamPlayer = null
-	for candidate in _voices:
-		if not candidate.playing:
-			voice = candidate
-			break
-	if voice == null:
-		voice = _voices[0]
-	voice.stream = stream
-	voice.pitch_scale = 1.0
-	voice.volume_db = volume_db
-	voice.play()
-
-
 func _make_harmonic(pitch: float) -> AudioStreamWAV:
-	var rate := 22050
+	var rate := MIX_RATE
 	var seconds := 0.09
 	var frames := int(float(rate) * seconds)
 	var data := PackedByteArray()
@@ -365,9 +743,8 @@ func _synth_salt_flash() -> AudioStreamWAV:
 	return _wav(samples, false)
 
 
-## Thin rising wail with a noisy edge. Built in code so the shriek needs no wav.
 func _synth_shriek() -> AudioStreamWAV:
-	var rate := 22050
+	var rate := MIX_RATE
 	var seconds := 0.48
 	var frames := int(float(rate) * seconds)
 	var data := PackedByteArray()

@@ -138,7 +138,7 @@ Bites that reached the house, as a share of that damage. Coffin spills are count
 | 7 | 9% | 63% | 2% | 0% | 0% | 1% | 0% | 5% | 2% | 0% | 16% |
 | 8 | 7% | 85% | 2% | 0% | 0% | 1% | 0% | 5% | 0% | 0% | 0% |
 
-`audio_test.gd` loads `haunted_ambience.ogg` and `boss_theme.ogg` with looping on, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It starts a match, checks that the night bed is playing on the Music bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`.
+`audio_test.gd` loads the looping stage ambience beds and `boss_theme.ogg`, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It checks the five-bus layout, the 20-voice priority pool, per-event cooldowns, the ascending XP pentatonic combo on tiered orb pickups, stage ambience selection, and timer-free ducking. It starts a match, checks that the night bed is playing on the Ambience bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`. Rebuild the 44.1 kHz WAV and OGG assets with `python3 tools/generate_audio_assets.py`.
 
 `house_upgrade_test.gd` checks the four house damage stages, porch-step climbing to the door, flankers stopping on the wall, and the wrought-iron fence holding both the center gate and the side wings. A passing run prints `HOUSE UPGRADE PASS`.
 
