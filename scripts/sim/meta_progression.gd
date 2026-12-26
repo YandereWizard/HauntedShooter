@@ -6,12 +6,15 @@ class_name MetaProgression
 ## at a scratch file so a suite cannot clobber a real profile.
 
 const PATH := "user://meta_profile.json"
+const SANDBOX_PATH := "user://sandbox.cfg"
 const SCHEMA_VERSION := 1
 const MAX_LEVEL := 20
 const MAX_RANK := 5
 
 ## Tests point this at a scratch file so a suite cannot clobber a real save.
 static var store_path := PATH
+## Sandbox lives beside the profile. Toggling it never writes meta_profile.json.
+static var sandbox_path := SANDBOX_PATH
 
 ## Cumulative account XP required to stand at that level. Index 0 is unused.
 const XP_TO_REACH: Array[int] = [
@@ -167,6 +170,33 @@ static func weapon_unlocked_at(weapon_id: String, level: int) -> bool:
 	return level >= weapon_unlock_level(weapon_id)
 
 
+static func sandbox_on() -> bool:
+	if not FileAccess.file_exists(sandbox_path):
+		return false
+	var cfg := ConfigFile.new()
+	if cfg.load(sandbox_path) != OK:
+		return false
+	return bool(cfg.get_value("sandbox", "unlock_all", false))
+
+
+static func set_sandbox(on: bool) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("sandbox", "unlock_all", on)
+	cfg.save(sandbox_path)
+
+
+static func begin_test_sandbox(path: String) -> void:
+	sandbox_path = path
+	set_sandbox(false)
+
+
+## True when this gun is open on the ledger: real account level, or sandbox.
+static func weapon_open(weapon_id: String, level: int) -> bool:
+	if sandbox_on():
+		return true
+	return weapon_unlocked_at(weapon_id, level)
+
+
 static func upgrade_rank(profile: Dictionary, upgrade_id: String) -> int:
 	var ranks: Dictionary = profile.get("upgrades", {})
 	return clampi(int(ranks.get(upgrade_id, 0)), 0, MAX_RANK)
@@ -221,10 +251,13 @@ static func run_loadout(profile: Dictionary = {}) -> Dictionary:
 	var data := profile if not profile.is_empty() else load_profile()
 	var level := int(data.get("account_level", 1))
 	var ranks: Dictionary = data.get("upgrades", {})
+	var sandbox := sandbox_on()
+	var unlocked: Array[String] = unlocked_weapons_for_level(MAX_LEVEL) if sandbox else unlocked_weapons_for_level(level)
 	return {
 		"account_level": level,
-		"unlocked_weapons": unlocked_weapons_for_level(level),
+		"unlocked_weapons": unlocked,
 		"enforce_unlocks": true,
+		"sandbox_unlock_all": sandbox,
 		"house_hp": upgrade_bonus("foundations", int(ranks.get("foundations", 0))),
 		"damage": upgrade_bonus("powder", int(ranks.get("powder", 0))),
 		"reload": upgrade_bonus("loader", int(ranks.get("loader", 0))),
@@ -242,6 +275,7 @@ static func isolated_loadout() -> Dictionary:
 		"account_level": MAX_LEVEL,
 		"unlocked_weapons": unlocked_weapons_for_level(MAX_LEVEL),
 		"enforce_unlocks": false,
+		"sandbox_unlock_all": false,
 		"house_hp": 0.0,
 		"damage": 0.0,
 		"reload": 0.0,
