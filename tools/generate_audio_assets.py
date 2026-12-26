@@ -506,6 +506,14 @@ def fanfare(notes: list[float], note_dur: float) -> np.ndarray:
     return np.concatenate(parts)
 
 
+def meta_buy() -> np.ndarray:
+    return fanfare([392.00, 523.25, 659.25], 0.07)
+
+
+def meta_unlock() -> np.ndarray:
+    return fanfare([523.25, 659.25, 783.99, 1046.5], 0.10)
+
+
 def ability_tone(freq: float, dur: float, seed: int) -> np.ndarray:
     t = t_axis(dur)
     tone = (
@@ -722,6 +730,8 @@ def generate_sfx() -> None:
     write_wav("salt_snag", salt_snag())
     write_wav("salt_flash", salt_flash())
     write_wav("shriek", shriek())
+    write_wav("meta_buy", meta_buy())
+    write_wav("meta_unlock", meta_unlock())
 
 
 def generate_ambience() -> None:

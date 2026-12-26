@@ -52,6 +52,10 @@ var on_choose: Callable = Callable()
 var on_reroll: Callable = Callable()
 var on_retry: Callable = Callable()
 var on_menu: Callable = Callable()
+var on_ledger: Callable = Callable()
+var sfx = null
+var _meta_award_key := ""
+var _meta_award: Dictionary = {}
 var on_resume: Callable = Callable()
 var on_gear: Callable = Callable()
 var on_settings: Callable = Callable()
@@ -645,6 +649,15 @@ func _fill_end(sim: GameSimulation) -> void:
 	var me := _local_defender()
 	var summary := _run_summary(sim, me)
 	var record := MatchRecords.consider_run(summary)
+	var award_key := "%d:%d:%d:%d" % [int(sim.phase), sim.wave_index, sim.kills, int(sim.match_time * 10.0)]
+	if award_key != _meta_award_key:
+		_meta_award_key = award_key
+		_meta_award = MetaProgression.award_run(MetaProgression.summarize_run(sim, me))
+		if sfx != null and sfx.has_method("play"):
+			if not (_meta_award.get("new_unlocks", []) as Array).is_empty() or bool(_meta_award.get("leveled", false)):
+				sfx.play("meta_unlock")
+			else:
+				sfx.play("meta_buy")
 	var count := sim.players.size()
 	var fonts := _end_fonts(count)
 	if count <= 1 and not sim.players.is_empty():
@@ -709,6 +722,7 @@ func _fill_end(sim: GameSimulation) -> void:
 	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_box.add_child(best)
+	_end_box.add_child(_meta_strip())
 	var buttons := HBoxContainer.new()
 	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -719,25 +733,102 @@ func _fill_end(sim: GameSimulation) -> void:
 			on_retry.call()
 		else:
 			get_tree().reload_current_scene()
-	, true, 260.0)
+	, true, 240.0)
+	var ledger := _end_button("Estate Ledger", func() -> void:
+		if on_ledger.is_valid():
+			on_ledger.call()
+		elif on_menu.is_valid():
+			Net.open_ledger = true
+			on_menu.call()
+		else:
+			Net.open_ledger = true
+			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	, true, 240.0)
 	var menu := _end_button("Main menu", func() -> void:
 		if on_menu.is_valid():
 			on_menu.call()
 		else:
 			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
-	, true, 260.0)
+	, true, 240.0)
 	buttons.add_child(_play_again)
+	buttons.add_child(ledger)
 	buttons.add_child(menu)
 	_end_box.add_child(buttons)
 	_play_again.focus_neighbor_left = _play_again.get_path()
-	_play_again.focus_neighbor_right = menu.get_path()
+	_play_again.focus_neighbor_right = ledger.get_path()
 	_play_again.focus_neighbor_top = _play_again.get_path()
 	_play_again.focus_neighbor_bottom = _play_again.get_path()
-	menu.focus_neighbor_left = _play_again.get_path()
+	ledger.focus_neighbor_left = _play_again.get_path()
+	ledger.focus_neighbor_right = menu.get_path()
+	ledger.focus_neighbor_top = ledger.get_path()
+	ledger.focus_neighbor_bottom = ledger.get_path()
+	menu.focus_neighbor_left = ledger.get_path()
 	menu.focus_neighbor_right = menu.get_path()
 	menu.focus_neighbor_top = menu.get_path()
 	menu.focus_neighbor_bottom = menu.get_path()
 	_play_again.grab_focus()
+
+
+func _meta_strip() -> Control:
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("120E18")
+	style.border_color = Color("F5B951")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 4)
+	card.add_child(box)
+	var award := _meta_award
+	var profile: Dictionary = award.get("profile", MetaProgression.load_profile())
+	var bar: Dictionary = award.get("xp_bar", MetaProgression.xp_into_level(int(profile.get("account_xp", 0))))
+	var line := _label("Gold earned  %d     Account XP  +%d     Level %d" % [
+		int(award.get("gold_gain", 0)),
+		int(award.get("xp_gain", 0)),
+		int(award.get("level_after", profile.get("account_level", 1))),
+	], 20, Color("F5B951"))
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(line)
+	var xp_bar := ProgressBar.new()
+	xp_bar.show_percentage = false
+	xp_bar.max_value = 1.0
+	xp_bar.value = float(bar.get("ratio", 0.0))
+	xp_bar.custom_minimum_size = Vector2(0, 12)
+	xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color("241C2B")
+	back.set_corner_radius_all(6)
+	var front := StyleBoxFlat.new()
+	front.bg_color = Color("F5B951")
+	front.set_corner_radius_all(6)
+	xp_bar.add_theme_stylebox_override("background", back)
+	xp_bar.add_theme_stylebox_override("fill", front)
+	box.add_child(xp_bar)
+	var unlocks: Array = award.get("new_unlocks", [])
+	var unlock_text := "No new weapons this night."
+	if bool(award.get("leveled", false)):
+		unlock_text = "Account Level %d." % int(award.get("level_after", 1))
+	if not unlocks.is_empty():
+		var names: PackedStringArray = PackedStringArray()
+		var db := ContentDB.load_default()
+		for id in unlocks:
+			var data: WeaponData = db.weapons.get(str(id))
+			names.append(data.display_name if data != null else str(id))
+		unlock_text = "Unlocked  %s" % ", ".join(names)
+	var unlock_line := _label(unlock_text, 18, Color("F5E9D3"))
+	unlock_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	unlock_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(unlock_line)
+	return card
 
 
 func _refresh_mutators(sim: GameSimulation) -> void:
