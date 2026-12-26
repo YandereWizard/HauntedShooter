@@ -808,6 +808,23 @@ func _check_bargain_elite(db: ContentDB) -> String:
 	clean._begin_combat()
 	if cursed != clean.spawn_queue.size() + 1:
 		return "Extra Elite queue was %d, clean wave was %d" % [cursed, clean.spawn_queue.size()]
+	var chapel := GameSimulation.new()
+	var stage := StageCatalog.by_id("cemetery")
+	chapel.setup(db.config, db.enemies, db.weapons, db.waves_for_stage(stage), 30, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	chapel.configure_run([], "cemetery")
+	_open_shop(chapel, 15)
+	chapel.command_shop(chapel.players[0].id, "bargain", "accept")
+	chapel._close_shop(false)
+	chapel.wave_index = 19
+	chapel._begin_combat()
+	var cursed_boss := chapel.spawn_queue.size()
+	var clean_boss := GameSimulation.new()
+	clean_boss.setup(db.config, db.enemies, db.weapons, db.waves_for_stage(stage), 30, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	clean_boss.configure_run([], "cemetery")
+	clean_boss.wave_index = 19
+	clean_boss._begin_combat()
+	if cursed_boss != clean_boss.spawn_queue.size():
+		return "Extra Elite stacked another elite onto the Chapel wave 20 boss"
 	return ""
 
 
