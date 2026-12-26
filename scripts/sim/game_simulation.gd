@@ -79,6 +79,8 @@ var purchase_log: Array[String] = []
 var flasks: Array = []
 var salts: Array = []
 var splashes: Array = []
+var bells: Array = []
+var briars: Array = []
 ## Temporary Holy Prayer absorb. Shared by the house, snapshotted for co-op.
 var house_shield: float = 0.0
 var house_shield_max: float = 0.0
@@ -244,6 +246,8 @@ func setup(
 	flasks = []
 	salts = []
 	splashes = []
+	bells = []
+	briars = []
 	next_effect_id = 1
 	TeslaGun.reset(self)
 	HordeGuns.reset(self)
@@ -264,6 +268,7 @@ func setup(
 		player.x = _spread_x(i, count)
 		player.goal_x = player.x
 		player.coat = i % 4
+		player.skin = -1
 		player.display_name = "Defender" if count == 1 else "Defender %d" % (i + 1)
 		player.active = true
 		player.weapon_id = config.starting_weapon_id
@@ -686,6 +691,8 @@ func snapshot() -> Dictionary:
 		"flasks": AbilityRules._copy_rows(flasks),
 		"salts": AbilityRules._copy_rows(salts),
 		"splashes": AbilityRules._copy_rows(splashes),
+		"bells": AbilityRules._copy_rows(bells),
+		"briars": AbilityRules._copy_rows(briars),
 		"defenses": _defense_rows(),
 		"survivors": _survivor_rows(),
 		"tesla": TeslaGun.snapshot(self),
@@ -1098,6 +1105,13 @@ func _enemy_attacks(delta: float) -> void:
 		var follow := clampf(data.attack_interval * 0.4, 0.16, 0.32)
 		enemy.attack_timer = data.attack_interval
 		enemy.swing = maxf(enemy.swing, follow)
+		if AbilityRules.deafened_blocks_bite(enemy):
+			events.append({
+				"kind": "deafened_miss",
+				"enemy_id": enemy.id,
+				"pos": Vector2(enemy.x, enemy.y),
+			})
+			continue
 		if enemy.type_id == "banshee":
 			_scream(enemy)
 		if HouseWorks.tier(self, "gate") >= 3 and _gate_up():
@@ -1737,6 +1751,7 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "", style:
 	var coins := _grant_coins(enemy, owner_id)
 	AbilityRules.grant_charge(self, enemy, owner_id)
 	AbilityRules.extend_spectral(player_by_id(owner_id))
+	AbilityRules.on_kill(self, enemy, owner_id)
 	var shown := owner_id
 	var payer := _coin_player(owner_id)
 	if payer != null:

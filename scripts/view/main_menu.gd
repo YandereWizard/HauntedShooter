@@ -316,6 +316,9 @@ func _show_title() -> void:
 	_refresh_stage_copy()
 	var play := UiKit.primary_button("Play Solo", _play_solo, 440, 68)
 	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var defender := UiKit.button(_defender_caption(), _cycle_solo_skin, 440, 52)
+	defender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	defender.name = "DefenderCycle"
 	var coop := _pair_row(
 		UiKit.button("Host Co-op", _open_host, 200, 56),
 		UiKit.button("Join Co-op", _show_join, 200, 56)
@@ -328,7 +331,7 @@ func _show_title() -> void:
 	)
 	var quit := UiKit.ghost_button("Quit", _quit_game, 160, 44, true)
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_fill([play, coop, stages, utils, quit])
+	_fill([play, defender, coop, stages, utils, quit])
 
 
 func _pair_row(left: Button, right: Button) -> HBoxContainer:
@@ -395,6 +398,9 @@ func _open_host() -> void:
 		Net.session = session
 		Net.session.set_stage(Net.stage_id)
 		Net.session.set_mutators(Net.mutators)
+		if not Net.session.slots.is_empty():
+			Net.session.slots[0]["skin"] = Net.solo_skin
+			Net.session._send_roster()
 	_show_host()
 
 func _show_host() -> void:
@@ -463,8 +469,9 @@ func _show_host() -> void:
 	var ready := UiKit.button("Ready", _toggle_ready, 180, 56)
 	var start := UiKit.primary_button("Start", _start_match, 220, 64)
 	var back := UiKit.ghost_button("Back", _leave_lobby, 140, 48)
+	var skin := UiKit.button("Cycle Defender", _cycle_lobby_skin, 200, 56)
 	_hide_stage_box()
-	_fill([split, _action_bar(back, ready, start)])
+	_fill([split, skin, _action_bar(back, ready, start)])
 	_sync_roster()
 
 func _show_join() -> void:
@@ -537,7 +544,7 @@ func _show_client_lobby() -> void:
 		survivors,
 		_roster_box,
 		_host_status,
-		_action_bar(back, null, ready),
+		_action_bar(back, UiKit.button("Cycle Defender", _cycle_lobby_skin, 200, 56), ready),
 	])
 	_sync_roster()
 
@@ -646,6 +653,33 @@ func _action_bar(back: Button, mid: Button, cta: Button) -> HBoxContainer:
 func _quit_game() -> void:
 	get_tree().quit()
 
+func _defender_caption() -> String:
+	return "Defender  ·  %s" % _skin_name(Net.solo_skin)
+
+
+func _skin_name(index: int) -> String:
+	var catalog := load("res://assets/data/defender_catalog.tres") as DefenderCatalog
+	if catalog == null:
+		return "Pistol Guard"
+	return catalog.display_name_at(index)
+
+
+func _cycle_solo_skin() -> void:
+	var catalog := load("res://assets/data/defender_catalog.tres") as DefenderCatalog
+	var count := catalog.skin_count() if catalog != null else 6
+	Net.solo_skin = posmod(Net.solo_skin + 1, maxi(count, 1))
+	Net.save_settings()
+	_show_title()
+
+
+func _cycle_lobby_skin() -> void:
+	if Net.session == null:
+		return
+	Net.session.cycle_skin(1)
+	_roster_key = ""
+	_sync_roster()
+
+
 func _play_solo() -> void:
 	_remember_name()
 	_notice_text = ""
@@ -742,7 +776,7 @@ func _sync_roster() -> void:
 		return
 	var key := ""
 	for slot in Net.session.slots:
-		key += "%s|%s|%s|%s;" % [str(slot["slot"]), str(slot["name"]), "1" if slot["ready"] else "0", "1" if slot["active"] else "0"]
+		key += "%s|%s|%s|%s|%s;" % [str(slot["slot"]), str(slot["name"]), "1" if slot["ready"] else "0", "1" if slot["active"] else "0", str(slot.get("skin", slot.get("coat", 0)))]
 	if Net.session.notice != "":
 		key += Net.session.notice
 	key += "|%s" % Net.session.stage_id
@@ -802,7 +836,7 @@ func _slot_card(slot: Dictionary, host_slot: bool) -> Control:
 	name_row.add_child(UiKit.label("%s%s" % [str(slot["name"]), away], 20, Color("F5E9D3")))
 	if host_slot:
 		name_row.add_child(_badge("HOST", Color("F0C975"), Color("120E18")))
-	col.add_child(UiKit.label(CoopSession.coat_name(int(slot["coat"])), 16, Color("A89BB3")))
+	col.add_child(UiKit.label("%s  ·  %s" % [CoopSession.coat_name(int(slot["coat"])), _skin_name(int(slot.get("skin", slot["coat"])))], 16, Color("A89BB3")))
 	var ready := bool(slot["ready"])
 	var status := _badge("READY" if ready else "NOT READY", Color("F5E9D3"), Color("2E7D4F") if ready else Color("6E4F28"))
 	col.add_child(status)

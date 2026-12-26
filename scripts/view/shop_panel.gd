@@ -389,7 +389,7 @@ func _fill_abilities(player: PlayerState) -> void:
 			equipped.add_child(_offer(_compact_spec(_Offers.ability_upgrade(_sim, player, up), 280.0), "ability_upgrade", up.id, true))
 	others.add_child(_label("Switch  ·  %d coins" % AbilityRules.SWITCH_COST, 22, Color("2A1C16")))
 	others.add_child(_label("Switching clears the meter. Ranks you already bought stay on each ability.", 16, Color("6B4A28"), true))
-	for id in ["flask", "salt", "spectral", "prayer"]:
+	for id in AbilityRules.IDS:
 		if id == player.ability_id:
 			continue
 		var data: AbilityData = _sim.abilities.get(id)

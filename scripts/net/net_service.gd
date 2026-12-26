@@ -36,6 +36,8 @@ var hold_net := false
 var stage_id := "northgate"
 ## Blood Moon mutators chosen before the run. Empty keeps the classic night.
 var mutators: Array[String] = []
+## Solo defender catalog index. 0 keeps the Pistol Guard default.
+var solo_skin := 0
 
 func _ready() -> void:
 	_ensure_buses()
@@ -81,6 +83,7 @@ func load_settings() -> void:
 	test_speed = 2 if int(file.get_value("test", "speed", 1)) >= 2 else 1
 	player_name = str(file.get_value("player", "name", "Defender"))
 	play_survivor = bool(file.get_value("player", "survivor", false))
+	solo_skin = clampi(int(file.get_value("player", "skin", 0)), 0, 5)
 	last_port = int(file.get_value("net", "port", CoopSession.DEFAULT_PORT))
 	last_address = str(file.get_value("net", "address", "127.0.0.1:24555"))
 	if last_port < 1 or last_port > 65535:
@@ -102,6 +105,7 @@ func save_settings() -> void:
 	file.set_value("test", "speed", test_speed)
 	file.set_value("player", "name", player_name)
 	file.set_value("player", "survivor", play_survivor)
+	file.set_value("player", "skin", solo_skin)
 	file.set_value("net", "port", last_port)
 	file.set_value("net", "address", last_address)
 	file.save(SETTINGS_PATH)

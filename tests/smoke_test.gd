@@ -377,10 +377,10 @@ func _check_content(db: ContentDB) -> String:
 		return "a regular zombie takes %d shots at level 1, wanted 2-3" % shots
 	if db.upgrades.size() < 8:
 		return "expected at least 8 character upgrades, found %d" % db.upgrades.size()
-	for id in ["flask", "salt", "spectral", "prayer"]:
+	for id in ["flask", "salt", "spectral", "prayer", "belfry_toll", "grave_briar"]:
 		if not db.abilities.has(id):
 			return "missing ability %s" % id
-	if db.ability_upgrades.size() < 4:
+	if db.ability_upgrades.size() < 6:
 		return "expected an upgrade track for each ability"
 	if db.progression == null or db.progression.level_xp.size() < 4:
 		return "XP curve did not load"

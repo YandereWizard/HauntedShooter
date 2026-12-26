@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="AbilityUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ability_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "grave_briar_bark"
+ability_id = "grave_briar"
+display_name = "Iron-Bark Roots"
+effect_text = "Tier 1 Iron-Bark Roots: root lasts 2.2s and Crawlers plus Fast Skeletons take double thorn damage while snared. Tier 2 Soul Mulch: each kill inside extends the snare 0.6s (up to +3.0s) and drops extra XP. Tier 3 Overgrown Reckoning: expiry or a Rindwalker blast inside bursts a fan of piercing bone-thorns into up to 6 nearby undead."
+max_stacks = 3
+price = 30
+charge = 1

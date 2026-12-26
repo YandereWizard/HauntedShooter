@@ -59,6 +59,8 @@ const PRIORITY := {
 	"ability_spectral": 3,
 	"ability_lantern": 3,
 	"ability_prayer": 3,
+	"ability_belfry": 3,
+	"ability_briar": 3,
 	"flask_shatter": 3,
 	"flask_hiss": 3,
 	"prayer_bell": 3,
@@ -169,6 +171,12 @@ func setup() -> void:
 	_ensure_fallback("prayer_stagger", _synth_prayer_stagger)
 	_ensure_fallback("salt_snag", _synth_salt_snag)
 	_ensure_fallback("salt_flash", _synth_salt_flash)
+	_alias("ability_belfry", "prayer_bell")
+	_alias("ability_briar", "salt_snag")
+	if not _streams.has("ability_belfry"):
+		_streams["ability_belfry"] = _synth_prayer_bell()
+	if not _streams.has("ability_briar"):
+		_streams["ability_briar"] = _synth_salt_snag()
 	if _streams.has("rind_fuse") and _streams["rind_fuse"] is AudioStreamWAV:
 		var fuse_wav := (_streams["rind_fuse"] as AudioStreamWAV).duplicate() as AudioStreamWAV
 		fuse_wav.loop_mode = AudioStreamWAV.LOOP_FORWARD

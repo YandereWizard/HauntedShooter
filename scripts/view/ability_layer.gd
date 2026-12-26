@@ -47,12 +47,16 @@ func _draw() -> void:
 		for line in sim.salts:
 			_salt(line)
 			_salt_embers(line)
+		for briar in sim.briars:
+			_briar(briar)
 		return
 	for player in sim.players:
 		if player.ability_id == "spectral" and player.ability_left > 0.02:
 			_aura(player)
 	for flask in sim.flasks:
 		_flask(flask)
+	for bell in sim.bells:
+		_bell(bell)
 	_ward()
 
 
@@ -257,6 +261,63 @@ func _aura(player: PlayerState) -> void:
 	draw_circle(barrel, 11.0, Color(0.35, 0.95, 0.98, 0.28))
 	draw_arc(barrel, 13.0, 0.0, TAU, 18, Color(0.55, 0.98, 1.0, 0.9), 2.4, true)
 	draw_circle(barrel, 4.0, Color(0.86, 0.78, 1.0, 0.75))
+
+
+func _bell(bell: Dictionary) -> void:
+	var at := Vector2(float(bell["x"]), float(bell["y"]))
+	var cast := maxf(float(bell.get("cast", 0.3)), 0.05)
+	var age := float(bell.get("age", 0.0))
+	var drop := clampf(age / cast, 0.0, 1.0)
+	var y := at.y - (1.0 - drop) * 110.0
+	var iron := Color("8A909C")
+	var brass := Color("C89B54")
+	draw_circle(Vector2(at.x, y + 8.0), 34.0, Color(0.96, 0.73, 0.32, 0.18))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(at.x - 16, y - 28),
+		Vector2(at.x + 16, y - 28),
+		Vector2(at.x + 28, y + 8),
+		Vector2(at.x + 22, y + 28),
+		Vector2(at.x - 22, y + 28),
+		Vector2(at.x - 28, y + 8),
+	]), iron)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(at.x - 10, y - 22),
+		Vector2(at.x + 8, y - 22),
+		Vector2(at.x + 14, y + 4),
+		Vector2(at.x - 6, y + 10),
+	]), Color("C5CAD3"))
+	draw_rect(Rect2(at.x - 6, y - 48, 12, 22), brass)
+	draw_rect(Rect2(at.x - 14, y - 52, 28, 8), brass)
+	draw_circle(Vector2(at.x, y + 30), 7.0, Color("F5B951"))
+	draw_line(Vector2(at.x, y + 22), Vector2(at.x, y + 30), brass, 3.0, true)
+	if bool(bell.get("rung", false)):
+		var radius := float(bell.get("radius", 140.0))
+		var fade := clampf(1.0 - (age - cast) / 0.55, 0.0, 1.0)
+		var grow := radius * (0.42 + 0.58 * (1.0 - fade))
+		draw_circle(at, grow, Color(0.96, 0.73, 0.32, 0.10 * fade))
+		draw_arc(at, grow, 0.0, TAU, 40, Color(0.96, 0.73, 0.32, 0.9 * fade), 7.0, true)
+		draw_arc(at, grow * 0.72, 0.0, TAU, 32, Color(0.95, 0.9, 0.78, 0.55 * fade), 3.2, true)
+		draw_arc(at, grow * 0.4, 0.0, TAU, 24, Color(1.0, 0.95, 0.8, 0.4 * fade), 2.0, true)
+
+
+func _briar(briar: Dictionary) -> void:
+	var at := Vector2(float(briar["x"]), float(briar["y"]))
+	var radius := float(briar.get("radius", 150.0))
+	var duration := maxf(float(briar.get("duration", 4.5)), 0.05)
+	var life := clampf(float(briar.get("time_left", 0.0)) / duration, 0.0, 1.0)
+	draw_circle(at, radius, Color(0.16, 0.38, 0.28, 0.22 * life))
+	draw_arc(at, radius, 0.0, TAU, 40, Color(0.36, 0.88, 0.72, 0.9 * life), 4.5, true)
+	draw_arc(at, radius * 0.62, 0.0, TAU, 28, Color(0.55, 0.78, 0.42, 0.45 * life), 2.2, true)
+	for i in 14:
+		var ang := float(i) / 14.0 * TAU + 0.2
+		var reach := radius * (0.55 + 0.28 * float(i % 3) / 2.0)
+		var tip := at + Vector2(cos(ang), sin(ang) * 0.42) * reach
+		var root := at + Vector2(cos(ang), sin(ang) * 0.42) * (radius * 0.12)
+		var mid := root.lerp(tip, 0.55) + Vector2(sin(ang * 2.0) * 8.0, -10.0)
+		draw_line(root, mid, Color(0.28, 0.34, 0.22, 0.95 * life), 4.0, true)
+		draw_line(mid, tip, Color(0.42, 0.32, 0.22, 0.95 * life), 3.0, true)
+		draw_circle(tip, 4.2, Color(0.55, 0.88, 0.72, 0.9 * life))
+		draw_line(tip, tip + Vector2(cos(ang + 0.7), sin(ang + 0.7) * 0.42) * 10.0, Color(0.72, 0.9, 0.62, 0.85 * life), 2.0, true)
 
 
 func _along(row: Dictionary, t: float) -> Vector2:

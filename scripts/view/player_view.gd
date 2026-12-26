@@ -39,6 +39,7 @@ var _tag_color := Color.WHITE
 var _tag_status := ""
 var _spectral := false
 var _skin: DefenderSkin
+var _skin_choice := -1
 var _catalog: DefenderCatalog
 var _anim: Dictionary = {}
 var _gun_defs: Dictionary = {}
@@ -146,6 +147,9 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 	_tag_status = "" if player.active else "Reconnecting..."
 	modulate = Color.WHITE
 	if player.active:
+		if player.skin != _skin_choice:
+			_skin_choice = player.skin
+			_coat_applied = -1
 		_apply_coat(player.coat)
 	else:
 		_apply_inactive()
@@ -199,7 +203,14 @@ func sync(player: PlayerState, sim: GameSimulation) -> void:
 			# Kept so the reticle heat still tracks a shot that is about to fire.
 			_aim_raise = (1.0 - aim_scale) * (1.0 - shot_remain)
 			_show_aim = _aim_raise > 0.03
-	if _survivor_on():
+	if _sheet_body():
+		_hide_goth()
+		if _survivor != null:
+			_survivor.visible = false
+		_rig.visible = true
+		if not _pose_sheet(player, traveling, target != null, shot_remain, moving):
+			_pose_legacy(traveling, target != null, moving)
+	elif _survivor_on():
 		_hide_goth()
 		_pose_survivor(player, target, traveling, shot_remain, prev_x, moving)
 	elif _uses_goth_rig():
@@ -235,7 +246,8 @@ func _pose_sheet(player: PlayerState, traveling: bool, has_target: bool, remain:
 	# Crouch sheets cover idle, aim, fire, and reload. A step with no target
 	# still plays the skin's walk cycle.
 	var kind := _hold_kind(player, traveling, has_target, remain)
-	if kind != "walk" and _pose_hold(kind, moving, player):
+	# Sheet-body defenders keep their own idle, aim, fire, and reload frames.
+	if not _sheet_body() and kind != "walk" and _pose_hold(kind, moving, player):
 		return true
 	var cell: Array = _anim.get("cell", [])
 	var frames: Array = _anim.get("frames", [])
@@ -552,6 +564,12 @@ func _draw() -> void:
 		draw_rect(Rect2(-16, -_height, 32, _height), Color("F08A24"), true)
 
 
+func _sheet_body() -> bool:
+	if _skin == null or _skin.sheet == null:
+		return false
+	return bool(_skin.get("sheet_body"))
+
+
 func _survivor_on() -> bool:
 	if OS.get_environment("HAUNTED_CHARACTER") == "survivor":
 		return true
@@ -829,6 +847,8 @@ func _apply_coat(index: int) -> void:
 	# The four sheets are already the four players. The coat shader would
 	# repaint the rust coat, so it stays off. Name tags still use the coat hue.
 	var slot := posmod(index, 4)
+	if _catalog != null:
+		slot = _catalog.slot_for(_skin_choice, index)
 	if slot == _coat_applied and _skin != null:
 		return
 	_coat_applied = slot

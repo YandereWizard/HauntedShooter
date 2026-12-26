@@ -23,6 +23,10 @@ func _draw() -> void:
 			_ghost(center)
 		"prayer":
 			_prayer(center)
+		"belfry_toll":
+			_belfry(center)
+		"grave_briar":
+			_briar(center)
 		_:
 			_flask(center)
 
@@ -66,3 +70,23 @@ func _prayer(center: Vector2) -> void:
 	draw_line(center + Vector2(0, -10), center + Vector2(0, 12), Color("C9A227"), 3.0, true)
 	draw_line(center + Vector2(-8, -1), center + Vector2(8, -1), Color("C9A227"), 3.0, true)
 	draw_circle(center + Vector2(0, -18), 3.2, Color("FFF6D0"))
+
+
+func _belfry(center: Vector2) -> void:
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(-16, -6),
+		center + Vector2(16, -6),
+		center + Vector2(20, 16),
+		center + Vector2(-20, 16),
+	]), Color("8A6230"))
+	draw_rect(Rect2(center + Vector2(-6, -20), Vector2(12, 16)), Color("C89B54"))
+	draw_circle(center + Vector2(0, 18), 5.0, Color("F5B951"))
+	draw_arc(center, 26.0, 0.2, 2.9, 16, Color("F5E9D3"), 2.0, true)
+
+
+func _briar(center: Vector2) -> void:
+	draw_line(center + Vector2(-18, 16), center + Vector2(-6, -16), Color("5CE1B8"), 3.0, true)
+	draw_line(center + Vector2(4, 18), center + Vector2(16, -14), Color("2C3B35"), 3.0, true)
+	draw_line(center + Vector2(-8, 10), center + Vector2(18, 4), Color("8E2E2B"), 2.4, true)
+	draw_circle(center + Vector2(-6, -16), 4.0, Color("B58E5A"))
+	draw_circle(center + Vector2(16, -14), 3.4, Color("5CE1B8"))
