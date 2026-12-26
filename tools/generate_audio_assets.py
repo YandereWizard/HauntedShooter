@@ -34,6 +34,9 @@ KEEP_SUB = {
     "gourd_burst",
     "gourd_carved",
     "house",
+    "shot_chandelier",
+    "shot_toaster",
+    "toaster_ding",
 }
 # Fast repeats roll off around 4.5-5 kHz to limit ear fatigue.
 FAST_REPEAT = {
@@ -466,6 +469,75 @@ def pumpkin() -> np.ndarray:
     return thunk * 0.7 + pop * 0.35 + noise * 0.22
 
 
+def shot_chandelier() -> np.ndarray:
+    t = t_axis(0.28)
+    thoomp = pitch_drop_sine(t, 135.0, 52.0) * exp_env(t, 9.0)
+    whoosh = bandpass(white(len(t), 91), 600.0, 1400.0) * exp_env(t, 11.0)
+    tink = np.sin(2 * math.pi * 3800.0 * t) * exp_env(t, 28.0)
+    return thoomp * 0.72 + whoosh * 0.38 + tink * 0.16
+
+
+def chandelier_splat() -> np.ndarray:
+    t = t_axis(0.22)
+    splat = bandpass(white(len(t), 92), 400.0, 2200.0) * exp_env(t, 14.0)
+    hiss = highpass(white(len(t), 93), 1800.0) * exp_env(t, 8.0)
+    return splat * 0.62 + hiss * 0.28
+
+
+def chandelier_reload() -> np.ndarray:
+    t = t_axis(0.26)
+    clack = np.sin(2 * math.pi * 420.0 * t) * exp_env(t, 22.0)
+    strike = bandpass(white(len(t), 94), 1400.0, 4200.0) * exp_env(t, 18.0)
+    fwoosh = bandpass(white(len(t), 95), 700.0, 1800.0) * exp_env(t, 7.0)
+    return clack * 0.45 + strike * 0.4 + fwoosh * 0.35
+
+
+def shot_phonograph() -> np.ndarray:
+    t = t_axis(0.24)
+    twang = np.sin(2 * math.pi * (280.0 + 90.0 * np.exp(-t * 18.0)) * t) * exp_env(t, 12.0)
+    zip_whoosh = pitch_drop_sine(t, 1400.0, 650.0) * exp_env(t, 10.0)
+    pop = white(len(t), 96) * exp_env(t, 50.0)
+    return twang * 0.5 + zip_whoosh * 0.38 + pop * 0.12
+
+
+def phonograph_ping() -> np.ndarray:
+    t = t_axis(0.16)
+    scritch = bandpass(white(len(t), 97), 1800.0, 5200.0) * exp_env(t, 24.0)
+    ping = np.sin(2 * math.pi * 1760.0 * t) * exp_env(t, 16.0)
+    return scritch * 0.4 + ping * 0.55
+
+
+def phonograph_reload() -> np.ndarray:
+    t = t_axis(0.30)
+    rewind = pitch_drop_sine(t, 1800.0, 420.0) * exp_env(t, 6.0)
+    click = np.sin(2 * math.pi * 980.0 * t) * exp_env(t, 30.0)
+    scratch = bandpass(white(len(t), 98), 900.0, 3600.0) * exp_env(t, 9.0)
+    return rewind * 0.4 + click * 0.35 + scratch * 0.3
+
+
+def shot_toaster() -> np.ndarray:
+    t = t_axis(0.26)
+    click = np.sin(2 * math.pi * 2100.0 * t) * exp_env(t, 40.0)
+    thump = pitch_drop_sine(t, 160.0, 60.0) * exp_env(t, 10.0)
+    puff = bandpass(white(len(t), 99), 300.0, 1400.0) * exp_env(t, 12.0)
+    return click * 0.28 + thump * 0.7 + puff * 0.32
+
+
+def toaster_ding() -> np.ndarray:
+    t = t_axis(0.34)
+    bell = np.sin(2 * math.pi * 2200.0 * t) * exp_env(t, 7.0)
+    over = np.sin(2 * math.pi * 4400.0 * t + 0.6 * np.sin(2 * math.pi * 2200.0 * t)) * exp_env(t, 9.0)
+    crunch = bandpass(white(len(t), 100), 200.0, 900.0) * exp_env(t, 18.0)
+    return bell * 0.5 + over * 0.28 + crunch * 0.3
+
+
+def toaster_reload() -> np.ndarray:
+    t = t_axis(0.32)
+    latch = np.sin(2 * math.pi * 180.0 * t) * exp_env(t, 16.0)
+    hum = np.sin(2 * math.pi * (220.0 + 480.0 * t) * t) * exp_env(t, 4.0)
+    return latch * 0.55 + hum * 0.4
+
+
 def organ(chord: bool) -> np.ndarray:
     dur = 0.52 if chord else 0.34
     t = t_axis(dur)
@@ -701,6 +773,15 @@ def generate_sfx() -> None:
     write_wav("pumpkin", pumpkin())
     write_wav("organ", organ(False))
     write_wav("organ_chord", organ(True))
+    write_wav("shot_chandelier", shot_chandelier())
+    write_wav("chandelier_splat", chandelier_splat())
+    write_wav("chandelier_reload", chandelier_reload())
+    write_wav("shot_phonograph", shot_phonograph())
+    write_wav("phonograph_ping", phonograph_ping())
+    write_wav("phonograph_reload", phonograph_reload())
+    write_wav("shot_toaster", shot_toaster())
+    write_wav("toaster_ding", toaster_ding())
+    write_wav("toaster_reload", toaster_reload())
     write_wav("reload_click", reload_click())
     write_wav("reload_clack", reload_clack())
     write_wav("reload", reload_full())

@@ -2630,7 +2630,7 @@ func _check_gun_offers(db: ContentDB) -> String:
 		return "shop offered %d guns, wanted 3 (%s)" % [player.gun_offers.size(), ",".join(player.gun_offers)]
 	if not player.gun_offers.has("rifle"):
 		return "wave 5 offers were %s" % ",".join(player.gun_offers)
-	for locked in ["crossbow", "censer", "pumpkin", "organ", "tesla"]:
+	for locked in ["crossbow", "censer", "pumpkin", "organ", "tesla", "chandelier", "phonograph", "toaster"]:
 		if player.gun_offers.has(locked):
 			return "wave 5 offered locked %s" % locked
 	if player.gun_offers.has("starter_pistol"):
@@ -2680,7 +2680,7 @@ func _check_gun_offers(db: ContentDB) -> String:
 		return "two held guns left %d offers (%s)" % [holder.gun_offers.size(), ",".join(holder.gun_offers)]
 	if holder.gun_offers.has("starter_pistol") or holder.gun_offers.has("rifle"):
 		return "offers included a gun that was already held"
-	for locked_id in ["crossbow", "censer", "pumpkin", "organ", "tesla"]:
+	for locked_id in ["crossbow", "censer", "pumpkin", "organ", "tesla", "chandelier", "phonograph", "toaster"]:
 		if holder.gun_offers.has(locked_id):
 			return "wave 5 shop offered a locked gun (%s)" % ",".join(holder.gun_offers)
 	var coop := _open_shop_at(db, 11, 2, 4)

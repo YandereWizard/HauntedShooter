@@ -349,6 +349,10 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 		return
 	var cell := HoldBank.gun_cell()
 	var origin: Array = spec.get("origin", [0, 0])
+	var posed := _wacky_pose_sheet(kind)
+	if not posed.is_empty():
+		sheet = posed["sheet"]
+		origin = posed["origin"]
 	var grip := Vector2(float(spec["grip"][0]), float(spec["grip"][1]))
 	var muzzle := Vector2(float(spec["muzzle"][0]), float(spec["muzzle"][1]))
 	var aim: Array = pose.get("grip", [0, 0])
@@ -365,8 +369,14 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 		# crouch thrust at the authored angle drops the bowl behind the rail.
 		if kind == "fire":
 			angle = deg_to_rad(4.0)
-	var barrel := (muzzle - grip).rotated(angle)
+	elif _weapon_id == "chandelier" and kind == "fire" and posed.is_empty():
+		# Brass head pitches up 14 degrees on the shot, then the hold snaps back.
+		angle -= deg_to_rad(14.0)
+	var gun_scale := float(spec.get("scale", 1.0))
+	var barrel := (muzzle - grip).rotated(angle) * gun_scale
 	var kick := 0.0 if _weapon_id == "censer" else HoldBank.recoil_px(kind)
+	if _weapon_id == "phonograph" and kind == "fire":
+		kick *= 0.35
 	if kick > 0.0 and barrel.length_squared() > 1.0:
 		at -= barrel.normalized() * kick
 	var gun := _guns[0]
@@ -378,14 +388,33 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 	gun.position = at
 	gun.rotation = angle
 	gun.visible = true
+	if _weapon_id == "phonograph" and kind == "fire" and posed.is_empty():
+		gun.scale = Vector2(gun_scale * 1.12, gun_scale * 0.92)
+	elif _weapon_id == "toaster" and kind == "fire":
+		gun.scale = Vector2(gun_scale, gun_scale)
+		gun.modulate = Color(1.15, 0.82, 0.62)
+	else:
+		gun.scale = Vector2(gun_scale, gun_scale)
+		gun.modulate = Color.WHITE
 	var flash_tex := HoldBank.flash_texture()
+	var custom_flash := false
+	if kind == "fire" and (_weapon_id == "chandelier" or _weapon_id == "phonograph" or _weapon_id == "toaster"):
+		var custom := load("res://assets/art/fx/flash_%s.png" % _weapon_id) as Texture2D
+		if custom != null:
+			flash_tex = custom
+			custom_flash = true
 	var flash := HoldBank.flash_spec()
 	if kind != "fire" or flash_tex == null or flash.is_empty() or _flash == null:
 		_hide_hold_flash()
 		return
 	var attach: Array = flash.get("origin", [0, 0])
+	if custom_flash:
+		attach = [36.0, 128.0]
 	var flash_cell := float(flash.get("cell", 256))
 	var frames := maxi(int(flash.get("frames", 1)), 1)
+	if flash_tex != null and flash_tex.get_width() <= 256:
+		flash_cell = float(flash_tex.get_width())
+		frames = 1
 	var frame := int(Time.get_ticks_msec() / 45) % frames
 	var muzzle_at := at + barrel
 	_flash.texture = flash_tex
@@ -395,7 +424,30 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 	_flash.offset = -Vector2(float(attach[0]), float(attach[1]))
 	_flash.position = muzzle_at
 	_flash.rotation = angle
+	if _weapon_id == "chandelier" or _weapon_id == "phonograph" or _weapon_id == "toaster":
+		_flash.scale = Vector2(gun_scale, gun_scale)
+	else:
+		_flash.scale = Vector2.ONE
 	_flash.visible = true
+
+
+func _wacky_pose_sheet(kind: String) -> Dictionary:
+	if kind != "fire" and kind != "reload":
+		return {}
+	var col := -1
+	if _weapon_id == "chandelier":
+		col = 0
+	elif _weapon_id == "phonograph":
+		col = 1
+	elif _weapon_id == "toaster":
+		col = 2
+	if col < 0:
+		return {}
+	var sheet := load("res://assets/art/characters/holds/wacky_poses.png") as Texture2D
+	if sheet == null:
+		return {}
+	var row := 0 if kind == "fire" else 1
+	return {"sheet": sheet, "origin": [col * 512, row * 256]}
 
 
 func _crossbow_on_rifle_aim(pose_angle: float, grip: Vector2, muzzle: Vector2, hand: Vector2, spec: Dictionary) -> Vector3:
@@ -416,6 +468,7 @@ func _crossbow_on_rifle_aim(pose_angle: float, grip: Vector2, muzzle: Vector2, h
 func _hide_hold_flash() -> void:
 	if _flash != null:
 		_flash.visible = false
+		_flash.scale = Vector2.ONE
 
 
 func _clip_frame(player: PlayerState, traveling: bool, has_target: bool, remain: float) -> int:

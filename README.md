@@ -66,6 +66,9 @@ Every shot is offset inside a cone. The half-angle is the close cone at the hous
 | Rifle | 1.40 | ~1.19 | 36 | 5 | 2.35s | ±0.40° | ±1.55° | +0.45° / shot, cap +0.55°, recover 3.00°/s. Pierce 1, range 1700, far scale 0.85. Keeps a shallow slowdown: the far cone still sits inside a body, so rate is the only range tax |
 | SMG | 7.50 | 7.50 | 10 | 28 | 1.8s | ±2.15° | ±12.00° | +0.55° / shot, cap +1.70°, recover 2.80°/s. Range 1200. No range slowdown. The cone opens smoothly down the hill, so a magazine by the house still lands and most shots at the spawn miss. Bloom stacks a little on that cone |
 | Tesla coil | 2.00 | 2.00 | 52 | 5 | 3.5s | ±1.15° | ±2.60° | +0.40° / shot, cap +1.10°, recover 2.40°/s. Hitscan, chains 2, range 1500. No range slowdown. 100 coins from wave 12. Idle recharge starts after 3.2s |
+| Cursed Chandelier | 0.85 | 0.85 | 18 | 4 | 1.9s | ±1.40° | ±2.20° | Wax-Drop Mortar. Lobs a wax orb that puddles and slows. 85 coins from wave 16. Five-rank Hot Tallow path. |
+| Graveyard Phonograph | 1.10 | 1.10 | 14 | 6 | 2.0s | ±1.40° | ±2.20° | Brass Vinyl-Slinger. Spinning record ricochets to the next body. 90 coins from wave 17. Five-rank Vinyl path. |
+| Gargoyle Toaster-Cannon | 0.95 | 0.95 | 16 | 4 | 1.9s | ±1.40° | ±2.20° | Hearth-Iron Blundertoaster. Sticky toast-slug DING-pops after 0.6s. 95 coins from wave 18. Five-rank Hearth path. |
 
 A regular zombie (54 health) takes two rifle shots. A heavy (105) takes three. Each gun keeps its own magazine, so a swap is not a free reload. Swapping cancels a reload that was in progress on the gun you put away, clears bloom, and holds the next shot for about 0.35 seconds. The rifle and the SMG have their own held sprite, muzzle flash, and shot sound.
 
@@ -107,6 +110,7 @@ godot --headless --path . -s res://tests/ability_upgrade_test.gd
 godot --headless --path . -s res://tests/blood_moon_test.gd
 godot --headless --path . -s res://tests/xp_orb_test.gd
 godot --headless --path . -s res://tests/new_defenders_test.gd
+godot --headless --path . -s res://tests/wacky_weapons_test.gd
 ```
 
 `smoke_test.gd` plays the real solo simulation, at the 1/60 step, through all 30 waves for seeds 1–8. The buyer takes the Holy Water Flask, throws it when eight or more enemies are up, takes the rifle, focuses that rifle, learns its Assault Specialist ranks, forges Bullet Frenzy when the path is done, and buys boards, the gate, flask tiers, and window survivors. The wave-25 shop can spend leftover coins on masonry when the house is still under 42%. It also checks the ability picker, charge, each cast, a switch that keeps ranks and refunds half the old tiers, priority, snapshots, house bites, level-up, reload, the pistol's far interval, range slowdown on the rifle, the SMG's flat rate, cone bloom and recovery, squad spacing, per-defender cards, an inactive defender, the live-enemy cap, the wisp cap, coins, the shop, defenses, window survivors, side spawns, that shot counters stay at or above hits and that personal kills plus survivor kills match the sim kill count, and that 2x wall-clock frames reach the same state as 1x. Every seed should reach at least wave 11, at least six should reach wave 12, every seed should reach wave 20, and 3 to 4 should clear wave 30. `test_rules.gd` checks the XP curve, co-op XP normalization, the 30/70 coin split, card slots, path gates, Masterworks, and enemy scaling. A passing run prints `RULES PASS`. The smoke suite also checks that a banshee phases out of shots and slows every defender's fire, and that a coffin bearer killed downrange shatters without spilling. It also checks a two-gun loadout: the swap lock, each gun's magazine, and replacing a full slot. It checks that a shop offers three guns, that those offers leave out the guns in hand and differ per player, that Cancel spends nothing, and that a replace lands in the chosen slot. A passing run prints `SMOKE PASS`. `rindwalker_test.gd` checks the rind and body split, the 15% shelter, the 6-second Lit burst, the co-op and gun-swap bonus, the burned-out state, the shield-drop event, the Lit escalation hooks, combo and chain callouts, and the procedural rind audio streams. A passing run prints `RINDWALKER PASS`. `disruption_test.gd` checks the banshee shriek telegraph, the non-stacking haste, the porch-light dim, and the coffin gate spill against an early kill. A passing run prints `DISRUPTION PASS`. `shop_additions_test.gd` checks Potting Shed trap purchases, placement, cooldowns, snare/salt/scarecrow/gourd triggers, the co-op Carved bonus, Rindwalker gourd pops, Salt Jar Lit-burst amplification, Obituaries previews on Northgate, Chapel, and Orchard (including the wave-6 Ghoul NEW chip), stage hills, and trap snapshots. A passing run prints `SHOP ADDITIONS PASS`. `ability_upgrade_test.gd` checks the Consecrated flask puddle, Holy Prayer knockback, cleanse, and stagger, Salt Line banshee snag and Lit Rindwalker amplification, and Spectral Rounds kill extension and rind punch-through. A passing run prints `ABILITY UPGRADE PASS`.
@@ -115,16 +119,16 @@ A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. Th
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Won | 30 | 261 / 580 (45%) | 595 / 595 | Rifle and shotgun. The finale left the house at 45% |
-| 2 | Won | 30 | 237 / 580 (41%) | 597 / 597 | Rifle and revolver. The finale left the house at 41% |
-| 3 | Lost | 27 | 0 / 580 | 462 / 467 | Organ and Tesla. Died on wave 27 |
-| 4 | Lost | 29 | 0 / 580 | 524 / 542 | Censer and SMG. Died on wave 29 |
-| 5 | Won | 30 | 370 / 580 (64%) | 593 / 593 | Rifle and blunderbuss. The finale left the house at 64% |
-| 6 | Lost | 24 | 0 / 580 | 358 / 369 | Tesla coil. Died on wave 24 |
-| 7 | Lost | 23 | 0 / 580 | 324 / 337 | Censer and Tesla coil. Died on wave 23 |
-| 8 | Lost | 27 | 0 / 580 | 462 / 467 | Censer and Tesla coil. Died on wave 27 |
+| 1 | Won | 30 | 286 / 580 (49%) | 603 / 603 | Rifle and shotgun. The finale left the house at 49% |
+| 2 | Won | 30 | 340 / 580 (59%) | 587 / 587 | Rifle and revolver. The finale left the house at 59% |
+| 3 | Won | 30 | 580 / 580 (100%) | 587 / 587 | Rifle, SMG, and organ. The finale left the house at 100% |
+| 4 | Lost | 30 | 0 / 580 | 572 / 585 | Censer and SMG. Died on wave 30 |
+| 5 | Won | 30 | 345 / 580 (59%) | 593 / 593 | Rifle and blunderbuss. The finale left the house at 59% |
+| 6 | Lost | 24 | 0 / 580 | 361 / 371 | Tesla coil. Died on wave 24 |
+| 7 | Lost | 24 | 0 / 580 | 356 / 367 | Censer and Tesla coil. Died on wave 24 |
+| 8 | Lost | 30 | 0 / 580 | 579 / 591 | Censer and SMG. Died on wave 30 |
 
-Three of eight clear wave 30 (seeds 1, 2, and 5). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
+Four of eight clear wave 30 (seeds 1, 2, 3, and 5). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Coffin spills are counted with the crawlers and skeletons they become. Banshees barely bite. The shriek and the close scream are the threat, not the 4 damage.
 
@@ -150,6 +154,8 @@ Bites that reached the house, as a share of that damage. Coffin spills are count
 `blood_moon_test.gd` checks that mutators stay off by default, that each Blood Moon mutator changes the promised risk and reward, that Restless Dead reads Orchard debut waves, that post-run stats count headshots, Rindwalker chains, special stops, coins, ability casts, and Score, and that personal bests including best score save and reload from `user://`. A passing run prints `BLOOD MOON PASS`.
 
 `xp_orb_test.gd` checks that small mobs drop one small orb, that medium and elite kills split into bigger clusters whose values sum to the credited XP, that collecting those orbs banks the same total, and that a kill still opens a level-up and survives a snapshot. A passing run prints `XP ORB PASS`.
+
+`wacky_weapons_test.gd` checks the Cursed Chandelier, Graveyard Phonograph, and Gargoyle Toaster-Cannon Rank 0–5 slow-ramp curves, wax puddles and Grand Ballroom Drop, vinyl ricochets and Haunted LP Finale, toast DING-pops and Burnt Offering, mid-flight snapshots, and a multi-wave stress fight. A passing run prints `WACKY WEAPONS PASS`.
 
 `net_test.gd` runs a host and two clients in one process on localhost. It checks the lobby, ready, match start, synced enemy positions and house HP, the ability picker (one Ready does not start the hill; each player's choice survives the snapshot), a holy prayer cast the host applies, including the house shield amount and remaining duration, an ability upgrade that syncs, a level-up that stays paused until every player picks, a menu pause that freezes every client and clears when that player disconnects, host-only 2x replication, a shop purchase and Ready sync, a loadout swap that keeps the other gun in its slot, the shop timeout, disconnect, reconnect with the same name, a rejected new name, the host leaving, a failed connection message, and that Play Solo actually receives a click. A passing run prints `NET PASS`.
 

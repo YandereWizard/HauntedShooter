@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "chandelier_r2"
+weapon_id = "chandelier"
+display_name = "Downhill Bounce"
+effect_text = "DMG 24, 1.00/s, Mag 5 / 1.7s. Orbs bounce once downhill and leave a second smaller puddle."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 24
+path_id = "tallow"
+path_name = "Hot Tallow"
+path_rank = 2
+behavior = "wax_bounce"
+wave_gate = 6
+keystone = false
+is_masterwork = false
