@@ -65,7 +65,7 @@ static func catalog() -> Array:
 			"name": "Iron Harvest",
 			"short": "Harvest",
 			"risk": "Tougher elites",
-			"reward": "Tougher elites · +30% elite coins",
+			"reward": "+30% elite coins",
 			"coin": 1.0,
 		},
 	]

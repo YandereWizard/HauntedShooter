@@ -334,8 +334,8 @@ func _check_iron_harvest(db: ContentDB) -> String:
 	if iron.players[0].coin_cents <= plain.players[0].coin_cents:
 		return "iron harvest did not add the extra elite reward"
 	var harvest := BloodMoon.entry(BloodMoon.IRON_HARVEST)
-	if str(harvest.get("reward", "")).find("+30% elite coins") < 0:
-		return "iron harvest reward copy did not name the elite coin payout"
+	if str(harvest.get("reward", "")) != "+30% elite coins":
+		return "iron harvest reward copy should be the elite coin payout alone"
 	return ""
 
 

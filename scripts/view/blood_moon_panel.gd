@@ -54,7 +54,11 @@ func build(can_edit: bool, selected = []) -> void:
 	_bonus.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_bonus.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_bonus.custom_minimum_size = Vector2(280, 0)
-	head.add_child(_bonus)
+	var bonus_inset := MarginContainer.new()
+	bonus_inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bonus_inset.add_theme_constant_override("margin_right", 16)
+	bonus_inset.add_child(_bonus)
+	head.add_child(bonus_inset)
 	var hint := UiKit.label("Optional. Off keeps the classic night.", 16, Color("A89BB3"))
 	box.add_child(hint)
 	var grid := GridContainer.new()
