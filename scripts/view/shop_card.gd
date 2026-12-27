@@ -536,8 +536,8 @@ func _draw() -> void:
 	style.bg_color = colors["fill"]
 	style.border_color = colors["border"]
 	var thick := _capstone and state != STATE_LOCKED
-	style.set_border_width_all(8 if thick else 4)
-	style.set_corner_radius_all(14)
+	style.set_border_width_all(8 if thick else 5)
+	style.set_corner_radius_all(16)
 	if thick:
 		style.shadow_color = Color(0.90, 0.68, 0.16, 0.85)
 		style.shadow_size = 18
@@ -547,7 +547,7 @@ func _draw() -> void:
 
 func _colors() -> Dictionary:
 	var fill := _CREAM
-	var border := _accent
+	var border := Color("2A1C16")
 	var title := _INK
 	var body := _BODY
 	var price := _GOLD
@@ -571,13 +571,13 @@ func _colors() -> Dictionary:
 	if _capstone and state != STATE_LOCKED:
 		border = Color("C9A227")
 		if state == STATE_BUY:
-			fill = Color("F8E6C0")
+			fill = Color("FBE8B8")
 	var hot := _hover or _preview_hover
 	if hot and state == STATE_BUY:
 		fill = Color("FFF6E4")
-		border = Color("E0B040") if _capstone else Color("F0A030")
+		border = Color("E0B040") if _capstone else Color("8E2E2B")
 	if has_focus() or (_info != null and _info.has_focus()):
-		border = Color("E0B040") if _capstone else Color("F0A030")
+		border = Color("E0B040") if _capstone else Color("8E2E2B")
 	return {"fill": fill, "border": border, "title": title, "body": body, "price": price}
 
 
@@ -788,9 +788,9 @@ class TipBubble extends Control:
 			base_b = Vector2(POINTER, y + half)
 		var panel := StyleBoxFlat.new()
 		panel.bg_color = Color("FFF6E4")
-		panel.border_color = Color("8A4E16")
-		panel.set_border_width_all(3)
-		panel.set_corner_radius_all(12)
+		panel.border_color = Color("2A1C16")
+		panel.set_border_width_all(4)
+		panel.set_corner_radius_all(14)
 		panel.shadow_color = Color(0.22, 0.10, 0.02, 0.45)
 		panel.shadow_size = 14
 		panel.shadow_offset = Vector2(0, 4)
@@ -798,8 +798,8 @@ class TipBubble extends Control:
 		var shade := Color(0.22, 0.10, 0.02, 0.28)
 		draw_colored_polygon(PackedVector2Array([tip + Vector2(1, 3), base_a + Vector2(1, 3), base_b + Vector2(1, 3)]), shade)
 		draw_colored_polygon(PackedVector2Array([tip, base_a, base_b]), Color("FFF6E4"))
-		draw_line(tip, base_a, Color("8A4E16"), 3.0, true)
-		draw_line(tip, base_b, Color("8A4E16"), 3.0, true)
+		draw_line(tip, base_a, Color("2A1C16"), 3.0, true)
+		draw_line(tip, base_b, Color("2A1C16"), 3.0, true)
 
 
 class CheckMark extends Control:

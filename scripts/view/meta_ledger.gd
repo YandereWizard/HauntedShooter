@@ -141,6 +141,7 @@ func _build() -> void:
 	column.add_child(header)
 	var title := _label("Estate Ledger", 42, INK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_constant_override("outline_size", 0)
 	header.add_child(title)
 	_gold = _label("Gold  0", 28, Color("8A4E16"))
 	_gold.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -156,7 +157,7 @@ func _build() -> void:
 	)
 	header.add_child(_back)
 
-	var note := _label("Spend gold from finished nights on permanent ranks. Account XP unlocks new guns for the Armory.", 20, INK_SOFT)
+	var note := _label("Spend gold from finished nights on permanent ranks. Account XP unlocks new guns for the Armory.", 20, INK)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(note)
 
@@ -174,7 +175,7 @@ func _build() -> void:
 	_sandbox.add_theme_color_override("font_hover_color", INK)
 	_sandbox.toggled.connect(_on_sandbox_toggled)
 	sandbox_row.add_child(_sandbox)
-	var sandbox_note := _label("Test any gun from the first shop. Your saved level, XP, gold, and ranks stay as they are.", 16, INK_SOFT)
+	var sandbox_note := _label("Test any gun from the first shop. Your saved level, XP, gold, and ranks stay as they are.", 17, INK_SOFT)
 	sandbox_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sandbox_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sandbox_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -328,7 +329,7 @@ func _fill_unlocks(profile: Dictionary) -> void:
 		box.add_child(WeaponIcons.portrait_box(id, Vector2(64, 64) if wacky else Vector2(108, 48)))
 		var data: WeaponData = _db.weapons.get(id)
 		var name := data.display_name if data != null else id
-		var title := _label(name, 12, INK if open else Color("6B5A48"))
+		var title := _label(name, 12, INK if open else Color("5C4030"))
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.custom_minimum_size = Vector2(112, 28)
@@ -411,7 +412,7 @@ func _upgrade_card(upgrade_id: String, profile: Dictionary, gold: int) -> Contro
 	var title := _label(str(row["name"]), 22, INK)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(title)
-	var blurb := _label(str(row["blurb"]), 16, INK_SOFT)
+	var blurb := _label(str(row["blurb"]), 16, INK)
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(blurb)
 	box.add_child(_pips(rank))
@@ -452,7 +453,7 @@ func _pips(rank: int) -> Control:
 		var pip := ColorRect.new()
 		pip.custom_minimum_size = Vector2(22, 10)
 		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pip.color = AMBER if i < rank else Color("C8B48A")
+		pip.color = Color("E08A10") if i < rank else Color("C8B48A")
 		row.add_child(pip)
 	return row
 
@@ -475,23 +476,24 @@ func _buy(upgrade_id: String) -> void:
 
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("F3E2B8")
-	style.border_color = Color("8A4E16")
-	style.set_border_width_all(3)
+	style.bg_color = Color("F6E7C8")
+	style.border_color = Color("2A1C16")
+	style.set_border_width_all(4)
 	style.set_corner_radius_all(18)
 	style.content_margin_left = 28
 	style.content_margin_right = 28
-	style.content_margin_top = 20
-	style.content_margin_bottom = 18
-	style.shadow_size = 12
-	style.shadow_color = Color(0, 0, 0, 0.4)
+	style.content_margin_top = 16
+	style.content_margin_bottom = 14
+	style.shadow_size = 16
+	style.shadow_color = Color(0.18, 0.08, 0.04, 0.48)
+	style.shadow_offset = Vector2(0, 6)
 	return style
 
 
 func _card_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = PAPER
-	style.border_color = Color("8A4E16")
+	style.border_color = Color("2A1C16")
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(12)
 	style.content_margin_left = 14
@@ -504,9 +506,9 @@ func _card_style() -> StyleBoxFlat:
 func _chip_style(open: bool, selected: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = PAPER_HOT if open else Color("E4D3AE")
-	style.border_color = AMBER if selected else (Color("8A4E16") if open else Color("8C7250"))
+	style.border_color = Color("8E2E2B") if selected else (Color("2A1C16") if open else Color("8C7250"))
 	style.set_border_width_all(3 if selected else 2)
-	style.set_corner_radius_all(10)
+	style.set_corner_radius_all(12)
 	style.content_margin_left = 8
 	style.content_margin_right = 8
 	style.content_margin_top = 8
@@ -522,19 +524,19 @@ func _style_button(button: Button, buy: bool) -> void:
 	button.add_theme_color_override("font_focus_color", font)
 	button.add_theme_color_override("font_pressed_color", font)
 	button.add_theme_color_override("font_disabled_color", Color("8A7A88"))
-	button.add_theme_stylebox_override("normal", _button_style(fill, Color("8A4E16")))
-	button.add_theme_stylebox_override("hover", _button_style(fill.lightened(0.08), AMBER))
-	button.add_theme_stylebox_override("pressed", _button_style(fill.darkened(0.08), Color("8A4E16")))
+	button.add_theme_stylebox_override("normal", _button_style(fill, Color("2A1C16")))
+	button.add_theme_stylebox_override("hover", _button_style(fill.lightened(0.08), Color("F0C975")))
+	button.add_theme_stylebox_override("pressed", _button_style(fill.darkened(0.08), Color("2A1C16")))
 	button.add_theme_stylebox_override("disabled", _button_style(Color("D8C7A4"), Color("8C7250")))
-	button.add_theme_stylebox_override("focus", _button_style(fill.lightened(0.1), AMBER))
+	button.add_theme_stylebox_override("focus", _button_style(fill.lightened(0.1), Color("F0C975")))
 
 
 func _button_style(fill: Color, border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(12)
 	style.content_margin_left = 12
 	style.content_margin_right = 12
 	style.content_margin_top = 6
@@ -545,12 +547,12 @@ func _button_style(fill: Color, border: Color) -> StyleBoxFlat:
 func _paint_bar(bar: ProgressBar) -> void:
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color("E4D3AE")
-	back.border_color = Color("8A4E16")
-	back.set_border_width_all(1)
-	back.set_corner_radius_all(7)
+	back.border_color = Color("2A1C16")
+	back.set_border_width_all(2)
+	back.set_corner_radius_all(8)
 	var front := StyleBoxFlat.new()
-	front.bg_color = AMBER
-	front.set_corner_radius_all(7)
+	front.bg_color = Color("E08A10")
+	front.set_corner_radius_all(8)
 	bar.add_theme_stylebox_override("background", back)
 	bar.add_theme_stylebox_override("fill", front)
 
