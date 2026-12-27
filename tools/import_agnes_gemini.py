@@ -325,6 +325,75 @@ def fit_arm(im: Image.Image, size: tuple[int, int]) -> Image.Image:
     return canvas
 
 
+OUTLINE = (72, 46, 48, 255)
+SHADOW = (150, 112, 100, 255)
+MID = (189, 151, 135, 255)
+HI = (214, 180, 164, 255)
+DEEP = (124, 88, 80, 255)
+
+
+def paint_limb(width: int, height: int, r0: float, r1: float) -> Image.Image:
+    im = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    px = im.load()
+    cy = (height - 1) / 2.0
+    for x in range(width):
+        t = x / max(1, width - 1)
+        rad = r0 + (r1 - r0) * t
+        rad += 0.7 * np.sin(np.pi * min(1.0, t * 1.15)) * (1.0 - t)
+        end = min(x, width - 1 - x)
+        joint = end < 2
+        if end < rad:
+            rad = min(rad, np.sqrt(max(0.0, rad * rad - (rad - end) * (rad - end))) + 0.35)
+        for y in range(height):
+            dy = y - cy
+            if abs(dy) > rad + 0.15:
+                continue
+            if abs(dy) > rad - 1.05 and not joint:
+                px[x, y] = OUTLINE
+            elif dy < -rad * 0.22:
+                px[x, y] = HI
+            elif dy > rad * 0.30:
+                px[x, y] = SHADOW if dy < rad * 0.68 else DEEP
+            else:
+                px[x, y] = MID
+    return im
+
+
+def grade_hand(im: Image.Image) -> Image.Image:
+    """Keep the painted grip, shifted onto the body skin median."""
+    arr = np.array(im.convert("RGBA"))
+    opaque = arr[:, :, 3] > 20
+    src = arr[:, :, :3].astype(np.float32)
+    med = np.median(src[opaque], 0)
+    target = np.array([189.0, 151.0, 135.0])
+    out = arr.copy()
+    out[:, :, :3] = np.clip(src + (target - med), 0, 255).astype(np.uint8)
+    out[:, :, 3] = arr[:, :, 3]
+    return Image.fromarray(out, "RGBA")
+
+
+def recolor_hand(im: Image.Image) -> Image.Image:
+    arr = np.array(im.convert("RGBA"))
+    rgb = arr[:, :, :3].astype(int)
+    lum = rgb[:, :, 0] * 0.30 + rgb[:, :, 1] * 0.50 + rgb[:, :, 2] * 0.20
+    out = arr.copy()
+    for y in range(arr.shape[0]):
+        for x in range(arr.shape[1]):
+            if arr[y, x, 3] <= 20:
+                continue
+            v = lum[y, x]
+            if v < 70:
+                col = OUTLINE
+            elif v < 140:
+                col = SHADOW
+            elif v < 190:
+                col = MID
+            else:
+                col = HI
+            out[y, x] = col
+    return Image.fromarray(out, "RGBA")
+
+
 def build() -> None:
     sheet = Image.open(SHEET).convert("RGB")
     keyed = {name: normalize_pose(key_crop(sheet, box)) for name, box in POSES.items()}
@@ -355,10 +424,11 @@ def build() -> None:
     body.save(os.path.join(OUT, "agnes_body.png"))
 
     arms = {name: key_crop(sheet, box) for name, box in ARMS.items()}
-    # About 18% thinner than the Goth Girl limbs so they match Agnes's shoulder caps.
-    fit_arm(arms["upper"], (45, 16)).save(os.path.join(OUT, "agnes_arm_upper.png"))
-    fit_arm(arms["fore"], (39, 14)).save(os.path.join(OUT, "agnes_arm_fore.png"))
-    fit_arm(arms["hand"], (18, 18)).save(os.path.join(OUT, "agnes_arm_hand.png"))
+    # Tapered limbs in the body palette. Length matches the IK bones so the
+    # shoulder and elbow joints meet without a second overlapping cap.
+    paint_limb(32, 16, 6.4, 4.6).save(os.path.join(OUT, "agnes_arm_upper.png"))
+    paint_limb(50, 14, 4.8, 3.3).save(os.path.join(OUT, "agnes_arm_fore.png"))
+    grade_hand(fit_arm(arms["hand"], (18, 18))).save(os.path.join(OUT, "agnes_arm_hand.png"))
 
     front = body.crop((0, 0, 256, 256))
     print("front idle bbox", front.getbbox())

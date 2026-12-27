@@ -60,7 +60,10 @@ func _capture_sheet_poses() -> String:
 func _capture_weapon_poses() -> String:
 	var stage := _stage()
 	var rig := _make_rig(stage, 260.0)
-	var guns := ["starter_pistol", "shotgun", "crossbow", "rifle", "chandelier", "toaster"]
+	var guns := [
+		"starter_pistol", "revolver", "shotgun", "smg", "crossbow", "rifle", "blunderbuss",
+		"tesla", "censer", "pumpkin", "organ", "chandelier", "phonograph", "toaster",
+	]
 	for id in guns:
 		if not rig.use_attachment(id):
 			stage.queue_free()

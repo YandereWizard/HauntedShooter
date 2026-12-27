@@ -98,6 +98,14 @@ func _check_guns(rig: GothRig, host: Node2D) -> String:
 			return "%s did not rotate toward the right-hand target" % id
 		if rig.hand_gap > 6.0 or rig.fore_ratio > 1.65 or rig.fore_ratio < 0.45:
 			return "%s aim gap %s reach %s" % [id, rig.hand_gap, rig.fore_ratio]
+		var elbow_error := _elbows_hang(rig, id, "side aim")
+		if elbow_error != "":
+			return elbow_error
+		rig.present(false, down, true, 1.0, "aim", 0, -1)
+		elbow_error = _elbows_hang(rig, id, "front aim")
+		if elbow_error != "":
+			return elbow_error
+		rig.present(false, right, true, 1.0, "aim", 0, -1)
 		var muzzle := rig.muzzle.global_position
 		var pivot := rig.gun_pivot.global_position
 		if muzzle.distance_to(pivot) < 16.0:
@@ -117,6 +125,14 @@ func _check_guns(rig: GothRig, host: Node2D) -> String:
 				return "%s reload frame %s did not hold" % [id, frame]
 			if rig.hand_gap > 8.0 or rig.fore_ratio > 1.75:
 				return "%s reload frame %s gap %s reach %s" % [id, frame, rig.hand_gap, rig.fore_ratio]
+			elbow_error = _elbows_hang(rig, id, "front reload %s" % frame)
+			if elbow_error != "":
+				return elbow_error
+			rig.present(false, right, true, 1.0, "reload", frame, -1)
+			elbow_error = _elbows_hang(rig, id, "side reload %s" % frame)
+			if elbow_error != "":
+				return elbow_error
+			rig.present(false, down, true, 1.0, "reload", frame, 0)
 			reload_holds[rig.sup_hand.position] = true
 			if rig.sup_hand.position.distance_to(support_rest) > 6.0:
 				saw_belt = true
@@ -125,6 +141,14 @@ func _check_guns(rig: GothRig, host: Node2D) -> String:
 		rig.clear_debris()
 	if GothRig.supports("rifle"):
 		return "the goth girl should still keep the rifle on her hold sheet"
+	return ""
+
+
+func _elbows_hang(rig: GothRig, gun: String, pose: String) -> String:
+	var grip_drop := rig.grip_fore.position.y - rig.grip_upper.position.y
+	var support_drop := rig.sup_fore.position.y - rig.sup_upper.position.y
+	if grip_drop < 1.0 or support_drop < 1.0:
+		return "%s %s elbow rose above the shoulder (grip %.1f support %.1f)" % [gun, pose, grip_drop, support_drop]
 	return ""
 
 

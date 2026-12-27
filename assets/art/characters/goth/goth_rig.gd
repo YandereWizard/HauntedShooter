@@ -467,9 +467,8 @@ func _update_rig() -> void:
 	var upper_off := Vector2(-11, -10)
 	if rig_skin == "agnes":
 		# Slimmer Gemini upper arms are 16px tall; keep the joint on the pivot.
-		upper_off = Vector2(-11, -8)
-		if facing == "side":
-			upper_off = Vector2(-2, -8)
+		# Tapered upper arm starts on the shoulder pivot and ends at the elbow.
+		upper_off = Vector2(-2, -8)
 	grip_upper.offset = upper_off
 	sup_upper.offset = upper_off
 	if rig_skin == "agnes" and facing == "front":
@@ -493,6 +492,20 @@ func _update_rig() -> void:
 	var belt: Vector2 = _data().BELT[facing]
 	var belt_target := Vector2((belt.x + float(hands[5])) * mx, belt.y + float(hands[6]))
 	var sup_target := on_gun.lerp(belt_target, float(hands[4]))
+	# Side reloads can lift the support hand through the collar. Drop the gun
+	# with the hands so the grip stays aligned and the forearm stays below it.
+	if rig_skin == "agnes" and facing == "side":
+		var collar_ceiling := -18.0
+		for _i in 4:
+			var highest := minf(grip_target.y, sup_target.y)
+			if highest >= collar_ceiling:
+				break
+			anchor.y += collar_ceiling - highest
+			gun_pivot.position = anchor
+			xf = gun_pivot.transform
+			grip_target = xf * (Vector2(hands[0], hands[1]) * gun_scale)
+			on_gun = xf * (Vector2(hands[2], hands[3]) * gun_scale)
+			sup_target = on_gun.lerp(belt_target, float(hands[4]))
 	var outward := facing != "side"
 	_solve_arm(grip_sh, grip_target, anchor, outward, grip_upper, grip_fore, grip_hand)
 	_solve_arm(sup_sh, sup_target, anchor, outward, sup_upper, sup_fore, sup_hand)
@@ -551,6 +564,59 @@ func _held_at(ganim: String):
 	return rows[mini(gun.frame, rows.size() - 1)]
 
 
+## Agnes elbows always break downward, toward the ribs. A close chest grip can
+## put both exact IK bends above the shoulder; in that case the elbow drops
+## below the shoulder and the forearm stretches to the hand still on the gun.
+func _agnes_elbow(shoulder: Vector2, hand: Vector2, e1: Vector2, e2: Vector2,
+		l1: float, l2: float, outward: bool) -> Vector2:
+	var down := e1 if e1.y >= e2.y else e2
+	var elbow := down
+	if elbow.y < shoulder.y + 1.0:
+		elbow = _agnes_dropped_elbow(shoulder, hand, l1, l2, outward)
+	var reach := shoulder.distance_to(hand)
+	if reach > (l1 + l2) * 0.78:
+		var dir := (hand - shoulder).normalized()
+		var bent_a := shoulder + dir.rotated(0.32) * l1
+		var bent_b := shoulder + dir.rotated(-0.32) * l1
+		var bent := bent_a if bent_a.y >= bent_b.y else bent_b
+		if bent.y >= shoulder.y + 1.0:
+			elbow = bent
+	if elbow.y < shoulder.y + 1.0:
+		elbow = _agnes_dropped_elbow(shoulder, hand, l1, l2, outward)
+	return elbow
+
+
+func _agnes_dropped_elbow(shoulder: Vector2, hand: Vector2, l1: float, l2: float, outward: bool) -> Vector2:
+	var best := shoulder + Vector2(0.0, l1)
+	var best_score := INF
+	var found := false
+	for i in range(-10, 11):
+		var ang := PI * 0.5 + float(i) * 0.10
+		var cand := shoulder + Vector2.from_angle(ang) * l1
+		if cand.y < shoulder.y + 2.0:
+			continue
+		var ratio := cand.distance_to(hand) / l2
+		if ratio < 0.45 or ratio > 1.30:
+			continue
+		var side_penalty := 0.0
+		if not outward:
+			var hand_dir := signf(hand.x - shoulder.x)
+			if hand_dir == 0.0:
+				hand_dir = 1.0
+			var behind := (cand.x - shoulder.x) * hand_dir
+			if behind < -16.0:
+				continue
+			side_penalty = absf(behind) * 0.04
+		var score := absf(ratio - 0.85) + side_penalty + absf(cand.x - shoulder.x) * 0.01
+		if score < best_score:
+			best_score = score
+			best = cand
+			found = true
+	if not found:
+		best = shoulder + Vector2(0.0, l1)
+	return best
+
+
 func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool,
 		upper: Sprite2D, fore: Sprite2D, hand_spr: Sprite2D) -> void:
 	var l1: float = _data().UPPER_LEN
@@ -563,27 +629,10 @@ func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool
 	var e1 := shoulder + Vector2.from_angle(base + a) * l1
 	var e2 := shoulder + Vector2.from_angle(base - a) * l1
 	var elbow: Vector2
-	if outward:   # facing camera / away: elbows flare away from her centre line
-		if rig_skin == "agnes" and facing == "front":
-			# Ready hold: let the elbow hang instead of cutting across her chest.
-			elbow = e1 if e1.y > e2.y else e2
-		else:
-			elbow = e1 if absf(e1.x - anchor.x) > absf(e2.x - anchor.x) else e2
-	elif rig_skin == "agnes":
-		# Side view: keep the hanging elbow, unless that bend swings behind her back.
-		var hang := e1 if e1.y > e2.y else e2
-		var other := e2 if hang == e1 else e1
-		var hand_dir := signf(hand.x - shoulder.x)
-		if hand_dir == 0.0:
-			hand_dir = 1.0
-		var hang_behind := (hang.x - shoulder.x) * hand_dir < -0.5
-		var other_behind := (other.x - shoulder.x) * hand_dir < -0.5
-		if hang_behind and not other_behind:
-			elbow = other
-		elif hang_behind and other_behind:
-			elbow = hang if (hang.x - shoulder.x) * hand_dir > (other.x - shoulder.x) * hand_dir else other
-		else:
-			elbow = hang
+	if rig_skin == "agnes":
+		elbow = _agnes_elbow(shoulder, hand, e1, e2, l1, l2, outward)
+	elif outward:   # facing camera / away: elbows flare away from her centre line
+		elbow = e1 if absf(e1.x - anchor.x) > absf(e2.x - anchor.x) else e2
 	else:         # side view: elbows hang down
 		elbow = e1 if e1.y > e2.y else e2
 	upper.position = shoulder

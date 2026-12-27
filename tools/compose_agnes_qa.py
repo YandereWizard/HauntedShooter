@@ -97,18 +97,21 @@ def weapons() -> None:
     title = font(28)
     label = font(18)
     draw.text((40, 24), "Sister Agnes  ·  per-gun aim and reload", fill=INK, font=title)
-    guns = ["starter_pistol", "shotgun", "crossbow", "rifle", "chandelier", "toaster"]
+    guns = [
+        "starter_pistol", "revolver", "shotgun", "smg", "crossbow", "rifle", "blunderbuss",
+        "tesla", "censer", "pumpkin", "organ", "chandelier", "phonograph", "toaster",
+    ]
     for i, gun in enumerate(guns):
-        col = i % 3
-        row = i // 3
-        x = 40 + col * 620
-        y = 80 + row * 480
-        aim = crop_figure(os.path.join(SRC, f"gun_{gun}_aim.png"))
-        rel = crop_figure(os.path.join(SRC, f"gun_{gun}_reload.png"))
+        col = i % 4
+        row = i // 4
+        x = 24 + col * 474
+        y = 64 + row * 250
+        aim = crop_figure(os.path.join(SRC, f"gun_{gun}_aim.png"), (220, 214))
+        rel = crop_figure(os.path.join(SRC, f"gun_{gun}_reload.png"), (220, 214))
         canvas.paste(aim, (x, y), aim)
-        canvas.paste(rel, (x + 280, y), rel)
-        draw.text((x, y + 360), f"{gun} aim", fill=WHITE, font=label)
-        draw.text((x + 280, y + 360), f"{gun} reload", fill=WHITE, font=label)
+        canvas.paste(rel, (x + 228, y), rel)
+        draw.text((x, y + 216), f"{gun} aim", fill=WHITE, font=label)
+        draw.text((x + 228, y + 216), f"{gun} reload", fill=WHITE, font=label)
     canvas.save(os.path.join(OUT, "agnes_weapons_qa.png"))
 
 
