@@ -355,8 +355,9 @@ def build() -> None:
     body.save(os.path.join(OUT, "agnes_body.png"))
 
     arms = {name: key_crop(sheet, box) for name, box in ARMS.items()}
-    fit_arm(arms["upper"], (45, 20)).save(os.path.join(OUT, "agnes_arm_upper.png"))
-    fit_arm(arms["fore"], (39, 17)).save(os.path.join(OUT, "agnes_arm_fore.png"))
+    # About 18% thinner than the Goth Girl limbs so they match Agnes's shoulder caps.
+    fit_arm(arms["upper"], (45, 16)).save(os.path.join(OUT, "agnes_arm_upper.png"))
+    fit_arm(arms["fore"], (39, 14)).save(os.path.join(OUT, "agnes_arm_fore.png"))
     fit_arm(arms["hand"], (18, 18)).save(os.path.join(OUT, "agnes_arm_hand.png"))
 
     front = body.crop((0, 0, 256, 256))

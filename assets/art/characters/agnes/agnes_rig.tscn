@@ -23,12 +23,12 @@ autoplay = "front_idle"
 [node name="Upper" type="Sprite2D" parent="SupportArm"]
 texture = ExtResource("4_upper")
 centered = false
-offset = Vector2(-11, -10)
+offset = Vector2(-11, -8)
 
 [node name="Fore" type="Sprite2D" parent="SupportArm"]
 texture = ExtResource("5_fore")
 centered = false
-offset = Vector2(-7, -8)
+offset = Vector2(-7, -7)
 
 [node name="Held" type="Sprite2D" parent="SupportArm"]
 visible = false
@@ -56,12 +56,12 @@ position = Vector2(66.67, -9.43)
 [node name="Upper" type="Sprite2D" parent="GripArm"]
 texture = ExtResource("4_upper")
 centered = false
-offset = Vector2(-11, -10)
+offset = Vector2(-11, -8)
 
 [node name="Fore" type="Sprite2D" parent="GripArm"]
 texture = ExtResource("5_fore")
 centered = false
-offset = Vector2(-7, -8)
+offset = Vector2(-7, -7)
 
 [node name="Hand" type="Sprite2D" parent="GripArm"]
 texture = ExtResource("6_hand")

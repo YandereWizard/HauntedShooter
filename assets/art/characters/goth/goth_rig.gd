@@ -465,8 +465,11 @@ func _update_rig() -> void:
 	# Side sockets sit on the back stump. Pull the upper-arm cap forward so it
 	# covers that socket without crossing the back outline.
 	var upper_off := Vector2(-11, -10)
-	if rig_skin == "agnes" and facing == "side":
-		upper_off = Vector2(-2, -10)
+	if rig_skin == "agnes":
+		# Slimmer Gemini upper arms are 16px tall; keep the joint on the pivot.
+		upper_off = Vector2(-11, -8)
+		if facing == "side":
+			upper_off = Vector2(-2, -8)
 	grip_upper.offset = upper_off
 	sup_upper.offset = upper_off
 	if rig_skin == "agnes" and facing == "front":
@@ -590,7 +593,9 @@ func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool
 	fore.rotation = fore_vec.angle()
 	var ratio := fore_vec.length() / l2
 	fore_ratio = maxf(fore_ratio, ratio)
-	var capped := clampf(ratio, 0.8, 1.3)
+	# Agnes reloads can fold the support hand back onto the shoulder socket.
+	var min_fore := 0.45 if rig_skin == "agnes" else 0.8
+	var capped := clampf(ratio, min_fore, 1.3)
 	fore.scale.x = capped   # hand sprite always lands on the gun
 	hand_gap = maxf(hand_gap, absf(fore_vec.length() - capped * l2))
 	hand_spr.position = hand
