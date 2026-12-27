@@ -156,11 +156,42 @@ def master_mono(name: str, samples: np.ndarray) -> np.ndarray:
     return normalize(out, PEAK)
 
 
+# Combat cues rebuilt from CC0 recordings by tools/import_cc0_combat_audio.py.
+RECORDED_COMBAT = {
+    "shot", "shot_2", "shot_3", "shot_4",
+    "shot_rifle", "shot_rifle_2", "shot_rifle_3", "shot_rifle_4",
+    "shot_revolver", "shot_revolver_2", "shot_revolver_3", "shot_revolver_4",
+    "shot_smg", "shot_smg_2", "shot_smg_3", "shot_smg_4",
+    "shot_shotgun", "shot_shotgun_2", "shot_shotgun_3", "shot_shotgun_4",
+    "shot_blunder", "shot_blunder_2", "shot_blunder_3", "shot_blunder_4",
+    "shot_crossbow", "shot_crossbow_2", "shot_crossbow_3", "shot_crossbow_4",
+    "hit_body", "hit_body_2", "hit_body_3", "hit_body_4", "hit", "hit_crit", "hit_crit_2", "hit_crit_3",
+    "hit_flesh", "hit_flesh_2", "hit_flesh_3", "hit_bone", "hit_bone_2", "hit_bone_3",
+    "hit_ethereal", "hit_ethereal_2", "hit_armor", "hit_armor_2", "hit_armor_3",
+    "hit_wet", "hit_wet_2", "hit_wet_3",
+    "death_small", "death", "death_heavy",
+    "zap", "zap_2", "zap_3", "tesla", "tesla_2", "tesla_3",
+    "censer", "pumpkin", "organ", "organ_chord",
+    "shot_chandelier", "chandelier_splat", "chandelier_reload",
+    "shot_phonograph", "phonograph_ping", "phonograph_reload",
+    "shot_toaster", "toaster_ding", "toaster_reload",
+    "reload_click", "reload_click_2", "reload_click_3",
+    "reload_clack", "reload_clack_2", "reload_clack_3", "reload",
+    "reload_revolver", "reload_revolver_2", "reload_revolver_clack",
+    "reload_shotgun", "reload_shotgun_2", "reload_shotgun_clack",
+    "reload_shotgun_clack_2", "reload_shotgun_clack_3",
+    "reload_smg", "reload_smg_2", "reload_crossbow", "reload_crossbow_clack", "dry_fire",
+}
+
+
 def write_wav(name: str, samples: np.ndarray) -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"{name}.wav"
+    if name in RECORDED_COMBAT and path.is_file():
+        print(f"wav {path.name:24} kept recorded CC0 combat cue")
+        return path
     mastered = master_mono(name, samples)
     pcm = np.clip(np.round(mastered * 32767.0), -32767, 32767).astype("<i2")
-    path = OUT / f"{name}.wav"
     with wave.open(str(path), "w") as handle:
         handle.setnchannels(1)
         handle.setsampwidth(2)

@@ -5,15 +5,25 @@ extends Node
 
 const BASE_DB := -8.0
 const MIX_RATE := 44100
-const SFX_VOICES := 16
+const GUN_VOICES := 8
+const IMPACT_VOICES := 8
+const RELOAD_VOICES := 4
+const GENERAL_VOICES := 4
+const SFX_VOICES := GUN_VOICES + IMPACT_VOICES + RELOAD_VOICES + GENERAL_VOICES
 const UI_VOICES := 4
+const HIT_BURST := 4
 const XP_SEMITONES: Array[int] = [0, 3, 5, 7, 10, 12, 15, 17]
 const XP_RESET_S := 0.65
 
 const MIN_INTERVAL_MS := {
-	"hit_body": 35,
-	"hit": 35,
-	"hit_crit": 50,
+	"hit_body": 8,
+	"hit": 8,
+	"hit_flesh": 8,
+	"hit_bone": 8,
+	"hit_ethereal": 8,
+	"hit_armor": 8,
+	"hit_wet": 8,
+	"hit_crit": 10,
 	"xp_orb": 45,
 	"xp_small": 45,
 	"xp_med": 45,
@@ -36,10 +46,41 @@ const UI_NAMES := {
 	"wave": true,
 	"win": true,
 	"lose": true,
-	"reload_click": true,
-	"reload_clack": true,
 	"meta_buy": true,
 	"meta_unlock": true,
+}
+
+const RELOAD_NAMES := {
+	"reload_click": true,
+	"reload_clack": true,
+	"reload": true,
+	"reload_revolver": true,
+	"reload_revolver_clack": true,
+	"reload_shotgun": true,
+	"reload_shotgun_clack": true,
+	"reload_smg": true,
+	"reload_crossbow": true,
+	"reload_crossbow_clack": true,
+	"chandelier_reload": true,
+	"phonograph_reload": true,
+	"toaster_reload": true,
+	"dry_fire": true,
+}
+
+const IMPACT_NAMES := {
+	"hit": true,
+	"hit_body": true,
+	"hit_flesh": true,
+	"hit_bone": true,
+	"hit_ethereal": true,
+	"hit_armor": true,
+	"hit_wet": true,
+	"hit_crit": true,
+	"death": true,
+	"death_small": true,
+	"death_heavy": true,
+	"house": true,
+	"rind_crack": true,
 }
 
 const GUNSHOTS := {
@@ -53,6 +94,37 @@ const GUNSHOTS := {
 	"shot_chandelier": true,
 	"shot_phonograph": true,
 	"shot_toaster": true,
+	"zap": true,
+	"tesla": true,
+	"censer": true,
+	"pumpkin": true,
+	"organ": true,
+	"organ_chord": true,
+}
+
+const VARIATIONS := {
+	"shot": ["shot", "shot_2", "shot_3", "shot_4"],
+	"shot_rifle": ["shot_rifle", "shot_rifle_2", "shot_rifle_3", "shot_rifle_4"],
+	"shot_smg": ["shot_smg", "shot_smg_2", "shot_smg_3", "shot_smg_4"],
+	"shot_shotgun": ["shot_shotgun", "shot_shotgun_2", "shot_shotgun_3", "shot_shotgun_4"],
+	"shot_revolver": ["shot_revolver", "shot_revolver_2", "shot_revolver_3", "shot_revolver_4"],
+	"shot_blunder": ["shot_blunder", "shot_blunder_2", "shot_blunder_3", "shot_blunder_4"],
+	"shot_crossbow": ["shot_crossbow", "shot_crossbow_2", "shot_crossbow_3", "shot_crossbow_4"],
+	"zap": ["zap", "zap_2", "zap_3"],
+	"tesla": ["tesla", "tesla_2", "tesla_3"],
+	"hit_body": ["hit_body", "hit_body_2", "hit_body_3", "hit_body_4"],
+	"hit_flesh": ["hit_flesh", "hit_flesh_2", "hit_flesh_3"],
+	"hit_bone": ["hit_bone", "hit_bone_2", "hit_bone_3"],
+	"hit_ethereal": ["hit_ethereal", "hit_ethereal_2"],
+	"hit_armor": ["hit_armor", "hit_armor_2", "hit_armor_3"],
+	"hit_wet": ["hit_wet", "hit_wet_2", "hit_wet_3"],
+	"hit_crit": ["hit_crit", "hit_crit_2", "hit_crit_3"],
+	"reload_click": ["reload_click", "reload_click_2", "reload_click_3"],
+	"reload_clack": ["reload_clack", "reload_clack_2", "reload_clack_3"],
+	"reload_revolver": ["reload_revolver", "reload_revolver_2"],
+	"reload_shotgun": ["reload_shotgun", "reload_shotgun_2"],
+	"reload_shotgun_clack": ["reload_shotgun_clack", "reload_shotgun_clack_2", "reload_shotgun_clack_3"],
+	"reload_smg": ["reload_smg", "reload_smg_2"],
 }
 
 const PRIORITY := {
@@ -89,6 +161,8 @@ const PRIORITY := {
 	"shot_chandelier": 2,
 	"shot_phonograph": 2,
 	"shot_toaster": 2,
+	"zap": 2,
+	"tesla": 2,
 	"hit_crit": 2,
 	"reload_clack": 2,
 	"shriek": 2,
@@ -111,7 +185,6 @@ const PRIORITY := {
 	"chime": 1,
 	"coin": 1,
 	"reload_click": 1,
-	"zap": 1,
 	"censer": 1,
 	"pumpkin": 1,
 	"organ": 1,
@@ -135,6 +208,10 @@ const PRIORITY := {
 var _streams: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
 var _sfx_voices: Array[AudioStreamPlayer] = []
+var _gun_voices: Array[AudioStreamPlayer] = []
+var _impact_voices: Array[AudioStreamPlayer] = []
+var _reload_voices: Array[AudioStreamPlayer] = []
+var _general_voices: Array[AudioStreamPlayer] = []
 var _ui_voices: Array[AudioStreamPlayer] = []
 var _voice_priority: Dictionary = {}
 var _voice_started: Dictionary = {}
@@ -142,10 +219,15 @@ var _voice_name: Dictionary = {}
 var _fuse: AudioStreamPlayer
 var _harmonics: Dictionary = {}
 var _last_play_ms: Dictionary = {}
+var _burst_count: Dictionary = {}
+var _rr_index: Dictionary = {}
+var _rr_last: Dictionary = {}
 var _xp_combo := 0
 var _xp_last_ms := -100000
 var _clock_ms := -1
 var last_played := ""
+var last_base := ""
+var last_bus := ""
 var last_pitch := 1.0
 var last_priority := 1
 var last_stolen := false
@@ -156,12 +238,31 @@ var drop_count := 0
 func setup() -> void:
 	AudioBuses.ensure_layout()
 	var names := [
-		"shot", "shot_rifle", "shot_smg", "shot_shotgun", "shot_revolver", "shot_blunder", "shot_crossbow",
-		"zap", "thunder", "censer", "pumpkin", "organ", "organ_chord", "coin", "reload_click", "reload_clack",
+		"shot", "shot_2", "shot_3", "shot_4",
+		"shot_rifle", "shot_rifle_2", "shot_rifle_3", "shot_rifle_4",
+		"shot_smg", "shot_smg_2", "shot_smg_3", "shot_smg_4",
+		"shot_shotgun", "shot_shotgun_2", "shot_shotgun_3", "shot_shotgun_4",
+		"shot_revolver", "shot_revolver_2", "shot_revolver_3", "shot_revolver_4",
+		"shot_blunder", "shot_blunder_2", "shot_blunder_3", "shot_blunder_4",
+		"shot_crossbow", "shot_crossbow_2", "shot_crossbow_3", "shot_crossbow_4",
+		"zap", "zap_2", "zap_3", "tesla", "tesla_2", "tesla_3",
+		"thunder", "censer", "pumpkin", "organ", "organ_chord", "coin",
+		"reload_click", "reload_click_2", "reload_click_3",
+		"reload_clack", "reload_clack_2", "reload_clack_3", "reload",
+		"reload_revolver", "reload_revolver_2", "reload_revolver_clack",
+		"reload_shotgun", "reload_shotgun_2", "reload_shotgun_clack", "reload_shotgun_clack_2", "reload_shotgun_clack_3",
+		"reload_smg", "reload_smg_2", "reload_crossbow", "reload_crossbow_clack", "dry_fire",
 		"shot_chandelier", "chandelier_splat", "chandelier_reload",
 		"shot_phonograph", "phonograph_ping", "phonograph_reload",
 		"shot_toaster", "toaster_ding", "toaster_reload",
-		"chime", "hit", "hit_body", "hit_crit", "death", "death_small", "death_heavy", "house", "wave", "win", "lose",
+		"chime", "hit", "hit_body", "hit_body_2", "hit_body_3", "hit_body_4",
+		"hit_flesh", "hit_flesh_2", "hit_flesh_3",
+		"hit_bone", "hit_bone_2", "hit_bone_3",
+		"hit_ethereal", "hit_ethereal_2",
+		"hit_armor", "hit_armor_2", "hit_armor_3",
+		"hit_wet", "hit_wet_2", "hit_wet_3",
+		"hit_crit", "hit_crit_2", "hit_crit_3",
+		"death", "death_small", "death_heavy", "house", "wave", "win", "lose",
 		"ability_flask", "ability_salt", "ability_spectral", "ability_lantern", "ability_prayer",
 		"xp_orb", "xp_small", "xp_med", "xp_large",
 		"rind_crack", "rind_burst", "rind_combo", "rind_chain",
@@ -178,6 +279,12 @@ func setup() -> void:
 	_alias("death", "death_small")
 	_alias("chime", "xp_small")
 	_alias("xp_orb", "xp_small")
+	_alias("tesla", "zap")
+	_alias("hit_flesh", "hit_body")
+	_alias("hit_bone", "hit_body")
+	_alias("hit_ethereal", "hit_body")
+	_alias("hit_armor", "hit_body")
+	_alias("hit_wet", "hit_body")
 	if not _streams.has("ability_prayer"):
 		if _streams.has("prayer_bell"):
 			_streams["ability_prayer"] = _streams["prayer_bell"]
@@ -222,8 +329,18 @@ func setup() -> void:
 		fuse_wav.loop_end = int(fuse_wav.data.size() / 2.0)
 		_streams["rind_fuse"] = fuse_wav
 	if _voices.is_empty():
-		for i in SFX_VOICES:
-			_sfx_voices.append(_make_voice("SFX_%d" % i, AudioBuses.safe_bus(AudioBuses.SFX)))
+		for i in GUN_VOICES:
+			_gun_voices.append(_make_voice("Gun_%d" % i, AudioBuses.safe_bus(AudioBuses.GUNS)))
+		for i in IMPACT_VOICES:
+			_impact_voices.append(_make_voice("Impact_%d" % i, AudioBuses.safe_bus(AudioBuses.IMPACTS)))
+		for i in RELOAD_VOICES:
+			_reload_voices.append(_make_voice("Reload_%d" % i, AudioBuses.safe_bus(AudioBuses.RELOADS)))
+		for i in GENERAL_VOICES:
+			_general_voices.append(_make_voice("SFX_%d" % i, AudioBuses.safe_bus(AudioBuses.SFX)))
+		_sfx_voices.append_array(_gun_voices)
+		_sfx_voices.append_array(_impact_voices)
+		_sfx_voices.append_array(_reload_voices)
+		_sfx_voices.append_array(_general_voices)
 		for i in UI_VOICES:
 			_ui_voices.append(_make_voice("UI_%d" % i, AudioBuses.safe_bus(AudioBuses.UI)))
 		_voices.append_array(_sfx_voices)
@@ -253,6 +370,22 @@ func ui_voice_count() -> int:
 	return _ui_voices.size()
 
 
+func gun_voice_count() -> int:
+	return _gun_voices.size()
+
+
+func impact_voice_count() -> int:
+	return _impact_voices.size()
+
+
+func reload_voice_count() -> int:
+	return _reload_voices.size()
+
+
+func general_voice_count() -> int:
+	return _general_voices.size()
+
+
 func playing_count() -> int:
 	var count := 0
 	for voice in _voices:
@@ -278,13 +411,88 @@ func play(sound_name: String, pitch: float = 1.0, volume_db: float = BASE_DB) ->
 
 
 func play_varied(sound_name: String, pitch: float = 1.0) -> bool:
-	if GUNSHOTS.has(sound_name):
+	if GUNSHOTS.has(sound_name) or sound_name == "tesla":
 		return _play_resolved(sound_name, pitch, BASE_DB, true)
 	return play(sound_name, pitch * randf_range(0.92, 1.08), BASE_DB + randf_range(-1.6, 1.2))
 
 
-func play_hit(crit: bool) -> bool:
-	return play_varied("hit_crit" if crit else "hit_body")
+func play_hit(crit: bool, type_id: String = "") -> bool:
+	var primary := hit_cue(type_id)
+	var played := play_varied(primary)
+	if _armor_layer(type_id) and primary != "hit_armor":
+		play_varied("hit_armor")
+	if type_id == "rindwalker" and primary != "hit_wet":
+		play_varied("hit_wet")
+	if crit:
+		play_varied("hit_crit")
+	return played
+
+
+func hit_cue(type_id: String) -> String:
+	match type_id:
+		"fast_skeleton", "coffin_bearer":
+			return "hit_bone" if has_stream("hit_bone") else "hit_body"
+		"banshee":
+			return "hit_ethereal" if has_stream("hit_ethereal") else "hit_body"
+		"rindwalker":
+			return "hit_wet" if has_stream("hit_wet") else "hit_body"
+		"regular_zombie", "heavy_zombie", "ghoul", "crawler", "troll":
+			return "hit_flesh" if has_stream("hit_flesh") else "hit_body"
+		_:
+			return "hit_body"
+
+
+func play_reload_click(weapon_id: String = "") -> bool:
+	return play_varied(_reload_click_cue(weapon_id))
+
+
+func play_reload_clack(weapon_id: String = "") -> bool:
+	return play_varied(_reload_clack_cue(weapon_id))
+
+
+func _reload_click_cue(weapon_id: String) -> String:
+	match weapon_id:
+		"revolver":
+			return "reload_revolver" if has_stream("reload_revolver") else "reload_click"
+		"shotgun", "blunderbuss":
+			return "reload_shotgun" if has_stream("reload_shotgun") else "reload_click"
+		"smg":
+			return "reload_smg" if has_stream("reload_smg") else "reload_click"
+		"crossbow":
+			return "reload_crossbow" if has_stream("reload_crossbow") else "reload_click"
+		"chandelier":
+			return "chandelier_reload" if has_stream("chandelier_reload") else "reload_click"
+		"phonograph":
+			return "phonograph_reload" if has_stream("phonograph_reload") else "reload_click"
+		"toaster":
+			return "toaster_reload" if has_stream("toaster_reload") else "reload_click"
+		_:
+			return "reload_click"
+
+
+func _reload_clack_cue(weapon_id: String) -> String:
+	match weapon_id:
+		"revolver":
+			return "reload_revolver_clack" if has_stream("reload_revolver_clack") else "reload_clack"
+		"shotgun", "blunderbuss":
+			return "reload_shotgun_clack" if has_stream("reload_shotgun_clack") else "reload_clack"
+		"crossbow":
+			return "reload_crossbow_clack" if has_stream("reload_crossbow_clack") else "reload_clack"
+		_:
+			return "reload_clack"
+
+
+func _armor_layer(type_id: String) -> bool:
+	return type_id in ["heavy_zombie", "grave_brute", "grave_colossus", "coffin_bearer", "troll", "choirless_bishop"]
+
+
+func variation_count(sound_name: String) -> int:
+	var names: Array = VARIATIONS.get(sound_name, [])
+	var count := 0
+	for item in names:
+		if has_stream(str(item)):
+			count += 1
+	return count
 
 
 func play_death(type_id: String) -> bool:
@@ -389,31 +597,38 @@ func play_harmonic(pitch: float = 1.0, volume_db: float = -16.0) -> void:
 	var stream: AudioStream = _harmonics[key]
 	if stream == null:
 		return
-	_start_voice(stream, "harmonic", 1.0, volume_db, 1, false)
+	_start_voice(stream, "harmonic", 1.0, volume_db, 1, "sfx")
 
 
 func _play_resolved(sound_name: String, pitch: float, volume_db: float, gun_jitter: bool) -> bool:
 	var resolved := _resolve_name(sound_name)
 	if not _streams.has(resolved) or _streams[resolved] == null:
 		return false
-	if _blocked_by_cooldown(resolved):
+	if _blocked_by_cooldown(resolved) or (sound_name != resolved and _blocked_by_cooldown(sound_name)):
 		drop_count += 1
 		return false
+	var varied := _pick_variation(resolved)
+	if not _streams.has(varied) or _streams[varied] == null:
+		varied = resolved
 	var use_pitch := pitch
 	var use_db := volume_db
 	if _is_xp(resolved):
 		use_pitch = _next_xp_pitch()
 	elif gun_jitter or GUNSHOTS.has(resolved):
-		use_pitch = pitch * randf_range(0.95, 1.05)
-		use_db = volume_db + randf_range(-1.0, 0.5)
+		use_pitch = pitch * randf_range(0.96, 1.04)
+		use_db = volume_db + randf_range(-1.5, 1.5)
+	elif VARIATIONS.has(resolved):
+		use_pitch = pitch * randf_range(0.97, 1.03)
+		use_db = volume_db + randf_range(-1.2, 1.0)
 	var priority := int(PRIORITY.get(resolved, PRIORITY.get(sound_name, 1)))
-	var ui := UI_NAMES.has(resolved) or UI_NAMES.has(sound_name)
-	var started := _start_voice(_streams[resolved], resolved, use_pitch, use_db, priority, ui)
+	var pool_name := _pool_name(resolved, sound_name)
+	var started := _start_voice(_streams[varied], varied, use_pitch, use_db, priority, pool_name)
 	if started:
 		_last_play_ms[resolved] = _now_ms()
 		if resolved != sound_name:
 			_last_play_ms[sound_name] = _now_ms()
-		last_played = resolved
+		last_played = varied
+		last_base = resolved
 		last_pitch = use_pitch
 		last_priority = priority
 		play_count += 1
@@ -432,6 +647,8 @@ func _resolve_name(sound_name: String) -> String:
 			return "death_small" if has_stream("death_small") else sound_name
 		"chime", "xp_orb":
 			return "xp_small" if has_stream("xp_small") else "chime"
+		"tesla":
+			return "tesla" if has_stream("tesla") else ("zap" if has_stream("zap") else sound_name)
 		_:
 			return sound_name
 
@@ -444,8 +661,54 @@ func _blocked_by_cooldown(sound_name: String) -> bool:
 	if not MIN_INTERVAL_MS.has(sound_name):
 		return false
 	if not _last_play_ms.has(sound_name):
+		_burst_count[sound_name] = 1
 		return false
-	return _now_ms() - int(_last_play_ms[sound_name]) < int(MIN_INTERVAL_MS[sound_name])
+	var delta := _now_ms() - int(_last_play_ms[sound_name])
+	if delta >= int(MIN_INTERVAL_MS[sound_name]):
+		_burst_count[sound_name] = 1
+		return false
+	if _is_impact_cue(sound_name) and delta <= 0:
+		var burst := int(_burst_count.get(sound_name, 1))
+		if burst < HIT_BURST:
+			_burst_count[sound_name] = burst + 1
+			return false
+	return true
+
+
+func _is_impact_cue(sound_name: String) -> bool:
+	return IMPACT_NAMES.has(sound_name) or sound_name.begins_with("hit")
+
+
+func _pick_variation(base: String) -> String:
+	if not VARIATIONS.has(base):
+		return base
+	var options: Array = []
+	for item in VARIATIONS[base]:
+		if has_stream(str(item)):
+			options.append(str(item))
+	if options.is_empty():
+		return base
+	var idx := int(_rr_index.get(base, 0))
+	var pick := str(options[idx % options.size()])
+	var last := str(_rr_last.get(base, ""))
+	if pick == last and options.size() > 1:
+		idx += 1
+		pick = str(options[idx % options.size()])
+	_rr_index[base] = idx + 1
+	_rr_last[base] = pick
+	return pick
+
+
+func _pool_name(resolved: String, sound_name: String) -> String:
+	if UI_NAMES.has(resolved) or UI_NAMES.has(sound_name):
+		return "ui"
+	if RELOAD_NAMES.has(resolved) or RELOAD_NAMES.has(sound_name) or resolved.begins_with("reload"):
+		return "reload"
+	if IMPACT_NAMES.has(resolved) or IMPACT_NAMES.has(sound_name) or resolved.begins_with("hit") or resolved.begins_with("death"):
+		return "impact"
+	if GUNSHOTS.has(resolved) or GUNSHOTS.has(sound_name) or resolved.begins_with("shot") or resolved.begins_with("zap") or resolved.begins_with("tesla"):
+		return "gun"
+	return "sfx"
 
 
 func _next_xp_pitch() -> float:
@@ -459,8 +722,8 @@ func _next_xp_pitch() -> float:
 	return pitch
 
 
-func _start_voice(stream: AudioStream, sound_name: String, pitch: float, volume_db: float, priority: int, ui: bool) -> bool:
-	var pool: Array[AudioStreamPlayer] = _ui_voices if ui else _sfx_voices
+func _start_voice(stream: AudioStream, sound_name: String, pitch: float, volume_db: float, priority: int, pool_name: String) -> bool:
+	var pool: Array[AudioStreamPlayer] = _pool_voices(pool_name)
 	if pool.is_empty():
 		pool = _voices
 	var voice := _pick_voice(pool, priority)
@@ -474,7 +737,22 @@ func _start_voice(stream: AudioStream, sound_name: String, pitch: float, volume_
 	_voice_priority[voice] = priority
 	_voice_started[voice] = _now_ms()
 	_voice_name[voice] = sound_name
+	last_bus = voice.bus
 	return true
+
+
+func _pool_voices(pool_name: String) -> Array[AudioStreamPlayer]:
+	if pool_name == "ui":
+		return _ui_voices
+	if pool_name == "gun":
+		return _gun_voices
+	if pool_name == "impact":
+		return _impact_voices
+	if pool_name == "reload":
+		return _reload_voices
+	if pool_name == "sfx":
+		return _general_voices
+	return _sfx_voices
 
 
 func _pick_voice(pool: Array[AudioStreamPlayer], priority: int) -> AudioStreamPlayer:
