@@ -208,17 +208,17 @@ const DROPS := {
 	"pump": {
 		"aim": [],
 		"shoot": [],
-		"reload": []
+		"reload": [[4, "redshell", 28.0, 10.0, -42.0], [11, "redshell", 30.0, 12.0, -18.0]]
 	},
 	"crossbow": {
 		"aim": [],
 		"shoot": [],
-		"reload": []
+		"reload": [[3, "brass", 42.0, 8.0, -24.0]]
 	},
 	"rifle": {
 		"aim": [],
 		"shoot": [],
-		"reload": [[3, "pmag", 36.0, 12.0, -28.0]],
+		"reload": [[3, "pmag", 36.0, 12.0, -28.0], [14, "brass", 48.0, -4.0, 18.0]],
 	},
 	"blunderbuss": {
 		"aim": [],
@@ -228,36 +228,36 @@ const DROPS := {
 	"tesla": {
 		"aim": [],
 		"shoot": [],
-		"reload": [[3, "brass", 36.0, 12.0, -28.0]],
+		"reload": [[3, "battery", 36.0, 12.0, -28.0]],
 	},
 	"censer": {
 		"aim": [],
 		"shoot": [],
-		"reload": [],
+		"reload": [[3, "incense", 40.0, 16.0, -20.0]],
 	},
 	"pumpkin": {
 		"aim": [],
 		"shoot": [],
-		"reload": [],
+		"reload": [[3, "gourd", 38.0, 12.0, -16.0]],
 	},
 	"organ": {
 		"aim": [],
 		"shoot": [],
-		"reload": [],
+		"reload": [[3, "pipe", 40.0, 10.0, -30.0]],
 	},
 	"chandelier": {
 		"aim": [],
 		"shoot": [],
-		"reload": [],
+		"reload": [[3, "candle", 40.0, 10.0, -22.0]],
 	},
 	"phonograph": {
 		"aim": [],
 		"shoot": [],
-		"reload": [],
+		"reload": [[3, "vinyl", 38.0, 10.0, -12.0]],
 	},
 	"toaster": {
 		"aim": [],
 		"shoot": [],
-		"reload": [],
+		"reload": [[3, "toast", 38.0, 12.0, -18.0]],
 	},
 }

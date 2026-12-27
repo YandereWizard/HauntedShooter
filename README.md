@@ -112,6 +112,7 @@ godot --headless --path . -s res://tests/blood_moon_fx_test.gd
 godot --headless --path . -s res://tests/xp_orb_test.gd
 godot --headless --path . -s res://tests/new_defenders_test.gd
 godot --headless --path . -s res://tests/agnes_rig_test.gd
+godot --headless --path . -s res://tests/defenders_rig_test.gd
 godot --headless --path . -s res://tests/choirless_bishop_test.gd
 godot --headless --path . -s res://tests/single_gun_test.gd
 godot --headless --path . -s res://tests/meta_progression_test.gd
@@ -176,6 +177,8 @@ Bites that reached the house, as a share of that damage. Coffin spills are count
 `wacky_ui_sandbox_test.gd` checks custom Armory icons for those three guns, Estate Ledger weapon-preview selection, and Sandbox Mode (Unlock All Guns): every gun is shop-available at the wave-5 counter while it is on, and `user://meta_profile.json` keeps the real Account Level, XP, Gold, and ranks when it is turned off. A passing run prints `WACKY UI SANDBOX PASS`.
 
 `agnes_rig_test.gd` checks that Sister Agnes uses the modular IK rig for every catalog gun, faces and aims from the target, scrubs distinct shoot and reload clips, publishes a muzzle anchor, and leaves the goth girl's rifle on its hold sheet. A passing run prints `AGNES_RIG_TEST_OK`.
+
+`defenders_rig_test.gd` checks that Barnaby Wick uses the same modular IK rig for every catalog gun, that Goth Girl, Sister Agnes, and Barnaby keep shoulder sockets planted, that Agnes and Barnaby elbows hang downward through aim and reload, that Barnaby's walk keeps those sockets and wrists on the gun while the weapon bobs with the stride, that his recoil kicks and recovers, and that each reload clip spawns a falling mag, shell, brass, or thematic spent prop. A passing run prints `DEFENDERS_RIG_TEST_OK`.
 
 `coop_balance_playtest.gd` runs multi-seed 30-wave nights for 1, 2, and 3 players on Northgate, Orchard, and Chapel. It exercises the one-gun loadout, Attic Contraption pledges, Devil's Bargain votes, Choirless Bishop waves 20 and 30, meta Gold/Account XP, wacky-gun Rank 0–5 DPS, and 2p/3p snapshot lockstep. A passing run prints `COOP BALANCE PLAYTEST PASS`.
 
