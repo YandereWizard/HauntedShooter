@@ -17,16 +17,45 @@ class BrassDivider extends Control:
 	func _draw() -> void:
 		var mid := size * 0.5
 		var brass := Color("C89B54")
-		draw_line(Vector2(size.x * 0.34, mid.y), Vector2(mid.x - 16.0, mid.y), brass, 2.0, true)
-		draw_line(Vector2(mid.x + 16.0, mid.y), Vector2(size.x * 0.66, mid.y), brass, 2.0, true)
+		draw_line(Vector2(size.x * 0.28, mid.y), Vector2(mid.x - 18.0, mid.y), Color("120E18"), 5.0, true)
+		draw_line(Vector2(mid.x + 18.0, mid.y), Vector2(size.x * 0.72, mid.y), Color("120E18"), 5.0, true)
+		draw_line(Vector2(size.x * 0.28, mid.y), Vector2(mid.x - 18.0, mid.y), brass, 2.4, true)
+		draw_line(Vector2(mid.x + 18.0, mid.y), Vector2(size.x * 0.72, mid.y), brass, 2.4, true)
 		var diamond := PackedVector2Array([
-			mid + Vector2(0, -7),
-			mid + Vector2(7, 0),
-			mid + Vector2(0, 7),
-			mid + Vector2(-7, 0),
+			mid + Vector2(0, -8),
+			mid + Vector2(8, 0),
+			mid + Vector2(0, 8),
+			mid + Vector2(-8, 0),
 		])
 		draw_colored_polygon(diamond, Color("F0C975"))
-		draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color("120E18"), 1.0, true)
+		draw_polyline(diamond + PackedVector2Array([diamond[0]]), Color("120E18"), 2.0, true)
+
+
+class TitleBanner extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		if size.x < 32.0 or size.y < 16.0:
+			return
+		var plate_w := minf(size.x - 8.0, 700.0)
+		var plate := Rect2(Vector2(4.0, 4.0), Vector2(plate_w, size.y - 8.0))
+		draw_rect(plate.grow(5.0), Color("120E18"), true)
+		draw_rect(plate, Color(0.10, 0.06, 0.12, 0.88), true)
+		draw_rect(plate, Color("C89B54"), false, 3.0)
+		draw_rect(plate.grow(-6.0), Color("F0C975", 0.28), false, 1.4)
+		var left := plate.position + Vector2(22.0, plate.size.y * 0.52)
+		var right := plate.position + Vector2(plate.size.x - 22.0, plate.size.y * 0.52)
+		_flourish(left, true)
+		_flourish(right, false)
+
+	func _flourish(origin: Vector2, left: bool) -> void:
+		var dir := -1.0 if left else 1.0
+		var brass := Color("F0C975")
+		draw_circle(origin, 5.0, Color("120E18"))
+		draw_circle(origin, 3.4, brass)
+		draw_line(origin + Vector2(dir * 10.0, 0.0), origin + Vector2(dir * 34.0, -10.0), brass, 2.2, true)
+		draw_line(origin + Vector2(dir * 10.0, 0.0), origin + Vector2(dir * 34.0, 10.0), brass, 2.2, true)
 
 
 class LanternGlow extends Control:
@@ -40,13 +69,13 @@ class LanternGlow extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var pulse := 0.16 + 0.12 * (0.5 + 0.5 * sin(clock * TAU / 3.0))
+		var pulse := 0.22 + 0.14 * (0.5 + 0.5 * sin(clock * TAU / 3.0))
 		var center := size * 0.5
-		var radius := minf(size.x, size.y) * 0.48
+		var radius := minf(size.x, size.y) * 0.62
 		for i in 8:
 			var t := float(i) / 7.0
 			var alpha := pulse * (1.0 - t) * (1.0 - t)
-			draw_circle(center, radius * (0.35 + t * 0.65), Color(0.94, 0.72, 0.32, alpha))
+			draw_circle(center, radius * (0.35 + t * 0.65), Color(0.96, 0.74, 0.34, alpha))
 
 
 class CoatMedallion extends Control:
@@ -67,8 +96,11 @@ var _db: ContentDB
 var _ui: Control
 var _title: Label
 var _subtitle: Label
+var _kicker: Label
+var _banner: Control
 var _divider: Control
 var _glow: Control
+var _entered := false
 var _best_wave: Label
 var _best_plaque: PanelContainer
 var _notice: Label
@@ -146,17 +178,20 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	if _title != null and _screen == "title":
-		# The title's ink starts well below the label origin, and the roof
-		# railing begins near y=100. The bob stays small so the title outline
-		# never crosses y=0 and the subtitle stays in the sky above the rail.
-		var bob := sin(_clock * 1.3) * 2.5
-		_title.position.y = -24.0 + bob
+		# Keep the lockup in the sky. The roof railing begins near y=100, so the
+		# bob stays small and the subtitle sits just above that rail.
+		var bob := sin(_clock * 1.3) * 2.0
+		if _banner != null:
+			_banner.position.y = 10.0 + bob
+		if _kicker != null:
+			_kicker.position.y = 18.0 + bob
+		_title.position.y = 36.0 + bob
 		if _subtitle != null:
-			_subtitle.position.y = 74.0 + bob
+			_subtitle.position.y = 102.0 + bob
 		if _divider != null:
-			_divider.position.y = 68.0 + bob
+			_divider.position.y = 140.0 + bob
 		if _glow != null:
-			_glow.position.y = 62.0 + bob
+			_glow.position.y = 18.0 + bob
 	if _capture:
 		return
 	var session: CoopSession = Net.session
@@ -184,37 +219,49 @@ func _build_ui() -> void:
 	var vignette := ColorRect.new()
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vignette.color = Color(0.039, 0.027, 0.063, 0.16)
+	vignette.color = Color(0.039, 0.027, 0.063, 0.10)
 	_ui.add_child(vignette)
 	_glow = LanternGlow.new()
-	_glow.position = Vector2(560, 62)
-	_glow.size = Vector2(800, 52)
+	_glow.position = Vector2(40, 18)
+	_glow.size = Vector2(700, 120)
 	_ui.add_child(_glow)
-	_title = _title_label("Haunted Shooter")
-	_title.position = Vector2(160, -24)
-	_title.size = Vector2(1600, 92)
+	_banner = TitleBanner.new()
+	_banner.position = Vector2(28, 10)
+	_banner.size = Vector2(680, 122)
+	_ui.add_child(_banner)
+	_kicker = UiKit.label("A MOONLIT HILL DEFENSE", 16, Color("F0C975"))
+	_kicker.position = Vector2(28, 18)
+	_kicker.size = Vector2(680, 20)
+	_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_kicker.add_theme_constant_override("outline_size", 6)
+	_kicker.add_theme_color_override("font_outline_color", Color("120E18"))
+	_ui.add_child(_kicker)
+	_title = _title_label("HAUNTED SHOOTER")
+	_title.position = Vector2(28, 36)
+	_title.size = Vector2(680, 64)
 	_ui.add_child(_title)
-	_divider = BrassDivider.new()
-	_divider.position = Vector2(160, 68)
-	_divider.size = Vector2(1600, 12)
-	_ui.add_child(_divider)
 	var stage := Net.current_stage()
 	var subtitle_text := stage.subtitle if stage != null else "Hold the rooftop."
-	_subtitle = UiKit.label(subtitle_text, 22, Color("F5E9D3"))
-	_subtitle.position = Vector2(160, 74)
-	_subtitle.size = Vector2(1600, 26)
+	_subtitle = UiKit.label(subtitle_text.to_upper(), 20, Color("F5E9D3"))
+	_subtitle.position = Vector2(28, 102)
+	_subtitle.size = Vector2(680, 26)
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_subtitle.add_theme_constant_override("outline_size", 6)
 	_subtitle.add_theme_color_override("font_outline_color", Color("120E18"))
 	_subtitle.add_theme_constant_override("shadow_offset_x", 0)
 	_subtitle.add_theme_constant_override("shadow_offset_y", 2)
 	_ui.add_child(_subtitle)
+	_divider = BrassDivider.new()
+	_divider.position = Vector2(36, 140)
+	_divider.size = Vector2(700, 14)
+	_divider.visible = false
+	_ui.add_child(_divider)
 	_best_plaque = PanelContainer.new()
 	_best_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var plaque_style := StyleBoxFlat.new()
 	plaque_style.bg_color = Color("18121E")
-	plaque_style.border_color = Color("C89B54")
-	plaque_style.set_border_width_all(2)
+	plaque_style.border_color = Color("F0C975")
+	plaque_style.set_border_width_all(3)
 	plaque_style.set_corner_radius_all(22)
 	plaque_style.content_margin_left = 18
 	plaque_style.content_margin_right = 18
@@ -231,7 +278,7 @@ func _build_ui() -> void:
 	_best_wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_best_plaque.add_child(_best_wave)
 	_notice = UiKit.label("", 24, Color("F0C975"))
-	_notice.position = Vector2(200, 168)
+	_notice.position = Vector2(200, 176)
 	_notice.size = Vector2(1520, 64)
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -312,8 +359,12 @@ func _sync_best_wave() -> void:
 func _set_title_chrome(on: bool) -> void:
 	_title.visible = on
 	_subtitle.visible = on
+	if _kicker != null:
+		_kicker.visible = on
+	if _banner != null:
+		_banner.visible = on
 	if _divider != null:
-		_divider.visible = on
+		_divider.visible = false
 	if _glow != null:
 		_glow.visible = on
 
@@ -331,7 +382,8 @@ func _show_title() -> void:
 	_notice.visible = _notice_text != ""
 	_notice.text = _notice_text
 	_refresh_stage_copy()
-	var play := UiKit.primary_button("Play Solo", _play_solo, 440, 68)
+	_refresh_menu_defender()
+	var play := UiKit.primary_button("Play Solo", _play_solo, 440, 72)
 	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var defender := UiKit.button(_defender_caption(), _cycle_solo_skin, 440, 52)
 	defender.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -351,6 +403,7 @@ func _show_title() -> void:
 	var quit := UiKit.ghost_button("Quit", _quit_game, 160, 44, true)
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_fill([play, defender, coop, stages, ledger, utils, quit])
+	_play_title_entrance()
 
 
 func _pair_row(left: Button, right: Button) -> HBoxContainer:
@@ -955,8 +1008,7 @@ func _set_join_status(text: String) -> void:
 
 func _show_stages() -> void:
 	_screen = "stages"
-	_set_title_chrome(true)
-	_subtitle.visible = false
+	_set_title_chrome(false)
 	_sync_best_wave()
 	_notice.visible = false
 	_panel.visible = false
@@ -980,7 +1032,7 @@ func _pick_stage(stage_id: String) -> void:
 func _refresh_stage_copy() -> void:
 	var stage := Net.current_stage()
 	if _subtitle != null and stage != null:
-		_subtitle.text = stage.subtitle
+		_subtitle.text = str(stage.subtitle).to_upper()
 
 
 func _rebuild_backdrop() -> void:
@@ -991,6 +1043,7 @@ func _rebuild_backdrop() -> void:
 	_backdrop.build(_db.config)
 	add_child(_backdrop)
 	move_child(_backdrop, 0)
+	_refresh_menu_defender()
 
 
 func _hide_stage_box() -> void:
@@ -1016,7 +1069,7 @@ func _build_stage_box(interactive: bool) -> void:
 	var row_w := card_w * float(stage_count) + gap * float(maxi(stage_count - 1, 0))
 	var card_h := 400.0 if stage_count > 2 else 340.0
 	row.add_theme_constant_override("separation", int(gap))
-	row.position = Vector2((1920.0 - row_w) * 0.5, 132.0)
+	row.position = Vector2((1920.0 - row_w) * 0.5, 156.0)
 	row.size = Vector2(row_w, card_h)
 	_stage_box.add_child(row)
 	var current := Net.current_stage()
@@ -1024,7 +1077,7 @@ func _build_stage_box(interactive: bool) -> void:
 		row.add_child(_stage_card(stage, current != null and str(stage.id) == str(current.id), interactive, card_w))
 	var moon := _blood_moon_panel(interactive)
 	var moon_w := minf(maxi(row_w, 1480.0), 1680.0)
-	moon.position = Vector2((1920.0 - moon_w) * 0.5, 132.0 + card_h + 16.0)
+	moon.position = Vector2((1920.0 - moon_w) * 0.5, 156.0 + card_h + 16.0)
 	moon.custom_minimum_size = Vector2(moon_w, 248)
 	moon.size = Vector2(moon_w, 256)
 	_stage_box.add_child(moon)
@@ -1268,7 +1321,7 @@ func _place_panel() -> void:
 	var dock_width := clampf(maxf(min_size.x, 512.0), 512.0, 680.0)
 	var dock_height := maxf(min_size.y, 80.0)
 	var x := 1920.0 - 72.0 - dock_width
-	var top := 188.0 if _title.visible else 28.0
+	var top := 168.0 if _title.visible else 28.0
 	var y := (1080.0 - dock_height) * 0.5
 	var limit := 1080.0 - 36.0 - dock_height
 	y = clampf(y, top, maxf(top, limit))
@@ -1276,14 +1329,46 @@ func _place_panel() -> void:
 	_panel.size = Vector2(dock_width, dock_height)
 
 func _title_label(text: String) -> Label:
-	var node := UiKit.label(text, 84)
+	var node := UiKit.label(text, 52, Color("FFE7A3"))
 	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	node.add_theme_constant_override("outline_size", 8)
+	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var face := FontVariation.new()
+	face.base_font = ThemeDB.fallback_font
+	face.variation_embolden = 1.15
+	node.add_theme_font_override("font", face)
+	node.add_theme_constant_override("outline_size", 14)
 	node.add_theme_color_override("font_outline_color", Color("120E18"))
 	node.add_theme_constant_override("shadow_offset_x", 0)
-	node.add_theme_constant_override("shadow_offset_y", 5)
-	node.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.72))
+	node.add_theme_constant_override("shadow_offset_y", 6)
+	node.add_theme_color_override("font_shadow_color", Color(0.05, 0.02, 0.04, 0.82))
 	return node
+
+
+func _refresh_menu_defender() -> void:
+	if _backdrop != null and _backdrop.has_method("refresh_defender"):
+		_backdrop.call("refresh_defender", Net.solo_skin)
+
+
+func _play_title_entrance() -> void:
+	if _entered or _capture or OS.get_environment("HAUNTED_CAPTURE") != "":
+		_entered = true
+		return
+	if DisplayServer.get_name() == "headless":
+		_entered = true
+		return
+	_entered = true
+	var buttons := _all_buttons(_body)
+	var delay := 0.0
+	for button in buttons:
+		button.modulate.a = 0.0
+		var tween := button.create_tween()
+		tween.tween_interval(delay)
+		tween.tween_property(button, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		delay += 0.035
+	if _title != null:
+		_title.modulate.a = 0.0
+		var title_tween := _title.create_tween()
+		title_tween.tween_property(_title, "modulate:a", 1.0, 0.22)
 
 func find_button(text: String) -> Button:
 	return _find_button(self, text)

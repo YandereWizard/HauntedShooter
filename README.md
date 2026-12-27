@@ -116,6 +116,7 @@ godot --headless --path . -s res://tests/single_gun_test.gd
 godot --headless --path . -s res://tests/meta_progression_test.gd
 godot --headless --path . -s res://tests/wacky_weapons_test.gd
 godot --headless --path . -s res://tests/wacky_ui_sandbox_test.gd
+godot --headless --path . -s res://tests/main_menu_layout_test.gd
 godot --headless --path . -s res://tests/coop_balance_playtest.gd
 ```
 
