@@ -286,6 +286,23 @@ func _check_banner() -> String:
 	if banner.timer_label() != "11.0s":
 		banner.queue_free()
 		return "timer pill did not update"
+	var plate: Rect2 = banner.layout_rect()
+	if plate.position.y < 36.0:
+		banner.queue_free()
+		return "banner top margin is too tight (%s)" % plate.position.y
+	if plate.end.y > 220.0:
+		banner.queue_free()
+		return "banner hangs too far down the viewport (%s)" % plate.end.y
+	if plate.position.x < 80.0 or plate.end.x > 1840.0:
+		banner.queue_free()
+		return "banner is not centered inside the viewport (%s)" % plate
+	var title_w := 0.0
+	var ink = load("res://scripts/haunted_weather/haunted_weather_ink.gd")
+	if ink != null:
+		title_w = ink.text_width(banner.banner_text(), 36)
+	if title_w > 0.0 and title_w + 96.0 > plate.size.x:
+		banner.queue_free()
+		return "banner plate is narrower than the alert copy (%s < %s)" % [plate.size.x, title_w]
 	banner.hide_alert()
 	if banner.is_showing():
 		banner.queue_free()

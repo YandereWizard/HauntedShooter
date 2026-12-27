@@ -10,6 +10,7 @@ var director
 var sim
 var clock: float = 0.0
 var lantern_at: Vector2 = Vector2(1100.0, 150.0)
+var roof_y: float = 136.0
 var player_marks: Array = []
 var enemy_marks: Array = []
 
@@ -143,8 +144,8 @@ func _draw_shouts() -> void:
 		var life := clampf(float(shout["life"]) / 0.85, 0.0, 1.0)
 		var at := Vector2(float(shout["x"]), float(shout["y"]) - (1.0 - life) * 28.0)
 		var color: Color = shout.get("color", Ink.GOLD)
-		Ink.speech_burst(self, at, 54.0 + (1.0 - life) * 10.0, color, clock)
-		Ink.outlined_text(self, str(shout["text"]), at + Vector2(-70.0, 8.0), 22, Ink.INK, Ink.CREAM, 0, HORIZONTAL_ALIGNMENT_CENTER, 140.0)
+		Ink.speech_burst(self, at, 62.0 + (1.0 - life) * 10.0, color, clock)
+		Ink.outlined_text(self, str(shout["text"]), at + Vector2(-78.0, 8.0), 22, Ink.INK, Ink.CREAM, 0, HORIZONTAL_ALIGNMENT_CENTER, 156.0)
 
 
 func _draw_ambush_eyes() -> void:
@@ -251,7 +252,7 @@ func _sync_marks() -> void:
 	if sim == null:
 		return
 	for player in sim.players:
-		player_marks.append(Vector2(player.x, 136.0))
+		player_marks.append(Vector2(player.x, roof_y))
 	if player_marks.size() > 0:
 		lantern_at = player_marks[0]
 	for enemy in sim.enemies:

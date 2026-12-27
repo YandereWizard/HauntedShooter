@@ -106,6 +106,25 @@ static func pill(canvas: CanvasItem, rect: Rect2, fill: Color) -> void:
 	canvas.draw_circle(Vector2(rect.end.x - radius, rect.position.y + radius), radius, fill)
 
 
+static func ribbon_poly(rect: Rect2, notch: float = 28.0) -> PackedVector2Array:
+	var n := minf(notch, rect.size.x * 0.18)
+	return PackedVector2Array([
+		rect.position + Vector2(n, 0.0),
+		rect.position + Vector2(rect.size.x - n, 0.0),
+		rect.position + Vector2(rect.size.x, rect.size.y * 0.5),
+		rect.position + Vector2(rect.size.x - n, rect.size.y),
+		rect.position + Vector2(n, rect.size.y),
+		rect.position + Vector2(0.0, rect.size.y * 0.5),
+	])
+
+
+static func comic_ribbon(canvas: CanvasItem, rect: Rect2, fill: Color, border: float = 8.0) -> void:
+	var outer := ribbon_poly(rect.grow(border), 28.0 + border)
+	var inner := ribbon_poly(rect, 28.0)
+	canvas.draw_colored_polygon(outer, INK)
+	canvas.draw_colored_polygon(inner, fill)
+
+
 static func comic_eye(canvas: CanvasItem, at: Vector2, scale: float, glow: Color, blink: float = 1.0) -> void:
 	var open := clampf(blink, 0.18, 1.0)
 	canvas.draw_circle(at, 16.0 * scale, Color(glow.r, glow.g, glow.b, 0.28))

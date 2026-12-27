@@ -107,25 +107,83 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 
+func layout_rect() -> Rect2:
+	var view := _view_size()
+	var title_size := _title_size()
+	var title_w := Ink.text_width(_banner, title_size)
+	var kicker_w := Ink.text_width(_kicker, 18)
+	var width := maxf(maxf(title_w, kicker_w) + 168.0, 760.0)
+	width = minf(width, view.x - 280.0)
+	var height := 118.0
+	var top := 46.0
+	var left := (view.x - width) * 0.5
+	return Rect2(Vector2(left, top), Vector2(width, height))
+
+
 func _draw() -> void:
 	if not _showing:
 		return
-	var view := size
-	if view.x < 32.0:
-		view = Vector2(1920.0, 1080.0)
+	var view := _view_size()
 	var ease := 1.0 - pow(1.0 - _slide, 3.0)
-	var slide_x := (1.0 - ease) * -view.x
-	var burst_c := Vector2(view.x * 0.5 + slide_x, 118.0)
-	Ink.speech_burst(self, burst_c, 168.0, _fill, _clock * 0.35)
-	Ink.halftone(self, Rect2(burst_c - Vector2(150.0, 92.0), Vector2(300.0, 184.0)), Color(_deep.r, _deep.g, _deep.b, 0.28), 13.0, 2.2, _clock * 18.0)
-	Ink.outlined_text(self, _kicker, Vector2(burst_c.x - 220.0, burst_c.y - 38.0), 18, _paper, Ink.INK, 5, HORIZONTAL_ALIGNMENT_CENTER, 440.0)
-	var title_size := 34 if _banner.length() < 28 else 28
-	Ink.outlined_text(self, _banner, Vector2(burst_c.x - 280.0, burst_c.y + 10.0), title_size, Ink.CREAM, Ink.INK, 8, HORIZONTAL_ALIGNMENT_CENTER, 560.0)
+	var slide_y := (1.0 - ease) * -160.0
+	var plate := layout_rect()
+	plate.position.y += slide_y
 
-	var pill := Rect2(Vector2(view.x - 248.0 + slide_x * 0.15, 28.0), Vector2(196.0, 52.0))
+	var burst_c := Vector2(plate.position.x + 18.0, plate.position.y + plate.size.y * 0.5)
+	Ink.speech_burst(self, burst_c, 52.0, Ink.GOLD, 0.18)
+	Ink.comic_ribbon(self, plate, Ink.GOLD, 9.0)
+	var inner := plate.grow(-14.0)
+	inner.position.x += 36.0
+	inner.size.x -= 48.0
+	Ink.comic_ribbon(self, inner, _fill, 5.0)
+	Ink.halftone(
+		self,
+		inner.grow(-8.0),
+		Color(_deep.r, _deep.g, _deep.b, 0.22),
+		12.0,
+		2.0,
+		_clock * 16.0
+	)
+
+	var title_size := _title_size()
+	Ink.outlined_text(
+		self,
+		_kicker,
+		Vector2(plate.position.x, plate.position.y + 38.0),
+		18,
+		Ink.CREAM,
+		Ink.INK,
+		5,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		plate.size.x
+	)
+	Ink.outlined_text(
+		self,
+		_banner,
+		Vector2(plate.position.x, plate.position.y + 86.0),
+		title_size,
+		Ink.CREAM,
+		Ink.INK,
+		8,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		plate.size.x
+	)
+
+	var pill := Rect2(Vector2(view.x - 232.0, 48.0 + slide_y * 0.25), Vector2(188.0, 54.0))
 	Ink.pill(self, pill, _paper)
-	Ink.outlined_text(self, _timer_text, Vector2(pill.position.x, pill.position.y + 36.0), 26, Ink.INK, Ink.CREAM, 0, HORIZONTAL_ALIGNMENT_CENTER, pill.size.x)
-	Ink.outlined_text(self, "HAUNT LEFT", Vector2(pill.position.x, pill.position.y + 16.0), 12, _deep, Ink.CREAM, 0, HORIZONTAL_ALIGNMENT_CENTER, pill.size.x)
+	Ink.outlined_text(self, "HAUNT LEFT", Vector2(pill.position.x, pill.position.y + 18.0), 12, _deep, Ink.CREAM, 0, HORIZONTAL_ALIGNMENT_CENTER, pill.size.x)
+	Ink.outlined_text(self, _timer_text, Vector2(pill.position.x, pill.position.y + 42.0), 24, Ink.INK, Ink.CREAM, 0, HORIZONTAL_ALIGNMENT_CENTER, pill.size.x)
+
+
+func _view_size() -> Vector2:
+	var view := size
+	if view.x < 32.0 or view.y < 32.0:
+		return Vector2(1920.0, 1080.0)
+	return view
+
+
+func _title_size() -> int:
+	return 36 if _banner.length() <= 28 else 30
 
 
 func _format_timer(seconds: float) -> String:

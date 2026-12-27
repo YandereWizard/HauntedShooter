@@ -257,7 +257,7 @@ func _start_telegraph(id: String) -> void:
 	phase = Phase.TELEGRAPH
 	phase_left = Catalog.TELEGRAPH_SECONDS
 	shift_left = Catalog.SHIFT_SECONDS
-	_push_shout(Catalog.shout_for(id), 960.0, 220.0, Catalog.card_for(id).get("fill", Ink.GOLD))
+	_push_shout(Catalog.shout_for(id), 560.0, 760.0, Catalog.card_for(id).get("fill", Ink.GOLD))
 	shift_telegraphed.emit(id)
 
 
