@@ -173,6 +173,17 @@ static func fog_on(active) -> bool:
 	return has(active, ENDLESS_FOG)
 
 
+## Crimson sky, rolling mist, and comic lightning. Any mutator turns the night
+## into a Blood Moon. Waves 20, 25, and 30 are the climax beats even on a
+## classic run. Empty mutators on other waves leave the painted sky alone.
+static func atmosphere_on(active, wave_number: int, set_piece: String = "") -> bool:
+	if not sanitize(active).is_empty():
+		return true
+	if set_piece == "choir" or set_piece == "finale":
+		return true
+	return wave_number == 20 or wave_number == 25 or wave_number == 30
+
+
 static func range_scale(active) -> float:
 	return FOG_RANGE if has(active, ENDLESS_FOG) else 1.0
 

@@ -752,6 +752,7 @@ func _sync_views() -> void:
 	if _environment != null:
 		_environment.sync_house(sim.house_hp, sim.house_max())
 		_environment.sync_moon(sim)
+		_environment.sync_blood_moon(sim)
 		if sim.porch_dim_left > _environment.porch_dim_left:
 			_environment.dim_porch(sim.porch_dim_left)
 		_environment.set_blood_fog(BloodMoon.fog_on(sim.mutators))
