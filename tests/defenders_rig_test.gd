@@ -84,6 +84,17 @@ func _check_full_rig(host: Node2D, scene_path: String, skin: String) -> String:
 		if elbow_error != "":
 			rig.free()
 			return elbow_error
+		if skin == "barnaby":
+			rig.present(false, host.position + Vector2(0, -420), true, 1.0, "aim", 0, -1)
+			elbow_error = _elbows_hang(rig, id, "up aim")
+			if elbow_error != "":
+				rig.free()
+				return elbow_error
+			if rig.hand_gap > 6.0 or rig.fore_ratio > 1.65:
+				var up_gap := rig.hand_gap
+				var up_reach := rig.fore_ratio
+				rig.free()
+				return "%s %s up aim gap %s reach %s" % [skin, id, up_gap, up_reach]
 		rig.present(false, right, true, 1.0, "aim", 0, -1)
 		socket_error = _sockets_planted(rig, id, "side aim")
 		if socket_error != "":
@@ -96,6 +107,15 @@ func _check_full_rig(host: Node2D, scene_path: String, skin: String) -> String:
 		if rig.hand_gap > 6.0 or rig.fore_ratio > 1.65 or rig.fore_ratio < 0.45:
 			rig.free()
 			return "%s %s aim gap %s reach %s" % [skin, id, rig.hand_gap, rig.fore_ratio]
+		if skin == "barnaby":
+			var walk_error := _check_barnaby_walk(rig, id, right)
+			if walk_error != "":
+				rig.free()
+				return walk_error
+			var recoil_error := _check_barnaby_recoil(rig, id, right)
+			if recoil_error != "":
+				rig.free()
+				return recoil_error
 		rig.clear_debris()
 		for frame in rig.gun_frame_count("reload"):
 			rig.present(false, down, true, 1.0, "reload", frame, 0)
@@ -169,6 +189,76 @@ func _sockets_planted(rig: GothRig, gun: String, pose: String) -> String:
 		return "%s %s grip socket drifted (%s vs %s)" % [gun, pose, rig.grip_upper.position, grip]
 	if rig.sup_upper.position.distance_to(support) > 0.6:
 		return "%s %s support socket drifted (%s vs %s)" % [gun, pose, rig.sup_upper.position, support]
+	return ""
+
+
+func _check_barnaby_walk(rig: GothRig, gun: String, aim: Vector2) -> String:
+	var grip_ys: Array[float] = []
+	for frame in 8:
+		rig.present(true, aim, true, 1.0, "aim", 0, frame)
+		if String(rig.body.animation) != "side_walk" or rig.body.frame != frame:
+			return "%s walk frame %s did not hold side_walk" % [gun, frame]
+		var socket_error := _sockets_planted_walk(rig, gun, frame)
+		if socket_error != "":
+			return socket_error
+		var elbow_error := _elbows_hang(rig, gun, "side walk %s" % frame)
+		if elbow_error != "":
+			return elbow_error
+		if rig.hand_gap > 6.0 or rig.fore_ratio > 1.65 or rig.fore_ratio < 0.45:
+			return "%s walk %s gap %s reach %s" % [gun, frame, rig.hand_gap, rig.fore_ratio]
+		var wrist_error := _wrist_tracks_gun(rig, gun, frame)
+		if wrist_error != "":
+			return wrist_error
+		grip_ys.append(rig.gun_pivot.position.y)
+	var travel := 0.0
+	for y in grip_ys:
+		travel = maxf(travel, absf(y - grip_ys[0]))
+	if travel < 0.8:
+		return "%s walk gun did not bob with the stride (%.2f)" % [gun, travel]
+	return ""
+
+
+func _check_barnaby_recoil(rig: GothRig, gun: String, aim: Vector2) -> String:
+	rig.present(false, aim, true, 1.0, "aim", 0, -1)
+	var rest := rig.gun_pivot.position
+	rig.present(false, aim, true, 1.0, "shoot", 1, -1)
+	var kicked := rig.gun_pivot.position
+	if kicked.distance_to(rest) < 2.0:
+		return "%s recoil did not kick the gun (%.2f)" % [gun, kicked.distance_to(rest)]
+	var last := maxi(rig.gun_frame_count("shoot") - 1, 0)
+	rig.present(false, aim, true, 1.0, "shoot", last, -1)
+	if rig.gun_pivot.position.distance_to(rest) > 1.6:
+		return "%s recoil did not recover (%.2f)" % [gun, rig.gun_pivot.position.distance_to(rest)]
+	var elbow_error := _elbows_hang(rig, gun, "recoil")
+	if elbow_error != "":
+		return elbow_error
+	return ""
+
+
+func _sockets_planted_walk(rig: GothRig, gun: String, frame: int) -> String:
+	var anim := "%s_walk" % rig.facing
+	var book: Dictionary = rig._data().SHOULDERS
+	if not book.has(anim):
+		return "%s missing shoulder table %s" % [gun, anim]
+	var sh: Array = book[anim][frame]
+	var mx := -1.0 if rig.is_facing_left() else 1.0
+	var grip := Vector2(float(sh[0]) * mx, float(sh[1]))
+	var support := Vector2(float(sh[2]) * mx, float(sh[3]))
+	if rig.grip_upper.position.distance_to(grip) > 0.6:
+		return "%s walk %s grip socket drifted" % [gun, frame]
+	if rig.sup_upper.position.distance_to(support) > 0.6:
+		return "%s walk %s support socket drifted" % [gun, frame]
+	return ""
+
+
+func _wrist_tracks_gun(rig: GothRig, gun: String, frame: int) -> String:
+	var grip_delta := absf(wrapf(rig.grip_hand.rotation - rig.aim_angle, -PI, PI))
+	var support_delta := absf(wrapf(rig.sup_hand.rotation - rig.aim_angle, -PI, PI))
+	if grip_delta > 0.7 or support_delta > 0.7:
+		return "%s walk %s wrist left the gun (grip %.2f support %.2f)" % [gun, frame, grip_delta, support_delta]
+	var grip_fore := absf(wrapf(rig.grip_hand.rotation - rig.grip_fore.rotation, -PI, PI))
+	if grip_fore > 0.7:
+		return "%s walk %s wrist twisted off the forearm (%.2f)" % [gun, frame, grip_fore]
 	return ""
 
 

@@ -492,10 +492,20 @@ func _update_rig() -> void:
 		var down := clampf(sin(aim_angle), 0.0, 1.0)
 		anchor.y -= 22.0 + 16.0 * down
 		anchor.x = lerpf(anchor.x, 14.0, 0.35 + 0.2 * down)
+	var gun_tilt := 0.0
+	if rig_skin == "barnaby":
+		if facing == "back":
+			# A straight overhead hold leaves the grip past the forearm. Drop the
+			# pivot so both hands stay on the gun with the elbows at the shoulders.
+			var up := clampf(-sin(aim_angle), 0.0, 1.0)
+			anchor.y += 36.0 * up
+		var gait := _barnaby_gait()
+		anchor += gait[0]
+		gun_tilt = gait[1]
 
 	var fs := -1.0 if _left else 1.0
 	gun_pivot.position = anchor
-	gun_pivot.rotation = aim_angle
+	gun_pivot.rotation = aim_angle + gun_tilt
 	gun_pivot.scale = Vector2(1, fs)   # keeps the weapon upright when aiming left
 
 	var ganim := _gun_anim()
@@ -517,13 +527,14 @@ func _update_rig() -> void:
 				break
 			anchor.y += collar_ceiling - highest
 			gun_pivot.position = anchor
+			gun_pivot.rotation = aim_angle + gun_tilt
 			xf = gun_pivot.transform
 			grip_target = xf * (Vector2(hands[0], hands[1]) * gun_scale)
 			on_gun = xf * (Vector2(hands[2], hands[3]) * gun_scale)
 			sup_target = on_gun.lerp(belt_target, float(hands[4]))
 	var outward := facing != "side"
-	_solve_arm(grip_sh, grip_target, anchor, outward, grip_upper, grip_fore, grip_hand)
-	_solve_arm(sup_sh, sup_target, anchor, outward, sup_upper, sup_fore, sup_hand)
+	_solve_arm(grip_sh, grip_target, anchor, outward, grip_upper, grip_fore, grip_hand, true)
+	_solve_arm(sup_sh, sup_target, anchor, outward, sup_upper, sup_fore, sup_hand, float(hands[4]) < 0.45)
 
 	var carried = _held_at(ganim)
 	if carried is Array:
@@ -633,7 +644,7 @@ func _agnes_dropped_elbow(shoulder: Vector2, hand: Vector2, l1: float, l2: float
 
 
 func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool,
-		upper: Sprite2D, fore: Sprite2D, hand_spr: Sprite2D) -> void:
+		upper: Sprite2D, fore: Sprite2D, hand_spr: Sprite2D, on_gun: bool = true) -> void:
 	var l1: float = _data().UPPER_LEN
 	var l2: float = _data().FORE_LEN
 	var to_hand := hand - shoulder
@@ -644,7 +655,9 @@ func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool
 	var e1 := shoulder + Vector2.from_angle(base + a) * l1
 	var e2 := shoulder + Vector2.from_angle(base - a) * l1
 	var elbow: Vector2
-	if _full_ik():
+	if rig_skin == "barnaby":
+		elbow = _barnaby_elbow(shoulder, hand, e1, e2, l1, l2, outward)
+	elif _full_ik():
 		elbow = _agnes_elbow(shoulder, hand, e1, e2, l1, l2, outward)
 	elif outward:   # facing camera / away: elbows flare away from her centre line
 		elbow = e1 if absf(e1.x - anchor.x) > absf(e2.x - anchor.x) else e2
@@ -663,7 +676,95 @@ func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool
 	fore.scale.x = capped   # hand sprite always lands on the gun
 	hand_gap = maxf(hand_gap, absf(fore_vec.length() - capped * l2))
 	hand_spr.position = hand
-	hand_spr.rotation = fore.rotation
+	if rig_skin == "barnaby" and on_gun:
+		hand_spr.rotation = _barnaby_wrist(fore.rotation)
+	else:
+		hand_spr.rotation = fore.rotation
+
+
+## Barnaby elbows stay at or below the shoulder. A raised aim keeps the elbow
+## beside the ribs so the forearm can still reach the high grip.
+func _barnaby_elbow(shoulder: Vector2, hand: Vector2, e1: Vector2, e2: Vector2,
+		l1: float, l2: float, outward: bool) -> Vector2:
+	if hand.y < shoulder.y - 6.0:
+		return _barnaby_raised_elbow(shoulder, hand, l1, l2, outward, 1.55)
+	var elbow := _agnes_elbow(shoulder, hand, e1, e2, l1, l2, outward)
+	# Side holds were locking nearly straight. Drop the elbow if the forearm can still reach.
+	if not outward and elbow.y < shoulder.y + 8.0:
+		var bent := _barnaby_raised_elbow(shoulder, hand, l1, l2, outward, 1.28)
+		if bent.y >= shoulder.y + 6.0 and bent.distance_to(hand) <= l2 * 1.28:
+			elbow = bent
+	return elbow
+
+
+func _barnaby_raised_elbow(shoulder: Vector2, hand: Vector2, l1: float, l2: float, outward: bool, max_ratio: float) -> Vector2:
+	var best := shoulder + Vector2(0.0, l1 * 0.35)
+	var best_score := INF
+	var found := false
+	for i in range(-18, 19):
+		var ang := (hand - shoulder).angle() + float(i) * 0.08
+		var cand := shoulder + Vector2.from_angle(ang) * l1
+		if cand.y < shoulder.y + 1.0:
+			continue
+		var ratio := cand.distance_to(hand) / l2
+		if ratio < 0.55 or ratio > max_ratio:
+			continue
+		var side_penalty := 0.0
+		if not outward:
+			var hand_dir := signf(hand.x - shoulder.x)
+			if hand_dir == 0.0:
+				hand_dir = 1.0
+			var behind := (cand.x - shoulder.x) * hand_dir
+			if behind < -10.0:
+				continue
+			side_penalty = absf(behind) * 0.03
+		# Prefer a bent forearm and an elbow that hangs toward the ribs.
+		var score := absf(ratio - 0.88) + side_penalty - (cand.y - shoulder.y) * 0.01
+		if outward:
+			score += absf(cand.x - shoulder.x) * 0.004
+		if score < best_score:
+			best_score = score
+			best = cand
+			found = true
+	if not found:
+		best = shoulder + Vector2(0.0, minf(l1, 10.0))
+	return best
+
+
+## Walk bob and firing kick for Barnaby. Returns [anchor offset, gun tilt radians].
+func _barnaby_gait() -> Array:
+	var offset := Vector2.ZERO
+	var tilt := 0.0
+	if _moving and body != null:
+		var phase := float(body.frame) / 8.0 * TAU
+		var sway := sin(phase)
+		offset.y += sin(phase * 2.0) * 2.6
+		offset.x += sway * 2.0 * (-1.0 if facing == "side" and _left else 1.0)
+		tilt += sway * 0.04 * (-1.0 if _left else 1.0)
+	if gun != null and String(gun.animation) == "shoot":
+		var kick := _barnaby_recoil_kick()
+		offset -= Vector2.from_angle(aim_angle) * kick
+		tilt += deg_to_rad(-4.2 * kick / 6.2) * (-1.0 if _left else 1.0)
+	return [offset, tilt]
+
+
+## Peak kick on the flash frame, then ease back to the ready hold by the last frame.
+func _barnaby_recoil_kick() -> float:
+	var count := gun_frame_count("shoot")
+	if count <= 1 or gun.frame <= 0:
+		return 0.0
+	if gun.frame == 1 or count == 2:
+		return 6.2
+	var span := float(maxi(count - 2, 1))
+	var u := clampf(float(gun.frame - 1) / span, 0.0, 1.0)
+	return 6.2 * (1.0 - u) * (1.0 - u)
+
+
+## Keep the wrist on the gun without a snapped twist off the forearm.
+func _barnaby_wrist(fore_rotation: float) -> float:
+	var delta := wrapf(aim_angle - fore_rotation, -PI, PI)
+	delta = clampf(delta, -0.62, 0.62)
+	return fore_rotation + delta * 0.82
 
 
 func _on_gun_frame_changed() -> void:

@@ -118,19 +118,33 @@ def outline_and_rim(im: Image.Image) -> None:
 
 def bob_of(frame: int, walk: bool) -> int:
     if walk:
-        return [0, -1, -2, -1, 0, -1, -2, -1][frame]
+        # Contact and down sit the coat; passing and up lift it. Feet stay planted.
+        return [0, 1, -1, -3, 0, 1, -1, -3][frame]
     return [0, 0, -1, -1, -2, -1, -1, 0][frame]
+
+
+def hat_bob_of(frame: int, walk: bool) -> int:
+    if not walk:
+        return bob_of(frame, False)
+    # Stovepipe lags the torso by one frame so the crown follows through.
+    return bob_of((frame - 1) % 8, True)
 
 
 def stride_of(frame: int, walk: bool) -> tuple[int, int, int, int]:
     if not walk:
         return 0, 0, 0, 0
-    phase = frame / 8.0 * math.tau
-    left_dx = int(round(math.sin(phase) * 6))
-    right_dx = int(round(math.sin(phase + math.pi) * 6))
-    left_lift = 3 if math.sin(phase) > 0.2 else 0
-    right_lift = 3 if math.sin(phase + math.pi) > 0.2 else 0
-    return left_dx, right_dx, left_lift, right_lift
+    # left/near dx, right/far dx, left lift, right lift. One foot stays down.
+    table = (
+        (9, -8, 0, 0),
+        (8, -7, 0, 0),
+        (3, -1, 0, 7),
+        (-2, 6, 0, 4),
+        (-8, 9, 0, 0),
+        (-7, 8, 0, 0),
+        (-1, 3, 7, 0),
+        (6, -2, 4, 0),
+    )
+    return table[frame]
 
 
 def draw_boot(im: Image.Image, x: int, y: int, facing: str) -> None:
@@ -249,10 +263,11 @@ def draw_front_body(frame: int, walk: bool) -> tuple[Image.Image, list[float]]:
     draw_eye(im, 116, 88 + b, False)
     draw_eye(im, 132, 88 + b, True)
     fill_rect(im, (124, 96 + b, 132, 99 + b), SKIN_DK)
-    draw_hat(im, 128, 52 + b, "front")
+    draw_hat(im, 128, 52 + hat_bob_of(frame, walk), "front")
 
-    grip = (106, 110 + b)
-    support = (152, 110 + b)
+    sway = int(round(math.sin(frame / 8.0 * math.tau) * 2)) if walk else 0
+    grip = (106 + sway, 110 + b)
+    support = (152 + sway, 110 + b)
     socket(im, grip[0], grip[1])
     socket(im, support[0], support[1])
     outline_and_rim(im)
@@ -262,7 +277,7 @@ def draw_front_body(frame: int, walk: bool) -> tuple[Image.Image, list[float]]:
     shoulders = [
         grip[0] - 128.0, grip[1] - 128.0,
         support[0] - 128.0, support[1] - 128.0,
-        10.0, -34.0 + b,
+        10.0 + sway * 0.4, -34.0 + b,
     ]
     return im, shoulders
 
@@ -298,10 +313,11 @@ def draw_back_body(frame: int, walk: bool) -> tuple[Image.Image, list[float]]:
     fill_rect(im, (120, 108 + b, 136, 122 + b), SKIN_DK)
     fill_ellipse(im, (114, 80 + b, 142, 112 + b), HAIR)
     fill_poly(im, [(112, 112 + b), (144, 112 + b), (140, 122 + b), (116, 122 + b)], COAT_DK)
-    draw_hat(im, 128, 52 + b, "front")
+    draw_hat(im, 128, 52 + hat_bob_of(frame, walk), "front")
 
-    grip = (152, 110 + b)
-    support = (104, 110 + b)
+    sway = int(round(math.sin(frame / 8.0 * math.tau) * 2)) if walk else 0
+    grip = (152 - sway, 110 + b)
+    support = (104 - sway, 110 + b)
     socket(im, grip[0], grip[1])
     socket(im, support[0], support[1])
     outline_and_rim(im)
@@ -310,7 +326,7 @@ def draw_back_body(frame: int, walk: bool) -> tuple[Image.Image, list[float]]:
     shoulders = [
         grip[0] - 128.0, grip[1] - 128.0,
         support[0] - 128.0, support[1] - 128.0,
-        0.0, -16.0 + b,
+        0.0 - sway * 0.4, -16.0 + b,
     ]
     return im, shoulders
 
@@ -318,17 +334,22 @@ def draw_back_body(frame: int, walk: bool) -> tuple[Image.Image, list[float]]:
 def draw_side_body(frame: int, walk: bool) -> tuple[Image.Image, list[float]]:
     im = new_cell()
     b = bob_of(frame, walk)
-    left_dx, right_dx, left_lift, right_lift = stride_of(frame, walk)
-    step = left_dx if walk else 0
+    near_dx, far_dx, near_lift, far_lift = stride_of(frame, walk)
 
-    draw_boot(im, 108 + step, 228 - left_lift, "side")
-    draw_boot(im, 124 - step, 228 - right_lift, "side")
+    # Far leg sits behind the coat, then the near stride reads in front.
+    draw_boot(im, 118 + far_dx, 228 - far_lift, "side")
     fill_poly(im, [
-        (114 + step, 186 + b), (136 + step, 186 + b),
-        (138 + step, 214 - left_lift), (132 + step, 228 - left_lift),
-        (116 + step, 228 - left_lift), (112 + step, 214 - left_lift),
+        (122 + far_dx, 186 + b), (140 + far_dx, 186 + b),
+        (140 + far_dx, 214 - far_lift), (136 + far_dx, 228 - far_lift),
+        (122 + far_dx, 228 - far_lift), (120 + far_dx, 214 - far_lift),
+    ], TROUSER_DK)
+    draw_boot(im, 104 + near_dx, 228 - near_lift, "side")
+    fill_poly(im, [
+        (108 + near_dx, 186 + b), (130 + near_dx, 186 + b),
+        (132 + near_dx, 214 - near_lift), (126 + near_dx, 228 - near_lift),
+        (110 + near_dx, 228 - near_lift), (106 + near_dx, 214 - near_lift),
     ], TROUSER)
-    fill_rect(im, (118 + step, 190 + b, 122 + step, 214 - left_lift), TROUSER_HI)
+    fill_rect(im, (112 + near_dx, 190 + b, 116 + near_dx, 214 - near_lift), TROUSER_HI)
 
     fill_poly(im, [
         (112, 116 + b), (146, 118 + b),
@@ -348,10 +369,11 @@ def draw_side_body(frame: int, walk: bool) -> tuple[Image.Image, list[float]]:
     fill_rect(im, (132, 100 + b, 146, 108 + b), BEARD_DK)
     draw_eye(im, 136, 88 + b, True)
     fill_rect(im, (144, 96 + b, 150, 99 + b), SKIN_DK)
-    draw_hat(im, 134, 52 + b, "side")
+    draw_hat(im, 134, 52 + hat_bob_of(frame, walk), "side")
 
-    grip = (118, 110 + b)
-    support = (112, 110 + b)
+    sway = int(round(math.sin(frame / 8.0 * math.tau) * 2)) if walk else 0
+    grip = (118 + sway, 110 + b)
+    support = (112 + sway, 110 + b)
     socket(im, grip[0], grip[1])
     socket(im, support[0], support[1])
     outline_and_rim(im)
@@ -360,7 +382,7 @@ def draw_side_body(frame: int, walk: bool) -> tuple[Image.Image, list[float]]:
     shoulders = [
         grip[0] - 128.0, grip[1] - 128.0,
         support[0] - 128.0, support[1] - 128.0,
-        -4.0, -20.0 + b,
+        0.0 + sway * 0.5, -26.0 + b,
     ]
     return im, shoulders
 
@@ -506,6 +528,13 @@ def main() -> None:
     print("front idle bbox", front.getbbox())
     print("front idle shoulders", shoulders["front_idle"][0])
     print("side idle shoulders", shoulders["side_idle"][0])
+    for name, row in (("front_walk", 1), ("side_walk", 5), ("back_walk", 3)):
+        soles = []
+        for col in range(8):
+            cell = body.crop((col * 256, row * 256, (col + 1) * 256, (row + 1) * 256))
+            box = cell.getbbox()
+            soles.append(box[3] - 1 if box else -1)
+        print(name, "sole rows", soles)
     print("wrote", OUT)
 
 

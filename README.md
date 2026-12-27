@@ -178,7 +178,7 @@ Bites that reached the house, as a share of that damage. Coffin spills are count
 
 `agnes_rig_test.gd` checks that Sister Agnes uses the modular IK rig for every catalog gun, faces and aims from the target, scrubs distinct shoot and reload clips, publishes a muzzle anchor, and leaves the goth girl's rifle on its hold sheet. A passing run prints `AGNES_RIG_TEST_OK`.
 
-`defenders_rig_test.gd` checks that Barnaby Wick uses the same modular IK rig for every catalog gun, that Goth Girl, Sister Agnes, and Barnaby keep shoulder sockets planted, that Agnes and Barnaby elbows hang downward through aim and reload, and that each reload clip spawns a falling mag, shell, brass, or thematic spent prop. A passing run prints `DEFENDERS_RIG_TEST_OK`.
+`defenders_rig_test.gd` checks that Barnaby Wick uses the same modular IK rig for every catalog gun, that Goth Girl, Sister Agnes, and Barnaby keep shoulder sockets planted, that Agnes and Barnaby elbows hang downward through aim and reload, that Barnaby's walk keeps those sockets and wrists on the gun while the weapon bobs with the stride, that his recoil kicks and recovers, and that each reload clip spawns a falling mag, shell, brass, or thematic spent prop. A passing run prints `DEFENDERS_RIG_TEST_OK`.
 
 `coop_balance_playtest.gd` runs multi-seed 30-wave nights for 1, 2, and 3 players on Northgate, Orchard, and Chapel. It exercises the one-gun loadout, Attic Contraption pledges, Devil's Bargain votes, Choirless Bishop waves 20 and 30, meta Gold/Account XP, wacky-gun Rank 0–5 DPS, and 2p/3p snapshot lockstep. A passing run prints `COOP BALANCE PLAYTEST PASS`.
 
