@@ -62,10 +62,11 @@ func _follow(sim: GameSimulation) -> void:
 
 
 func _anchor(sim: GameSimulation, player: PlayerState) -> Vector2:
-	# The roof sits against the top of the 1080p frame, so a bubble drawn
-	# fully above the hat would clip. Keep the cream body on screen.
+	# Roof defenders sit against the top of the 1080p frame. The cream body
+	# draws about 64px above this anchor, so keep the tail low enough that
+	# the whole bubble stays inside the picture.
 	var y := sim.config.player_feet_y - sim.config.player_height - HEAD_LIFT
-	y = maxf(y, 78.0)
+	y = maxf(y, 108.0)
 	return Vector2(player.x, y)
 
 

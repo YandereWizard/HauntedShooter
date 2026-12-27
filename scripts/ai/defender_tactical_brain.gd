@@ -6,7 +6,8 @@ class_name DefenderTacticalBrain
 ## from stacking on one plank.
 
 const SPREAD_GAP := 140.0
-const RELOAD_RETREAT := 86.0
+const RELOAD_RETREAT := 36.0
+const RELOAD_STEP_BACK := 0.42
 const EARLY_RELOAD_CAP := 2
 const HAZARD_NUDGE := 72.0
 const BOSS_SCORE := 520.0
@@ -127,7 +128,7 @@ static func plan_destinations(sim: GameSimulation, targets: Dictionary, allow_fi
 		var dest := _home_x(sim, player)
 		if allow_fire:
 			var target: EnemyState = targets.get(player.id)
-			if player.reload_left > 0.0:
+			if player.reload_left > 0.0 and _reload_stepping_back(player):
 				dest = _reload_retreat_x(sim, player, target)
 			elif target != null:
 				dest = clampf(target.x + _formation_offset(sim, player), sim.config.walk_x_min, sim.config.walk_x_max)
@@ -207,6 +208,15 @@ static func _player_index(sim: GameSimulation, player: PlayerState) -> int:
 		if sim.players[i].id == player.id:
 			return i
 	return 0
+
+
+static func _reload_stepping_back(player: PlayerState) -> bool:
+	if player == null or player.reload_left <= 0.0:
+		return false
+	var duration := player.reload_duration
+	if duration <= 0.0:
+		return true
+	return duration - player.reload_left < RELOAD_STEP_BACK
 
 
 static func _reload_retreat_x(sim: GameSimulation, player: PlayerState, target: EnemyState) -> float:
