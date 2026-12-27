@@ -132,7 +132,7 @@ A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. Th
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Lost | 23 | 0 / 580 | 329 / 342 | Shotgun. Died on wave 23 |
-| 2 | Lost | 30 | 0 / 580 | 601 / 614 | Censer. Died on wave 30 |
+| 2 | Lost | 30 | 0 / 580 | 593 / 606 | Tesla coil after the censer. Died on wave 30 |
 | 3 | Won | 30 | 524 / 580 (90%) | 607 / 607 | Crossbow. The finale left the house at 90% |
 | 4 | Lost | 24 | 0 / 580 | 370 / 372 | Tesla coil. Died on wave 24 |
 | 5 | Won | 30 | 580 / 580 (100%) | 609 / 609 | Blunderbuss. The finale left the house at 100% |

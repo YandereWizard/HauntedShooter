@@ -12,6 +12,7 @@ const DOT_STYLES := [
 ## toast-slug off its 36px stick radius and drops Burnt Offering crust.
 const WACKY_STYLES := [
 	"toast", "ding", "wax", "vinyl", "vinyl_shard", "crust",
+	"gear", "chime", "vacuum",
 ]
 const HEAVY_GUNS := [
 	"rifle", "shotgun", "blunderbuss", "revolver", "crossbow", "tesla",

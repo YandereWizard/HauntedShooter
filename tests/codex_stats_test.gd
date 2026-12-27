@@ -235,8 +235,11 @@ func _check_bestiary_filter(db: ContentDB) -> String:
 	if bosses.size() != 2:
 		return "boss filter should list Colossus and Bishop"
 	var spirits: Array = CatalogScript.entries(db, tracker, "spirits")
-	if spirits.size() != 1 or str(spirits[0].get("id", "")) != "banshee":
-		return "spirit filter should list only the banshee"
+	var spirit_ids: Array[String] = []
+	for row in spirits:
+		spirit_ids.append(str(row.get("id", "")))
+	if spirit_ids != ["lantern_wisp", "banshee"]:
+		return "spirit filter should list the lantern wisp and the banshee, got %s" % str(spirit_ids)
 	var elites: Array = CatalogScript.entries(db, tracker, "elites")
 	if elites.size() < 8:
 		return "elite filter should list the dangerous roster"
@@ -261,15 +264,18 @@ func _check_pagination(db: ContentDB) -> String:
 	var tracker: RunStatsTracker = TrackerScript.new()
 	var all_rows: Array = CatalogScript.entries(db, tracker, "all")
 	var first: Dictionary = CatalogScript.page_of(all_rows, 0, 6)
-	if int(first.get("pages", 0)) != 2:
-		return "twelve enemies at six per page should make two pages"
+	if int(first.get("pages", 0)) != 3:
+		return "fourteen enemies at six per page should make three pages"
 	if first.get("cards", []).size() != 6:
 		return "page 0 should hold six cards"
 	var second: Dictionary = CatalogScript.page_of(all_rows, 1, 6)
 	if second.get("cards", []).size() != 6:
-		return "page 1 should hold the remaining six cards"
+		return "page 1 should hold six cards"
+	var third: Dictionary = CatalogScript.page_of(all_rows, 2, 6)
+	if third.get("cards", []).size() != 2:
+		return "page 2 should hold the remaining two cards"
 	var clamped: Dictionary = CatalogScript.page_of(all_rows, 9, 6)
-	if int(clamped.get("page", -1)) != 1:
+	if int(clamped.get("page", -1)) != 2:
 		return "page index should clamp to the last page"
 	var empty: Dictionary = CatalogScript.page_of([], 0, 6)
 	if int(empty.get("pages", 0)) != 1 or empty.get("cards", []).size() != 0:
@@ -297,7 +303,7 @@ func _check_ui(db: ContentDB) -> String:
 	if int(packed_bestiary.call("filtered_count")) != db.enemies.size():
 		packed_bestiary.queue_free()
 		return "bestiary all-filter count mismatch"
-	if int(packed_bestiary.call("page_count")) != 2:
+	if int(packed_bestiary.call("page_count")) != 3:
 		packed_bestiary.queue_free()
 		return "bestiary should paginate the full roster"
 	var page0: Array = packed_bestiary.call("visible_ids")
