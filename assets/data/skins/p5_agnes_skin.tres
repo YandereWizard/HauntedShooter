@@ -9,4 +9,5 @@ id = "p5_agnes"
 display_name = "Sister Agnes"
 sheet = ExtResource("2_sheet")
 dual_pistols = false
-sheet_body = true
+sheet_body = false
+modular_rig = true
