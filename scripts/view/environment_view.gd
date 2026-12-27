@@ -17,11 +17,23 @@ var porch_dim_left: float = 0.0
 var _porch_dim_clock: float = 0.0
 ## Endless Fog mutator. Off leaves the classic porch light and hill haze.
 var blood_fog := false
+## Blood Moon atmosphere. Off leaves the classic cream moon and twilight sky.
+var blood_moon := false
+var _blood_moon_mix: float = 0.0
 var _damage_w5: Sprite2D
 var _damage_w6: Sprite2D
 var _damage_door: Sprite2D
 var _light_clock: float = 0.0
 var _damage_stage: int = 0
+var _house_hp_seen: float = -1.0
+var _scar_shown: float = 0.0
+var _repair_left: float = 0.0
+var _scar_layer
+var _rail_scar_layer
+const _SCAR_FADE := 2.4
+const _REPAIR_BURST := 0.48
+const _BLOOD_MOON_FADE := 1.15
+const _HouseScar := preload("res://scripts/view/house_scar_layer.gd")
 const _HOUSE_DIR := "res://assets/art/house/"
 const _WINDOW_GLOW_FPS := 9.0
 const _PORCH_LANTERN_FPS := 8.0
@@ -45,8 +57,12 @@ var _bats: Array = []
 var _wisps: Array = []
 var _meteor_rng := RandomNumberGenerator.new()
 var _bat_rng := RandomNumberGenerator.new()
+var _lightning_rng := RandomNumberGenerator.new()
 var _next_meteor: float = 0.0
 var _next_bat: float = 0.0
+var _next_lightning: float = 0.0
+var _lightning: Array = []
+var _lightning_flash: float = 0.0
 
 # Shop cycle: five waves, then the Armory. The moon starts on the left and
 # eases toward the right edge as that shop approaches.
@@ -75,6 +91,13 @@ const _METEOR_GAP_MAX := 17.5
 const _BAT_FIRST := 7.2
 const _BAT_GAP_MIN := 18.5
 const _BAT_GAP_MAX := 28.0
+const _LIGHTNING_SEED := 131
+const _LIGHTNING_FIRST := 3.6
+const _LIGHTNING_GAP_MIN := 8.8
+const _LIGHTNING_GAP_MAX := 14.2
+const _LIGHTNING_LIFE := 0.28
+const _BLOOD_MOON_TINT := Color(1.0, 0.40, 0.26, 1.0)
+const _BLOOD_HALO := Color(0.96, 0.38, 0.22, 1.0)
 
 const _BAT_WINGS: Array = [
 	[
@@ -109,6 +132,7 @@ func build(match_config: MatchConfig, stage_data: StageData = null) -> void:
 	_add_mansion()
 	_add_roof_deck()
 	_add_roof_rail()
+	_add_house_scars()
 	_reset_sky_clock()
 
 func ridge_y(x: float) -> float:
@@ -136,6 +160,59 @@ func set_blood_fog(on: bool) -> void:
 	queue_redraw()
 
 
+func set_blood_moon(on: bool) -> void:
+	blood_moon = on
+	if on and _next_lightning <= 0.0:
+		_arm_lightning()
+	queue_redraw()
+
+
+func sync_blood_moon(sim: GameSimulation) -> void:
+	if sim == null:
+		set_blood_moon(false)
+		return
+	var piece := ""
+	if sim.wave_index >= 0 and sim.wave_index < sim.waves.size():
+		var wave: WaveData = sim.waves[sim.wave_index]
+		if wave != null:
+			piece = str(wave.set_piece)
+	set_blood_moon(BloodMoon.atmosphere_on(sim.mutators, sim.reached_wave(), piece))
+
+
+func blood_moon_mix() -> float:
+	return _blood_moon_mix
+
+
+func moon_look() -> Color:
+	if _moon == null:
+		return Color.WHITE
+	return _moon.modulate
+
+
+func blood_moon_active() -> bool:
+	return blood_moon or _blood_moon_mix > 0.02
+
+
+func lightning_flash() -> float:
+	return _lightning_flash
+
+
+func lightning_live() -> bool:
+	return _lightning_flash > 0.02 or not _live_lightning().is_empty()
+
+
+func cue_lightning() -> void:
+	_spawn_lightning(_sky_clock, 0.92)
+	_lightning_flash = 0.92
+	queue_redraw()
+
+
+func snap_blood_moon() -> void:
+	_blood_moon_mix = 1.0 if blood_moon else 0.0
+	_apply_moon_look()
+	queue_redraw()
+
+
 func dim_porch(seconds: float = 1.35) -> void:
 	var starting := porch_dim_left <= 0.0
 	porch_dim_left = maxf(porch_dim_left, seconds)
@@ -152,14 +229,38 @@ func porch_light_level() -> float:
 	return _porch_lantern.modulate.a * (_porch_lantern.modulate.r + _porch_lantern.modulate.g + _porch_lantern.modulate.b) / 3.0
 
 func sync_house(hp: float, max_hp: float) -> void:
-	var stage := MatchConfig.house_damage_stage(hp, max_hp)
-	if stage == _damage_stage and _damage_w5 != null:
+	var next := MatchConfig.house_damage_stage(hp, max_hp)
+	if _house_hp_seen >= 0.0 and hp > _house_hp_seen + 0.45:
+		_begin_repair()
+	_house_hp_seen = hp
+	if next == _damage_stage and _damage_w5 != null:
+		_push_scars()
 		return
-	_damage_stage = stage
+	_damage_stage = next
 	_apply_damage_stage()
+	_push_scars()
 
 func damage_stage() -> int:
 	return _damage_stage
+
+
+func house_scar_shown() -> float:
+	return _scar_shown
+
+
+func repair_burst_left() -> float:
+	return _repair_left
+
+
+func snap_house_scars() -> void:
+	_scar_shown = float(_damage_stage)
+	_repair_left = 0.0
+	_push_scars()
+
+
+func _begin_repair() -> void:
+	_repair_left = _REPAIR_BURST
+	_push_scars()
 
 func _pace() -> float:
 	# Preloaded tests compile this file before the autoload name exists.
@@ -185,18 +286,21 @@ func _process(delta: float) -> void:
 			_advance_moon(step)
 			_place_moon()
 		_advance_sky(step)
+		_advance_blood_moon(step)
+		_advance_scars(step)
 	queue_redraw()
 
 func _draw() -> void:
 	var width := 1920.0
 	var height := 1080.0
-	var sky_top := stage.sky_top if stage != null else Color("070914")
-	var sky_mid := stage.sky_mid if stage != null else Color("141833")
-	var sky_low := stage.sky_low if stage != null else Color("2C2154")
+	var sky_top := _blood_sky(stage.sky_top if stage != null else Color("070914"))
+	var sky_mid := _blood_sky(stage.sky_mid if stage != null else Color("141833"))
+	var sky_low := _blood_sky(stage.sky_low if stage != null else Color("2C2154"))
 	var bands := 28
 	for i in bands:
 		var t := float(i) / float(bands - 1)
 		var color := sky_top.lerp(sky_mid, clampf(t * 1.3, 0.0, 1.0)).lerp(sky_low, clampf((t - 0.45) * 1.6, 0.0, 1.0))
+		color = _lightning_sky(color)
 		var y := height * float(i) / float(bands)
 		var band_h := height / float(bands) + 1.0
 		draw_rect(Rect2(0.0, y, width, band_h), color)
@@ -204,13 +308,18 @@ func _draw() -> void:
 	var breath := _moon_breath()
 	var glow_r := config.moon_display_height * lerpf(0.76, 0.90, breath)
 	var glow := stage.moon_glow if stage != null else Color(1, 0.94, 0.75, 1)
+	glow = glow.lerp(_BLOOD_HALO, _blood_moon_mix)
 	draw_circle(moon_at, glow_r, Color(glow.r, glow.g, glow.b, _moon_glow_alpha()))
+	_draw_blood_halo(moon_at, breath)
+	_draw_lightning_bolts()
 	_draw_wisps()
 	for i in _stars.size():
 		_draw_star(i)
 	_draw_meteors()
 	_draw_bats()
 	_draw_hill(width, height)
+	if _blood_moon_mix > 0.01:
+		_draw_blood_moon_mist(width, height)
 	if blood_fog:
 		_draw_blood_fog(width, height)
 
@@ -405,10 +514,14 @@ func _reset_sky_clock() -> void:
 	_sky_clock = 0.0
 	_meteors.clear()
 	_bats.clear()
+	_lightning.clear()
+	_lightning_flash = 0.0
 	_meteor_rng.seed = _METEOR_SEED
 	_bat_rng.seed = _BAT_SEED
+	_lightning_rng.seed = _LIGHTNING_SEED
 	_next_meteor = _METEOR_FIRST
 	_next_bat = _BAT_FIRST
+	_next_lightning = _LIGHTNING_FIRST
 
 func seek_sky(time: float) -> void:
 	_reset_sky_clock()
@@ -549,6 +662,12 @@ func _advance_sky(step: float) -> void:
 		_bats.append(_make_bat(_bat_rng, _next_bat))
 		_next_bat += _bat_rng.randf_range(_BAT_GAP_MIN, _BAT_GAP_MAX)
 		guard += 1
+	if _blood_moon_mix > 0.45:
+		guard = 0
+		while _sky_clock >= _next_lightning and guard < 16:
+			_spawn_lightning(_next_lightning, _lightning_rng.randf_range(0.72, 1.0))
+			_next_lightning += _lightning_rng.randf_range(_LIGHTNING_GAP_MIN, _LIGHTNING_GAP_MAX)
+			guard += 1
 	_prune_sky()
 
 func _prune_sky() -> void:
@@ -562,6 +681,14 @@ func _prune_sky() -> void:
 		if float(spec["t"]) + float(spec["life"]) >= _sky_clock - 0.05:
 			bats.append(spec)
 	_bats = bats
+	var bolts: Array = []
+	for spec in _lightning:
+		if float(spec["t"]) + float(spec["life"]) >= _sky_clock - 0.02:
+			bolts.append(spec)
+	_lightning = bolts
+	_lightning_flash = 0.0
+	for spec in _live_lightning():
+		_lightning_flash = maxf(_lightning_flash, _bolt_peak(spec) * float(spec["power"]))
 
 func _foresee_meteor(index: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
@@ -723,6 +850,7 @@ func _add_moon() -> void:
 	if stage != null:
 		sprite.modulate = stage.moon_modulate
 	_moon = sprite
+	_apply_moon_look()
 	_moon_half = Vector2(float(tex.get_width()) * fitted * 0.5, config.moon_display_height * 0.5)
 	_moon_shown = 0.0
 	_moon_target = 0.0
@@ -1144,6 +1272,166 @@ func _advance_porch_dim(step: float) -> void:
 	porch_dim_left = maxf(porch_dim_left - step, 0.0)
 	_porch_dim_clock += step
 	_apply_porch_dim()
+
+func _advance_blood_moon(step: float) -> void:
+	var target := 1.0 if blood_moon else 0.0
+	if absf(_blood_moon_mix - target) <= 0.001:
+		_blood_moon_mix = target
+	else:
+		var rate := step / maxf(_BLOOD_MOON_FADE, 0.05)
+		_blood_moon_mix = move_toward(_blood_moon_mix, target, rate)
+	_apply_moon_look()
+	if blood_moon and _blood_moon_mix > 0.45 and _next_lightning < _sky_clock:
+		_arm_lightning()
+
+
+func _arm_lightning() -> void:
+	if _next_lightning <= _sky_clock:
+		_next_lightning = _sky_clock + _LIGHTNING_FIRST
+
+
+func _apply_moon_look() -> void:
+	if _moon == null:
+		return
+	var base := stage.moon_modulate if stage != null else Color.WHITE
+	_moon.modulate = base.lerp(_BLOOD_MOON_TINT, _blood_moon_mix)
+
+
+func _blood_sky(color: Color) -> Color:
+	if _blood_moon_mix <= 0.001:
+		return color
+	var dusk := Color(
+		clampf(color.r * 0.62 + 0.38, 0.0, 1.0),
+		clampf(color.g * 0.42 + 0.07, 0.0, 1.0),
+		clampf(color.b * 0.38 + 0.10, 0.0, 1.0),
+		color.a
+	)
+	return color.lerp(dusk, _blood_moon_mix * 0.74)
+
+
+func _lightning_sky(color: Color) -> Color:
+	if _lightning_flash <= 0.01:
+		return color
+	# Brief comic silhouette lift. Kept well below a white-out so the hill
+	# and the horde stay readable.
+	var lift := clampf(_lightning_flash, 0.0, 1.0) * 0.22
+	return color.lerp(Color(0.92, 0.78, 0.62, color.a), lift)
+
+
+func _draw_blood_halo(moon_at: Vector2, breath: float) -> void:
+	if _blood_moon_mix <= 0.01 or config == null:
+		return
+	var pulse := 0.5 + 0.5 * sin(_sky_clock * 1.35)
+	var radius := config.moon_display_height * lerpf(0.92, 1.08, pulse)
+	var alpha := lerpf(0.07, 0.13, pulse) * _blood_moon_mix
+	draw_circle(moon_at, radius, Color(_BLOOD_HALO.r, _BLOOD_HALO.g, _BLOOD_HALO.b, alpha))
+	draw_circle(moon_at, radius * lerpf(0.78, 0.86, breath), Color(1.0, 0.55, 0.28, alpha * 0.45))
+
+
+func _draw_blood_moon_mist(width: float, height: float) -> void:
+	var mix := _blood_moon_mix
+	# Layered translucent bands roll across the yard. Alpha stays low so
+	# enemy silhouettes keep their contrast against the hill.
+	for i in 5:
+		var speed := 18.0 + float(i) * 7.0
+		var y := height * (0.58 + float(i) * 0.07)
+		var x := fposmod(_sky_clock * speed + float(i) * 260.0, width + 420.0) - 210.0
+		var rx := 240.0 + float(i) * 36.0
+		var ry := 28.0 + float(i) * 6.0
+		var mist := Color(0.58, 0.20, 0.22, (0.14 + float(i) * 0.018) * mix)
+		DrawUtil.ellipse(self, Vector2(x, y), rx, ry, mist, 16)
+		DrawUtil.ellipse(self, Vector2(x + 180.0, y + 10.0), rx * 0.72, ry * 0.8, Color(0.36, 0.14, 0.18, 0.09 * mix), 14)
+	draw_rect(Rect2(0.0, height * 0.62, width, height * 0.38), Color(0.32, 0.12, 0.14, 0.10 * mix))
+
+
+func _spawn_lightning(t: float, power: float) -> void:
+	var leftward := _lightning_rng.randf() < 0.5
+	_lightning.append({
+		"t": t,
+		"life": _LIGHTNING_LIFE,
+		"power": clampf(power, 0.55, 1.0),
+		"x": 1480.0 if leftward else 430.0,
+		"y": 36.0,
+		"dir": -1.0 if leftward else 1.0,
+	})
+
+
+func _bolt_peak(spec: Dictionary) -> float:
+	var age := _sky_clock - float(spec["t"])
+	var life := float(spec["life"])
+	var fade_in := clampf(age / 0.025, 0.0, 1.0)
+	var fade_out := clampf((life - age) / 0.07, 0.0, 1.0)
+	return fade_in * fade_out
+
+
+func _live_lightning() -> Array:
+	var rows: Array = []
+	for spec in _lightning:
+		var age := _sky_clock - float(spec["t"])
+		if age >= 0.0 and age <= float(spec["life"]):
+			rows.append(spec)
+	return rows
+
+
+func _draw_lightning_bolts() -> void:
+	if _blood_moon_mix <= 0.2:
+		return
+	for spec in _live_lightning():
+		var fade := _bolt_peak(spec)
+		var alpha := fade * 0.55 * _blood_moon_mix * float(spec["power"])
+		if alpha <= 0.03:
+			continue
+		var origin := Vector2(float(spec["x"]), float(spec["y"]))
+		var dir := float(spec["dir"])
+		var bolt := PackedVector2Array([
+			origin,
+			origin + Vector2(22.0 * dir, 36.0),
+			origin + Vector2(4.0 * dir, 68.0),
+			origin + Vector2(30.0 * dir, 108.0),
+			origin + Vector2(10.0 * dir, 148.0),
+			origin + Vector2(24.0 * dir, 176.0),
+		])
+		draw_circle(origin + Vector2(16.0 * dir, 70.0), 46.0, Color(1.0, 0.82, 0.55, alpha * 0.10))
+		for i in bolt.size() - 1:
+			draw_line(bolt[i], bolt[i + 1], Color(1.0, 0.78, 0.42, alpha), 3.4, true)
+			draw_line(bolt[i], bolt[i + 1], Color(1.0, 0.96, 0.88, alpha * 0.85), 1.4, true)
+
+
+func _add_house_scars() -> void:
+	_scar_layer = _HouseScar.new()
+	_scar_layer.name = "HouseScars"
+	_scar_layer.setup(config, stage, false)
+	add_child(_scar_layer)
+	_rail_scar_layer = _HouseScar.new()
+	_rail_scar_layer.name = "RailScars"
+	_rail_scar_layer.setup(config, stage, true)
+	add_child(_rail_scar_layer)
+	_push_scars()
+
+
+func _advance_scars(step: float) -> void:
+	var target := float(_damage_stage)
+	if absf(_scar_shown - target) <= 0.01:
+		_scar_shown = target
+	else:
+		_scar_shown = move_toward(_scar_shown, target, step * _SCAR_FADE)
+	if _repair_left > 0.0:
+		_repair_left = maxf(_repair_left - step, 0.0)
+	_push_scars()
+
+
+func _push_scars() -> void:
+	if _scar_layer != null:
+		_scar_layer.shown = _scar_shown
+		_scar_layer.clock = _light_clock
+		_scar_layer.repair_left = _repair_left
+		_scar_layer.queue_redraw()
+	if _rail_scar_layer != null:
+		_rail_scar_layer.shown = _scar_shown
+		_rail_scar_layer.clock = _light_clock
+		_rail_scar_layer.repair_left = _repair_left
+		_rail_scar_layer.queue_redraw()
+
 
 func _draw_blood_fog(width: float, height: float) -> void:
 	var mist := Color(0.42, 0.18, 0.22, 0.16)
