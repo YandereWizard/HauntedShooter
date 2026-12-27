@@ -510,6 +510,7 @@ static func pop_gourd(sim: GameSimulation, trap_uid: int, popper_id: int, cause:
 	var carved := popper_id != 0 and planter != 0 and popper_id != planter
 	var dealt := gourd_damage(sim) * (CARVED_SCALE if carved else 1.0)
 	var at := Vector2(float(found.get("x", 0.0)), float(found.get("y", 0.0)))
+	sim.note_trap_trigger()
 	sim.events.append({
 		"kind": "gourd_burst",
 		"trap_id": trap_uid,
@@ -536,8 +537,8 @@ static func pop_gourd(sim: GameSimulation, trap_uid: int, popper_id: int, cause:
 
 
 static func gourd_damage(sim: GameSimulation) -> float:
-	var wave := clampi(sim.reached_wave(), 1, RunRules.HEALTH_SCALE.size())
-	var scale: float = RunRules.HEALTH_SCALE[wave - 1]
+	var wave := maxi(sim.reached_wave(), 1)
+	var scale: float = RunRules.table_health_scale(wave)
 	scale *= 1.0 + 0.12 * float(maxi(sim.players.size(), 1) - 1)
 	return GOURD_BURST * scale
 
@@ -565,6 +566,7 @@ static func _tick_snare(sim: GameSimulation, row: Dictionary, owner: PlayerState
 		StatusRules.apply_hard_control(sim, best, SNARE_ELITE, owner)
 	else:
 		StatusRules.apply_hard_control(sim, best, SNARE_ROOT, owner)
+	sim.note_trap_trigger()
 	sim.events.append({
 		"kind": "trap_snare",
 		"trap_id": int(row.get("id", 0)),

@@ -177,9 +177,16 @@ static func masterwork_price(weapon_id: String, forged_already: int) -> int:
 
 ## Wave health comes from HEALTH_SCALE. `old_scale` is kept so callers stay
 ## stable; blend now only adds elite health.
-static func enemy_hp(max_health: float, enemy_id: String, wave: int, players: int, _old_scale: float, blend: float = 1.0) -> float:
+static func table_health_scale(wave: int) -> float:
+	if wave > HEALTH_SCALE.size():
+		return EndlessMode.health_scale(wave)
 	var w := clampi(wave, 1, HEALTH_SCALE.size())
-	var scale: float = HEALTH_SCALE[w - 1]
+	return HEALTH_SCALE[w - 1]
+
+
+static func enemy_hp(max_health: float, enemy_id: String, wave: int, players: int, _old_scale: float, blend: float = 1.0) -> float:
+	var w := maxi(wave, 1)
+	var scale: float = table_health_scale(w)
 	if is_elite(enemy_id):
 		var steps := 0
 		for step_wave in [13, 18, 23, 28]:

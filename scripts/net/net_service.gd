@@ -38,6 +38,9 @@ var stage_id := "northgate"
 var mutators: Array[String] = []
 ## Solo defender catalog index. 0 keeps the Pistol Guard default.
 var solo_skin := 0
+## classic, endless, daily, or weekly. Play Solo stays classic.
+var run_mode := "classic"
+var challenge_card: Dictionary = {}
 ## Set by the post-run Estate Ledger button so the title opens that screen.
 var open_ledger := false
 

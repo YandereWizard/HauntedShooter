@@ -120,6 +120,19 @@ var bargain_state: Dictionary = {}
 var mutators: Array[String] = []
 ## Stage this run is defending. Presentation reads it on the stats card.
 var stage_id: String = "northgate"
+## classic, endless, daily, or weekly. Empty stays the classic night.
+var run_mode: String = "classic"
+var endless_active: bool = false
+## Authored table length. Endless appends generated waves after this.
+var authored_wave_count: int = 30
+## Challenge-only mutators. Blood Moon ids stay on [member mutators].
+var challenge_mutators: Array[String] = []
+var challenge_key: String = ""
+var challenge_seed: int = 0
+## Feat counters for badges. Snapshotted so co-op clients agree.
+var feat_trap_kills: int = 0
+var feat_trap_triggers: int = 0
+var feat_bosses_this_wave: int = 0
 ## Permanent meta. Isolated tests leave enforcement off and the bonuses at 0.
 var meta_enforce_unlocks: bool = false
 ## Sandbox Mode lifts account and wave gates so every gun can be bought from the first shop.
@@ -209,7 +222,8 @@ func setup(
 	config = match_config
 	enemy_defs = enemy_map
 	weapons = weapon_map
-	waves = wave_list
+	waves = wave_list.duplicate()
+	authored_wave_count = waves.size()
 	upgrades = upgrade_map
 	weapon_upgrades = weapon_upgrade_map
 	defense_defs = defense_map
@@ -307,6 +321,14 @@ func setup(
 	wave_players = players.size()
 	mutators = []
 	stage_id = "northgate"
+	run_mode = "classic"
+	endless_active = false
+	challenge_mutators = []
+	challenge_key = ""
+	challenge_seed = 0
+	feat_trap_kills = 0
+	feat_trap_triggers = 0
+	feat_bosses_this_wave = 0
 	meta_enforce_unlocks = false
 	sandbox_unlock_all = false
 	meta_house_bonus = 0.0
@@ -321,6 +343,33 @@ func setup(
 func configure_run(mutator_ids = [], stage_key: String = "northgate") -> void:
 	mutators = BloodMoon.sanitize(mutator_ids)
 	stage_id = StageCatalog.resolve_id(stage_key)
+
+
+## Endless, Daily, and Weekly sit on top of [method configure_run]. Classic
+## nights leave this unused so the thirty-wave win stays unchanged.
+func configure_mode(mode: String = "classic", card: Dictionary = {}) -> void:
+	run_mode = str(mode).strip_edges()
+	if run_mode == "":
+		run_mode = "classic"
+	endless_active = EndlessMode.is_mode(run_mode)
+	challenge_mutators = []
+	challenge_key = ""
+	challenge_seed = 0
+	if ChallengeRuns.is_mode(run_mode):
+		var challenge := card if not card.is_empty() else ChallengeRuns.card_for(run_mode)
+		mutators = BloodMoon.sanitize(challenge.get("blood_moon", []))
+		ChallengeRuns.apply_to_sim(self, challenge)
+		if int(challenge.get("seed", 0)) != 0:
+			rng.seed = int(challenge.get("seed", rng.seed))
+			aim_rng.seed = int(rng.seed) + 7919
+			offer_rng.seed = int(rng.seed) + 40543
+	if endless_active:
+		EndlessMode.ensure_wave(self, authored_wave_count + 5)
+	house_hp = house_max()
+
+
+func note_trap_trigger() -> void:
+	feat_trap_triggers += 1
 
 
 ## Apply permanent upgrades and weapon unlocks after [method setup].
@@ -360,7 +409,8 @@ func apply_meta_loadouts(loadouts: Array) -> void:
 
 func house_max() -> float:
 	var bonus := 40.0 * float(HouseWorks.tier(self, "foundations")) * RunRules.shared_scale(players.size())
-	return float(RunRules.house_max_hp(players.size())) + bonus + meta_house_bonus
+	var total := float(RunRules.house_max_hp(players.size())) + bonus + meta_house_bonus
+	return total * ChallengeRuns.house_scale(self)
 
 
 func _prayer_covers_defenses() -> bool:
@@ -430,7 +480,7 @@ func reached_wave() -> int:
 func shot_range(base: float) -> float:
 	if base <= 0.0:
 		return base
-	return base * BloodMoon.range_scale(mutators)
+	return base * BloodMoon.range_scale(mutators) * ChallengeRuns.range_scale(self)
 
 
 func weapon_unlocked(data: WeaponData) -> bool:
@@ -803,6 +853,15 @@ func snapshot() -> Dictionary:
 		"uncredited_kills": uncredited_kills,
 		"mutators": BloodMoon.packed(mutators),
 		"stage_id": stage_id,
+		"run_mode": run_mode,
+		"endless_active": endless_active,
+		"authored_wave_count": authored_wave_count,
+		"challenge_mutators": ChallengeRuns.packed(challenge_mutators),
+		"challenge_key": challenge_key,
+		"challenge_seed": challenge_seed,
+		"feat_trap_kills": feat_trap_kills,
+		"feat_trap_triggers": feat_trap_triggers,
+		"feat_bosses_this_wave": feat_bosses_this_wave,
 		"meta_enforce_unlocks": meta_enforce_unlocks,
 		"sandbox_unlock_all": sandbox_unlock_all,
 		"meta_house_bonus": meta_house_bonus,
@@ -907,6 +966,17 @@ func apply_snapshot(data: Dictionary) -> void:
 	uncredited_kills = int(data.get("uncredited_kills", 0))
 	mutators = BloodMoon.sanitize(data.get("mutators", []))
 	stage_id = StageCatalog.resolve_id(str(data.get("stage_id", stage_id)))
+	run_mode = str(data.get("run_mode", run_mode))
+	endless_active = bool(data.get("endless_active", endless_active))
+	authored_wave_count = int(data.get("authored_wave_count", authored_wave_count))
+	challenge_mutators = ChallengeRuns.sanitize(data.get("challenge_mutators", []))
+	challenge_key = str(data.get("challenge_key", challenge_key))
+	challenge_seed = int(data.get("challenge_seed", challenge_seed))
+	feat_trap_kills = int(data.get("feat_trap_kills", feat_trap_kills))
+	feat_trap_triggers = int(data.get("feat_trap_triggers", feat_trap_triggers))
+	feat_bosses_this_wave = int(data.get("feat_bosses_this_wave", feat_bosses_this_wave))
+	if endless_active:
+		EndlessMode.ensure_wave(self, wave_index + 1)
 	meta_enforce_unlocks = bool(data.get("meta_enforce_unlocks", false))
 	sandbox_unlock_all = bool(data.get("sandbox_unlock_all", false))
 	meta_house_bonus = float(data.get("meta_house_bonus", 0.0))
@@ -915,12 +985,14 @@ func apply_snapshot(data: Dictionary) -> void:
 
 func waves_cleared() -> int:
 	if phase == Phase.WON:
-		return waves.size()
+		return authored_wave_count if authored_wave_count > 0 else waves.size()
 	return wave_index
 
 
 func wave_reached() -> int:
-	return mini(wave_index + 1, maxi(waves.size(), 1))
+	if EndlessMode.is_active(self):
+		return wave_index + 1
+	return mini(wave_index + 1, maxi(authored_wave_count if authored_wave_count > 0 else waves.size(), 1))
 
 
 func _enter_prep() -> void:
@@ -931,6 +1003,7 @@ func _enter_prep() -> void:
 	spawn_in_squad = 0
 	spawn_squad_size = 3
 	boss_quiet_done = false
+	feat_bosses_this_wave = 0
 	_reset_streaks()
 	AbilityRules.clear_effects(self)
 	events.append({"kind": "prep", "wave": wave_index + 1})
@@ -938,6 +1011,8 @@ func _enter_prep() -> void:
 func _begin_combat() -> void:
 	phase = Phase.COMBAT
 	phase_time = 0.0
+	if EndlessMode.is_active(self):
+		EndlessMode.ensure_wave(self, wave_index + 1)
 	var wave: WaveData = waves[wave_index]
 	wave_players = maxi(players.size(), 1)
 	spawn_queue = _build_queue(wave)
@@ -984,6 +1059,7 @@ func _build_queue(wave: WaveData) -> Array[String]:
 		var mix_rng := RandomNumberGenerator.new()
 		mix_rng.seed = BloodMoon.mix_seed(int(rng.seed), reached_wave())
 		queue = BloodMoon.mix_queue(queue, reached_wave(), mix_rng, enemy_defs, waves)
+	queue = ChallengeRuns.remix_queue(queue, self)
 	return queue
 
 func _shuffle(items: Array) -> void:
@@ -1778,6 +1854,7 @@ func _remove_dead() -> void:
 func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, weapon_id: String = "", style: String = "", crit: bool = false) -> void:
 	if enemy == null or enemy.hp <= 0.0 or amount <= 0.0 or is_untargetable(enemy):
 		return
+	amount *= ChallengeRuns.damage_scale(self)
 	amount *= TeslaGun.taken_multiplier(self, enemy, owner_id)
 	amount *= WackyGuns.taken_multiplier(self, enemy, owner_id, weapon_id, style)
 	amount *= 1.0 + StatusRules.taken_bonus(self, enemy, player_by_id(owner_id))
@@ -1870,6 +1947,10 @@ func _note_kill(enemy: EnemyState, owner_id: int, weapon_id: String = "", style:
 	kills += 1
 	wave_killed += 1
 	_credit_kill(enemy, owner_id, weapon_id)
+	if style == "gourd_burst":
+		feat_trap_kills += 1
+	if enemy.type_id == "grave_colossus" or enemy.type_id == "choirless_bishop":
+		feat_bosses_this_wave += 1
 	_clear_priority(enemy.id)
 	var gained := _grant_xp(enemy, owner_id)
 	var coins := _grant_coins(enemy, owner_id)
@@ -1986,6 +2067,8 @@ func _grant_xp(enemy: EnemyState, _owner_id: int) -> float:
 		return gained
 	while true:
 		var need := progression.xp_to_reach(level + 1)
+		if is_inf(need) and EndlessMode.is_active(self):
+			need = EndlessMode.xp_to_reach(progression, level + 1, wave_players)
 		if is_inf(need) or xp + 0.001 < need:
 			break
 		level += 1
@@ -2254,6 +2337,7 @@ func _reload_seconds(player: PlayerState, weapon: WeaponData) -> float:
 	var hands := int(player.stacks.get("quick_hands", 0))
 	if hands > 0:
 		seconds *= pow(0.75, float(hands))
+	seconds *= ChallengeRuns.reload_scale(self)
 	return seconds
 
 func _begin_reload(player: PlayerState, weapon: WeaponData) -> void:
@@ -2679,6 +2763,8 @@ func _grant_coins(enemy: EnemyState, owner_id: int) -> int:
 	var data: EnemyData = enemy_defs.get(enemy.type_id)
 	var amount := float(Economy.coins_for(data, wave_index)) * _wave_coin_mult()
 	amount *= BloodMoon.coin_multiplier(mutators)
+	if ChallengeRuns.has(challenge_mutators, ChallengeRuns.HEAVY_FOG):
+		amount *= 1.08
 	if ChoirlessBishop.is_bishop(enemy):
 		amount = float(ChoirlessBishop.coins_for(self, data))
 	if amount <= 0.0:
@@ -2789,6 +2875,17 @@ func _defense_rows() -> Array:
 
 
 func _advance_after_clear() -> void:
+	if EndlessMode.is_active(self):
+		EndlessMode.prepare_next(self)
+		var endless_cleared := wave_index + 1
+		if phase != Phase.SHOP and EndlessMode.shop_after(endless_cleared):
+			_open_shop(endless_cleared)
+			return
+		Callings.after_wave(self)
+		wave_index += 1
+		EndlessMode.ensure_current(self)
+		_enter_prep()
+		return
 	if wave_index >= waves.size() - 1:
 		phase = Phase.WON
 		projectiles.clear()
@@ -2804,6 +2901,18 @@ func _advance_after_clear() -> void:
 	Callings.after_wave(self)
 	wave_index += 1
 	_enter_prep()
+
+
+## Classic victory can keep the same hill going as Endless. Wave 30 stays
+## cleared, the wave-30 shop opens, then wave 31 walks on.
+func continue_endless() -> bool:
+	if phase != Phase.WON:
+		return false
+	run_mode = EndlessMode.MODE
+	endless_active = true
+	EndlessMode.ensure_wave(self, authored_wave_count + 1)
+	_open_shop(authored_wave_count)
+	return true
 
 
 func _tick_pick(delta: float) -> void:
