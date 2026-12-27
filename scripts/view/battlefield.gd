@@ -708,6 +708,10 @@ func _sync_views() -> void:
 	for enemy in sim.enemies:
 		alive[enemy.id] = true
 		var view: EnemyView = _enemy_views.get(enemy.id)
+		if view != null and view.type_id != enemy.type_id:
+			view.free()
+			_enemy_views.erase(enemy.id)
+			view = null
 		if view == null:
 			view = EnemyView.new()
 			view.setup(enemy.type_id, _art.get_frames(enemy.type_id))

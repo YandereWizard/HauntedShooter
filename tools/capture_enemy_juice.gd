@@ -50,6 +50,8 @@ func _hold(field: Node) -> void:
 	if field.sim.players.size() > 0:
 		field.sim.players[0].cooldown = 100.0
 		field.sim.players[0].weapon_id = ""
+	if field.has_method("_stage_now"):
+		field._stage_now()
 	if field._fx != null:
 		field._fx.pin_muzzles = true
 		field._fx.clear()
@@ -111,19 +113,19 @@ func _boss_telegraphs(field: Node) -> void:
 	_hold(field)
 	field.sim.bishop_notes.clear()
 	var y: float = field.sim.config.attack_line_y + 188.0
-	var bishop := _add(field, 1, "choirless_bishop", 720.0, y)
+	var bishop := _add(field, 11, "choirless_bishop", 720.0, y)
 	bishop.bishop_windup = 0.85
 	bishop.swing = 0.85
 	bishop.attacking = true
 	bishop.bishop_summon = 0.6
-	var rind := _add(field, 2, "rindwalker", 1180.0, y + 22.0)
+	var rind := _add(field, 12, "rindwalker", 1180.0, y + 22.0)
 	rind.attacking = true
 	rind.swing = 0.72
 	rind.attack_timer = 0.72
-	var lit := _add(field, 3, "rindwalker", 1460.0, y + 10.0)
+	var lit := _add(field, 13, "rindwalker", 1460.0, y + 10.0)
 	Rindwalker.crack(field.sim, lit, 1, "rifle")
 	lit.lit_left = 1.1
-	_add(field, 4, "regular_zombie", 980.0, y + 86.0)
+	_add(field, 14, "regular_zombie", 980.0, y + 86.0)
 	field.sim.consume_events()
 	field._sync_views()
 	field._hud.refresh(field.sim)
