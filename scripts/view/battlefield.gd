@@ -31,6 +31,7 @@ var _ability_air
 var _traps
 var _contraption
 var _trap_placing := false
+var _popups
 var _hud
 var _callouts
 var _sfx
@@ -424,6 +425,9 @@ func _build_tree() -> void:
 	_fx.name = "FX"
 	_fx.z_index = _fx.LAYER_Z
 	_world.add_child(_fx)
+	_popups = preload("res://scripts/view/combat_popups.gd").new()
+	_popups.name = "CombatPopups"
+	add_child(_popups)
 	_wisps = preload("res://scripts/view/wisp_layer.gd").new()
 	_wisps.name = "Wisps"
 	_wisps.z_as_relative = false
@@ -767,6 +771,13 @@ func _on_match_restarted() -> void:
 		_sync_views()
 		_hud.refresh(sim)
 
+func _clear_fx() -> void:
+	if _fx != null:
+		_fx.clear()
+	if _popups != null:
+		_popups.clear()
+
+
 func _clear_actors() -> void:
 	for id in _enemy_views.keys():
 		(_enemy_views[id] as Node).queue_free()
@@ -774,7 +785,7 @@ func _clear_actors() -> void:
 	for id in _player_views.keys():
 		(_player_views[id] as Node).queue_free()
 	_player_views.clear()
-	_fx.clear()
+	_clear_fx()
 	if _tesla != null:
 		_tesla.clear()
 	_wisps.clear_flight()
@@ -994,9 +1005,12 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 			"hit":
 				var hit_look := _build_look(int(event.get("owner_id", -1)), str(event.get("weapon_id", "")))
 				_fx.hit(event["pos"], str(event.get("style", "")), str(event.get("weapon_id", "")), hit_look)
-				_fx.number(event["pos"], float(event.get("amount", 0.0)))
 				var crit_hit := bool(event.get("crit", false)) or bool(event.get("headshot", false))
 				var heavy_hit := bool(event.get("heavy", false)) or crit_hit
+				if _popups != null:
+					_popups.spawn_damage(event["pos"], float(event.get("amount", 0.0)), crit_hit)
+				else:
+					_fx.number(event["pos"], float(event.get("amount", 0.0)))
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
 				if view != null:
 					view.punch(crit_hit, heavy_hit)
@@ -1061,6 +1075,13 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 						var killer := int(event.get("owner_id", -1))
 						var mine := killer == local_player_id or sim.players.size() <= 1
 						_coins.spawn(feet + Vector2(0.0, -height * 0.35), coins, mine, audio and mine)
+				var streak_owner := int(event.get("owner_id", -1))
+				if streak_owner == local_player_id or sim.players.size() <= 1:
+					var killer := sim.player_by_id(streak_owner)
+					if killer == null and not sim.players.is_empty():
+						killer = sim.players[0]
+					if killer != null and _hud != null and _hud.has_method("note_kill_streak"):
+						_hud.note_kill_streak(killer.stat_streak)
 				if audio:
 					if _sfx.has_method("play_death"):
 						_sfx.play_death(str(event.get("type_id", "")))
@@ -1576,7 +1597,7 @@ func _forward_until_death() -> void:
 				died = true
 				break
 		if died:
-			_fx.clear()
+			_clear_fx()
 			_apply_events(ev, false, true)
 			_sync_views()
 			_hud.refresh(sim)
@@ -1615,7 +1636,7 @@ func _fast_forward(pred: Callable, max_steps: int = 8000, spawn_last: bool = fal
 	# Juice from the skipped ticks would all draw at once. Keep the last tick.
 	# When that tick's wisps are shown, the bar keeps every earlier kill and
 	# only waits on the XP still in the air.
-	_fx.clear()
+	_clear_fx()
 	if spawn_last:
 		var flying: float = 0.0
 		for event in last_events:
@@ -1693,14 +1714,14 @@ func _fast_forward_shot() -> void:
 				fired = true
 				break
 		if fired:
-			_fx.clear()
+			_clear_fx()
 			_apply_events(ev, false, false)
 			break
 	_sync_views()
 	_hud.refresh(sim)
 
 func _force_loss_scene() -> void:
-	_fx.clear()
+	_clear_fx()
 	sim.phase = GameSimulation.Phase.COMBAT
 	sim.spawn_queue.clear()
 	sim.house_hp = 12.0
@@ -1733,7 +1754,7 @@ func _run_coop_capture() -> void:
 		sim.consume_events()
 		steps += 1
 	Net.hold_net = false
-	_fx.clear()
+	_clear_fx()
 	_wisps.clear_flight()
 	_sync_views()
 	_hud.refresh(sim)
@@ -1765,7 +1786,7 @@ func _run_coop_capture() -> void:
 		sim.consume_events()
 		settle += 1
 	_hud.flourish = _hud.FLOURISH_IDLE
-	_fx.clear()
+	_clear_fx()
 	_sync_views()
 	_hud.refresh(sim)
 	await _shot("coop_inactive")
@@ -2590,7 +2611,7 @@ func _run_smg_capture() -> void:
 			best = sim.snapshot()
 	if not best.is_empty():
 		sim.apply_snapshot(best)
-		_fx.clear()
+		_clear_fx()
 		player = sim.players[0]
 	player.priority_enemy_id = farthest.id
 	player.priority_time = 8.0
@@ -3433,7 +3454,7 @@ func _stage_testing_fight() -> void:
 		var weapon: WeaponData = sim.weapons.get(player.weapon_id)
 		if weapon != null:
 			player.ammo = maxi(weapon.magazine_size, 6)
-	_fx.clear()
+	_clear_fx()
 	if _tesla != null:
 		_tesla.clear()
 	sim.tick(STEP)
@@ -3465,7 +3486,7 @@ func _stage_clear() -> void:
 	sim.spawn_queue.clear()
 	sim.projectiles.clear()
 	sim.pending_level_ups = 0
-	_fx.clear()
+	_clear_fx()
 	for id in _enemy_views.keys():
 		var gone: Node = _enemy_views[id]
 		gone.queue_free()
@@ -3479,7 +3500,7 @@ func _stage_now() -> void:
 	sim.spawn_queue.clear()
 	sim.projectiles.clear()
 	sim.pending_level_ups = 0
-	_fx.clear()
+	_clear_fx()
 	for id in _enemy_views.keys():
 		var gone: Node = _enemy_views[id]
 		if is_instance_valid(gone):
@@ -3791,7 +3812,7 @@ func _run_holds_capture() -> void:
 		sim.enemies.clear()
 		sim.projectiles.clear()
 		sim.horde_state.clear()
-		_fx.clear()
+		_clear_fx()
 		if not player.owned_weapons.has(weapon_id):
 			player.owned_weapons.append(weapon_id)
 		player.swap_left = 0.0

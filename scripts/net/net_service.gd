@@ -13,7 +13,7 @@ var sfx_volume := 1.0
 var fullscreen := false
 var vsync := true
 var screen_shake := true
-var show_damage := false
+var show_damage := true
 var show_fps := false
 ## Loud debug look: aim cone, thick tracers, and the F2 hint. Off by default.
 var testing := false
@@ -74,6 +74,7 @@ func load_settings() -> void:
 		# A missing file is the default look. Do not keep a flag set in memory.
 		testing = false
 		play_survivor = false
+		show_damage = true
 		_apply_testing_flag()
 		return
 	volume = clampf(float(file.get_value("audio", "master", 1.0)), 0.0, 1.0)
@@ -82,7 +83,7 @@ func load_settings() -> void:
 	fullscreen = bool(file.get_value("video", "fullscreen", false))
 	vsync = bool(file.get_value("video", "vsync", true))
 	screen_shake = bool(file.get_value("video", "screen_shake", true))
-	show_damage = bool(file.get_value("video", "damage_numbers", false))
+	show_damage = bool(file.get_value("video", "damage_numbers", true))
 	show_fps = bool(file.get_value("video", "fps", false))
 	testing = bool(file.get_value("video", "testing", false))
 	test_speed = 2 if int(file.get_value("test", "speed", 1)) >= 2 else 1

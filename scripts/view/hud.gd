@@ -73,6 +73,21 @@ var _fps_label: Label
 var _gear: Button
 var _hud_left: VBoxContainer
 var _hud_right: VBoxContainer
+var _left_plate: PanelContainer
+var _right_plate: PanelContainer
+var _moon_strip: HudChrome.MoonStrip
+var _calling_badge: PanelContainer
+var _calling_label: Label
+var _hp_ratio := 1.0
+var _low_hp := false
+var _reloading := false
+var _hud_clock := 0.0
+var _streak_banner: PanelContainer
+var _streak_title: Label
+var _streak_sub: Label
+var _streak_left := 0.0
+var _streak_life := 1.45
+var _streak_text := ""
 var _menu_open := false
 var _pause_page: VBoxContainer
 var _settings_page: VBoxContainer
@@ -102,6 +117,7 @@ var _mutator_key := ""
 
 func build() -> void:
 	_build_top_bar()
+	_build_streak_banner()
 	_build_banner()
 	_build_end_panel()
 	_build_level_up()
@@ -147,12 +163,16 @@ func refresh(sim: GameSimulation) -> void:
 	if stage != null and str(stage.health_label) != "":
 		house_name = str(stage.health_label)
 	_house_label.text = "%s  %d / %d" % [house_name, int(round(sim.house_hp)), int(round(max_hp))]
-	var hp_color := Color("3EBE4A")
+	_hp_ratio = ratio
+	_low_hp = ratio <= 0.3
+	var hp_color := HudChrome.HOUSE_OK
 	if ratio <= 0.3:
-		hp_color = Color("D6453D")
+		hp_color = HudChrome.CRIMSON
 	elif ratio <= 0.6:
-		hp_color = Color("E0A03A")
-	_paint_bar(_house_bar, hp_color)
+		hp_color = HudChrome.HOUSE_MID
+	_paint_bar(_house_bar, hp_color, _low_hp)
+	if _left_plate != null:
+		_left_plate.add_theme_stylebox_override("panel", HudChrome.plate_style(_low_hp))
 	var shielded := sim.house_shield_on()
 	if _shield_bar != null:
 		_shield_bar.visible = shielded
@@ -187,6 +207,7 @@ func refresh(sim: GameSimulation) -> void:
 	else:
 		_left_label.text = "Fallen"
 	_kills_label.text = "Kills  %d" % sim.kills
+	_refresh_moon_strip(sim)
 	_refresh_mutators(sim)
 	if _level_label != null:
 		var xp := xp_view()
@@ -203,6 +224,7 @@ func refresh(sim: GameSimulation) -> void:
 		_ammo_label.text = "0 / ∞"
 		_show_reload(false, 0.0, "")
 		_coins_label.text = "Coins  0"
+		_set_calling_badge("No Calling")
 		if _trap_label != null:
 			_trap_label.visible = false
 			_trap_label.text = ""
@@ -223,7 +245,8 @@ func refresh(sim: GameSimulation) -> void:
 		var tithe := ""
 		if sim.reached_wave() >= 26:
 			tithe = "   Tithe %d/%d" % [int(round(sim.tithe_healed)), RunRules.tithe_cap(sim.players.size())]
-		_coins_label.text = "Coins  %d   %s%s" % [shooter.coins, calling, tithe]
+		_coins_label.text = "Coins  %d%s" % [shooter.coins, tithe]
+		_set_calling_badge(calling)
 		if _trap_label != null:
 			var holding := shooter.trap_id != "" and shooter.trap_charges > 0
 			_trap_label.visible = holding
@@ -309,40 +332,45 @@ func _mount_ability_meter(slot: Control) -> void:
 
 
 func _build_top_bar() -> void:
-	# Text only. Outlines keep it readable, and there is no panel to cover the moon.
+	# Compact comic plates sit in the corners so the moon, hill, and roof stay clear.
+	_left_plate = PanelContainer.new()
+	_left_plate.name = "HudLeftPlate"
+	_left_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_left_plate.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_left_plate.offset_left = 12.0
+	_left_plate.offset_top = 10.0
+	_left_plate.offset_right = 348.0
+	_left_plate.offset_bottom = 292.0
+	_left_plate.add_theme_stylebox_override("panel", HudChrome.plate_style())
+	add_child(_left_plate)
 	_hud_left = VBoxContainer.new()
 	var left := _hud_left
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	left.offset_left = 16.0
-	left.offset_top = 8.0
-	left.offset_right = 340.0
-	left.offset_bottom = 300.0
-	left.add_theme_constant_override("separation", 2)
-	add_child(left)
+	left.add_theme_constant_override("separation", 3)
+	_left_plate.add_child(left)
 	_house_label = _label("House", 24)
 	left.add_child(_house_label)
 	var house_wrap := Control.new()
 	house_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	house_wrap.custom_minimum_size = Vector2(220, 14)
+	house_wrap.custom_minimum_size = Vector2(248, 18)
 	left.add_child(house_wrap)
-	_house_bar = _bar(Color("3EBE4A"))
-	_house_bar.custom_minimum_size = Vector2(220, 12)
+	_house_bar = _bar(HudChrome.HOUSE_OK)
+	_house_bar.custom_minimum_size = Vector2(248, 16)
 	_house_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_house_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	house_wrap.add_child(_house_bar)
 	_shield_bar = _bar(Color("F0D060"))
-	_shield_bar.custom_minimum_size = Vector2(220, 12)
+	_shield_bar.custom_minimum_size = Vector2(248, 16)
 	_shield_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_shield_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shield_bar.visible = false
-	_paint_bar(_shield_bar, Color(0.96, 0.82, 0.32, 0.55), Color(0, 0, 0, 0), Color(1.0, 0.9, 0.45, 0.0), 0)
+	_paint_bar(_shield_bar, Color(0.96, 0.82, 0.32, 0.55))
 	house_wrap.add_child(_shield_bar)
 	_shield_meter = _bar(Color("F0D060"))
-	_shield_meter.custom_minimum_size = Vector2(220, 8)
+	_shield_meter.custom_minimum_size = Vector2(248, 10)
 	_shield_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_shield_meter.visible = false
-	_paint_bar(_shield_meter, Color("F0D060"), Color(0.22, 0.16, 0.08, 0.82), Color(1.0, 0.9, 0.5, 0.9), 1)
+	_paint_bar(_shield_meter, Color("F0D060"))
 	left.add_child(_shield_meter)
 	_shield_label = _label("", 18, Color("F6E08A"))
 	_shield_label.visible = false
@@ -352,7 +380,7 @@ func _build_top_bar() -> void:
 	left.add_child(_ammo_label)
 	_reload_bar = _bar(Color("7EE0FF"))
 	_paint_reload_bar(true)
-	_reload_bar.custom_minimum_size = Vector2(220, 14)
+	_reload_bar.custom_minimum_size = Vector2(248, 16)
 	_reload_bar.max_value = 100.0
 	_reload_bar.value = 0.0
 	_reload_bar.visible = false
@@ -365,7 +393,7 @@ func _build_top_bar() -> void:
 	left.add_child(_level_label)
 	# The climb starts at the bottom edge, so this meter stays under the level text.
 	_xp_line = Control.new()
-	_xp_line.custom_minimum_size = Vector2(196, 3)
+	_xp_line.custom_minimum_size = Vector2(248, 12)
 	_xp_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_xp_line.draw.connect(_draw_xp_line)
 	left.add_child(_xp_line)
@@ -373,20 +401,25 @@ func _build_top_bar() -> void:
 	var ability_gap := Control.new()
 	ability_gap.name = "AbilityGap"
 	ability_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ability_gap.custom_minimum_size = Vector2(220, 40)
+	ability_gap.custom_minimum_size = Vector2(248, 40)
 	left.add_child(ability_gap)
 	_mount_ability_meter(ability_gap)
 
+	_right_plate = PanelContainer.new()
+	_right_plate.name = "HudRightPlate"
+	_right_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_right_plate.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_right_plate.offset_left = -392.0
+	_right_plate.offset_top = 10.0
+	_right_plate.offset_right = -68.0
+	_right_plate.offset_bottom = 268.0
+	_right_plate.add_theme_stylebox_override("panel", HudChrome.plate_style())
+	add_child(_right_plate)
 	_hud_right = VBoxContainer.new()
 	var right := _hud_right
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right.offset_left = -360.0
-	right.offset_top = 8.0
-	right.offset_right = -68.0
-	right.offset_bottom = 260.0
-	right.add_theme_constant_override("separation", 2)
-	add_child(right)
+	right.add_theme_constant_override("separation", 3)
+	_right_plate.add_child(right)
 	var wave_head := HBoxContainer.new()
 	wave_head.alignment = BoxContainer.ALIGNMENT_END
 	wave_head.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -399,24 +432,19 @@ func _build_top_bar() -> void:
 	_speed_badge = PanelContainer.new()
 	_speed_badge.visible = false
 	_speed_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var badge_style := StyleBoxFlat.new()
-	badge_style.bg_color = Color("3A2418")
-	badge_style.border_color = Color("F0D48A")
-	badge_style.set_border_width_all(2)
-	badge_style.set_corner_radius_all(8)
-	badge_style.content_margin_left = 8
-	badge_style.content_margin_right = 8
-	badge_style.content_margin_top = 2
-	badge_style.content_margin_bottom = 2
-	_speed_badge.add_theme_stylebox_override("panel", badge_style)
+	_speed_badge.add_theme_stylebox_override("panel", HudChrome.pill_style(Color("3A2418"), Color("F0D48A")))
 	_speed_label = _label("2x", 18, Color("F0D48A"))
 	_speed_badge.add_child(_speed_label)
 	wave_head.add_child(_speed_badge)
 	_progress = _bar(Color("F0D48A"))
-	_progress.custom_minimum_size = Vector2(168, 8)
+	_progress.custom_minimum_size = Vector2(196, 12)
 	_progress.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(_progress)
+	_moon_strip = HudChrome.MoonStrip.new()
+	_moon_strip.name = "MoonStrip"
+	_moon_strip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	right.add_child(_moon_strip)
 	_left_label = _label("Get ready", 18)
 	_left_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	right.add_child(_left_label)
@@ -428,6 +456,14 @@ func _build_top_bar() -> void:
 	_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_coins_label.add_theme_color_override("font_color", Color("F0C14A"))
 	right.add_child(_coins_label)
+	_calling_badge = PanelContainer.new()
+	_calling_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_calling_badge.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_calling_badge.add_theme_stylebox_override("panel", HudChrome.pill_style(Color("3A2418"), Color("F0C14A")))
+	_calling_label = _label("No Calling", 16, Color("F6E7C8"))
+	_calling_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_calling_badge.add_child(_calling_label)
+	right.add_child(_calling_badge)
 	_trap_label = _label("", 18, Color("F6E7C8"))
 	_trap_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_trap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -447,6 +483,152 @@ func _build_top_bar() -> void:
 	_hint_speed = _label("F2: speed", 16, Color("E7D3A1"))
 	_hint_speed.size_flags_horizontal = Control.SIZE_SHRINK_END
 	right.add_child(_hint_speed)
+
+
+func _build_streak_banner() -> void:
+	_streak_banner = PanelContainer.new()
+	_streak_banner.name = "KillStreakBanner"
+	_streak_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_streak_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_streak_banner.visible = false
+	_streak_banner.add_theme_stylebox_override("panel", HudChrome.plate_style(true))
+	add_child(_streak_banner)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 0)
+	_streak_banner.add_child(box)
+	_streak_title = _label("Double Kill", 36, Color("FFE14A"))
+	_streak_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_streak_title)
+	_streak_sub = _label("", 16, Color("F6EBD4"))
+	_streak_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_streak_sub)
+	_fit_streak()
+
+
+func note_kill_streak(streak: int) -> void:
+	var title := HudChrome.streak_title(streak)
+	if title == "":
+		return
+	_streak_text = title
+	_streak_left = _streak_life
+	if _streak_title != null:
+		_streak_title.text = title
+	if _streak_sub != null:
+		_streak_sub.text = "%d in a row" % streak
+	if _streak_banner != null:
+		_streak_banner.visible = true
+		_streak_banner.modulate = Color.WHITE
+		_streak_banner.scale = Vector2(1.18, 1.18)
+		_fit_streak()
+
+
+func streak_banner_text() -> String:
+	if _streak_banner == null or not _streak_banner.visible:
+		return ""
+	return _streak_text
+
+
+func tick_streak(delta: float) -> void:
+	if _streak_left <= 0.0:
+		_hide_streak()
+		return
+	_streak_left = maxf(_streak_left - delta, 0.0)
+	if _streak_banner == null:
+		return
+	var t := 1.0 - clampf(_streak_left / _streak_life, 0.0, 1.0)
+	var pop := 1.0
+	if t < 0.16:
+		pop = lerpf(1.18, 1.0, t / 0.16)
+	_streak_banner.scale = Vector2(pop, pop)
+	_streak_banner.pivot_offset = _streak_banner.size * 0.5
+	var fade := 1.0 if t < 0.7 else 1.0 - (t - 0.7) / 0.3
+	_streak_banner.modulate = Color(1, 1, 1, clampf(fade, 0.0, 1.0))
+	if _streak_left <= 0.0:
+		_hide_streak()
+
+
+func low_hp_pulsing() -> bool:
+	return _low_hp
+
+
+func reload_pulsing() -> bool:
+	return _reloading
+
+
+func layout_bounds() -> Dictionary:
+	return {
+		"left": _plate_rect(_left_plate, Rect2(12, 10, 336, 282)),
+		"right": _plate_rect(_right_plate, Rect2(1528, 10, 324, 258)),
+		"streak": _plate_rect(_streak_banner, Rect2(760, 16, 400, 72)),
+	}
+
+
+func _plate_rect(node: Control, fallback: Rect2) -> Rect2:
+	if node == null:
+		return fallback
+	var rect := node.get_global_rect()
+	if rect.size.x < 8.0 or rect.size.y < 8.0:
+		return fallback
+	return rect
+
+
+func _hide_streak() -> void:
+	_streak_left = 0.0
+	_streak_text = ""
+	if _streak_banner != null:
+		_streak_banner.visible = false
+		_streak_banner.modulate = Color.WHITE
+		_streak_banner.scale = Vector2.ONE
+
+
+func _fit_streak() -> void:
+	if _streak_banner == null:
+		return
+	var min_size := _streak_banner.get_combined_minimum_size()
+	var width := maxf(min_size.x, 280.0)
+	var height := maxf(min_size.y, 64.0)
+	_streak_banner.offset_left = -width * 0.5
+	_streak_banner.offset_right = width * 0.5
+	_streak_banner.offset_top = 16.0
+	_streak_banner.offset_bottom = 16.0 + height
+
+
+func _set_calling_badge(calling: String) -> void:
+	if _calling_label == null:
+		return
+	_calling_label.text = calling if calling != "" else "No Calling"
+	if _calling_badge != null:
+		var hot := calling != "" and calling != "No Calling"
+		_calling_badge.add_theme_stylebox_override("panel", HudChrome.pill_style(Color("3A2418"), Color("FF6A4A") if hot else Color("F0C14A")))
+
+
+func _refresh_moon_strip(sim: GameSimulation) -> void:
+	if _moon_strip == null:
+		return
+	var combat := sim.phase == GameSimulation.Phase.COMBAT
+	var total := maxi(sim.wave_size, 1)
+	_moon_strip.wave_ratio = float(sim.wave_killed) / float(total) if combat else 0.0
+	_moon_strip.moon_ratio = HudChrome.moon_cycle_ratio(sim.wave_index, sim.wave_killed, sim.wave_size, combat)
+	_moon_strip.hot = sim.enemies_remaining() <= 3 and combat
+	_moon_strip.queue_redraw()
+
+
+func _pulse_hud() -> void:
+	var beat := 0.5 + 0.5 * sin(_hud_clock * 8.0)
+	if _house_bar != null and _low_hp:
+		_house_bar.modulate = Color(1.0, 0.72 + 0.28 * beat, 0.72 + 0.28 * beat, 1.0)
+	elif _house_bar != null:
+		_house_bar.modulate = Color.WHITE
+	if _reload_bar != null and _reloading:
+		_reload_bar.modulate = Color(1.0, 0.86 + 0.14 * beat, 0.62 + 0.28 * beat, 1.0)
+		if _reload_label != null:
+			_reload_label.modulate = Color(1.0, 0.92 + 0.08 * beat, 0.78 + 0.18 * beat, 1.0)
+	elif _reload_bar != null:
+		_reload_bar.modulate = Color.WHITE
+		if _reload_label != null:
+			_reload_label.modulate = Color.WHITE
 
 
 func coin_home() -> Vector2:
@@ -618,10 +800,16 @@ func _refresh_end(sim: GameSimulation) -> void:
 	var ended := sim.phase == GameSimulation.Phase.WON or sim.phase == GameSimulation.Phase.LOST
 	_dim.visible = ended
 	_end_panel.visible = ended
-	if _hud_left != null:
+	if _left_plate != null:
+		_left_plate.visible = not ended
+	elif _hud_left != null:
 		_hud_left.visible = not ended
-	if _hud_right != null:
+	if _right_plate != null:
+		_right_plate.visible = not ended
+	elif _hud_right != null:
 		_hud_right.visible = not ended
+	if ended:
+		_hide_streak()
 	if not ended:
 		_end_key = ""
 		return
@@ -1215,13 +1403,16 @@ func _draw_xp_line() -> void:
 	var size := _xp_line.size
 	if size.x < 2.0 or size.y < 1.0:
 		return
-	var track := Color(0.91, 0.83, 0.65, 0.9)
+	var ink := HudChrome.INK
+	_xp_line.draw_rect(Rect2(Vector2.ZERO, size), ink)
+	var inner := Rect2(Vector2(3, 3), size - Vector2(6, 6))
+	var track := Color(0.18, 0.14, 0.12, 0.94)
 	if _xp_glow > 0.02:
 		track = track.lerp(Color("E7FFFB"), clampf(_xp_glow, 0.0, 1.0))
-	_xp_line.draw_rect(Rect2(Vector2.ZERO, size), track)
+	_xp_line.draw_rect(inner, track)
 	if _xp_ratio > 0.002:
 		var fill := Color("5EEDD6").lerp(Color("E7FFFB"), clampf(_xp_glow, 0.0, 0.8))
-		_xp_line.draw_rect(Rect2(0.0, 0.0, size.x * _xp_ratio, size.y), fill)
+		_xp_line.draw_rect(Rect2(inner.position, Vector2(inner.size.x * _xp_ratio, inner.size.y)), fill)
 
 func xp_view() -> Dictionary:
 	var shown := banked_xp
@@ -1280,6 +1471,9 @@ func _note_phase(sim: GameSimulation) -> void:
 
 func _process(delta: float) -> void:
 	delta *= Net.presentation_scale
+	_hud_clock += delta
+	_pulse_hud()
+	tick_streak(delta)
 	if _swap_flash > 0.0:
 		_swap_flash = maxf(_swap_flash - delta, 0.0)
 		_paint_ammo_flash()
@@ -1552,9 +1746,9 @@ func _build_chrome() -> void:
 	_fps_label = _label("", 18, Color("F6EBD4"))
 	_fps_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_fps_label.offset_left = 20.0
-	_fps_label.offset_top = 176.0
+	_fps_label.offset_top = 300.0
 	_fps_label.offset_right = 180.0
-	_fps_label.offset_bottom = 206.0
+	_fps_label.offset_bottom = 330.0
 	_fps_label.visible = false
 	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fps_label)
@@ -1749,6 +1943,7 @@ func _show_reload_for(shooter: PlayerState) -> void:
 func _show_reload(showing: bool, ratio: float, caption: String) -> void:
 	if _reload_bar == null or _reload_label == null:
 		return
+	_reloading = showing
 	_reload_bar.visible = showing
 	_reload_label.visible = showing
 	if not showing:
@@ -1773,8 +1968,8 @@ func _label(text: String, size: int, color: Color = Color("F6EBD4")) -> Label:
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	label.add_theme_constant_override("shadow_offset_x", 2)
 	label.add_theme_constant_override("shadow_offset_y", 2)
-	label.add_theme_constant_override("outline_size", 5)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	label.add_theme_constant_override("outline_size", 6)
+	label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02, 0.96))
 	return label
 
 func _bar(fill: Color) -> ProgressBar:
@@ -1787,17 +1982,8 @@ func _bar(fill: Color) -> ProgressBar:
 func _paint_reload_bar(coil: bool) -> void:
 	# The night sky is the same brown as the house meter's track, so a partial
 	# recharge needs a lighter track or the empty part disappears.
-	_paint_bar(_reload_bar, Color("7EE0FF") if coil else Color("F0D48A"), Color("D5E8F4"), Color("F3E2B8"), 2)
+	_paint_bar(_reload_bar, Color("7EE0FF") if coil else Color("F0D48A"), true)
 
 
-func _paint_bar(bar: ProgressBar, fill: Color, track: Color = Color(0.16, 0.12, 0.1, 0.78), border: Color = Color(0.91, 0.83, 0.65, 0.75), border_width: int = 1) -> void:
-	var back := StyleBoxFlat.new()
-	back.bg_color = track
-	back.border_color = border
-	back.set_border_width_all(border_width)
-	back.set_corner_radius_all(7)
-	var front := StyleBoxFlat.new()
-	front.bg_color = fill
-	front.set_corner_radius_all(7)
-	bar.add_theme_stylebox_override("background", back)
-	bar.add_theme_stylebox_override("fill", front)
+func _paint_bar(bar: ProgressBar, fill: Color, hot: bool = false) -> void:
+	HudChrome.paint_bar(bar, fill, hot)
