@@ -4,7 +4,7 @@ class_name WeaponPreview
 ## Estate Ledger weapon card copy. Path lines come from the same upgrade
 ## resources the Weapons page reads, so a later rank rename stays in one place.
 
-const WACKY := ["chandelier", "phonograph", "toaster"]
+const WACKY := ["chandelier", "phonograph", "toaster", "cuckoo", "vacuum"]
 const FALLBACK := {
 	"starter_pistol": "A steady sidearm for the first nights on the roof.",
 	"rifle": "Slow shots that punch through a body and keep going.",

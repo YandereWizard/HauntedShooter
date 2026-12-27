@@ -21,7 +21,7 @@ const ELITES: Array[String] = [
 
 const CORE_GUNS: Array[String] = ["starter_pistol", "rifle", "smg", "shotgun", "crossbow"]
 const SPECIALTY_GUNS: Array[String] = ["revolver", "blunderbuss", "censer", "pumpkin", "tesla", "organ"]
-const WACKY_GUNS: Array[String] = ["chandelier", "phonograph", "toaster"]
+const WACKY_GUNS: Array[String] = ["chandelier", "phonograph", "toaster", "cuckoo", "vacuum"]
 
 const CALLING_LEVEL := 5
 const SECOND_CALLING_LEVEL := 14

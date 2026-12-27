@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "vacuum_r3"
+weapon_id = "vacuum"
+display_name = "Salt Filter"
+effect_text = "DMG 18, 1.30/s, Mag 8 / 1.7s. Banshees caught in the cone snag and drop their phase."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 30
+path_id = "poltergeist"
+path_name = "Poltergeist Draft"
+path_rank = 3
+behavior = "salt_filter"
+wave_gate = 10
+keystone = true
+is_masterwork = false

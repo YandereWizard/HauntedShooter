@@ -38,6 +38,9 @@ var _enemy_views: Dictionary = {}
 var _player_views: Dictionary = {}
 var _accum := 0.0
 var _shake := 0.0
+var _kick := Vector2.ZERO
+var _pending_shot_fx: Array = []
+var _defer_shot_fx := false
 var _hitstop := 0.0
 var _capturing := false
 var _hold_level_up := false
@@ -246,6 +249,7 @@ func _process(delta: float) -> void:
 	if not frozen:
 		_accum += delta * speed
 		var guard := 0
+		_defer_shot_fx = true
 		while _accum >= STEP and guard < STEP_CAP:
 			if _online and _session.is_host:
 				_apply_events(_session.tick_host(STEP), true)
@@ -257,6 +261,7 @@ func _process(delta: float) -> void:
 				_apply_events(sim.consume_events(), true)
 			_accum -= STEP
 			guard += 1
+		_defer_shot_fx = false
 		if _online and not _session.is_host:
 			var snap := _session.presentation_snapshot()
 			if not snap.is_empty():
@@ -267,11 +272,13 @@ func _process(delta: float) -> void:
 		if _online and not _session.is_host:
 			_apply_events(_session.take_events(), false)
 	_shake = maxf(_shake - delta * Net.presentation_scale, 0.0)
-	if Net.screen_shake and _shake > 0.0:
-		_world.position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake * 10.0
+	_kick = _kick.move_toward(Vector2.ZERO, 48.0 * delta * Net.presentation_scale)
+	if Net.screen_shake and (_shake > 0.0 or _kick.length() > 0.05):
+		_world.position = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake * 10.0 + _kick
 	else:
 		_world.position = Vector2.ZERO
 	_sync_views()
+	_flush_shot_fx()
 	_sync_rind_fuse()
 	_hud.refresh(sim)
 	_hud.set_match_chrome(_menu_open, _pause_banner(), int(speed))
@@ -287,6 +294,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key.keycode == KEY_F3:
 			_toggle_testing()
+			get_viewport().set_input_as_handled()
+			return
+		if key.keycode == KEY_F4:
+			get_tree().change_scene_to_file("res://scenes/firing_gallery.tscn")
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("ui_cancel"):
@@ -777,20 +788,51 @@ func _sync_rind_fuse() -> void:
 	_sfx.set_fuse_pitch(Rindwalker.fuse_pitch(hottest))
 
 
+func _flush_shot_fx() -> void:
+	if _fx == null:
+		_pending_shot_fx.clear()
+		return
+	for event in _pending_shot_fx:
+		var shooter := int(event.get("player_id", -1))
+		var look := _build_look(shooter, str(event.get("weapon_id", "")))
+		var muzzle_at: Vector2 = event.get("pos", Vector2.ZERO)
+		var shot_dir: Vector2 = event.get("dir", Vector2.DOWN)
+		var avatar = _player_views.get(shooter)
+		if avatar != null and avatar.has_method("uses_goth_muzzle") and avatar.uses_goth_muzzle():
+			var anchor: Dictionary = avatar.goth_bullet_anchor()
+			muzzle_at = anchor["muzzle"]
+			if anchor.has("dir"):
+				shot_dir = anchor["dir"]
+		elif avatar != null and avatar.has_method("hold_bullet_anchor"):
+			var held: Dictionary = avatar.hold_bullet_anchor()
+			if not held.is_empty():
+				muzzle_at = held["muzzle"]
+				if held.has("dir"):
+					shot_dir = held["dir"]
+		_fx.muzzle(muzzle_at, shot_dir, str(event.get("flash", "pistol")), shooter, look)
+		_fx.eject_shell(muzzle_at, shot_dir, str(event.get("weapon_id", "")))
+		if shooter == local_player_id:
+			var kick_dir := shot_dir.normalized() if shot_dir.length_squared() > 0.01 else Vector2.DOWN
+			_kick += -kick_dir * WeaponJuice.camera_kick(str(event.get("weapon_id", ""))) * 10.0
+			_kick = _kick.limit_length(2.4)
+		if bool(event.get("spectral", false)):
+			_fx.spirit_puff(muzzle_at, shot_dir)
+	_pending_shot_fx.clear()
+
+
 func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 	for event in ev:
 		var kind := str(event.get("kind", ""))
 		match kind:
 			"shot":
-				# The crouch-fire frame already has the muzzle flash. Neighbours
-				# still use the drawn streak. A Keystone or Masterwork always
-				# adds its own tinted flash so the evolved gun reads on the hill.
+				# Flash and shells wait until the gun pose is on screen, so the
+				# comic burst sits on the barrel instead of last frame's muzzle.
 				var shooter := int(event.get("player_id", -1))
 				var look := _build_look(shooter, str(event.get("weapon_id", "")))
-				if shooter < 0 or HoldBank.hold_id(str(event.get("weapon_id", ""))) == "" or bool(look.get("active", false)):
-					_fx.muzzle(event["pos"], event.get("dir", Vector2.DOWN), str(event.get("flash", "pistol")), shooter, look)
-				if bool(event.get("spectral", false)):
-					_fx.spirit_puff(event["pos"], event.get("dir", Vector2.DOWN))
+				_pending_shot_fx.append(event)
+				if not _defer_shot_fx:
+					_sync_views()
+					_flush_shot_fx()
 				if audio:
 					var sound := str(event.get("sound", "shot"))
 					_sfx.play_varied(sound if sound != "" else "shot")
@@ -2692,6 +2734,7 @@ func _hold_round() -> void:
 
 func _calm_house() -> void:
 	_shake = 0.0
+	_kick = Vector2.ZERO
 	_hitstop = 0.0
 	if _sfx != null:
 		_sfx.stop_fuse()

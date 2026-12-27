@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "vacuum_r4"
+weapon_id = "vacuum"
+display_name = "Twin Nozzle"
+effect_text = "DMG 21, 1.38/s, Mag 9 / 1.6s. A second puff follows 0.10s later."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 38
+path_id = "poltergeist"
+path_name = "Poltergeist Draft"
+path_rank = 4
+behavior = "twin_nozzle"
+wave_gate = 14
+keystone = false
+is_masterwork = false

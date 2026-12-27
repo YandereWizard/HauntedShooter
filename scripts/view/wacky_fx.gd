@@ -24,6 +24,10 @@ func _draw() -> void:
 		_shard(row)
 	for row in state.get("slugs", []):
 		_slug(row)
+	for row in state.get("gears", []):
+		_gear(row)
+	for row in state.get("puffs", []):
+		_puff(row)
 	for row in state.get("flashes", []):
 		_flash(row)
 
@@ -80,6 +84,18 @@ func _slug(row: Dictionary) -> void:
 		draw_circle(at + Vector2(0.0, 16.0), 5.0, Color("F27D52"))
 
 
+func _gear(row: Dictionary) -> void:
+	var at := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+	HoldBank.draw_fx(self, "cuckoo", 0, at, float(row.get("spin", 0.0)), 0.18, Color.WHITE, false)
+
+
+func _puff(row: Dictionary) -> void:
+	if bool(row.get("pending", false)):
+		return
+	var at := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+	HoldBank.draw_fx(self, "vacuum", 1, at, 0.0, 0.22, Color.WHITE, false)
+
+
 func _flash(row: Dictionary) -> void:
 	var at := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
 	var radius := float(row.get("r", 32.0))
@@ -94,5 +110,12 @@ func _flash(row: Dictionary) -> void:
 		HoldBank.draw_fx(self, "chandelier", 4, at, 0.0, 0.26, Color(1, 1, 1, alpha), false)
 	elif kind == "lp":
 		HoldBank.draw_fx(self, "phonograph", 4, at, 0.0, 0.22, Color(1, 1, 1, alpha), false)
+	elif kind == "chime":
+		draw_circle(at, radius, Color(0.96, 0.78, 0.28, 0.22 * alpha))
+		HoldBank.draw_fx(self, "cuckoo", 3, at, 0.0, 0.28, Color(1, 1, 1, alpha), false)
+		draw_string(ThemeDB.fallback_font, at + Vector2(-28.0, -radius - 8.0), "CUCKOO!", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.96, 0.78, 0.32, alpha))
+	elif kind == "vacuum":
+		draw_circle(at, radius, Color(0.55, 0.86, 0.78, 0.18 * alpha))
+		HoldBank.draw_fx(self, "vacuum", 2, at, 0.0, 0.30, Color(1, 1, 1, alpha), false)
 	else:
 		HoldBank.draw_fx(self, "chandelier", 3, at, 0.0, 0.2, Color(1, 1, 1, alpha), false)

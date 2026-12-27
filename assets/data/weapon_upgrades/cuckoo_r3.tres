@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "cuckoo_r3"
+weapon_id = "cuckoo"
+display_name = "Hour Strike"
+effect_text = "DMG 19, 1.16/s, Mag 7 / 1.8s. Every third shot chimes and staggers the struck pack."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 30
+path_id = "clockwork"
+path_name = "Clockwork Hour"
+path_rank = 3
+behavior = "hour_strike"
+wave_gate = 10
+keystone = true
+is_masterwork = false

@@ -95,6 +95,8 @@ const AGNES_ATTACHMENTS := {
 	"chandelier": _AGNES_FRAMES + "chandelier_frames.tres",
 	"phonograph": _AGNES_FRAMES + "phonograph_frames.tres",
 	"toaster": _AGNES_FRAMES + "toaster_frames.tres",
+	"cuckoo": _AGNES_FRAMES + "cuckoo_frames.tres",
+	"vacuum": _AGNES_FRAMES + "vacuum_frames.tres",
 }
 
 const AGNES_SHEET_OF := {
@@ -116,6 +118,8 @@ const AGNES_SHEET_OF := {
 	"chandelier": "chandelier",
 	"phonograph": "phonograph",
 	"toaster": "toaster",
+	"cuckoo": "cuckoo",
+	"vacuum": "vacuum",
 }
 
 @export var player_controlled := true      ## WASD/arrows move, mouse aims, LMB shoots, R reloads

@@ -38,12 +38,15 @@ const WEAPON_LEVELS := {
 	"chandelier": 11,
 	"phonograph": 12,
 	"toaster": 13,
+	"cuckoo": 14,
+	"vacuum": 15,
 }
 
 const WEAPON_ORDER: Array[String] = [
 	"starter_pistol", "rifle", "smg", "shotgun", "revolver", "blunderbuss",
 	"crossbow", "censer", "pumpkin", "tesla", "organ",
 	"chandelier", "phonograph", "toaster",
+	"cuckoo", "vacuum",
 ]
 
 const UPGRADE_ORDER: Array[String] = [

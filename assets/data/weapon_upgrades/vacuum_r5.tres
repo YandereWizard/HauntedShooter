@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "vacuum_r5"
+weapon_id = "vacuum"
+display_name = "Poltergeist Reverse"
+effect_text = "DMG 25, 1.48/s, Mag 10 / 1.4s. The spit flings the pack 46px back down the hill."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 48
+path_id = "poltergeist"
+path_name = "Poltergeist Draft"
+path_rank = 5
+behavior = "poltergeist_reverse"
+wave_gate = 18
+keystone = false
+is_masterwork = false
