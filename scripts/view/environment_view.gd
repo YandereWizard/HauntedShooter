@@ -36,6 +36,7 @@ var _moon: Sprite2D
 var _moon_half := Vector2(137.0, 140.0)
 var _moon_shown: float = 0.0
 var _moon_target: float = 0.0
+var _moon_vel: float = 0.0
 var _moon_live: bool = false
 var _moon_resetting: bool = false
 var _sky_clock: float = 0.0
@@ -53,10 +54,16 @@ const _MOON_CYCLE_WAVES := 5
 const _MOON_EDGE_PAD := 22.0
 const _MOON_ARC_LIFT := 26.0
 const _MOON_RESET_LIFT := 18.0
-const _MOON_FOLLOW := 2.6
-const _MOON_RESET_FOLLOW := 0.82
+# Critically damped follow, plus a calm speed cap. Kill-sized target jumps
+# used to yank the exponential lerp, and a burst yanked it harder because
+# that lerp's speed scaled with the remaining gap.
+const _MOON_SMOOTH := 1.40
+const _MOON_MAX_SPEED := 0.030
+const _MOON_RESET_SMOOTH := 1.70
+const _MOON_RESET_MAX_SPEED := 0.36
 const _MOON_IDLE_BOB := 5.0
 const _MOON_SKY_FLOOR := 392.0
+const _MOON_STEP_CAP := 0.05
 
 # Sky life is drawn in this node, so the mansion, roof, and later siblings stay in front.
 # Seeds keep a seek on the same clock as a frame-by-frame advance.
@@ -463,20 +470,31 @@ func sync_moon(sim: GameSimulation) -> void:
 		_moon_resetting = false
 		_moon_target = 0.0
 		_moon_shown = 0.0
+		_moon_vel = 0.0
 		_place_moon()
 		return
 	var next := shop_moon_progress(sim)
 	if not _moon_live:
 		_moon_shown = next
 		_moon_resetting = false
+		_moon_vel = 0.0
+		_moon_target = next
 	elif next + 0.08 < _moon_target:
+		# Shop cycle wrapped. Ease back to the left instead of snapping.
 		_moon_resetting = true
+		_moon_target = next
+	elif _moon_resetting:
+		_moon_target = next
+	else:
+		# Hold the higher mark if a coffin spill inflates wave_size and the
+		# kill fraction dips. The moon stays on its left-to-right arc.
+		_moon_target = maxf(_moon_target, next)
 	_moon_live = true
-	_moon_target = next
 	_place_moon()
 
 func snap_moon() -> void:
 	_moon_shown = _moon_target
+	_moon_vel = 0.0
 	_moon_resetting = false
 	_place_moon()
 
@@ -708,6 +726,7 @@ func _add_moon() -> void:
 	_moon_half = Vector2(float(tex.get_width()) * fitted * 0.5, config.moon_display_height * 0.5)
 	_moon_shown = 0.0
 	_moon_target = 0.0
+	_moon_vel = 0.0
 	_moon_live = false
 	_moon_resetting = false
 	add_child(sprite)
@@ -716,12 +735,37 @@ func _add_moon() -> void:
 func _advance_moon(step: float) -> void:
 	if not _moon_live or step <= 0.0:
 		return
-	var follow := _MOON_RESET_FOLLOW if _moon_resetting else _MOON_FOLLOW
-	var blend := 1.0 - exp(-step * follow)
-	_moon_shown = lerpf(_moon_shown, _moon_target, blend)
+	# Match the simulation hitch clamp so a long frame cannot skip the glide.
+	step = minf(step, _MOON_STEP_CAP)
+	var smooth := _MOON_RESET_SMOOTH if _moon_resetting else _MOON_SMOOTH
+	var max_speed := _MOON_RESET_MAX_SPEED if _moon_resetting else _MOON_MAX_SPEED
+	var damped := _moon_smooth_damp(_moon_shown, _moon_target, _moon_vel, smooth, max_speed, step)
+	_moon_shown = damped.x
+	_moon_vel = damped.y
 	if absf(_moon_shown - _moon_target) <= 0.001:
 		_moon_shown = _moon_target
+		_moon_vel = 0.0
 		_moon_resetting = false
+
+## Critically damped follow with a speed cap. Framerate-independent, and a
+## multi-kill burst cannot outrun the cap the way a gap-scaled lerp would.
+func _moon_smooth_damp(current: float, target: float, vel: float, smooth_time: float, max_speed: float, dt: float) -> Vector2:
+	smooth_time = maxf(smooth_time, 0.0001)
+	var omega := 2.0 / smooth_time
+	var x := omega * dt
+	var exp_term := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+	var change := current - target
+	var original_to := target
+	var max_change := max_speed * smooth_time
+	change = clampf(change, -max_change, max_change)
+	target = current - change
+	var temp := (vel + omega * change) * dt
+	vel = (vel - omega * temp) * exp_term
+	var output := target + (change + temp) * exp_term
+	if (original_to - current > 0.0) == (output > original_to):
+		output = original_to
+		vel = 0.0
+	return Vector2(output, vel)
 
 func _moon_start_x() -> float:
 	return maxf(config.moon_x, _moon_half.x + _MOON_EDGE_PAD)

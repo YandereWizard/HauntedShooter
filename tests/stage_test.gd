@@ -331,7 +331,7 @@ func _check_orchard_moon(db: ContentDB, orchard: StageData) -> String:
 		return "orchard shop moon %s is not near the right edge" % shop_at
 	_pose_wave(sim, {"wave": 6, "killed": 0, "size": 12, "phase": GameSimulation.Phase.PREP})
 	env.sync_moon(sim)
-	for _frame in 320:
+	for _frame in 360:
 		env.sync_moon(sim)
 		env._process(1.0 / 60.0)
 	var reset_at: Vector2 = env.sky_moon_at()
