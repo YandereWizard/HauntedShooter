@@ -139,6 +139,59 @@ func _apply_art(art: Dictionary) -> void:
 	_attack = art.get("attack", [])
 	_attack_scale = float(art.get("attack_scale", 1.0))
 
+## Title-screen idle. Reuses the match posing path without a live simulation.
+func pose_idle_at(skin_index: int, coat: int, feet: Vector2, body_height: float) -> void:
+	_active = true
+	_spectral = false
+	_show_tags = false
+	_tag_name = ""
+	_tag_status = ""
+	modulate = Color.WHITE
+	if skin_index != _skin_choice:
+		_skin_choice = skin_index
+		_coat_applied = -1
+	_apply_coat(coat)
+	_use_weapon("starter_pistol")
+	_last_x = feet.x
+	position = feet
+	_height = body_height
+	_reloading = false
+	_reload_ratio = 0.0
+	_reload_seen = -1.0
+	_show_aim = false
+	_show_reticle = false
+	_aim_raise = 0.0
+	_reticle_heat = 0.0
+	var player := PlayerState.new()
+	player.id = player_id
+	player.x = feet.x
+	player.goal_x = feet.x
+	player.skin = skin_index
+	player.coat = coat
+	player.weapon_id = "starter_pistol"
+	player.active = true
+	if _sheet_body():
+		_hide_goth()
+		if _survivor != null:
+			_survivor.visible = false
+		_rig.visible = true
+		if not _pose_sheet(player, false, false, 0.0, false):
+			_pose_legacy(false, false, false)
+	elif _uses_goth_rig():
+		if _survivor != null:
+			_survivor.visible = false
+		_rig.visible = false
+		_pose_goth(player, null, false, 0.0, 0.0, feet.x, false)
+	else:
+		_hide_goth()
+		if _survivor != null:
+			_survivor.visible = false
+		_rig.visible = true
+		if not _pose_sheet(player, false, false, 0.0, false):
+			_pose_legacy(false, false, false)
+	queue_redraw()
+
+
 func sync(player: PlayerState, sim: GameSimulation) -> void:
 	_active = player.active
 	_spectral = AbilityRules.spectral_on(player)

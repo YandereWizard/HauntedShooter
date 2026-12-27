@@ -5,23 +5,24 @@ class_name UiKit
 ## a full-screen backdrop cannot eat clicks meant for the buttons.
 
 const SCRIM := Color(0.039, 0.027, 0.063, 0.72)
-const PANEL_FILL := Color(0.094, 0.071, 0.118, 0.92)
+const PANEL_FILL := Color(0.102, 0.067, 0.125, 0.94)
 const CARD_FILL := Color("241C2B")
 const INSET_FILL := Color("120E18")
+const INK := Color("120E18")
 const BRASS := Color("C89B54")
 const BRASS_HOT := Color("F0C975")
-const CTA := Color("8E2E2B")
-const CTA_HOVER := Color("B03B36")
-const CTA_PRESSED := Color("6E201E")
-const SECONDARY := Color("2A2233")
-const SECONDARY_HOVER := Color("382D45")
+const CTA := Color("C43A28")
+const CTA_HOVER := Color("E05632")
+const CTA_PRESSED := Color("8E241C")
+const SECONDARY := Color("2C2238")
+const SECONDARY_HOVER := Color("3C2E4C")
 const SECONDARY_PRESSED := Color("1F1826")
-const SECONDARY_BORDER := Color("8C7250")
+const SECONDARY_BORDER := Color("C89B54")
 const TEXT := Color("F5E9D3")
 const TEXT_MUTED := Color("A89BB3")
 const PLACEHOLDER := Color("8C7E99")
 const UTILITY := Color("241C2B")
-const UTILITY_HOVER := Color("32283C")
+const UTILITY_HOVER := Color("34283F")
 const QUIT_HOVER := Color(0.56, 0.18, 0.17, 0.28)
 
 class GothicOverlay extends Control:
@@ -128,16 +129,16 @@ static func panel() -> PanelContainer:
 static func panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = PANEL_FILL
-	style.border_color = BRASS
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(18)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
-	style.content_margin_top = 24
-	style.content_margin_bottom = 24
-	style.shadow_size = 12
-	style.shadow_color = Color(0, 0, 0, 0.45)
-	style.shadow_offset = Vector2(0, 6)
+	style.border_color = BRASS_HOT
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(20)
+	style.content_margin_left = 30
+	style.content_margin_right = 30
+	style.content_margin_top = 26
+	style.content_margin_bottom = 26
+	style.shadow_size = 16
+	style.shadow_color = Color(0.04, 0.02, 0.06, 0.62)
+	style.shadow_offset = Vector2(0, 8)
 	return style
 
 
@@ -227,19 +228,19 @@ static func _styles_for(kind: String) -> Dictionary:
 	match kind:
 		"primary":
 			return {
-				"normal": _button_style(CTA, BRASS_HOT, 3),
-				"hover": _button_style(CTA_HOVER, BRASS_HOT, 3),
-				"pressed": _button_style(CTA_PRESSED, BRASS_HOT, 3),
+				"normal": _button_style(CTA, BRASS_HOT, 4, true),
+				"hover": _button_style(CTA_HOVER, Color("FFE7A3"), 4, true),
+				"pressed": _button_style(CTA_PRESSED, BRASS, 4, true),
 				"disabled": _button_style(Color("3A2428"), Color("6B5A48"), 3),
-				"focus": _button_style(CTA_HOVER, BRASS_HOT, 4),
+				"focus": _button_style(CTA_HOVER, Color("FFF1C2"), 5, true),
 			}
 		"utility":
 			return {
-				"normal": _button_style(UTILITY, SECONDARY_BORDER, 2),
-				"hover": _button_style(UTILITY_HOVER, BRASS_HOT, 2),
-				"pressed": _button_style(SECONDARY_PRESSED, BRASS, 2),
+				"normal": _button_style(UTILITY, BRASS, 3),
+				"hover": _button_style(UTILITY_HOVER, BRASS_HOT, 3),
+				"pressed": _button_style(SECONDARY_PRESSED, BRASS, 3),
 				"disabled": _button_style(Color("1A1420"), Color("6B5A48"), 2),
-				"focus": _button_style(UTILITY_HOVER, BRASS_HOT, 3),
+				"focus": _button_style(UTILITY_HOVER, BRASS_HOT, 4),
 			}
 		"ghost":
 			return {
@@ -259,7 +260,7 @@ static func _styles_for(kind: String) -> Dictionary:
 			}
 		_:
 			return {
-				"normal": _button_style(SECONDARY, SECONDARY_BORDER, 3),
+				"normal": _button_style(SECONDARY, BRASS, 3),
 				"hover": _button_style(SECONDARY_HOVER, BRASS_HOT, 3),
 				"pressed": _button_style(SECONDARY_PRESSED, BRASS, 3),
 				"disabled": _button_style(Color("1A1420"), Color("6B5A48"), 3),
@@ -267,16 +268,19 @@ static func _styles_for(kind: String) -> Dictionary:
 			}
 
 
-static func _button_style(fill: Color, border: Color, border_width: int) -> StyleBoxFlat:
+static func _button_style(fill: Color, border: Color, border_width: int, comic: bool = false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border
 	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
+	style.set_corner_radius_all(14 if comic else 12)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
 	style.content_margin_top = 8
 	style.content_margin_bottom = 8
+	style.shadow_size = 8 if comic else 5
+	style.shadow_color = Color(0.05, 0.03, 0.07, 0.72 if comic else 0.45)
+	style.shadow_offset = Vector2(0, 3)
 	return style
 
 
