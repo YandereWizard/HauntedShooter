@@ -129,6 +129,7 @@ func build(match_config: MatchConfig, stage_data: StageData = null) -> void:
 	_add_trees()
 	_add_cemetery_props()
 	_add_orchard_props()
+	_add_clocktower_props()
 	_add_mansion()
 	_add_roof_deck()
 	_add_roof_rail()
@@ -399,6 +400,8 @@ func _draw_dirt_path(bottom: float) -> void:
 		_draw_cobbles(top_y, bottom)
 	elif stage != null and stage.path_style == "orchard":
 		_draw_orchard_litter(top_y, bottom)
+	elif stage != null and stage.path_style == "moss":
+		_draw_moss_path(top_y, bottom)
 
 func _draw_cobbles(top_y: float, bottom: float) -> void:
 	# Packed stones down the chapel walk. Seeded so a redraw does not crawl.
@@ -958,6 +961,13 @@ func _add_trees() -> void:
 		_place_tree(fruit, 1496.0, 292.0, false, 0, 700, 760, 22)
 		_place_tree(weeping, 1762.0, 404.0, true, 0, 640, 760, 36)
 		return
+	if stage != null and stage.prop_layout == "clocktower":
+		var gnarled := load("res://assets/art/clocktower/tree_gnarled.png") as Texture2D
+		_place_tree(gnarled, 162.0, 388.0, false, 0, 250, 748, 36)
+		_place_tree(gnarled, 388.0, 274.0, true, 0, 250, 748, 28)
+		_place_tree(gnarled, 1518.0, 282.0, false, 0, 250, 748, 28)
+		_place_tree(gnarled, 1754.0, 398.0, true, 0, 250, 748, 36)
+		return
 	_place_tree(dead, 178.0, 360.0, false, 0, 640, 690, 36)
 	_place_tree(pine, 427.0, 314.0, false, 0, 716, 750, 18)
 	_place_tree(pine, 1468.0, 358.0, false, 0, 716, 750, 18)
@@ -1008,6 +1018,94 @@ func _draw_orchard_litter(top_y: float, bottom: float) -> void:
 		else:
 			var lean := rng.randf_range(-8.0, 8.0)
 			draw_line(Vector2(x, y), Vector2(x + lean, y - rng.randf_range(4.0, 8.0)), Color(0.42, 0.50, 0.22, 0.42), 2.0, true)
+
+func _draw_moss_path(top_y: float, bottom: float) -> void:
+	# Mossy stones down the clocktower walk. Seeded so a redraw stays put.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 63
+	var cx := config.mansion_center_x
+	var rows := 16
+	for row in rows:
+		var t := float(row) / float(rows - 1)
+		var y := lerpf(top_y + 10.0, bottom - 20.0, t)
+		var half := lerpf(26.0, 140.0, t)
+		var cols := 3 + int(t * 5.0)
+		for col in cols:
+			var u := (float(col) + 0.5) / float(cols)
+			var x := cx + lerpf(-half, half, u) + rng.randf_range(-4.0, 4.0)
+			var rx := lerpf(7.0, 15.0, t) * rng.randf_range(0.85, 1.1)
+			var ry := rx * 0.42
+			DrawUtil.ellipse(self, Vector2(x, y + rng.randf_range(-3.0, 3.0)), rx, ry, Color(0.28, 0.26, 0.22, 0.30), 10)
+			DrawUtil.ellipse(self, Vector2(x - 1.0, y - 1.0), rx * 0.55, ry * 0.45, Color(0.42, 0.52, 0.34, 0.22), 8)
+	for _i in 18:
+		var t := rng.randf()
+		var y := lerpf(top_y + 16.0, bottom - 16.0, t)
+		var half := lerpf(22.0, 148.0, t)
+		var x := cx + rng.randf_range(-half, half)
+		DrawUtil.ellipse(self, Vector2(x, y), rng.randf_range(4.0, 8.0), rng.randf_range(2.0, 3.6), Color(0.32, 0.48, 0.26, 0.38), 8)
+
+
+func _add_clocktower_props() -> void:
+	if stage == null or stage.prop_layout != "clocktower":
+		return
+	var stones := [
+		[248.0, 0, 78.0, false],
+		[318.0, 1, 64.0, true],
+		[470.0, 2, 70.0, false],
+		[1420.0, 0, 72.0, true],
+		[1568.0, 1, 66.0, false],
+		[1688.0, 2, 80.0, true],
+	]
+	for spot in stones:
+		var kind := int(spot[1])
+		var tex := load("res://assets/art/clocktower/headstone_%d.png" % kind) as Texture2D
+		if tex == null:
+			continue
+		var sprite := Sprite2D.new()
+		sprite.texture = tex
+		sprite.centered = true
+		var height := float(spot[2])
+		var fitted := height / float(tex.get_height())
+		sprite.scale = Vector2(-fitted if bool(spot[3]) else fitted, fitted)
+		var x := float(spot[0])
+		sprite.position = Vector2(x, ridge_y(x) + 78.0 + height * 0.15)
+		sprite.z_index = 1
+		add_child(sprite)
+	var props := [
+		[540.0, 0, 58.0, false],
+		[1360.0, 1, 62.0, true],
+		[292.0, 2, 54.0, false],
+		[1624.0, 0, 56.0, true],
+	]
+	for spot in props:
+		var kind := int(spot[1])
+		var tex := load("res://assets/art/clocktower/prop_%d.png" % kind) as Texture2D
+		if tex == null:
+			continue
+		var sprite := Sprite2D.new()
+		sprite.texture = tex
+		sprite.centered = true
+		var height := float(spot[2])
+		var fitted := height / float(tex.get_height())
+		sprite.scale = Vector2(-fitted if bool(spot[3]) else fitted, fitted)
+		var x := float(spot[0])
+		sprite.position = Vector2(x, ridge_y(x) + 78.0 + height * 0.15)
+		sprite.z_index = 1
+		add_child(sprite)
+	var gate_tex := load("res://assets/art/clocktower/cemetery_gate.png") as Texture2D
+	if gate_tex != null:
+		for gate_spot in [[214.0, 168.0, false], [1706.0, 168.0, true]]:
+			var gate := Sprite2D.new()
+			gate.texture = gate_tex
+			gate.centered = true
+			var gate_h := float(gate_spot[1])
+			var gate_fit := gate_h / float(gate_tex.get_height())
+			gate.scale = Vector2(-gate_fit if bool(gate_spot[2]) else gate_fit, gate_fit)
+			var gate_x := float(gate_spot[0])
+			gate.position = Vector2(gate_x, ridge_y(gate_x) + 118.0)
+			gate.z_index = 2
+			add_child(gate)
+
 
 func _add_orchard_props() -> void:
 	if stage == null or stage.prop_layout != "orchard":

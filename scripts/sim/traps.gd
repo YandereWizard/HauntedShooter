@@ -9,13 +9,22 @@ const SNARE := "grave_snare"
 const SALT := "salt_jar"
 const SCARECROW := "scarecrow"
 const GOURD := "volunteer_gourd"
+const BRIAR := "briar_snare"
+const KEG := "pumpkin_keg"
+const SPRINKLER := "holy_sprinkler"
+const TESLA := "tesla_post"
 
-const IDS: Array[String] = [SNARE, SALT, SCARECROW, GOURD]
+const IDS: Array[String] = [SNARE, SALT, SCARECROW, GOURD, BRIAR, KEG, SPRINKLER, TESLA]
 
 const PLACE_COOLDOWN := 0.75
 const CHARGE_CAP := 6
 const MAX_PLACED := 4
 const GOURD_SHOP_WAVE := 10
+const KEG_SHOP_WAVE := 10
+const BRIAR_SHOP_WAVE := 15
+const SPRINKLER_SHOP_WAVE := 15
+const TESLA_SHOP_WAVE := 20
+const RANK_CAP := 2
 
 const SNARE_RADIUS := 42.0
 const SNARE_ROOT := 2.3
@@ -34,6 +43,33 @@ const GOURD_BURST_RADIUS := 118.0
 const GOURD_BURST := 64.0
 const CARVED_SCALE := 1.5
 const GOURD_AIM := 2.5
+
+const BRIAR_RADIUS := 46.0
+const BRIAR_ROOT := 1.8
+const BRIAR_ELITE := 2.05
+const BRIAR_COLOSSUS_SLOW := 2.6
+const BRIAR_SNAP := 0.45
+const BRIAR_RANK_ROOT := 0.25
+const BRIAR_RANK_CHIP := 18.0
+
+const KEG_RADIUS := 36.0
+const KEG_BURST_RADIUS := 148.0
+const KEG_BURST := 82.0
+const KEG_CHAIN := 168.0
+
+const SPRINKLER_TIME := 9.5
+const SPRINKLER_HALF_W := 52.0
+const SPRINKLER_REACH := 210.0
+const SPRINKLER_SLOW := 0.28
+const SPRINKLER_CHIP := 6.0
+const SPRINKLER_PULSE := 0.45
+
+const TESLA_TIME := 11.0
+const TESLA_RANGE := 160.0
+const TESLA_CHAIN_RANGE := 120.0
+const TESLA_DAMAGE := 22.0
+const TESLA_CD := 0.85
+const TESLA_FLASH := 0.22
 
 ## Wave-5 shop Rifle price. Potting Shed stays buyable; cards warn when a trap
 ## would leave a pistol-only wallet short of this gun.
@@ -72,6 +108,38 @@ const CATALOG := {
 		"pack": 2,
 		"unlock_wave": GOURD_SHOP_WAVE,
 		"summary": "A planted pumpkin. Shoot it to burst. A Rindwalker blast pops it too.",
+	},
+	KEG: {
+		"id": KEG,
+		"name": "Pumpkin Keg",
+		"price": 22,
+		"pack": 2,
+		"unlock_wave": KEG_SHOP_WAVE,
+		"summary": "Shoot the keg to blast a pack. Nearby kegs chain-pop. Rank 1-2 hit harder.",
+	},
+	BRIAR: {
+		"id": BRIAR,
+		"name": "Briar Snare",
+		"price": 18,
+		"pack": 2,
+		"unlock_wave": BRIAR_SHOP_WAVE,
+		"summary": "Bear-trap jaws wrapped in briars. Roots elites longer than a Grave Snare.",
+	},
+	SPRINKLER: {
+		"id": SPRINKLER,
+		"name": "Holy Water Sprinkler",
+		"price": 20,
+		"pack": 2,
+		"unlock_wave": SPRINKLER_SHOP_WAVE,
+		"summary": "Sprays a lane for 9.5s. Slows and chips bodies. Rank lengthens the spray.",
+	},
+	TESLA: {
+		"id": TESLA,
+		"name": "Tesla Fence Post",
+		"price": 24,
+		"pack": 2,
+		"unlock_wave": TESLA_SHOP_WAVE,
+		"summary": "Arcs to a nearby zombie, then chains. Rank adds another hop.",
 	},
 }
 
@@ -114,13 +182,13 @@ static func offers_for_shop(cleared: int) -> Array[String]:
 		return [SNARE, SALT, SCARECROW]
 	match shop:
 		10:
-			return [SNARE, SALT, GOURD]
+			return [SNARE, GOURD, KEG]
 		15:
-			return [SALT, SCARECROW, GOURD]
+			return [BRIAR, SPRINKLER, KEG]
 		20:
-			return [SNARE, SCARECROW, GOURD]
+			return [TESLA, BRIAR, SPRINKLER]
 		_:
-			return [SNARE, SALT, GOURD]
+			return [TESLA, KEG, GOURD]
 
 
 static func catalog_row(trap_id: String) -> Dictionary:
@@ -219,8 +287,10 @@ static func buy(sim: GameSimulation, player: PlayerState, trap_id: String) -> bo
 	if price <= 0 or pack <= 0 or player.coins < price:
 		return false
 	var refund := swap_refund(player, trap_id)
+	var same := player.trap_id == trap_id and player.trap_charges > 0
 	if player.trap_id != "" and player.trap_id != trap_id and player.trap_charges > 0:
 		player.trap_charges = 0
+		player.trap_rank = 0
 	sim._spend(player, price)
 	if refund > 0:
 		sim._sync_wallet(player)
@@ -228,6 +298,10 @@ static func buy(sim: GameSimulation, player: PlayerState, trap_id: String) -> bo
 		player.coins = player.coin_cents / 100
 	player.trap_id = trap_id
 	player.trap_charges = mini(player.trap_charges + pack, CHARGE_CAP)
+	if same:
+		player.trap_rank = mini(player.trap_rank + 1, RANK_CAP)
+	elif player.trap_rank < 0:
+		player.trap_rank = 0
 	sim.purchase_log.append("buy trap %s" % trap_id)
 	sim.events.append({
 		"kind": "purchase",
@@ -309,9 +383,11 @@ static func place(sim: GameSimulation, player: PlayerState, x: float, y: float) 
 		return false
 	var trap_id := player.trap_id
 	player.trap_charges -= 1
+	var rank := clampi(player.trap_rank, 0, RANK_CAP)
 	if player.trap_charges <= 0:
 		player.trap_charges = 0
 		player.trap_id = ""
+		player.trap_rank = 0
 	player.trap_place_cd = PLACE_COOLDOWN
 	var state := _state(sim)
 	var trap_uid := int(state.get("next_id", 1))
@@ -321,6 +397,10 @@ static func place(sim: GameSimulation, player: PlayerState, x: float, y: float) 
 		life = SALT_TIME
 	elif trap_id == SCARECROW:
 		life = CROW_TIME
+	elif trap_id == SPRINKLER:
+		life = SPRINKLER_TIME + 1.2 * float(rank)
+	elif trap_id == TESLA:
+		life = TESLA_TIME + 1.4 * float(rank)
 	var row := {
 		"id": trap_uid,
 		"kind": trap_id,
@@ -329,6 +409,10 @@ static func place(sim: GameSimulation, player: PlayerState, x: float, y: float) 
 		"y": y,
 		"life": life,
 		"armed": true,
+		"triggered": false,
+		"rank": rank,
+		"cd": 0.0,
+		"flash": 0.0,
 	}
 	var placed: Array = state.get("placed", [])
 	placed.append(row)
@@ -387,8 +471,50 @@ static func tick(sim: GameSimulation, delta: float) -> void:
 					"pos": Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0))),
 				})
 			continue
-		if kind == GOURD:
+		if kind == GOURD or kind == KEG:
 			keep.append(row)
+			continue
+		if kind == BRIAR:
+			if _tick_briar(sim, row, owner, delta):
+				keep.append(row)
+			continue
+		if kind == SPRINKLER:
+			row["life"] = float(row.get("life", 0.0)) - delta
+			row["cd"] = float(row.get("cd", 0.0)) - delta
+			row["flash"] = maxf(float(row.get("flash", 0.0)) - delta, 0.0)
+			if float(row.get("cd", 0.0)) <= 0.0:
+				_tick_sprinkler(sim, row, owner)
+				row["cd"] = SPRINKLER_PULSE
+				row["flash"] = 0.18
+			if float(row.get("life", 0.0)) > 0.0:
+				keep.append(row)
+			else:
+				sim.events.append({
+					"kind": "trap_expired",
+					"id": SPRINKLER,
+					"trap_id": int(row.get("id", 0)),
+					"pos": Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0))),
+				})
+			continue
+		if kind == TESLA:
+			row["life"] = float(row.get("life", 0.0)) - delta
+			row["cd"] = float(row.get("cd", 0.0)) - delta
+			row["flash"] = maxf(float(row.get("flash", 0.0)) - delta, 0.0)
+			if float(row.get("cd", 0.0)) <= 0.0:
+				if _tick_tesla(sim, row, owner):
+					row["cd"] = TESLA_CD
+					row["flash"] = TESLA_FLASH
+				else:
+					row["cd"] = 0.18
+			if float(row.get("life", 0.0)) > 0.0:
+				keep.append(row)
+			else:
+				sim.events.append({
+					"kind": "trap_expired",
+					"id": TESLA,
+					"trap_id": int(row.get("id", 0)),
+					"pos": Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0))),
+				})
 			continue
 	var state := _state(sim)
 	state["placed"] = keep
@@ -414,9 +540,13 @@ static func lure_goal(sim: GameSimulation, enemy: EnemyState) -> Vector2:
 	return best
 
 
+static func is_shootable(kind: String) -> bool:
+	return kind == GOURD or kind == KEG
+
+
 static func gourd_by_id(sim: GameSimulation, trap_uid: int) -> Dictionary:
 	for row in _placed(sim):
-		if int(row.get("id", 0)) == trap_uid and str(row.get("kind", "")) == GOURD:
+		if int(row.get("id", 0)) == trap_uid and is_shootable(str(row.get("kind", ""))):
 			return row
 	return {}
 
@@ -425,7 +555,7 @@ static func gourd_at(sim: GameSimulation, point: Vector2) -> int:
 	var best := -1
 	var best_d := 46.0
 	for row in _placed(sim):
-		if str(row.get("kind", "")) != GOURD:
+		if not is_shootable(str(row.get("kind", ""))):
 			continue
 		var at := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)) - 18.0)
 		var dist := point.distance_to(at)
@@ -468,11 +598,13 @@ static func projectile_hits_gourd(sim: GameSimulation, shot: ProjectileState, pr
 		return false
 	var current := Vector2(shot.x, shot.y)
 	for row in _placed(sim):
-		if str(row.get("kind", "")) != GOURD:
+		var kind := str(row.get("kind", ""))
+		if not is_shootable(kind):
 			continue
 		var at := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)) - 16.0)
 		var dist := _segment_distance(previous, current, at)
-		if dist <= GOURD_RADIUS + 10.0:
+		var hit_r := (KEG_RADIUS if kind == KEG else GOURD_RADIUS) + 10.0
+		if dist <= hit_r:
 			pop_gourd(sim, int(row.get("id", 0)), shot.owner_id, "shot")
 			return true
 	return false
@@ -483,7 +615,7 @@ static func on_rind_burst(sim: GameSimulation, at: Vector2, owner_id: int) -> vo
 		return
 	var hits: Array[int] = []
 	for row in _placed(sim):
-		if str(row.get("kind", "")) != GOURD:
+		if not is_shootable(str(row.get("kind", ""))):
 			continue
 		var pos := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
 		if pos.distance_to(at) <= Rindwalker.BURST_RADIUS + 8.0:
@@ -498,7 +630,7 @@ static func pop_gourd(sim: GameSimulation, trap_uid: int, popper_id: int, cause:
 	var found: Dictionary = {}
 	var keep: Array = []
 	for row in placed:
-		if int(row.get("id", 0)) == trap_uid and str(row.get("kind", "")) == GOURD and found.is_empty():
+		if int(row.get("id", 0)) == trap_uid and is_shootable(str(row.get("kind", ""))) and found.is_empty():
 			found = row
 			continue
 		keep.append(row)
@@ -506,16 +638,25 @@ static func pop_gourd(sim: GameSimulation, trap_uid: int, popper_id: int, cause:
 		return false
 	state["placed"] = keep
 	sim.trap_state = state
+	var kind := str(found.get("kind", GOURD))
 	var planter := int(found.get("owner_id", 0))
+	var rank := clampi(int(found.get("rank", 0)), 0, RANK_CAP)
 	var carved := popper_id != 0 and planter != 0 and popper_id != planter
 	var dealt := gourd_damage(sim) * (CARVED_SCALE if carved else 1.0)
+	var radius := GOURD_BURST_RADIUS
+	var event_kind := "gourd_burst"
+	if kind == KEG:
+		dealt = keg_damage(sim, rank)
+		radius = KEG_BURST_RADIUS + 10.0 * float(rank)
+		event_kind = "keg_burst"
+		carved = false
 	var at := Vector2(float(found.get("x", 0.0)), float(found.get("y", 0.0)))
 	sim.note_trap_trigger()
 	sim.events.append({
-		"kind": "gourd_burst",
+		"kind": event_kind,
 		"trap_id": trap_uid,
 		"pos": at,
-		"radius": GOURD_BURST_RADIUS,
+		"radius": radius,
 		"damage": dealt,
 		"carved": carved,
 		"callout": "Carved!" if carved else "",
@@ -526,9 +667,19 @@ static func pop_gourd(sim: GameSimulation, trap_uid: int, popper_id: int, cause:
 	for enemy in sim.enemies:
 		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
 			continue
-		if Vector2(enemy.x, enemy.y).distance_to(at) > GOURD_BURST_RADIUS:
+		if Vector2(enemy.x, enemy.y).distance_to(at) > radius:
 			continue
-		sim.hurt_enemy(enemy, dealt, popper_id, Vector2(enemy.x, enemy.y), "", "gourd_burst")
+		sim.hurt_enemy(enemy, dealt, popper_id, Vector2(enemy.x, enemy.y), "", event_kind)
+	if kind == KEG:
+		var chained: Array[int] = []
+		for row in keep:
+			if str(row.get("kind", "")) != KEG:
+				continue
+			var pos := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+			if pos.distance_to(at) <= KEG_CHAIN:
+				chained.append(int(row.get("id", 0)))
+		for other_id in chained:
+			pop_gourd(sim, other_id, popper_id, "chain")
 	for player in sim.players:
 		if player.priority_gourd_id == trap_uid:
 			player.priority_gourd_id = -1
@@ -541,6 +692,14 @@ static func gourd_damage(sim: GameSimulation) -> float:
 	var scale: float = RunRules.table_health_scale(wave)
 	scale *= 1.0 + 0.12 * float(maxi(sim.players.size(), 1) - 1)
 	return GOURD_BURST * scale
+
+
+static func keg_damage(sim: GameSimulation, rank: int = 0) -> float:
+	var wave := clampi(sim.reached_wave(), 1, RunRules.HEALTH_SCALE.size())
+	var scale: float = RunRules.HEALTH_SCALE[wave - 1]
+	scale *= 1.0 + 0.12 * float(maxi(sim.players.size(), 1) - 1)
+	scale *= 1.0 + 0.14 * float(clampi(rank, 0, RANK_CAP))
+	return KEG_BURST * scale
 
 
 static func placed_rows(sim: GameSimulation) -> Array:
@@ -576,6 +735,128 @@ static func _tick_snare(sim: GameSimulation, row: Dictionary, owner: PlayerState
 		"colossus": best.type_id == "grave_colossus",
 	})
 	return false
+
+
+static func _tick_briar(sim: GameSimulation, row: Dictionary, owner: PlayerState, delta: float) -> bool:
+	if bool(row.get("triggered", false)):
+		row["life"] = float(row.get("life", 0.0)) - delta
+		return float(row.get("life", 0.0)) > 0.0
+	var at := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+	var rank := clampi(int(row.get("rank", 0)), 0, RANK_CAP)
+	var best: EnemyState = null
+	var best_d := BRIAR_RADIUS
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
+			continue
+		var dist := Vector2(enemy.x, enemy.y).distance_to(at)
+		if dist <= best_d:
+			best_d = dist
+			best = enemy
+	if best == null:
+		return true
+	var elite_root := BRIAR_ELITE + BRIAR_RANK_ROOT * float(rank)
+	if best.type_id == "grave_colossus":
+		StatusRules.apply_slow(sim, best, RunRules.COLOSSUS_SLOW_CAP, BRIAR_COLOSSUS_SLOW, owner)
+	elif RunRules.is_elite(best.type_id):
+		StatusRules.apply_hard_control(sim, best, elite_root, owner)
+	else:
+		StatusRules.apply_hard_control(sim, best, BRIAR_ROOT, owner)
+	if rank >= 2:
+		sim.hurt_enemy(best, BRIAR_RANK_CHIP, owner.id if owner != null else 0, at, "", "briar_snare")
+	row["triggered"] = true
+	row["armed"] = false
+	row["life"] = BRIAR_SNAP
+	sim.events.append({
+		"kind": "trap_briar",
+		"trap_id": int(row.get("id", 0)),
+		"enemy_id": best.id,
+		"pos": at,
+		"elite": RunRules.is_elite(best.type_id),
+		"colossus": best.type_id == "grave_colossus",
+	})
+	return true
+
+
+static func _in_sprinkler_lane(at: Vector2, enemy: EnemyState) -> bool:
+	if absf(enemy.x - at.x) > SPRINKLER_HALF_W:
+		return false
+	var dy := enemy.y - at.y
+	return dy >= -36.0 and dy <= SPRINKLER_REACH
+
+
+static func _tick_sprinkler(sim: GameSimulation, row: Dictionary, owner: PlayerState) -> void:
+	var at := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+	var rank := clampi(int(row.get("rank", 0)), 0, RANK_CAP)
+	var chip := SPRINKLER_CHIP + 1.5 * float(rank)
+	var slow := SPRINKLER_SLOW + 0.04 * float(rank)
+	var owner_id := owner.id if owner != null else 0
+	var hit := 0
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
+			continue
+		if not _in_sprinkler_lane(at, enemy):
+			continue
+		StatusRules.apply_slow(sim, enemy, slow, 0.55, owner)
+		sim.hurt_enemy(enemy, chip, owner_id, Vector2(enemy.x, enemy.y), "", "holy_sprinkler")
+		hit += 1
+	if hit > 0:
+		sim.events.append({
+			"kind": "sprinkler_pulse",
+			"trap_id": int(row.get("id", 0)),
+			"pos": at,
+			"hits": hit,
+		})
+
+
+static func _tick_tesla(sim: GameSimulation, row: Dictionary, owner: PlayerState) -> bool:
+	var at := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
+	var rank := clampi(int(row.get("rank", 0)), 0, RANK_CAP)
+	var hops := 2 + rank
+	var owner_id := owner.id if owner != null else 0
+	var first: EnemyState = null
+	var best_d := TESLA_RANGE
+	for enemy in sim.enemies:
+		if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
+			continue
+		var dist := Vector2(enemy.x, enemy.y).distance_to(at)
+		if dist <= best_d:
+			best_d = dist
+			first = enemy
+	if first == null:
+		return false
+	var chained: Array[EnemyState] = [first]
+	var cursor := first
+	for _hop in hops:
+		var next: EnemyState = null
+		var next_d := TESLA_CHAIN_RANGE
+		for enemy in sim.enemies:
+			if enemy.hp <= 0.0 or sim.is_untargetable(enemy):
+				continue
+			if chained.has(enemy):
+				continue
+			var dist := Vector2(enemy.x, enemy.y).distance_to(Vector2(cursor.x, cursor.y))
+			if dist <= next_d:
+				next_d = dist
+				next = enemy
+		if next == null:
+			break
+		chained.append(next)
+		cursor = next
+	var ids: Array = []
+	var points: Array = [at]
+	for body in chained:
+		var dealt := TESLA_DAMAGE + 4.0 * float(rank)
+		sim.hurt_enemy(body, dealt, owner_id, Vector2(body.x, body.y), "", "tesla_post")
+		ids.append(body.id)
+		points.append(Vector2(body.x, body.y))
+	sim.events.append({
+		"kind": "trap_tesla",
+		"trap_id": int(row.get("id", 0)),
+		"pos": at,
+		"ids": ids,
+		"points": points,
+	})
+	return true
 
 
 static func _tick_salt(sim: GameSimulation, row: Dictionary, owner: PlayerState) -> void:

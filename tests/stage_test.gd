@@ -1,7 +1,7 @@
 extends SceneTree
 
-## Stage resources, Level 1/2/3 switching, orchard waves, Stage Select, and a
-## short Level 3 simulation.
+## Stage resources, Level 1/2/3/4 switching, orchard and clocktower waves,
+## Stage Select, and short Level 3 and Level 4 simulations.
 ##   godot --headless --path . -s res://tests/stage_test.gd
 
 const STEP := 1.0 / 60.0
@@ -25,23 +25,28 @@ func _start() -> void:
 
 func _check() -> String:
 	var db := ContentDB.load_default()
-	if db.stages.size() < 3:
-		return "expected at least three stages, found %d" % db.stages.size()
+	if db.stages.size() < 4:
+		return "expected at least four stages, found %d" % db.stages.size()
 	var north := StageCatalog.by_id("northgate")
 	var cemetery := StageCatalog.by_id("cemetery")
 	var orchard := StageCatalog.by_id("orchard")
+	var clocktower := StageCatalog.by_id("clocktower")
 	if north == null or str(north.id) != "northgate":
 		return "northgate stage did not load"
 	if cemetery == null or str(cemetery.id) != "cemetery":
 		return "cemetery stage did not load"
 	if orchard == null or str(orchard.id) != "orchard":
 		return "orchard stage did not load"
+	if clocktower == null or str(clocktower.id) != "clocktower":
+		return "clocktower stage did not load"
 	if str(north.display_name) != "Northgate Mansion":
 		return "level 1 display name drifted"
 	if str(cemetery.display_name) != "Moonlit Cemetery Chapel":
 		return "level 2 display name drifted"
 	if str(orchard.display_name) != "The Weeping Orchard":
 		return "level 3 display name drifted"
+	if str(clocktower.display_name) != "Clocktower Graveyard":
+		return "level 4 display name drifted"
 	if StageCatalog.resolve_id("missing") != "northgate":
 		return "unknown stage ids should fall back to northgate"
 	if StageCatalog.default_stage().id != "northgate":
@@ -52,16 +57,24 @@ func _check() -> String:
 		return "level 2 is not using the chapel sprite"
 	if orchard.structure_texture.find("mill.png") < 0:
 		return "level 3 is not using the mill sprite"
+	if clocktower.structure_texture.find("clocktower.png") < 0:
+		return "level 4 is not using the clocktower sprite"
 	if north.use_mansion_roof != true:
 		return "level 1 should keep the mansion roof"
 	if cemetery.use_mansion_roof != false:
 		return "level 2 should use the chapel gallery"
 	if orchard.use_mansion_roof != false:
 		return "level 3 should use the mill loft"
+	if clocktower.use_mansion_roof != false:
+		return "level 4 should use the clocktower balcony"
 	if cemetery.path_style != "cobble":
 		return "level 2 path should be cobble"
 	if orchard.path_style != "orchard":
 		return "level 3 path should be orchard litter"
+	if clocktower.path_style != "moss":
+		return "level 4 path should be mossy stone"
+	if str(clocktower.spawn_style) != "flank":
+		return "level 4 should send more bodies up the side gates"
 	if absf(cemetery.wave_health_mult - 1.0) > 0.001 or absf(cemetery.wave_speed_mult - 1.0) > 0.001:
 		return "level 2 should keep the authored 30-wave balance"
 	if str(north.wave_dir) != "":
@@ -70,22 +83,42 @@ func _check() -> String:
 		return "level 2 should load the Chapel wave folder"
 	if str(orchard.wave_dir).find("waves_orchard") < 0:
 		return "level 3 should load its own wave folder"
+	if str(clocktower.wave_dir).find("waves_clocktower") < 0:
+		return "level 4 should load its own wave folder"
 
 	var mansion := load(north.structure_texture) as Texture2D
 	var chapel := load(cemetery.structure_texture) as Texture2D
 	var mill := load(orchard.structure_texture) as Texture2D
+	var tower := load(clocktower.structure_texture) as Texture2D
 	if mansion == null or mansion.get_width() != 980 or mansion.get_height() != 963:
 		return "mansion_v2.png is missing or the wrong size"
 	if chapel == null or chapel.get_width() != 980 or chapel.get_height() != 963:
 		return "chapel.png is missing or the wrong size"
 	if mill == null or mill.get_width() != 980 or mill.get_height() != 963:
 		return "mill.png is missing or the wrong size"
+	if tower == null or tower.get_width() != 980 or tower.get_height() != 963:
+		return "clocktower.png is missing or the wrong size"
 
 	if db.waves.size() != 30:
 		return "shared wave table drifted (%d)" % db.waves.size()
 	var orchard_waves: Array = db.waves_for_stage(orchard)
 	if orchard_waves.size() != 30:
 		return "orchard wave table is %d waves" % orchard_waves.size()
+	var clock_waves: Array = db.waves_for_stage(clocktower)
+	if clock_waves.size() != 30:
+		return "clocktower wave table is %d waves" % clock_waves.size()
+	var clock1: WaveData = clock_waves[0]
+	var clock4: WaveData = clock_waves[3]
+	var clock6: WaveData = clock_waves[5]
+	var clock10: WaveData = clock_waves[9]
+	if str(clock1.lead_with) != "fast_skeleton" or not clock1.enemy_ids.has("fast_skeleton"):
+		return "clocktower wave 1 should open with a skeleton"
+	if not clock4.enemy_ids.has("ghoul"):
+		return "clocktower wave 4 should include a Ghoul"
+	if not clock6.enemy_ids.has("banshee"):
+		return "clocktower wave 6 should include a Banshee"
+	if not clock10.enemy_ids.has("coffin_bearer"):
+		return "clocktower wave 10 should include a Coffin Bearer"
 	if db.waves_for_stage(north).size() != 30 or db.waves_for_stage(cemetery).size() != 30:
 		return "levels 1 and 2 lost their 30-wave tables"
 	var chapel_waves: Array = db.waves_for_stage(cemetery)
@@ -203,6 +236,35 @@ func _check() -> String:
 	orchard_defenses.queue_free()
 	env3.queue_free()
 
+	var env4 = EnvironmentScript.new()
+	env4.build(db.config, clocktower)
+	root.add_child(env4)
+	if env4.stage == null or str(env4.stage.id) != "clocktower":
+		env4.queue_free()
+		return "level 4 environment did not load the clocktower"
+	if env4.mansion == null or env4.mansion.texture == null:
+		env4.queue_free()
+		return "level 4 environment did not load the clocktower sprite"
+	if str(env4.mansion.texture.resource_path).find("clocktower.png") < 0:
+		env4.queue_free()
+		return "level 4 environment is not using clocktower.png"
+	if env4.mansion.get_child_count() < 7:
+		env4.queue_free()
+		return "clocktower overlays were not parented to the structure"
+	env4.sync_house(db.config.house_max_hp, db.config.house_max_hp)
+	if env4.damage_stage() != 0:
+		env4.queue_free()
+		return "intact clocktower is not damage stage 0"
+	env4.sync_house(db.config.house_max_hp * 0.24, db.config.house_max_hp)
+	if env4.damage_stage() != 3:
+		env4.queue_free()
+		return "low-HP clocktower is not damage stage 3"
+	var clock_defenses = DefenseViewScript.new()
+	clock_defenses.build(db.config, clocktower)
+	root.add_child(clock_defenses)
+	clock_defenses.queue_free()
+	env4.queue_free()
+
 	var sim := GameSimulation.new()
 	sim.setup(db.config, db.enemies, db.weapons, db.waves, 11, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
 	sim.phase = GameSimulation.Phase.COMBAT
@@ -262,6 +324,41 @@ func _check() -> String:
 	if orchard_sim.waves.size() != 30:
 		return "level 3 simulation lost the 30-wave table"
 
+	var clock_sim := GameSimulation.new()
+	clock_sim.setup(db.config, db.enemies, db.weapons, clock_waves, 11, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	clock_sim.configure_run([], "clocktower")
+	clock_sim.phase = GameSimulation.Phase.COMBAT
+	clock_sim.pending_level_ups = 0
+	guard = 0
+	while clock_sim.enemies.is_empty() and guard < 2400:
+		clock_sim.tick(STEP)
+		clock_sim.consume_events()
+		guard += 1
+	if clock_sim.enemies.is_empty():
+		return "level 4 simulation never spawned an enemy"
+	var saw_skeleton := false
+	for foe in clock_sim.enemies:
+		if str(foe.type_id) == "fast_skeleton":
+			saw_skeleton = true
+	guard = 0
+	while clock_sim.wave_index < 1 and clock_sim.phase != GameSimulation.Phase.LOST and guard < 7200:
+		if clock_sim.phase == GameSimulation.Phase.LEVEL_UP:
+			var clock_picker := clock_sim.player_by_id(1)
+			if clock_picker != null and clock_picker.choosing and not clock_picker.offer_ids.is_empty():
+				clock_sim.command_choose(1, 0)
+		clock_sim.tick(STEP)
+		clock_sim.consume_events()
+		for foe in clock_sim.enemies:
+			if str(foe.type_id) == "fast_skeleton":
+				saw_skeleton = true
+		guard += 1
+	if clock_sim.house_hp <= 0.0:
+		return "level 4 simulation lost the clocktower before wave 2"
+	if not saw_skeleton:
+		return "level 4 wave 1 never spawned the graveyard skeleton"
+	if clock_sim.waves.size() != 30:
+		return "level 4 simulation lost the 30-wave table"
+
 	var moon_why := _check_orchard_moon(db, orchard)
 	if moon_why != "":
 		return moon_why
@@ -283,6 +380,10 @@ func _check() -> String:
 	if host.stage_id != "orchard":
 		host.leave()
 		return "host lobby did not keep the orchard stage"
+	host.set_stage("clocktower")
+	if host.stage_id != "clocktower":
+		host.leave()
+		return "host lobby did not keep the clocktower stage"
 	host.set_stage("northgate")
 	if host.stage_id != "northgate":
 		host.leave()
@@ -366,11 +467,16 @@ func _check_stage_select() -> String:
 	for child in box.get_children():
 		if child is HBoxContainer:
 			cards = child.get_child_count()
-	if cards < 3:
+	if cards < 4:
 		menu.queue_free()
 		return "Stage Select showed %d cards" % cards
-	menu.call("_pick_stage", "orchard")
+	menu.call("_pick_stage", "clocktower")
 	var current = net.call("current_stage")
+	if current == null or str(current.id) != "clocktower":
+		menu.queue_free()
+		return "Stage Select did not switch to the clocktower"
+	menu.call("_pick_stage", "orchard")
+	current = net.call("current_stage")
 	if current == null or str(current.id) != "orchard":
 		menu.queue_free()
 		return "Stage Select did not switch to the orchard"

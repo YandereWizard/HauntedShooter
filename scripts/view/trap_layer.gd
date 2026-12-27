@@ -13,7 +13,7 @@ const INK := Color("1A1014")
 
 
 func _init() -> void:
-	z_index = 40
+	z_index = 80
 	z_as_relative = false
 
 
@@ -45,6 +45,14 @@ func _draw_trap(row: Dictionary) -> void:
 			_draw_crow(at, scale, float(row.get("life", 0.0)), false)
 		Traps.GOURD:
 			_draw_gourd(at, scale, false)
+		Traps.BRIAR:
+			_draw_briar(at, scale * 1.82, bool(row.get("triggered", false)), false)
+		Traps.KEG:
+			_draw_keg(at, scale * 1.52, false)
+		Traps.SPRINKLER:
+			_draw_sprinkler(at, scale * 1.52, float(row.get("life", 0.0)), float(row.get("flash", 0.0)), float(row.get("cd", 0.0)), false)
+		Traps.TESLA:
+			_draw_tesla(at, scale * 1.52, float(row.get("life", 0.0)), float(row.get("flash", 0.0)), float(row.get("cd", 0.0)), false)
 
 
 func _draw_ghost() -> void:
@@ -62,6 +70,14 @@ func _draw_ghost() -> void:
 			_draw_crow(ghost, scale, Traps.CROW_TIME, true)
 		Traps.GOURD:
 			_draw_gourd(ghost, scale, true)
+		Traps.BRIAR:
+			_draw_briar(ghost, scale, false, true)
+		Traps.KEG:
+			_draw_keg(ghost, scale, true)
+		Traps.SPRINKLER:
+			_draw_sprinkler(ghost, scale, Traps.SPRINKLER_TIME, 0.2, 0.0, true)
+		Traps.TESLA:
+			_draw_tesla(ghost, scale, Traps.TESLA_TIME, 0.0, 0.4, true)
 	modulate = Color.WHITE
 	var ring := Color("F0C975") if ghost_ok else Color("C4453A")
 	draw_arc(ghost, 34.0 * scale, 0.0, TAU, 28, ring, 3.0, true)
@@ -270,3 +286,131 @@ func _draw_gourd(at: Vector2, scale: float, ghosting: bool) -> void:
 	]), Color("3A1810"))
 	draw_circle(body + Vector2(-5, -4) * scale, 1.6 * scale, Color("F6D36A"))
 	draw_circle(body + Vector2(5, -4) * scale, 1.6 * scale, Color("F6D36A"))
+
+
+func _draw_briar(at: Vector2, scale: float, triggered: bool, ghosting: bool) -> void:
+	var iron := Color("6A5340") if not ghosting else Color("7A6350")
+	var briar := Color("3E8A32")
+	var tooth := Color("F0E2B4")
+	_shadow(at, scale, 34.0, 13.0)
+	draw_circle(at + Vector2(0, 4) * scale, 22.0 * scale, Color(0.18, 0.28, 0.12, 0.78))
+	# Lower jaw stays planted. Upper jaw sits open until the snap.
+	_poly(PackedVector2Array([
+		at + Vector2(-28, 6) * scale,
+		at + Vector2(28, 6) * scale,
+		at + Vector2(22, 18) * scale,
+		at + Vector2(-22, 18) * scale,
+	]), iron, 2.6 * scale)
+	var lift := 4.0 if triggered else 22.0
+	_poly(PackedVector2Array([
+		at + Vector2(-26, 4 - lift) * scale,
+		at + Vector2(26, 4 - lift) * scale,
+		at + Vector2(20, -8 - lift) * scale,
+		at + Vector2(-20, -8 - lift) * scale,
+	]), iron.lightened(0.08), 2.6 * scale)
+	for i in 6:
+		var x := -20.0 + float(i) * 8.0
+		_poly(PackedVector2Array([
+			at + Vector2(x, 6) * scale,
+			at + Vector2(x + 3.5, -4) * scale,
+			at + Vector2(x + 7, 6) * scale,
+		]), tooth, 1.8 * scale)
+		_poly(PackedVector2Array([
+			at + Vector2(x, 4 - lift) * scale,
+			at + Vector2(x + 3.5, 14 - lift) * scale,
+			at + Vector2(x + 7, 4 - lift) * scale,
+		]), tooth, 1.8 * scale)
+	for i in 6:
+		var ang := 0.2 + float(i) * 0.95
+		var vine := at + Vector2(cos(ang), sin(ang) * 0.45) * 30.0 * scale
+		draw_line(at + Vector2(0, 8) * scale, vine, INK, 3.6 * scale, true)
+		draw_line(at + Vector2(0, 8) * scale, vine, briar, 2.0 * scale, true)
+		draw_circle(vine, 3.6 * scale, Color("7CB342"))
+		draw_circle(vine + Vector2(3, -2) * scale, 2.2 * scale, Color("C4453A"))
+	draw_circle(at + Vector2(0, 2) * scale, 5.4 * scale, Color("C4453A") if not triggered else Color("6A3030"))
+	if triggered:
+		draw_string(ThemeDB.fallback_font, at + Vector2(-18, -28) * scale, "SNAP", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(int(12 * scale), 10), Color("F0C975"))
+
+
+func _draw_keg(at: Vector2, scale: float, ghosting: bool) -> void:
+	var body := at + Vector2(0, -20) * scale
+	var wood := Color("C46A28") if not ghosting else Color("A45A24")
+	_shadow(at, scale, 24.0, 10.0)
+	draw_circle(body, 22.0 * scale, INK)
+	draw_circle(body, 19.0 * scale, wood)
+	draw_circle(body + Vector2(-6, -5) * scale, 8.0 * scale, Color("F0A03A"))
+	draw_arc(body, 19.0 * scale, 0.3, 2.4, 12, Color("8A3E12"), 2.2 * scale, true)
+	draw_rect(Rect2(body + Vector2(-16, -4) * scale, Vector2(32, 5) * scale), Color("6B4423"), true)
+	draw_rect(Rect2(body + Vector2(-16, 8) * scale, Vector2(32, 5) * scale), Color("6B4423"), true)
+	draw_rect(Rect2(body + Vector2(-16, -4) * scale, Vector2(32, 5) * scale), INK, false, 1.6 * scale)
+	draw_rect(Rect2(body + Vector2(-16, 8) * scale, Vector2(32, 5) * scale), INK, false, 1.6 * scale)
+	_poly(PackedVector2Array([
+		body + Vector2(-4, -18) * scale,
+		body + Vector2(4, -18) * scale,
+		body + Vector2(2, -30) * scale,
+		body + Vector2(-2, -32) * scale,
+	]), Color("3E6B2A"), 2.0 * scale)
+	draw_line(body + Vector2(2, -30) * scale, body + Vector2(12, -40) * scale, Color("F0C975"), 2.2 * scale, true)
+	draw_circle(body + Vector2(13, -42) * scale, 3.2 * scale, Color("F25A32"))
+	draw_circle(body + Vector2(-6, -2) * scale, 2.0 * scale, INK)
+	draw_circle(body + Vector2(6, -2) * scale, 2.0 * scale, INK)
+	draw_arc(body + Vector2(0, 6) * scale, 7.0 * scale, 0.3, PI - 0.3, 8, INK, 2.0 * scale, true)
+
+
+func _draw_sprinkler(at: Vector2, scale: float, life: float, flash: float, cd: float, ghosting: bool) -> void:
+	var fade := clampf(life / Traps.SPRINKLER_TIME, 0.25, 1.0)
+	var spraying := flash > 0.0 or ghosting or life > 0.0
+	_shadow(at, scale, 22.0, 10.0)
+	var lane := Color(0.55, 0.84, 0.98, 0.22 * fade)
+	draw_rect(Rect2(at + Vector2(-Traps.SPRINKLER_HALF_W, 8) * scale, Vector2(Traps.SPRINKLER_HALF_W * 2.0, Traps.SPRINKLER_REACH) * scale), lane, true)
+	draw_rect(Rect2(at + Vector2(-Traps.SPRINKLER_HALF_W, 8) * scale, Vector2(Traps.SPRINKLER_HALF_W * 2.0, Traps.SPRINKLER_REACH) * scale), Color(0.78, 0.92, 1.0, 0.55 * fade), false, 2.4)
+	var brass := Color("E0B45A") if not ghosting else Color("A88848")
+	_poly(PackedVector2Array([
+		at + Vector2(-18, -10) * scale,
+		at + Vector2(18, -10) * scale,
+		at + Vector2(16, 18) * scale,
+		at + Vector2(-16, 18) * scale,
+	]), brass, 2.6 * scale)
+	draw_rect(Rect2(at + Vector2(-12, -4) * scale, Vector2(8, 14) * scale), Color("F6E2A4"), true)
+	draw_rect(Rect2(at + Vector2(-6, -42) * scale, Vector2(12, 34) * scale), Color("C4923A"), true)
+	draw_rect(Rect2(at + Vector2(-6, -42) * scale, Vector2(12, 34) * scale), INK, false, 2.2 * scale)
+	draw_circle(at + Vector2(0, -50) * scale, 14.0 * scale, INK)
+	draw_circle(at + Vector2(0, -50) * scale, 11.0 * scale, Color("8AD8F0") if spraying else Color("4A7A90"))
+	draw_circle(at + Vector2(-3, -53) * scale, 3.4 * scale, Color("F4FCFF"))
+	draw_arc(at + Vector2(0, -50) * scale, 14.0 * scale, 0.0, TAU, 16, Color("F0C975"), 2.0 * scale, true)
+	if spraying:
+		for i in 7:
+			var spray := at + Vector2(-24.0 + float(i) * 8.0, 28.0 + float(i % 3) * 22.0) * scale
+			draw_circle(spray, 4.6 * scale, Color(0.78, 0.94, 1.0, 0.88 * fade))
+			draw_line(at + Vector2(0, -36) * scale, spray, Color(0.70, 0.90, 1.0, 0.45 * fade), 2.2 * scale, true)
+	if cd > 0.2 and flash <= 0.0:
+		draw_arc(at + Vector2(0, -50) * scale, 16.0 * scale, 0.0, TAU * clampf(1.0 - cd / Traps.SPRINKLER_PULSE, 0.1, 1.0), 12, Color("F0C975"), 2.4, true)
+	draw_string(ThemeDB.fallback_font, at + Vector2(-20, 14) * scale, "HOLY", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(int(13 * scale), 11), INK)
+
+
+func _draw_tesla(at: Vector2, scale: float, life: float, flash: float, cd: float, ghosting: bool) -> void:
+	var fade := clampf(life / Traps.TESLA_TIME, 0.3, 1.0)
+	_shadow(at, scale, 24.0, 10.0)
+	var iron := Color("5A6270") if not ghosting else Color("6A7280")
+	draw_line(at + Vector2(0, 6) * scale, at + Vector2(0, -86) * scale, INK, 12.0 * scale, true)
+	draw_line(at, at + Vector2(0, -84) * scale, iron, 7.0 * scale, true)
+	for i in 5:
+		var y := -16.0 - float(i) * 12.0
+		draw_arc(at + Vector2(0, y) * scale, 13.0 * scale, 0.2, PI - 0.2, 10, Color("E0A24A"), 3.4 * scale, true)
+	draw_circle(at + Vector2(0, -96) * scale, 16.0 * scale, INK)
+	var core := Color("9AE4FF") if flash > 0.0 else Color("3A7A98")
+	draw_circle(at + Vector2(0, -96) * scale, 13.0 * scale, core)
+	draw_circle(at + Vector2(-3, -99) * scale, 3.8 * scale, Color("F4FCFF"))
+	if flash > 0.0:
+		draw_arc(at + Vector2(0, -96) * scale, 30.0 * scale, 0.0, TAU, 18, Color(0.55, 0.86, 1.0, 0.9 * fade), 3.6, true)
+		draw_line(at + Vector2(0, -96) * scale, at + Vector2(42, -68) * scale, Color("D8F6FF"), 3.4 * scale, true)
+		draw_line(at + Vector2(0, -96) * scale, at + Vector2(-40, -62) * scale, Color("D8F6FF"), 3.4 * scale, true)
+		draw_line(at + Vector2(42, -68) * scale, at + Vector2(60, -42) * scale, Color("8AD4FF"), 2.6 * scale, true)
+	elif cd > 0.25:
+		draw_arc(at + Vector2(0, -96) * scale, 18.0 * scale, -PI * 0.5, -PI * 0.5 + TAU * clampf(1.0 - cd / Traps.TESLA_CD, 0.08, 1.0), 14, Color("F0C975"), 2.6, true)
+	_poly(PackedVector2Array([
+		at + Vector2(-16, -6) * scale,
+		at + Vector2(16, -6) * scale,
+		at + Vector2(14, 10) * scale,
+		at + Vector2(-14, 10) * scale,
+	]), Color("6B4423"), 2.2 * scale)

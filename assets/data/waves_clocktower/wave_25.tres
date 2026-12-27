@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WaveData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/wave_data.gd" id="1_wave"]
+
+[resource]
+script = ExtResource("1_wave")
+enemy_ids = PackedStringArray("regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "crawler", "ghoul", "troll", "grave_brute", "rindwalker")
+enemy_counts = PackedInt32Array(2, 10, 4, 3, 3, 2, 1, 1, 1, 2)
+spawn_interval = 0.32
+health_scale = 1.32
+speed_scale = 1.05
+lead_with = "banshee"
+live_cap = 15
+set_piece = "choir"
+xp_mult = 1.0873
+coin_mult = 1.0876

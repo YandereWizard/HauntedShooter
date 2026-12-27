@@ -1137,8 +1137,8 @@ func _build_stage_box(interactive: bool) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 28)
 	var stage_count := StageCatalog.all().size()
-	var card_w := 700.0 if stage_count <= 2 else 520.0
-	var gap := 28.0 if stage_count <= 2 else 22.0
+	var card_w := 700.0 if stage_count <= 2 else (520.0 if stage_count == 3 else 430.0)
+	var gap := 28.0 if stage_count <= 2 else (22.0 if stage_count == 3 else 16.0)
 	var row_w := card_w * float(stage_count) + gap * float(maxi(stage_count - 1, 0))
 	var card_h := 400.0 if stage_count > 2 else 340.0
 	row.add_theme_constant_override("separation", int(gap))
@@ -1237,7 +1237,8 @@ func _host_stage_row() -> Control:
 		var id := str(entry.id)
 		var caption := str(entry.card_kicker) if str(entry.card_kicker) != "" else id
 		var pick: Button
-		var btn_w := 150.0 if StageCatalog.all().size() <= 2 else 108.0
+		var stage_n := StageCatalog.all().size()
+		var btn_w := 150.0 if stage_n <= 2 else (108.0 if stage_n == 3 else 86.0)
 		if id == current_id:
 			pick = UiKit.primary_button(caption, _pick_stage.bind(id), btn_w, 44)
 		else:

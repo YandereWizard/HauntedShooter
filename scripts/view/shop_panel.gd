@@ -679,10 +679,10 @@ func _fill_masterwork(player: PlayerState) -> void:
 func _fill_shed(player: PlayerState) -> void:
 	_clear(_shed)
 	_shed.add_child(_label("The Potting Shed", 22, Color("2A1C16")))
-	_shed.add_child(_label("One trap slot. Buy a pack, then press T and click the hill. Same hill on every stage.", 15, Color("6B4A28"), true))
+	_shed.add_child(_label("One trap slot. Buy a pack, then press T and click the hill. A second pack of the same trap ranks it up. Same hill on every stage.", 15, Color("6B4A28"), true))
 	var held := "Empty slot"
 	if player.trap_id != "":
-		held = "%s  ·  %d charges" % [Traps.display_name(player.trap_id), player.trap_charges]
+		held = "%s  ·  %d charges  ·  rank %d" % [Traps.display_name(player.trap_id), player.trap_charges, player.trap_rank]
 	_shed.add_child(_label(held, 16, Color("5C4030"), true))
 	var shown := 0
 	for trap_id in player.trap_offers:
@@ -694,7 +694,7 @@ func _fill_shed(player: PlayerState) -> void:
 	if shown == 0:
 		_shed.add_child(_label("The shed is shut until the first shop.", 16, Color("6B4A28")))
 	if sim_reached_for_gourd():
-		_shed.add_child(_label("Volunteer Gourd joins the shed from the wave 10 shop. One player plants, another pops it for Carved!", 14, Color("6B4A28"), true))
+		_shed.add_child(_label("Volunteer Gourd and Pumpkin Keg join from the wave 10 shop. Briar Snare and Holy Water Sprinkler open at wave 15. Tesla Fence Post opens at wave 20.", 14, Color("6B4A28"), true))
 
 
 func sim_reached_for_gourd() -> bool:
@@ -733,7 +733,7 @@ func _trap_card(player: PlayerState, row: Dictionary) -> Control:
 		spec["note"] = "  ".join(notes)
 	if not Traps.unlocked(trap_id, _sim.reached_wave()):
 		spec["state"] = "locked"
-		spec["action"] = "Opens at the wave 10 shop"
+		spec["action"] = "Opens at the wave %d shop" % int(row.get("unlock_wave", 10))
 		spec["price"] = ""
 	elif player.coins < price:
 		spec["state"] = "broke"
