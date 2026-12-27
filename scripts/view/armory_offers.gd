@@ -27,6 +27,8 @@ const _GUN_SUMMARY := {
 	"chandelier": "Lobs hot-wax candle orbs that puddle and slow the hill",
 	"phonograph": "Fires spinning cursed vinyl that ricochets between the dead",
 	"toaster": "Pops sticky toast-slugs that DING and burst on the hillside",
+	"cuckoo": "Spits winding brass gears that bounce, then chimes a stagger on the hour",
+	"vacuum": "Sucks a cone of the dead inward, then spits them back down the hill",
 }
 const _UPGRADE_SUMMARY := {
 	"pistol_damage": "Pistol hits harder",

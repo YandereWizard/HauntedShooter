@@ -49,6 +49,14 @@ static func gun_texture() -> Texture2D:
 	return _texture(str(doc().get("gun_sheet", "")))
 
 
+static func gun_texture_for(weapon_id: String) -> Texture2D:
+	var spec := gun_spec(weapon_id)
+	var path := str(spec.get("sheet", ""))
+	if path != "":
+		return _texture(path)
+	return gun_texture()
+
+
 static func gun_spec(weapon_id: String) -> Dictionary:
 	var key := str(weapon(weapon_id).get("gun", ""))
 	var row = doc().get("guns", {}).get(key, {})

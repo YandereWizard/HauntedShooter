@@ -73,11 +73,21 @@ func _check_xp_and_unlocks() -> String:
 		return "toaster should stay locked before account level 13"
 	if not MetaProgression.weapon_unlocked_at("toaster", 13):
 		return "toaster should unlock at account level 13"
+	if MetaProgression.weapon_unlocked_at("cuckoo", 13):
+		return "cuckoo should stay locked before account level 14"
+	if not MetaProgression.weapon_unlocked_at("cuckoo", 14):
+		return "cuckoo should unlock at account level 14"
+	if MetaProgression.weapon_unlocked_at("vacuum", 14):
+		return "vacuum should stay locked before account level 15"
+	if not MetaProgression.weapon_unlocked_at("vacuum", 15):
+		return "vacuum should unlock at account level 15"
 	var late := MetaProgression.unlocked_weapons_for_level(13)
 	if not late.has("chandelier") or not late.has("phonograph") or not late.has("toaster"):
 		return "level 13 should list the three late guns"
-	if MetaProgression.WEAPON_ORDER.size() != 14:
-		return "weapon unlock order should include the three late guns"
+	if late.has("cuckoo") or late.has("vacuum"):
+		return "level 13 should still hide the cuckoo and vacuum"
+	if MetaProgression.WEAPON_ORDER.size() != 16:
+		return "weapon unlock order should include the five late guns"
 	var xp := MetaProgression.run_xp(12, 80, 1, false)
 	if xp < 12 * 12:
 		return "run XP ignored waves cleared"

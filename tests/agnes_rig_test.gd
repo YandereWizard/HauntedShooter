@@ -6,6 +6,7 @@ const GUNS: Array[String] = [
 	"starter_pistol", "rifle", "smg", "shotgun", "revolver", "blunderbuss",
 	"crossbow", "censer", "pumpkin", "tesla", "organ",
 	"chandelier", "phonograph", "toaster",
+	"cuckoo", "vacuum",
 ]
 
 

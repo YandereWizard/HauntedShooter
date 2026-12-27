@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "cuckoo_r2"
+weapon_id = "cuckoo"
+display_name = "Twin Birds"
+effect_text = "DMG 16, 1.08/s, Mag 6 / 1.9s. Each shot spits a fourth winding gear."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 24
+path_id = "clockwork"
+path_name = "Clockwork Hour"
+path_rank = 2
+behavior = "twin_birds"
+wave_gate = 6
+keystone = false
+is_masterwork = false

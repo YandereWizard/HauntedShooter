@@ -305,6 +305,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_testing()
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_F4:
+		get_tree().change_scene_to_file("res://scenes/firing_gallery.tscn")
+		get_viewport().set_input_as_handled()
+		return
 	if _screen == "stages":
 		if event.is_action_pressed("ui_cancel"):
 			_show_title()

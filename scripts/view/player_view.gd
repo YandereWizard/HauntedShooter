@@ -398,7 +398,7 @@ func _pose_hold(kind: String, moving: bool, player: PlayerState) -> bool:
 func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kind: String) -> void:
 	var spec := HoldBank.gun_spec(_weapon_id)
 	var pose := HoldBank.frame_pose(hold, index)
-	var sheet := HoldBank.gun_texture()
+	var sheet := HoldBank.gun_texture_for(_weapon_id)
 	if spec.is_empty() or pose.is_empty() or sheet == null:
 		_hide_hold_flash()
 		return
@@ -429,9 +429,7 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 		angle -= deg_to_rad(14.0)
 	var gun_scale := float(spec.get("scale", 1.0))
 	var barrel := (muzzle - grip).rotated(angle) * gun_scale
-	var kick := 0.0 if _weapon_id == "censer" else HoldBank.recoil_px(kind)
-	if _weapon_id == "phonograph" and kind == "fire":
-		kick *= 0.35
+	var kick := HoldBank.recoil_px(kind) * WeaponJuice.recoil_scale(_weapon_id)
 	if kick > 0.0 and barrel.length_squared() > 1.0:
 		at -= barrel.normalized() * kick
 	var gun := _guns[0]
@@ -453,7 +451,7 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 		gun.modulate = Color.WHITE
 	var flash_tex := HoldBank.flash_texture()
 	var custom_flash := false
-	if kind == "fire" and (_weapon_id == "chandelier" or _weapon_id == "phonograph" or _weapon_id == "toaster"):
+	if kind == "fire" and (_weapon_id == "chandelier" or _weapon_id == "phonograph" or _weapon_id == "toaster" or _weapon_id == "cuckoo" or _weapon_id == "vacuum"):
 		var custom := load("res://assets/art/fx/flash_%s.png" % _weapon_id) as Texture2D
 		if custom != null:
 			flash_tex = custom
@@ -479,7 +477,7 @@ func _place_hold_gun(hold: String, index: int, anchor: float, feet_y: float, kin
 	_flash.offset = -Vector2(float(attach[0]), float(attach[1]))
 	_flash.position = muzzle_at
 	_flash.rotation = angle
-	if _weapon_id == "chandelier" or _weapon_id == "phonograph" or _weapon_id == "toaster":
+	if _weapon_id == "chandelier" or _weapon_id == "phonograph" or _weapon_id == "toaster" or _weapon_id == "cuckoo" or _weapon_id == "vacuum":
 		_flash.scale = Vector2(gun_scale, gun_scale)
 	else:
 		_flash.scale = Vector2.ONE
@@ -496,6 +494,10 @@ func _wacky_pose_sheet(kind: String) -> Dictionary:
 		col = 1
 	elif _weapon_id == "toaster":
 		col = 2
+	elif _weapon_id == "cuckoo":
+		col = 3
+	elif _weapon_id == "vacuum":
+		col = 4
 	if col < 0:
 		return {}
 	var sheet := load("res://assets/art/characters/holds/wacky_poses.png") as Texture2D
@@ -794,7 +796,30 @@ func goth_bullet_anchor() -> Dictionary:
 	var aim := _aim_target
 	if not _goth_aiming:
 		aim = muzzle + Vector2.from_angle(_goth.aim_angle) * 480.0
-	return {"muzzle": muzzle, "aim": aim}
+	var barrel := Vector2.from_angle(_goth.aim_angle)
+	return {"muzzle": muzzle, "aim": aim, "dir": barrel}
+
+
+## Drawn hold-gun muzzle in the same space as PlayerView.position.
+func hold_bullet_anchor() -> Dictionary:
+	if _guns.is_empty() or _rig == null or not _rig.visible or not _guns[0].visible:
+		return {}
+	var spec := HoldBank.gun_spec(_weapon_id)
+	if spec.is_empty() or not spec.has("grip") or not spec.has("muzzle"):
+		return {}
+	var gun := _guns[0]
+	var grip := Vector2(float(spec["grip"][0]), float(spec["grip"][1]))
+	var muzzle := Vector2(float(spec["muzzle"][0]), float(spec["muzzle"][1]))
+	gun.force_update_transform()
+	var muzzle_view := to_local(gun.to_global(muzzle - grip))
+	var grip_view := to_local(gun.to_global(Vector2.ZERO))
+	var barrel := muzzle_view - grip_view
+	if barrel.length_squared() < 0.01:
+		barrel = Vector2.DOWN
+	var aim := _aim_target
+	if aim.distance_to(position + muzzle_view) < 1.0:
+		aim = position + muzzle_view + Vector2.DOWN * 480.0
+	return {"muzzle": position + muzzle_view, "aim": aim, "dir": barrel.normalized()}
 
 
 func _pose_survivor(player: PlayerState, target: EnemyState, traveling: bool, remain: float, prev_x: float, feet_moving: bool) -> void:

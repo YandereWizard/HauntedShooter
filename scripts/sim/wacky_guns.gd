@@ -1,14 +1,17 @@
 extends RefCounted
 class_name WackyGuns
 
-## Cursed Chandelier, Graveyard Phonograph, and Gargoyle Toaster-Cannon.
+## Cursed Chandelier, Graveyard Phonograph, Gargoyle Toaster-Cannon,
+## Cuckoo Clock Cannon, and Haunted Vacuum.
 ## Rank 0 is the weapon resource. Ranks 1-5 rewrite damage, rate, magazine,
 ## reload, and the special listed on that rank. The view only draws this state.
 
 const CHANDELIER := "chandelier"
 const PHONOGRAPH := "phonograph"
 const TOASTER := "toaster"
-const IDS: Array[String] = [CHANDELIER, PHONOGRAPH, TOASTER]
+const CUCKOO := "cuckoo"
+const VACUUM := "vacuum"
+const IDS: Array[String] = [CHANDELIER, PHONOGRAPH, TOASTER, CUCKOO, VACUUM]
 
 const WAX_COAT_TIME := 3.2
 const STICK_TIME := 0.6
@@ -46,6 +49,22 @@ const TOASTER_RANKS := [
 	{"damage": 29.0, "rate": 1.28, "mag": 8, "reload": 1.5, "pop": 16.0, "radius": 64.0, "crispy": true, "swarm": true, "twin": true, "offering": false},
 	{"damage": 34.0, "rate": 1.38, "mag": 8, "reload": 1.3, "pop": 16.0, "radius": 64.0, "crispy": true, "swarm": true, "twin": true, "offering": true},
 ]
+const CUCKOO_RANKS := [
+	{"damage": 12.0, "rate": 0.92, "mag": 5, "reload": 2.1, "gears": 3, "bounces": 1, "chime_every": 4, "bounce_bonus": 0.0, "midnight": false},
+	{"damage": 14.0, "rate": 1.00, "mag": 6, "reload": 2.0, "gears": 3, "bounces": 2, "chime_every": 4, "bounce_bonus": 0.0, "midnight": false},
+	{"damage": 16.0, "rate": 1.08, "mag": 6, "reload": 1.9, "gears": 4, "bounces": 2, "chime_every": 4, "bounce_bonus": 0.0, "midnight": false},
+	{"damage": 19.0, "rate": 1.16, "mag": 7, "reload": 1.8, "gears": 4, "bounces": 2, "chime_every": 3, "bounce_bonus": 0.0, "midnight": false},
+	{"damage": 22.0, "rate": 1.24, "mag": 8, "reload": 1.7, "gears": 4, "bounces": 2, "chime_every": 3, "bounce_bonus": 0.20, "midnight": false},
+	{"damage": 26.0, "rate": 1.34, "mag": 8, "reload": 1.5, "gears": 4, "bounces": 2, "chime_every": 3, "bounce_bonus": 0.20, "midnight": true},
+]
+const VACUUM_RANKS := [
+	{"damage": 11.0, "rate": 1.05, "mag": 6, "reload": 2.0, "reach": 560.0, "cone": 78.0, "pull": 36.0, "slow": 0.0, "salt": false, "twin": false, "fling": 22.0},
+	{"damage": 13.0, "rate": 1.14, "mag": 7, "reload": 1.9, "reach": 620.0, "cone": 86.0, "pull": 42.0, "slow": 0.0, "salt": false, "twin": false, "fling": 22.0},
+	{"damage": 15.0, "rate": 1.22, "mag": 7, "reload": 1.8, "reach": 620.0, "cone": 86.0, "pull": 42.0, "slow": 0.22, "salt": false, "twin": false, "fling": 22.0},
+	{"damage": 18.0, "rate": 1.30, "mag": 8, "reload": 1.7, "reach": 680.0, "cone": 86.0, "pull": 42.0, "slow": 0.22, "salt": true, "twin": false, "fling": 22.0},
+	{"damage": 21.0, "rate": 1.38, "mag": 9, "reload": 1.6, "reach": 680.0, "cone": 92.0, "pull": 46.0, "slow": 0.22, "salt": true, "twin": true, "fling": 28.0},
+	{"damage": 25.0, "rate": 1.48, "mag": 10, "reload": 1.4, "reach": 740.0, "cone": 96.0, "pull": 48.0, "slow": 0.22, "salt": true, "twin": true, "fling": 46.0},
+]
 
 
 static func handles(weapon: WeaponData) -> bool:
@@ -72,6 +91,8 @@ static func snapshot(sim: GameSimulation) -> Dictionary:
 		"coat": _copy_dict(src["coat"]),
 		"shots": _copy_dict(src["shots"]),
 		"flashes": _copy_rows(src["flashes"]),
+		"gears": _copy_rows(src["gears"]),
+		"puffs": _copy_rows(src["puffs"]),
 	}
 
 
@@ -112,6 +133,10 @@ static func stats(player: PlayerState, weapon_id: String, catalog: Dictionary) -
 		return PHONOGRAPH_RANKS[rank]
 	if weapon_id == TOASTER:
 		return TOASTER_RANKS[rank]
+	if weapon_id == CUCKOO:
+		return CUCKOO_RANKS[rank]
+	if weapon_id == VACUUM:
+		return VACUUM_RANKS[rank]
 	return {}
 
 
@@ -187,6 +212,10 @@ static func tick_holder(sim: GameSimulation, player: PlayerState, weapon: Weapon
 		_fire_chandelier(sim, player, weapon, target, ghost)
 	elif weapon.id == PHONOGRAPH:
 		_fire_phonograph(sim, player, weapon, target, ghost)
+	elif weapon.id == CUCKOO:
+		_fire_cuckoo(sim, player, weapon, target, ghost)
+	elif weapon.id == VACUUM:
+		_fire_vacuum(sim, player, weapon, target, ghost)
 	else:
 		_fire_toaster(sim, player, weapon, target, ghost)
 
@@ -199,6 +228,8 @@ static func tick_world(sim: GameSimulation, delta: float) -> void:
 	_tick_shards(sim, delta)
 	_tick_pending(sim, delta)
 	_tick_slugs(sim, delta)
+	_tick_gears(sim, delta)
+	_tick_puffs(sim, delta)
 	_decay_flashes(sim, delta)
 
 
@@ -626,6 +657,172 @@ static func _after_shot(sim: GameSimulation, player: PlayerState, weapon: Weapon
 	})
 
 
+static func _fire_cuckoo(sim: GameSimulation, player: PlayerState, weapon: WeaponData, target: EnemyState, ghost: bool) -> void:
+	var row := stats(player, weapon.id, sim.weapon_upgrades)
+	var muzzle := sim.muzzle_position(player)
+	var aim := sim._body_center(target)
+	var dir := aim - muzzle
+	if dir.length_squared() < 1.0:
+		dir = Vector2.DOWN
+	else:
+		dir = dir.normalized()
+	var shots := int(_state(sim)["shots"].get(str(player.id), 0)) + 1
+	_state(sim)["shots"][str(player.id)] = shots
+	var count := int(row["gears"])
+	var damage := _scaled(sim, player, float(row["damage"]))
+	for i in count:
+		var spread := (float(i) - float(count - 1) * 0.5) * 0.11
+		var shot_dir := dir.rotated(spread)
+		(_state(sim)["gears"] as Array).append({
+			"x": muzzle.x, "y": muzzle.y, "vx": shot_dir.x * 540.0, "vy": shot_dir.y * 540.0,
+			"owner": player.id, "damage": damage, "bounces": 0, "max_bounces": int(row["bounces"]),
+			"bounce_bonus": float(row["bounce_bonus"]), "hit": [], "life": 1.8, "spin": 0.0,
+		})
+	var chime_every := maxi(int(row["chime_every"]), 1)
+	if shots % chime_every == 0:
+		_cuckoo_chime(sim, player, target, row, damage)
+	_after_shot(sim, player, weapon, ghost, muzzle, "shot_phonograph")
+	if shots % chime_every == 0:
+		sim.events.append({"kind": "wacky", "sound": "chime", "player_id": player.id, "pos": aim})
+
+
+static func _cuckoo_chime(sim: GameSimulation, player: PlayerState, target: EnemyState, row: Dictionary, damage: float) -> void:
+	var at := sim._body_center(target)
+	var radius := 90.0 if bool(row["midnight"]) else 54.0
+	for enemy in sim.enemies:
+		if not _hostile(sim, enemy):
+			continue
+		if at.distance_to(sim._body_center(enemy)) > radius + sim.body_radius_of(enemy) * 0.25:
+			continue
+		enemy.stun_left = maxf(enemy.stun_left, 0.28)
+		enemy.attacking = false
+		enemy.swing = 0.0
+		if bool(row["midnight"]):
+			sim.hurt_enemy(enemy, damage * 0.45, player.id, sim._body_center(enemy), CUCKOO, "chime")
+			_note_hit(sim, player.id)
+	_push_flash(sim, {"kind": "chime", "x": at.x, "y": at.y, "r": radius, "life": 0.32})
+
+
+static func _tick_gears(sim: GameSimulation, delta: float) -> void:
+	var keep: Array = []
+	for raw in _state(sim)["gears"]:
+		var gear: Dictionary = raw
+		gear["life"] = float(gear["life"]) - delta
+		gear["spin"] = float(gear.get("spin", 0.0)) + delta * 14.0
+		gear["x"] = float(gear["x"]) + float(gear["vx"]) * delta
+		gear["y"] = float(gear["y"]) + float(gear["vy"]) * delta
+		if float(gear["life"]) <= 0.0 or float(gear["y"]) > sim.config.spawn_y + 20.0:
+			continue
+		var at := Vector2(float(gear["x"]), float(gear["y"]))
+		var struck: EnemyState = null
+		for enemy in sim.enemies:
+			if not _hostile(sim, enemy):
+				continue
+			if (gear["hit"] as Array).has(enemy.id):
+				continue
+			if at.distance_to(sim._body_center(enemy)) > 20.0 + sim.body_radius_of(enemy) * 0.32:
+				continue
+			struck = enemy
+			break
+		if struck != null:
+			var bounce_n := int(gear["bounces"])
+			var amount := float(gear["damage"])
+			if bounce_n > 0:
+				amount *= 1.0 + float(gear.get("bounce_bonus", 0.0))
+			sim.hurt_enemy(struck, amount, int(gear["owner"]), sim._body_center(struck), CUCKOO, "gear")
+			(gear["hit"] as Array).append(struck.id)
+			_note_hit(sim, int(gear["owner"]))
+			if bounce_n < int(gear["max_bounces"]):
+				var nxt := _nearest_unhit(sim, gear["hit"], sim._body_center(struck), 150.0)
+				if nxt != null:
+					var dest := sim._body_center(nxt)
+					var dir := dest - at
+					if dir.length_squared() < 1.0:
+						dir = Vector2.DOWN
+					else:
+						dir = dir.normalized()
+					var speed := Vector2(float(gear["vx"]), float(gear["vy"])).length()
+					gear["vx"] = dir.x * speed
+					gear["vy"] = dir.y * speed
+					gear["bounces"] = bounce_n + 1
+					keep.append(gear)
+					continue
+			continue
+		keep.append(gear)
+	_state(sim)["gears"] = keep
+
+
+static func _fire_vacuum(sim: GameSimulation, player: PlayerState, weapon: WeaponData, target: EnemyState, ghost: bool) -> void:
+	var row := stats(player, weapon.id, sim.weapon_upgrades)
+	var muzzle := sim.muzzle_position(player)
+	_vacuum_puff(sim, player, target, row, muzzle)
+	if bool(row["twin"]):
+		(_state(sim)["puffs"] as Array).append({
+			"t": 0.10, "owner": player.id, "tx": target.x, "ty": target.y, "id": target.id, "pending": true,
+		})
+	_after_shot(sim, player, weapon, ghost, muzzle, "organ")
+
+
+static func _vacuum_puff(sim: GameSimulation, player: PlayerState, target: EnemyState, row: Dictionary, muzzle: Vector2) -> void:
+	var aim := sim._body_center(target) if target != null else muzzle + Vector2(0, 160)
+	var dir := aim - muzzle
+	if dir.length_squared() < 1.0:
+		dir = Vector2.DOWN
+	else:
+		dir = dir.normalized()
+	var reach := float(row["reach"])
+	var cone := float(row["cone"])
+	var pull := float(row["pull"])
+	var damage := _scaled(sim, player, float(row["damage"]))
+	var focus := muzzle + dir * minf(reach * 0.55, muzzle.distance_to(aim))
+	for enemy in sim.enemies:
+		if not _hostile(sim, enemy):
+			continue
+		var body := sim._body_center(enemy)
+		var offset := body - muzzle
+		var along := offset.dot(dir)
+		if along < 8.0 or along > reach:
+			continue
+		var lateral := absf(offset.x * dir.y - offset.y * dir.x)
+		if lateral > cone:
+			continue
+		sim.hurt_enemy(enemy, damage, player.id, body, VACUUM, "vacuum")
+		_note_hit(sim, player.id)
+		var toward := focus - Vector2(enemy.x, enemy.y)
+		if toward.length_squared() > 1.0:
+			toward = toward.normalized()
+			enemy.x = clampf(enemy.x + toward.x * pull, 48.0, 1872.0)
+			enemy.y = clampf(enemy.y + toward.y * pull * 0.45, 80.0, sim.config.spawn_y - 8.0)
+		if float(row["slow"]) > 0.0:
+			enemy.slow_amount = maxf(enemy.slow_amount, float(row["slow"]))
+			enemy.slow_left = maxf(enemy.slow_left, 0.8)
+		if bool(row["salt"]) and enemy.type_id == "banshee":
+			enemy.phase_left = 0.0
+			enemy.stun_left = maxf(enemy.stun_left, 0.35)
+			sim.events.append({"kind": "wacky", "sound": "salt_snag", "player_id": player.id, "pos": body})
+		_shove(sim, enemy, float(row["fling"]))
+	_push_flash(sim, {"kind": "vacuum", "x": focus.x, "y": focus.y, "r": cone, "life": 0.28})
+	sim.events.append({"kind": "wacky", "sound": "salt_flash", "player_id": player.id, "pos": focus})
+
+
+static func _tick_puffs(sim: GameSimulation, delta: float) -> void:
+	var keep: Array = []
+	for raw in _state(sim)["puffs"]:
+		var row: Dictionary = raw
+		if not bool(row.get("pending", false)):
+			continue
+		row["t"] = float(row["t"]) - delta
+		if float(row["t"]) > 0.0:
+			keep.append(row)
+			continue
+		var player := sim.player_by_id(int(row["owner"]))
+		if player == null:
+			continue
+		var target := sim.enemy_by_id(int(row["id"]))
+		_vacuum_puff(sim, player, target, stats(player, VACUUM, sim.weapon_upgrades), sim.muzzle_position(player))
+	_state(sim)["puffs"] = keep
+
+
 static func _begin_reload(sim: GameSimulation, player: PlayerState, weapon: WeaponData) -> void:
 	if player.reload_left > 0.0 or magazine_size(sim, player, weapon) <= 0:
 		return
@@ -638,6 +835,10 @@ static func _begin_reload(sim: GameSimulation, player: PlayerState, weapon: Weap
 		reload_sound = "phonograph_reload"
 	elif weapon.id == TOASTER:
 		reload_sound = "toaster_reload"
+	elif weapon.id == CUCKOO:
+		reload_sound = "reload_click"
+	elif weapon.id == VACUUM:
+		reload_sound = "reload_clack"
 	sim.events.append({"kind": "wacky", "sound": reload_sound, "player_id": player.id})
 
 
@@ -747,6 +948,8 @@ static func _blank() -> Dictionary:
 		"coat": {},
 		"shots": {},
 		"flashes": [],
+		"gears": [],
+		"puffs": [],
 	}
 
 

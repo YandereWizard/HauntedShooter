@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponUpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_upgrade_data.gd" id="1_up"]
+
+[resource]
+script = ExtResource("1_up")
+id = "vacuum_r2"
+weapon_id = "vacuum"
+display_name = "Grave Dust Bag"
+effect_text = "DMG 15, 1.22/s, Mag 7 / 1.8s. Sucked bodies stay slowed after the spit."
+max_stacks = 1
+effect = 7
+amount = 0
+price = 24
+path_id = "poltergeist"
+path_name = "Poltergeist Draft"
+path_rank = 2
+behavior = "grave_dust"
+wave_gate = 6
+keystone = false
+is_masterwork = false

@@ -19,6 +19,8 @@ var _impacts: Array = []
 var _grounds: Array = []
 var _impact_at: Dictionary = {}
 var _fx_clock := 0.0
+var _shells: Array = []
+var _shell_pool: Array = []
 
 func _init() -> void:
 	z_index = LAYER_Z
@@ -34,7 +36,46 @@ func clear() -> void:
 	_impacts.clear()
 	_grounds.clear()
 	_impact_at.clear()
+	_shells.clear()
 	queue_redraw()
+
+
+func shell_count() -> int:
+	return _shells.size()
+
+
+func flash_count() -> int:
+	return _flashes.size()
+
+
+func eject_shell(at: Vector2, direction: Vector2, weapon_id: String) -> void:
+	if not WeaponJuice.ejects_shell(weapon_id):
+		return
+	var dir := direction
+	if dir.length_squared() < 0.0001:
+		dir = Vector2.DOWN
+	dir = dir.normalized()
+	var side := Vector2(-dir.y, dir.x)
+	var shell: Dictionary
+	if _shell_pool.is_empty():
+		shell = {}
+	else:
+		shell = _shell_pool.pop_back()
+	var shotgun := WeaponJuice.shell_kind(weapon_id) == "shot"
+	shell["pos"] = at - dir * 10.0 + side * randf_range(4.0, 10.0)
+	shell["vel"] = side * randf_range(70.0, 140.0) + Vector2(randf_range(-18.0, 18.0), randf_range(-160.0, -90.0))
+	shell["spin"] = randf() * TAU
+	shell["spin_vel"] = randf_range(-14.0, 14.0)
+	shell["t"] = 0.0
+	shell["life"] = 1.15 if shotgun else 0.95
+	shell["kind"] = "shot" if shotgun else "brass"
+	shell["bounces"] = 0
+	shell["w"] = 13.0 if shotgun else 10.0
+	shell["h"] = 6.0 if shotgun else 4.2
+	if _shells.size() >= WeaponJuice.SHELL_CAP:
+		var old: Dictionary = _shells.pop_front()
+		_shell_pool.append(old)
+	_shells.append(shell)
 
 func number(at: Vector2, amount: float) -> void:
 	if not Net.show_damage or amount <= 0.0:
@@ -652,6 +693,7 @@ func _process(delta: float) -> void:
 	_advance(_numbers, delta)
 	_advance(_impacts, delta)
 	_advance(_grounds, delta)
+	_tick_shells(delta)
 	if not pin_muzzles:
 		for bit in _bits:
 			var vel: Vector2 = bit["vel"]
@@ -721,6 +763,8 @@ func _draw() -> void:
 			draw_circle(pos, float(bit["r"]), color)
 	for impact in _impacts:
 		_draw_impact(impact)
+	for shell in _shells:
+		_draw_shell(shell)
 	for flash in _flashes:
 		_draw_muzzle(flash)
 	var font := ThemeDB.fallback_font
@@ -855,9 +899,59 @@ func _draw_ground(ground: Dictionary) -> void:
 	HoldBank.draw_fx(self, str(ground["fx"]), frame, ground["pos"], 0.0, float(ground["scale"]), tint, false)
 
 
+func _tick_shells(delta: float) -> void:
+	var keep: Array = []
+	for shell in _shells:
+		shell["t"] = float(shell["t"]) + delta
+		if float(shell["t"]) >= float(shell["life"]):
+			_shell_pool.append(shell)
+			continue
+		var vel: Vector2 = shell["vel"]
+		vel.y += 520.0 * delta
+		var pos: Vector2 = shell["pos"] + vel * delta
+		var floor_y := WeaponJuice.FLOOR_Y
+		if sim != null and sim.config != null:
+			floor_y = sim.config.player_feet_y + 10.0
+		if pos.y >= floor_y and vel.y > 0.0:
+			pos.y = floor_y
+			vel.y *= -0.38
+			vel.x *= 0.72
+			shell["bounces"] = int(shell["bounces"]) + 1
+			if int(shell["bounces"]) >= 3:
+				vel = Vector2.ZERO
+		shell["pos"] = pos
+		shell["vel"] = vel
+		shell["spin"] = float(shell["spin"]) + float(shell["spin_vel"]) * delta
+		keep.append(shell)
+	_shells = keep
+
+
+func _draw_shell(shell: Dictionary) -> void:
+	var life := maxf(float(shell["life"]), 0.001)
+	var t := clampf(float(shell["t"]) / life, 0.0, 1.0)
+	var alpha := 1.0 if t < 0.7 else clampf((1.0 - t) / 0.3, 0.0, 1.0)
+	var pos: Vector2 = shell["pos"]
+	var spin := float(shell["spin"])
+	var w := float(shell["w"])
+	var h := float(shell["h"])
+	var axis := Vector2(cos(spin), sin(spin))
+	var side := Vector2(-axis.y, axis.x)
+	var brass := str(shell.get("kind", "brass")) == "brass"
+	var fill := Color(0.86, 0.68, 0.28, alpha) if brass else Color(0.72, 0.18, 0.16, alpha)
+	var tip := Color(0.96, 0.86, 0.48, alpha) if brass else Color(0.92, 0.78, 0.42, alpha)
+	var quad := PackedVector2Array([
+		pos + axis * w + side * h,
+		pos + axis * w - side * h,
+		pos - axis * w - side * h,
+		pos - axis * w + side * h,
+	])
+	draw_colored_polygon(quad, fill)
+	draw_circle(pos + axis * w * 0.72, h * 0.7, tip)
+
+
 func _draw_muzzle(flash: Dictionary) -> void:
-	# A short bright streak along the shot. A convex quad, so it stays a flash
-	# instead of a broken polygon beside the barrel.
+	# Comic multi-shape flash aligned to the muzzle. Families stay readable
+	# at rooftop scale: pistol star, shotgun fan, tesla arc, ember puffs.
 	var life := float(flash["life"])
 	var t := clampf(float(flash["t"]) / life, 0.0, 1.0)
 	var alpha := 1.0 - t
@@ -865,25 +959,28 @@ func _draw_muzzle(flash: Dictionary) -> void:
 	var dir: Vector2 = flash["dir"]
 	var side := Vector2(-dir.y, dir.x)
 	var scale := float(flash.get("scale", 1.0))
-	var length := lerpf(20.0, 8.0, t) * scale
-	var width := 3.4 * scale
-	var bloom := lerpf(5.5, 2.4, t)
-	var hot := lerpf(2.6, 1.2, t)
-	if not ShotStyle.testing():
-		alpha *= 0.7
-		length *= 0.58
-		width *= 0.58
-		bloom *= 0.5
-		hot *= 0.62
-	var base := pos - dir * 1.5
-	var tip := pos + dir * length
-	var quad := PackedVector2Array([
-		base + side * width,
-		tip + side * width * 0.32,
-		tip - side * width * 0.32,
-		base - side * width,
-	])
 	var flash_style := str(flash.get("style", ""))
+	var family := WeaponJuice.flash_family(flash_style)
+	var length := lerpf(22.0, 8.0, t) * scale
+	var width := 3.6 * scale
+	var bloom := lerpf(6.2, 2.6, t)
+	var hot := lerpf(2.8, 1.2, t)
+	if family == "blast":
+		length *= 1.35
+		width *= 2.1
+		bloom *= 1.45
+	elif family == "tesla":
+		length *= 1.15
+		width *= 0.7
+	elif family == "ember":
+		length *= 0.9
+		bloom *= 1.25
+	if not ShotStyle.testing():
+		alpha *= 0.78
+		length *= 0.72
+		width *= 0.7
+		bloom *= 0.62
+		hot *= 0.7
 	var color := Color(1.0, 0.82, 0.28, alpha)
 	if flash_style == "rifle":
 		color = Color(1.0, 0.55, 0.16, alpha)
@@ -897,6 +994,12 @@ func _draw_muzzle(flash: Dictionary) -> void:
 		color = Color(0.96, 0.95, 0.88, alpha)
 	elif flash_style == "crossbow":
 		color = Color(0.82, 0.64, 0.36, alpha)
+	elif flash_style == "tesla":
+		color = Color(0.62, 0.86, 1.0, alpha)
+	elif flash_style == "cuckoo":
+		color = Color(1.0, 0.78, 0.28, alpha)
+	elif flash_style == "vacuum":
+		color = Color(0.62, 0.90, 0.82, alpha)
 	elif flash_style == "rind_crack":
 		color = Color(1.0, 0.78, 0.28, alpha)
 	elif flash_style == "rind_burst":
@@ -932,6 +1035,42 @@ func _draw_muzzle(flash: Dictionary) -> void:
 		var spark: Color = look.get("spark", tint)
 		spark.a = alpha * 0.7
 		draw_circle(pos + dir * (length * 0.35), bloom * 0.55, spark)
-	draw_colored_polygon(quad, color)
+	if family == "blast":
+		for i in 5:
+			var fan := dir.rotated((float(i) - 2.0) * 0.22)
+			var fan_side := Vector2(-fan.y, fan.x)
+			var tip := pos + fan * (length * (0.72 + 0.08 * float(i % 2)))
+			draw_colored_polygon(PackedVector2Array([
+				pos + fan_side * width * 0.35,
+				tip + fan_side * width * 0.12,
+				tip - fan_side * width * 0.12,
+				pos - fan_side * width * 0.35,
+			]), color)
+	elif family == "tesla":
+		var jag := pos + dir * length * 0.45 + side * (6.0 * scale)
+		var tip := pos + dir * length
+		draw_polyline(PackedVector2Array([pos, jag, tip]), color, 2.4 * scale, true)
+		draw_polyline(PackedVector2Array([pos, pos + dir * length * 0.4 - side * 5.0 * scale, tip]), bloom_color, 1.6 * scale, true)
+	elif family == "ember":
+		for i in 4:
+			var puff := pos + dir * (6.0 + float(i) * 5.0 * scale) + side * ((-1.0 if i % 2 == 0 else 1.0) * 4.0)
+			draw_circle(puff, bloom * (0.55 - 0.08 * float(i)), color)
+	else:
+		var base := pos - dir * 1.5
+		var tip := pos + dir * length
+		draw_colored_polygon(PackedVector2Array([
+			base + side * width,
+			tip + side * width * 0.32,
+			tip - side * width * 0.32,
+			base - side * width,
+		]), color)
+		# Four-point comic star so a pistol flash reads as a stamp, not a dash.
+		var star := 7.0 * scale * (1.0 - t * 0.4)
+		draw_colored_polygon(PackedVector2Array([
+			pos + dir * star,
+			pos + side * star * 0.45,
+			pos - dir * star * 0.35,
+			pos - side * star * 0.45,
+		]), bloom_color)
 	draw_circle(pos, bloom, bloom_color)
 	draw_circle(pos, hot, hot_color)
