@@ -9,6 +9,9 @@ const MUSIC := "Music"
 const AMBIENCE := "Ambience"
 const SFX := "SFX"
 const UI := "UI"
+const GUNS := "Guns"
+const IMPACTS := "Impacts"
+const RELOADS := "Reloads"
 const DUCK_DB := -4.5
 const DUCK_ATTACK := 0.08
 const DUCK_RELEASE := 0.6
@@ -39,6 +42,9 @@ static func ensure_layout() -> void:
 	_ensure_bus(AMBIENCE, "Master", -12.0)
 	_ensure_bus(SFX, "Master", -2.0)
 	_ensure_bus(UI, "Master", -4.0)
+	_ensure_bus(GUNS, SFX, 0.0)
+	_ensure_bus(IMPACTS, SFX, 0.0)
+	_ensure_bus(RELOADS, SFX, 0.0)
 
 
 static func duck_stinger(hold: float = 0.55, amount_db: float = DUCK_DB) -> void:

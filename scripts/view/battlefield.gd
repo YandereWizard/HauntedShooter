@@ -825,10 +825,10 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				# Survivors click as the reload starts. Defenders click when the
 				# view crosses the mag-in mark, so the sound matches the sheet.
 				if audio and int(event.get("player_id", -1)) < 0:
-					_sfx.play_varied("reload_click")
+					_play_reload_click(int(event.get("player_id", -1)))
 			"reload_finished":
 				if audio:
-					_sfx.play_varied("reload_clack")
+					_play_reload_clack(int(event.get("player_id", -1)))
 			"batch_fx":
 				if _batch != null:
 					_batch.burst(event)
@@ -841,8 +841,11 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					view.punch()
 				if audio:
 					var crit_hit := bool(event.get("crit", false)) or bool(event.get("headshot", false))
+					var hit_type := ""
+					if view != null:
+						hit_type = view.type_id
 					if _sfx.has_method("play_hit"):
-						_sfx.play_hit(crit_hit)
+						_sfx.play_hit(crit_hit, hit_type)
 					else:
 						_sfx.play_varied("hit")
 					if bool(hit_look.get("active", false)):
@@ -3033,8 +3036,36 @@ func _shot_crop(name: String, rect: Rect2i) -> void:
 
 
 func _on_defender_mag_in(_player_id: int) -> void:
-	if _sfx != null:
+	_play_reload_click(_player_id)
+
+
+func _reload_weapon_id(player_id: int) -> String:
+	if sim == null:
+		return ""
+	var player := sim.player_by_id(player_id)
+	if player != null:
+		return str(player.weapon_id)
+	return ""
+
+
+func _play_reload_click(player_id: int) -> void:
+	if _sfx == null:
+		return
+	var weapon_id := _reload_weapon_id(player_id)
+	if _sfx.has_method("play_reload_click"):
+		_sfx.play_reload_click(weapon_id)
+	else:
 		_sfx.play_varied("reload_click")
+
+
+func _play_reload_clack(player_id: int) -> void:
+	if _sfx == null:
+		return
+	var weapon_id := _reload_weapon_id(player_id)
+	if _sfx.has_method("play_reload_clack"):
+		_sfx.play_reload_clack(weapon_id)
+	else:
+		_sfx.play_varied("reload_clack")
 
 
 func _run_warden_capture() -> void:
