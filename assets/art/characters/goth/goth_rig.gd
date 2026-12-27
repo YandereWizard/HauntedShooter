@@ -18,6 +18,7 @@ signal ammo_changed(ammo: int, mag_size: int)
 
 const D := preload("res://assets/art/characters/goth/goth_rig_data.gd")
 const AGNES_D := preload("res://assets/art/characters/agnes/agnes_rig_data.gd")
+const BARNABY_D := preload("res://assets/art/characters/barnaby/barnaby_rig_data.gd")
 
 ## Hair (y 50) to sole (y 251) on the front idle cell. Fitted to player_height.
 const ART_HEIGHT := 201.0
@@ -126,7 +127,7 @@ const AGNES_SHEET_OF := {
 @export var facing_hysteresis_deg := 8.0
 @export var debris_enabled := true         ## dropped mags / shells / brass fall away during reloads
 @export var debris_fall := 140.0           ## how far debris falls (parent-space pixels) before fading
-@export var rig_skin := "goth"             ## "goth" keeps the original attachment set; "agnes" covers every catalog gun
+@export var rig_skin := "goth"             ## "goth" keeps the original attachment set; "agnes" and "barnaby" cover every catalog gun
 
 var ammo := 0
 var facing := "front"
@@ -179,23 +180,37 @@ static func agnes_sheet_for(weapon_id: String) -> String:
 	return str(AGNES_SHEET_OF.get(weapon_id, ""))
 
 
+static func barnaby_supports(weapon_id: String) -> bool:
+	return AGNES_ATTACHMENTS.has(weapon_id)
+
+
+static func full_ik_supports(weapon_id: String) -> bool:
+	return AGNES_ATTACHMENTS.has(weapon_id)
+
+
+func _full_ik() -> bool:
+	return rig_skin == "agnes" or rig_skin == "barnaby"
+
+
 func _data():
+	if rig_skin == "barnaby":
+		return BARNABY_D
 	return AGNES_D if rig_skin == "agnes" else D
 
 
 func _gun_scale() -> float:
-	# The shared pistol sheet is authored small. Agnes reads it larger at deck scale.
-	if rig_skin == "agnes" and _sheet == "pistol":
+	# The shared pistol sheet is authored small. Full-IK defenders read it larger at deck scale.
+	if _full_ik() and _sheet == "pistol":
 		return 1.58
 	return 1.0
 
 
 func _attachments() -> Dictionary:
-	return AGNES_ATTACHMENTS if rig_skin == "agnes" else ATTACHMENTS
+	return AGNES_ATTACHMENTS if _full_ik() else ATTACHMENTS
 
 
 func _sheet_map() -> Dictionary:
-	return AGNES_SHEET_OF if rig_skin == "agnes" else SHEET_OF
+	return AGNES_SHEET_OF if _full_ik() else SHEET_OF
 
 
 func covers(weapon_id: String) -> bool:
@@ -465,13 +480,13 @@ func _update_rig() -> void:
 	# Side sockets sit on the back stump. Pull the upper-arm cap forward so it
 	# covers that socket without crossing the back outline.
 	var upper_off := Vector2(-11, -10)
-	if rig_skin == "agnes":
-		# Slimmer Gemini upper arms are 16px tall; keep the joint on the pivot.
+	if _full_ik():
+		# Slimmer tapered upper arms are 16px tall; keep the joint on the pivot.
 		# Tapered upper arm starts on the shoulder pivot and ends at the elbow.
 		upper_off = Vector2(-2, -8)
 	grip_upper.offset = upper_off
 	sup_upper.offset = upper_off
-	if rig_skin == "agnes" and facing == "front":
+	if _full_ik() and facing == "front":
 		# Balcony targets sit below her. Lift the pivot with the downward aim
 		# so the pistol stays in a chest-high ready hold, clear of the rail.
 		var down := clampf(sin(aim_angle), 0.0, 1.0)
@@ -494,7 +509,7 @@ func _update_rig() -> void:
 	var sup_target := on_gun.lerp(belt_target, float(hands[4]))
 	# Side reloads can lift the support hand through the collar. Drop the gun
 	# with the hands so the grip stays aligned and the forearm stays below it.
-	if rig_skin == "agnes" and facing == "side":
+	if _full_ik() and facing == "side":
 		var collar_ceiling := -18.0
 		for _i in 4:
 			var highest := minf(grip_target.y, sup_target.y)
@@ -629,7 +644,7 @@ func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool
 	var e1 := shoulder + Vector2.from_angle(base + a) * l1
 	var e2 := shoulder + Vector2.from_angle(base - a) * l1
 	var elbow: Vector2
-	if rig_skin == "agnes":
+	if _full_ik():
 		elbow = _agnes_elbow(shoulder, hand, e1, e2, l1, l2, outward)
 	elif outward:   # facing camera / away: elbows flare away from her centre line
 		elbow = e1 if absf(e1.x - anchor.x) > absf(e2.x - anchor.x) else e2
@@ -643,7 +658,7 @@ func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool
 	var ratio := fore_vec.length() / l2
 	fore_ratio = maxf(fore_ratio, ratio)
 	# Agnes reloads can fold the support hand back onto the shoulder socket.
-	var min_fore := 0.45 if rig_skin == "agnes" else 0.8
+	var min_fore := 0.45 if _full_ik() else 0.8
 	var capped := clampf(ratio, min_fore, 1.3)
 	fore.scale.x = capped   # hand sprite always lands on the gun
 	hand_gap = maxf(hand_gap, absf(fore_vec.length() - capped * l2))
@@ -698,12 +713,15 @@ func _spawn_debris(dr: Array) -> void:
 	spr.global_scale = global_scale * Vector2(1, fs)
 	spr.z_index = z_index + 6
 	_debris.append(spr)
-	var end := spr.position + Vector2(randf_range(-25.0, 25.0), debris_fall)
+	var land := spr.position + Vector2(randf_range(-25.0, 25.0), debris_fall)
+	var bounce := land + Vector2(randf_range(-8.0, 8.0), -18.0)
+	var settle := land + Vector2(randf_range(-4.0, 4.0), 3.0)
 	var tw := spr.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(spr, "position", end, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(spr, "rotation", spr.rotation + randf_range(-6.0, 6.0), 0.6)
-	tw.tween_property(spr, "modulate:a", 0.0, 0.25).set_delay(0.4)
+	tw.tween_property(spr, "position", land, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(spr, "rotation", spr.rotation + randf_range(-6.0, 6.0), 0.38)
+	tw.tween_property(spr, "position", bounce, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "position", settle, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(spr, "modulate:a", 0.0, 0.28).set_delay(0.08)
 	tw.chain().tween_callback(_release_debris.bind(spr))
 
 

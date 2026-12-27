@@ -57,8 +57,10 @@ func _check_skins() -> String:
 		return "Barnaby Wick skin is missing"
 	if not barnaby.dual_pistols:
 		return "Barnaby Wick should dual-wield"
-	if not barnaby.sheet_body:
-		return "Barnaby Wick should draw his own sheet"
+	if barnaby.sheet_body:
+		return "Barnaby Wick should leave the static crouch sheet"
+	if not bool(barnaby.get("modular_rig")):
+		return "Barnaby Wick should use the modular IK rig"
 	if catalog.slots[0].sheet_body or catalog.slots[3].sheet_body:
 		return "P1-P4 defaults should keep the existing match rig"
 	if catalog.slots[0].get("modular_rig") or catalog.slots[3].get("modular_rig"):

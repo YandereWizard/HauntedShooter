@@ -713,7 +713,7 @@ GUN_SPECS = {
         "support": (56.0, 1.0),
         "muzzle": (86.0, -5.0),
         "reload_item": "battery",
-        "drop": "brass",
+        "drop": "battery",
         "kind": "tesla",
     },
     "censer": {
@@ -721,7 +721,7 @@ GUN_SPECS = {
         "support": (48.0, 10.0),
         "muzzle": (62.0, 18.0),
         "reload_item": "incense",
-        "drop": "",
+        "drop": "incense",
         "kind": "censer",
     },
     "pumpkin": {
@@ -729,7 +729,7 @@ GUN_SPECS = {
         "support": (54.0, 2.0),
         "muzzle": (80.0, -2.0),
         "reload_item": "gourd",
-        "drop": "",
+        "drop": "gourd",
         "kind": "pumpkin",
     },
     "organ": {
@@ -737,7 +737,7 @@ GUN_SPECS = {
         "support": (52.0, 4.0),
         "muzzle": (84.0, -8.0),
         "reload_item": "pipe",
-        "drop": "",
+        "drop": "pipe",
         "kind": "organ",
     },
     "chandelier": {
@@ -745,7 +745,7 @@ GUN_SPECS = {
         "support": (54.0, 2.0),
         "muzzle": (88.0, -4.0),
         "reload_item": "candle",
-        "drop": "",
+        "drop": "candle",
         "kind": "chandelier",
     },
     "phonograph": {
@@ -753,7 +753,7 @@ GUN_SPECS = {
         "support": (54.0, 0.0),
         "muzzle": (84.0, -6.0),
         "reload_item": "vinyl",
-        "drop": "",
+        "drop": "vinyl",
         "kind": "phonograph",
     },
     "toaster": {
@@ -761,7 +761,7 @@ GUN_SPECS = {
         "support": (54.0, 2.0),
         "muzzle": (80.0, -3.0),
         "reload_item": "toast",
-        "drop": "",
+        "drop": "toast",
         "kind": "toaster",
     },
 }
@@ -797,9 +797,11 @@ def draw_gun(kind: str, bob: float, recoil: float, reload_t: float, flash: bool)
         rect(38, -2, 88, 4, GUNMETAL)
         rect(40, -3, 86, -1, GUNMETAL_HI)
         rect(36, 4, 44, 14, WOOD)
-        rect(50, 3, 58, 12, GUNMETAL)  # mag
-        if reload_t > 0.35:
-            rect(50, 8, 58, 18, GUNMETAL)
+        if reload_t < 0.28:
+            rect(50, 3, 58, 12, GUNMETAL)  # seated mag
+        elif reload_t < 0.62:
+            rect(50, 10, 58, 22, GUNMETAL)  # mag dropping free
+        rect(62, -6 if reload_t > 0.55 else -3, 70, -1 if reload_t > 0.55 else 0, GUNMETAL_HI)  # racked bolt
         rect(86, -3, 94, 3, GUNMETAL_HI)
     elif kind == "blunder":
         rect(16, 1, 38, 9, WOOD)
@@ -814,9 +816,12 @@ def draw_gun(kind: str, bob: float, recoil: float, reload_t: float, flash: bool)
         ell(70, -10, 90, 10, TEAL)
         ell(74, -6, 86, 6, (180, 240, 245, 255))
         rect(36, 5, 44, 14, GUNMETAL)
-        rect(48, 4, 58, 12, (40, 80, 90, 255))
-        if reload_t > 0.4:
-            rect(48, 10, 58, 18, TEAL)
+        if reload_t < 0.35:
+            rect(48, 4, 58, 12, (40, 80, 90, 255))
+        elif reload_t < 0.7:
+            rect(48, 12, 58, 22, TEAL)  # spent battery dropping
+        else:
+            rect(48, 4, 58, 12, TEAL)
     elif kind == "censer":
         rect(28, 2, 40, 8, BRASS_GUN)
         # chain
@@ -850,8 +855,12 @@ def draw_gun(kind: str, bob: float, recoil: float, reload_t: float, flash: bool)
         rect(52, -14, 56, -2, WAX_CANDLE)
         rect(64, -12, 68, -2, WAX_CANDLE)
         rect(30, 8, 40, 18, BRASS_DK)
-        if reload_t > 0.4:
-            rect(46, 8, 50, 20, WAX_CANDLE)
+        if reload_t < 0.3:
+            rect(40, -12, 44, -2, WAX_CANDLE)
+        elif reload_t < 0.65:
+            rect(46, 10, 50, 22, WAX_CANDLE)  # spent candle dropping
+        else:
+            rect(40, -12, 44, -2, WAX_CANDLE)
     elif kind == "phonograph":
         rect(16, 2, 38, 12, WOOD)
         rect(36, -4, 70, 10, GUNMETAL)
@@ -859,8 +868,12 @@ def draw_gun(kind: str, bob: float, recoil: float, reload_t: float, flash: bool)
         ell(56, -8, 64, 0, BRASS)
         d.polygon([R(68, -6), R(86, -14), R(86, 8), R(68, 6)], fill=BRASS_GUN)
         rect(32, 8, 40, 16, WOOD)
-        if reload_t > 0.4:
-            ell(40, 8, 56, 24, (28, 24, 30, 255))
+        if reload_t < 0.3:
+            ell(48, -16, 72, 8, (28, 24, 30, 255))
+        elif reload_t < 0.65:
+            ell(40, 10, 56, 26, (28, 24, 30, 255))  # spent vinyl dropping
+        else:
+            ell(48, -16, 72, 8, (28, 24, 30, 255))
     elif kind == "toaster":
         rect(16, 4, 36, 14, GUNMETAL)
         rect(34, -6, 72, 12, (70, 68, 74, 255))
@@ -868,8 +881,12 @@ def draw_gun(kind: str, bob: float, recoil: float, reload_t: float, flash: bool)
         rect(54, -2, 66, 8, (20, 18, 22, 255))
         rect(72, -2, 82, 6, BRASS_GUN)
         rect(32, 10, 42, 18, GUNMETAL)
-        if reload_t > 0.4:
-            rect(42, 8, 54, 16, TOAST)
+        if reload_t < 0.3:
+            rect(42, -10, 54, -2, TOAST)
+        elif reload_t < 0.65:
+            rect(42, 10, 54, 20, TOAST)  # spent toast dropping
+        else:
+            rect(42, -10, 54, -2, TOAST)
         if flash:
             rect(80, -4, 90, 6, AMBER)
 
@@ -1175,10 +1192,11 @@ def main() -> None:
     for item in ("battery", "incense", "gourd", "pipe", "candle", "vinyl", "toast"):
         draw_item(item).save(os.path.join(WEAPONS, f"item_{item}.png"))
     write_rig_data()
-    # sanity: sole / hair
-    cell = body.crop((0, 0, 256, 256))
-    bbox = cell.getbbox()
-    print("front idle bbox", bbox)
+    # sanity: sole / hair. Body art itself comes from the Gemini import.
+    body_path = os.path.join(OUT, "agnes_body.png")
+    if os.path.exists(body_path):
+        cell = Image.open(body_path).crop((0, 0, 256, 256))
+        print("front idle bbox", cell.getbbox())
     print("wrote", OUT)
 
 

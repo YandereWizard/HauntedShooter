@@ -9,4 +9,5 @@ id = "p6_barnaby"
 display_name = "Barnaby Wick"
 sheet = ExtResource("2_sheet")
 dual_pistols = true
-sheet_body = true
+sheet_body = false
+modular_rig = true

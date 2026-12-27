@@ -12,5 +12,6 @@ class_name DefenderSkin
 @export var dual_pistols: bool = false
 ## True draws this skin's own sheet in a match. P1-P4 stay on the default rig.
 @export var sheet_body: bool = false
-## True drives the modular GothRig-style IK body. Sister Agnes uses this for every gun.
+## True drives the modular GothRig-style IK body. Sister Agnes and Barnaby Wick
+## use this for every catalog gun.
 @export var modular_rig: bool = false
