@@ -24,45 +24,71 @@ def font(size: int):
     return ImageFont.load_default()
 
 
-def crop_figure(path: str) -> Image.Image:
+def crop_figure(path: str, size: tuple[int, int] = (360, 351)) -> Image.Image:
     im = Image.open(path).convert("RGBA")
     # Character stands near x=960, feet near y=780.
     crop = im.crop((760, 430, 1160, 820))
-    return crop.resize((360, 351), Image.NEAREST)
+    return crop.resize(size, Image.NEAREST)
 
 
 def sheet() -> None:
     canvas = Image.new("RGBA", (1920, 1080), BG)
     draw = ImageDraw.Draw(canvas)
-    title = font(28)
-    label = font(18)
-    draw.text((40, 24), "Sister Agnes modular rig  ·  idle / walk + IK aim", fill=INK, font=title)
+    title = font(26)
+    label = font(16)
+    draw.text((32, 16), "Sister Agnes modular rig  ·  same-scale comparison with the original Goth Girl", fill=INK, font=title)
+    compare = [
+        ("goth_front_idle", "Goth Girl  front idle"),
+        ("agnes_front_idle", "Sister Agnes  front idle"),
+        ("goth_side_idle", "Goth Girl  side idle"),
+        ("agnes_side_idle", "Sister Agnes  side idle"),
+        ("goth_aim_right", "Goth Girl  aiming"),
+        ("agnes_aim_right", "Sister Agnes  aiming"),
+    ]
+    for i, (key, caption) in enumerate(compare):
+        fig = crop_figure(os.path.join(SRC, f"{key}.png"), (280, 273))
+        x = 24 + i * 316
+        canvas.paste(fig, (x, 52), fig)
+        draw.text((x, 328), caption, fill=WHITE, font=label)
     top = [
-        ("front_idle", "front idle"),
-        ("front_walk", "front walk"),
-        ("side_idle", "side idle"),
-        ("side_walk", "side walk"),
-        ("back_idle", "back idle"),
-        ("back_walk", "back walk"),
+        ("front_walk", "Agnes front walk"),
+        ("side_walk", "Agnes side walk"),
+        ("back_idle", "Agnes back idle"),
+        ("back_walk", "Agnes back walk"),
+        ("aim_down_right", "steep down-right"),
+        ("aim_down_left", "down-left"),
     ]
     for i, (key, caption) in enumerate(top):
-        fig = crop_figure(os.path.join(SRC, f"{key}.png"))
-        x = 30 + i * 315
-        canvas.paste(fig, (x, 70), fig)
-        draw.text((x, 428), caption, fill=WHITE, font=label)
+        fig = crop_figure(os.path.join(SRC, f"{key}.png"), (280, 273))
+        x = 24 + i * 316
+        canvas.paste(fig, (x, 360), fig)
+        draw.text((x, 638), caption, fill=WHITE, font=label)
     aims = [
-        ("aim_down_right", "steep down-right"),
-        ("aim_right", "horizontal right"),
-        ("aim_down_left", "down-left"),
-        ("aim_up_back", "up-back"),
+        ("aim_right", "Agnes horizontal right"),
+        ("aim_up_back", "Agnes up-back"),
     ]
     for i, (key, caption) in enumerate(aims):
-        fig = crop_figure(os.path.join(SRC, f"{key}.png"))
-        x = 80 + i * 460
-        canvas.paste(fig, (x, 470), fig)
-        draw.text((x, 830), caption, fill=WHITE, font=label)
-    draw.text((40, 1020), "Bare IK arms at four aim angles  ·  nearest filter, deck-scale joints", fill=INK, font=label)
+        fig = crop_figure(os.path.join(SRC, f"{key}.png"), (280, 273))
+        x = 360 + i * 640
+        canvas.paste(fig, (x, 680), fig)
+        draw.text((x, 958), caption, fill=WHITE, font=label)
+    draw.text((32, 1044), "Top row: Goth Girl and Sister Agnes at the same capture scale  ·  bare IK arms, nearest filter", fill=INK, font=label)
     canvas.save(os.path.join(OUT, "agnes_rig_sheet_qa.png"))
+
+
+def rooftop_inset() -> None:
+    path = os.path.join(OUT, "agnes_rooftop_ingame.png")
+    im = Image.open(path).convert("RGBA")
+    # Agnes stands on the upper balcony near the walk center.
+    crop = im.crop((980, 8, 1240, 210))
+    inset = crop.resize((520, 404), Image.NEAREST)
+    canvas = im.copy()
+    draw = ImageDraw.Draw(canvas)
+    x, y = 1360, 640
+    draw.rectangle((x - 8, y - 28, x + inset.width + 8, y + inset.height + 8), fill=(12, 16, 22, 230))
+    canvas.paste(inset, (x, y))
+    draw.text((x, y - 24), "Agnes close-up", fill=INK, font=font(18))
+    canvas.save(path)
 
 
 def weapons() -> None:
@@ -90,4 +116,5 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     sheet()
     weapons()
+    rooftop_inset()
     print("composed", OUT)

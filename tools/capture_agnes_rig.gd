@@ -15,6 +15,11 @@ func _ready() -> void:
 		push_error(sheet_err)
 		get_tree().quit(1)
 		return
+	var compare_err := await _capture_compare_poses()
+	if compare_err != "":
+		push_error(compare_err)
+		get_tree().quit(1)
+		return
 	var guns_err := await _capture_weapon_poses()
 	if guns_err != "":
 		push_error(guns_err)
@@ -136,14 +141,33 @@ func _capture_rooftop() -> String:
 	return ""
 
 
-func _make_rig(stage: Node2D, height: float) -> GothRig:
-	var rig := (load("res://assets/art/characters/agnes/agnes_rig.tscn") as PackedScene).instantiate() as GothRig
+func _make_rig(stage: Node2D, height: float, scene_path: String = "res://assets/art/characters/agnes/agnes_rig.tscn") -> GothRig:
+	var rig := (load(scene_path) as PackedScene).instantiate() as GothRig
 	rig.player_controlled = false
 	stage.add_child(rig)
 	rig.fit(height)
 	rig.position += Vector2(960, 780)
 	rig.use_attachment("starter_pistol")
 	return rig
+
+
+func _capture_compare_poses() -> String:
+	var stage := _stage()
+	var poses := [
+		["front_idle", false, Vector2(250, 270), -1],
+		["side_idle", false, Vector2(520, 40), -1],
+		["aim_right", false, Vector2(620, 20), -1],
+	]
+	for skin in [["goth", "res://assets/art/characters/goth/goth_rig.tscn"], ["agnes", "res://assets/art/characters/agnes/agnes_rig.tscn"]]:
+		var rig := _make_rig(stage, 280.0, str(skin[1]))
+		for row in poses:
+			rig.present(bool(row[1]), rig.global_position + (row[2] as Vector2), true, 1.0, "aim", 0, int(row[3]))
+			await _save_pose("/tmp/agnes_qa/%s_%s.png" % [str(skin[0]), str(row[0])])
+		rig.queue_free()
+		await get_tree().process_frame
+	stage.queue_free()
+	await get_tree().process_frame
+	return ""
 
 
 func _stage() -> Node2D:
