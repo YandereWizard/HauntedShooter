@@ -340,7 +340,7 @@ func _check_content(db: ContentDB) -> String:
 	for i in range(1, db.progression.level_xp.size()):
 		if db.progression.level_xp[i] + 0.001 < db.progression.level_xp[i - 1]:
 			return "XP curve dipped at step %d" % i
-	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker"]:
+	for id in ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker", "lantern_wisp", "gargoyle_brute"]:
 		if not db.enemies.has(id):
 			return "missing enemy %s" % id
 	if not db.weapons.has(db.config.starting_weapon_id):
@@ -558,7 +558,7 @@ func _check_early_waves(db: ContentDB) -> String:
 	return ""
 
 func _check_late_climb(db: ContentDB) -> String:
-	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker"]
+	var known := ["regular_zombie", "heavy_zombie", "fast_skeleton", "banshee", "coffin_bearer", "troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker", "lantern_wisp", "gargoyle_brute"]
 	var prev_total: int = (db.waves[4] as WaveData).total_count()
 	var prev_interval := 999.0
 	var prev_share := -1.0
@@ -3169,7 +3169,7 @@ func _check_seed_stats(sim: GameSimulation, seed_value: int) -> String:
 	for player in sim.players:
 		if player.stat_hits > player.stat_shots:
 			return "seed %d player %d hits %d exceed shots %d" % [seed_value, player.id, player.stat_hits, player.stat_shots]
-		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton + player.stat_kills_banshee + player.stat_kills_coffin + player.stat_kills_troll + player.stat_kills_crawler + player.stat_kills_ghoul + player.stat_kills_brute + player.stat_kills_colossus + player.stat_kills_rindwalker
+		var parts := player.stat_kills_regular + player.stat_kills_heavy + player.stat_kills_skeleton + player.stat_kills_banshee + player.stat_kills_coffin + player.stat_kills_troll + player.stat_kills_crawler + player.stat_kills_ghoul + player.stat_kills_brute + player.stat_kills_colossus + player.stat_kills_rindwalker + player.stat_kills_wisp + player.stat_kills_gargoyle
 		if parts != player.stat_kills:
 			return "seed %d player %d kill breakdown %d != %d" % [seed_value, player.id, parts, player.stat_kills]
 		if player.stat_coins_earned - player.stat_coins_spent != player.coins:

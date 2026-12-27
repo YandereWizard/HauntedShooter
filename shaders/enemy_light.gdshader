@@ -14,6 +14,8 @@ uniform float bounce_max : hint_range(0.0, 1.0) = 0.72;
 
 instance uniform float bounce_amount : hint_range(0.0, 1.0) = 0.0;
 instance uniform float mansion_side : hint_range(-1.0, 1.0) = 0.0;
+instance uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
+instance uniform float hit_amber : hint_range(0.0, 1.0) = 0.0;
 
 float _band(float here, float near_a, float far_a) {
 	float edge = smoothstep(0.04, 0.38, here - near_a);
@@ -54,6 +56,11 @@ void fragment() {
 		vec3 lit = base.rgb;
 		lit += moon_rim.rgb * moon * moon_strength * base.a;
 		lit += bounce_tint.rgb * bounce * bounce_amount * bounce_max * base.a;
+		if (hit_flash > 0.001) {
+			vec3 flash_tint = mix(vec3(1.0, 1.0, 1.0), vec3(1.0, 0.82, 0.38), hit_amber);
+			lit = mix(lit, flash_tint, clamp(hit_flash, 0.0, 1.0) * 0.88);
+			lit += flash_tint * hit_flash * 0.22;
+		}
 		COLOR = vec4(lit, base.a);
 	}
 }

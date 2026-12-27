@@ -23,6 +23,7 @@ const MIX_SEED_SALT := 44021
 
 const SPECIALS: Array[String] = [
 	"crawler", "ghoul", "banshee", "coffin_bearer", "troll", "grave_brute", "rindwalker",
+	"lantern_wisp", "gargoyle_brute",
 ]
 
 

@@ -28,6 +28,8 @@ const ATTACK_SCALE := {
 	"grave_colossus": 1.0,
 	"rindwalker": 1.06,
 	"choirless_bishop": 1.0,
+	"lantern_wisp": 1.04,
+	"gargoyle_brute": 1.02,
 }
 
 const _FILES := {
@@ -240,6 +242,22 @@ const _FILES := {
 			"res://assets/art/characters/choirless_bishop_p2_telegraph_a.png",
 			"res://assets/art/characters/choirless_bishop_p2_telegraph_b.png",
 		],
+	},
+	"lantern_wisp": {
+		"walk": [
+			"res://assets/art/characters/lantern_wisp_walk_a.png",
+			"res://assets/art/characters/lantern_wisp_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/lantern_wisp_attack.png"],
+		"hurt": ["res://assets/art/characters/lantern_wisp_hurt.png"],
+	},
+	"gargoyle_brute": {
+		"walk": [
+			"res://assets/art/characters/gargoyle_brute_walk_a.png",
+			"res://assets/art/characters/gargoyle_brute_walk_b.png",
+		],
+		"attack": ["res://assets/art/characters/gargoyle_brute_attack.png"],
+		"hurt": ["res://assets/art/characters/gargoyle_brute_hurt.png"],
 	},
 }
 

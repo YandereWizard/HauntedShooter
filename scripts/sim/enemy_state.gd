@@ -58,6 +58,13 @@ var bishop_toll_hp: float = 1.0
 var choir_aura_left: float = 0.0
 var choir_strip_left: float = 0.0
 var brittle_left: float = 0.0
+## Knockback velocity in pixels per second. Guns shove a body down the hill.
+var knock_x: float = 0.0
+var knock_y: float = 0.0
+## Lantern Wisp dart clock, buff gap, and lantern wind-up.
+var wisp_phase: float = 0.0
+var wisp_gap: float = 0.0
+var wisp_windup: float = 0.0
 
 func to_dict() -> Dictionary:
 	return {
@@ -100,6 +107,11 @@ func to_dict() -> Dictionary:
 		"choir_aura_left": choir_aura_left,
 		"choir_strip_left": choir_strip_left,
 		"brittle_left": brittle_left,
+		"knock_x": knock_x,
+		"knock_y": knock_y,
+		"wisp_phase": wisp_phase,
+		"wisp_gap": wisp_gap,
+		"wisp_windup": wisp_windup,
 	}
 
 static func from_dict(data: Dictionary) -> EnemyState:
@@ -143,4 +155,9 @@ static func from_dict(data: Dictionary) -> EnemyState:
 	state.choir_aura_left = float(data.get("choir_aura_left", 0.0))
 	state.choir_strip_left = float(data.get("choir_strip_left", 0.0))
 	state.brittle_left = float(data.get("brittle_left", 0.0))
+	state.knock_x = float(data.get("knock_x", 0.0))
+	state.knock_y = float(data.get("knock_y", 0.0))
+	state.wisp_phase = float(data.get("wisp_phase", 0.0))
+	state.wisp_gap = float(data.get("wisp_gap", 0.0))
+	state.wisp_windup = float(data.get("wisp_windup", 0.0))
 	return state

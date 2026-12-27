@@ -6,6 +6,7 @@ extends Node2D
 const LAYER_Z := 4000
 ## Capture holds the flash on its first frame so a still shows the muzzle.
 var pin_muzzles := false
+const BIT_CAP := 260
 
 var sim: GameSimulation
 var _flashes: Array = []
@@ -657,16 +658,116 @@ func death(tex: Texture2D, at: Vector2, fitted_scale: float, height: float) -> v
 		"t": 0.0,
 		"life": 0.38,
 	})
-	for i in 7:
+
+
+
+func gib(type_id: String, at: Vector2, height: float) -> void:
+	var origin := at + Vector2(0.0, -height * 0.42)
+	match type_id:
+		"banshee", "choirless_bishop", "lantern_wisp":
+			_gib_puffs(origin, [
+				Color(0.72, 0.96, 0.92, 0.92),
+				Color(0.42, 0.86, 0.84, 0.80),
+				Color(0.92, 0.98, 0.86, 0.88),
+				Color(1.0, 0.86, 0.42, 0.78),
+			], 18 if type_id != "choirless_bishop" else 26)
+		"fast_skeleton":
+			_gib_shards(origin, [
+				Color("F4EBD4"), Color("D8CBB0"), Color("FFF8EA"), Color("B7A88A"),
+			], 20, true)
+		"rindwalker":
+			_gib_chunks(origin, [
+				Color("E07A22"), Color("F0A03A"), Color("8A3E12"), Color("F6D27A"), Color("3E6A28"),
+			], 20)
+		"gargoyle_brute", "grave_brute", "troll", "grave_colossus":
+			_gib_shards(origin, [
+				Color("B8BEC8"), Color("6E7380"), Color("E4E0D4"), Color("8A7048"),
+			], 18, true)
+		_:
+			_gib_splatter(origin, [
+				Color("6B8F4E"), Color("C4453A"), Color("3E4A32"), Color("E7D3A1"), Color("8A2A28"),
+			], 18)
+	_rings.append({
+		"pos": at,
+		"t": 0.0,
+		"life": 0.28,
+		"radius": 42.0 if type_id != "choirless_bishop" else 88.0,
+		"pin": false,
+		"color": Color(1.0, 0.90, 0.55, 1.0),
+	})
+
+
+func _push_bit(row: Dictionary) -> void:
+	if _bits.size() >= BIT_CAP:
+		_bits.pop_front()
+	_bits.append(row)
+
+
+func _gib_puffs(origin: Vector2, colors: Array, count: int) -> void:
+	for i in count:
 		var angle := randf() * TAU
-		var speed := randf_range(30.0, 160.0)
-		_bits.append({
-			"pos": at + Vector2(0.0, -height * 0.45),
+		var speed := randf_range(40.0, 150.0)
+		_push_bit({
+			"pos": origin + Vector2(randf_range(-10.0, 10.0), randf_range(-12.0, 8.0)),
+			"vel": Vector2(cos(angle), sin(angle) * 0.7) * speed,
+			"t": 0.0,
+			"life": randf_range(0.38, 0.72),
+			"color": colors[i % colors.size()],
+			"r": randf_range(7.0, 14.0),
+			"grav": -22.0,
+			"chip": false,
+			"settle": true,
+		})
+
+
+func _gib_shards(origin: Vector2, colors: Array, count: int, chips: bool) -> void:
+	for i in count:
+		var angle := randf() * TAU
+		var speed := randf_range(90.0, 240.0)
+		_push_bit({
+			"pos": origin + Vector2(randf_range(-8.0, 8.0), randf_range(-10.0, 6.0)),
 			"vel": Vector2(cos(angle), sin(angle)) * speed,
 			"t": 0.0,
-			"life": randf_range(0.2, 0.35),
-			"color": Color("C8D0A8"),
-			"r": randf_range(3.0, 6.0),
+			"life": randf_range(0.42, 0.78),
+			"color": colors[i % colors.size()],
+			"r": randf_range(3.4, 7.2),
+			"grav": 280.0,
+			"chip": chips,
+			"settle": true,
+		})
+
+
+func _gib_chunks(origin: Vector2, colors: Array, count: int) -> void:
+	for i in count:
+		var angle := randf() * TAU
+		var speed := randf_range(70.0, 210.0)
+		_push_bit({
+			"pos": origin + Vector2(randf_range(-12.0, 12.0), randf_range(-8.0, 8.0)),
+			"vel": Vector2(cos(angle), sin(angle) * 0.85) * speed,
+			"t": 0.0,
+			"life": randf_range(0.46, 0.82),
+			"color": colors[i % colors.size()],
+			"r": randf_range(5.4, 11.0),
+			"grav": 240.0,
+			"chip": i % 2 == 0,
+			"settle": true,
+		})
+
+
+func _gib_splatter(origin: Vector2, colors: Array, count: int) -> void:
+	for i in count:
+		var angle := randf() * TAU
+		var speed := randf_range(50.0, 190.0)
+		_push_bit({
+			"pos": origin + Vector2(randf_range(-10.0, 10.0), randf_range(-8.0, 10.0)),
+			"vel": Vector2(cos(angle), sin(angle)) * speed,
+			"t": 0.0,
+			"life": randf_range(0.34, 0.64),
+			"color": colors[i % colors.size()],
+			"r": randf_range(4.4, 9.0),
+			"grav": 200.0,
+			"chip": i % 3 == 0,
+			"settle": true,
 		})
 
 func _process(delta: float) -> void:
@@ -700,6 +801,9 @@ func _process(delta: float) -> void:
 			bit["pos"] = (bit["pos"] as Vector2) + vel * delta
 			if bit.has("grav"):
 				vel.y += float(bit["grav"]) * delta
+			if bool(bit.get("settle", false)) and float(bit["t"]) > float(bit["life"]) * 0.62:
+				vel *= 0.82
+				vel.y = minf(vel.y, 40.0)
 			bit["vel"] = vel * 0.92
 	queue_redraw()
 

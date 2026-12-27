@@ -509,6 +509,7 @@ func tick(delta: float) -> void:
 	phase_time += delta
 	_spawn(delta)
 	_tick_banshees(delta)
+	LanternWisp.tick(self, delta)
 	_tick_roster(delta)
 	Rindwalker.tick(self, delta)
 	ChoirlessBishop.tick(self, delta)
@@ -520,6 +521,7 @@ func tick(delta: float) -> void:
 	Specializations.tick(self, delta)
 	Masterworks.tick(self, delta)
 	_move_enemies(delta)
+	_tick_knock(delta)
 	_tick_players(delta, true)
 	_tick_survivors(delta, true)
 	_tick_projectiles(delta)
@@ -692,6 +694,8 @@ func float_lift_of(enemy: EnemyState) -> float:
 		return 0.0
 	if enemy.type_id == ChoirlessBishop.ID:
 		return ChoirlessBishop.LIFT * config.depth_scale(enemy.y)
+	if enemy.type_id == LanternWisp.ID:
+		return LanternWisp.LIFT * config.depth_scale(enemy.y)
 	return BANSHEE_LIFT * config.depth_scale(enemy.y)
 
 
@@ -1143,6 +1147,7 @@ func _move_enemies(delta: float) -> void:
 			continue
 		if ChoirlessBishop.is_bishop(enemy):
 			continue
+		LanternWisp.dart(self, enemy, delta)
 		var lure := Traps.lure_goal(self, enemy)
 		if lure != Vector2.INF:
 			enemy.attacking = false
@@ -1787,6 +1792,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	amount = ChoirlessBishop.on_hurt(self, enemy, amount, crit)
 	amount *= _flask_ally_scale(enemy, owner_id)
 	amount *= Specializations.armor_factor(self, player_by_id(owner_id), weapon_id, enemy)
+	amount *= CombatJuice.front_armor_scale(self, enemy, weapon_id, crit, at)
 	if style != "rind_burst":
 		amount *= Rindwalker.shelter_factor(self, enemy)
 	if owner_id != 0:
@@ -1803,6 +1809,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 				rind_shooter.stat_weapon_damage[weapon_id] = float(rind_shooter.stat_weapon_damage.get(weapon_id, 0.0)) + soaked
 		if weapon_id != "":
 			damage_by_weapon[weapon_id] = float(damage_by_weapon.get(weapon_id, 0.0)) + soaked
+		CombatJuice.apply_knock(self, enemy, at, weapon_id, style, crit, amount)
 		events.append({
 			"kind": "hit",
 			"enemy_id": enemy.id,
@@ -1813,6 +1820,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 			"weapon_id": weapon_id,
 			"crit": crit,
 			"headshot": crit,
+			"heavy": CombatJuice.is_heavy(weapon_id, amount, crit),
 		})
 		return
 	var applied := minf(amount, enemy.hp)
@@ -1830,6 +1838,8 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 	if weapon_id != "":
 		damage_by_weapon[weapon_id] = float(damage_by_weapon.get(weapon_id, 0.0)) + applied
 	var killed := enemy.hp <= 0.0
+	if not killed:
+		CombatJuice.apply_knock(self, enemy, at, weapon_id, style, crit, amount)
 	events.append({
 		"kind": "hit",
 		"enemy_id": enemy.id,
@@ -1841,6 +1851,7 @@ func hurt_enemy(enemy: EnemyState, amount: float, owner_id: int, at: Vector2, we
 		"owner_id": owner_id,
 		"crit": crit,
 		"headshot": crit,
+		"heavy": CombatJuice.is_heavy(weapon_id, amount, crit),
 	})
 	StatusRules.try_combos(self, enemy, player_by_id(owner_id), style in ["splash", "burst", "spirit", "pillar"], bool(style == "high_noon" or style == "beam"))
 	if killed:
@@ -1941,6 +1952,10 @@ func _credit_kill(enemy: EnemyState, owner_id: int, weapon_id: String) -> void:
 			player.stat_kills_rindwalker += 1
 		"choirless_bishop":
 			player.stat_kills_colossus += 1
+		"lantern_wisp":
+			player.stat_kills_wisp += 1
+		"gargoyle_brute":
+			player.stat_kills_gargoyle += 1
 	if weapon_id != "":
 		player.stat_weapon_kills[weapon_id] = int(player.stat_weapon_kills.get(weapon_id, 0)) + 1
 	player.stat_streak += 1
@@ -2322,7 +2337,15 @@ func _wave_speed_scale() -> float:
 	return wave.speed_scale
 
 
+func _tick_knock(delta: float) -> void:
+	for enemy in enemies:
+		if enemy.hp <= 0.0:
+			continue
+		CombatJuice.tick_knock(self, enemy, delta)
+
+
 func _arm_special(enemy: EnemyState) -> void:
+	LanternWisp.arm(enemy)
 	if enemy.type_id != "banshee":
 		return
 	# Stagger the first phase so a pack does not vanish on the same tick.
