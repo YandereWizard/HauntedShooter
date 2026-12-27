@@ -44,6 +44,7 @@ BOOT_HI = (52, 46, 54, 255)
 SOLE = (18, 16, 20, 255)
 HAIR = (36, 28, 32, 255)
 EYE = (42, 28, 36, 255)
+IRIS = (78, 96, 118, 255)
 WHITE = (236, 232, 228, 255)
 GUNMETAL = (58, 56, 64, 255)
 GUNMETAL_HI = (92, 90, 100, 255)
@@ -130,22 +131,52 @@ def bob_of(frame: int, walk: bool) -> int:
 
 
 def draw_boot(im: Image.Image, x: int, y: int, facing: str, flip: int = 1) -> None:
-    # heavy buckled combat boot, sole at y+18
+    # buckled combat boot; sole lands on y+22 so deck contact stays solid
     if facing == "side":
-        fill_ellipse(im, (x, y, x + 14, y + 14), BOOT)
-        fill_rect(im, (x + 2, y + 4, x + 18, y + 14), BOOT)
-        fill_rect(im, (x + 12, y + 8, x + 24, y + 16), BOOT)
-        fill_rect(im, (x + 10, y + 16, x + 25, y + 18), SOLE)
-        fill_rect(im, (x + 3, y + 5, x + 10, y + 8), BRASS_DK)
-        fill_rect(im, (x + 4, y + 11, x + 11, y + 14), BRASS)
-        put(im, x + 5, y + 3, BOOT_HI)
+        fill_rect(im, (x + 2, y - 10, x + 14, y + 8), BOOT)
+        fill_ellipse(im, (x + 1, y - 12, x + 15, y + 2), BOOT)
+        fill_rect(im, (x + 2, y + 4, x + 16, y + 17), BOOT)
+        fill_rect(im, (x + 12, y + 11, x + 23, y + 18), BOOT)
+        fill_ellipse(im, (x + 18, y + 12, x + 26, y + 20), BOOT)
+        fill_rect(im, (x + 3, y + 19, x + 26, y + 22), SOLE)
+        fill_rect(im, (x + 3, y - 6, x + 14, y - 4), BRASS)
+        fill_rect(im, (x + 3, y + 2, x + 14, y + 4), BRASS_DK)
+        fill_rect(im, (x + 4, y + 10, x + 13, y + 12), BRASS)
+        put(im, x + 8, y - 5, BRASS_DK)
+        put(im, x + 3, y - 9, BOOT_HI)
+        put(im, x + 17, y + 14, BOOT_HI)
+        put(im, x + 20, y + 16, BOOT_HI)
     else:
-        fill_ellipse(im, (x, y, x + 13, y + 12), BOOT)
-        fill_rect(im, (x + 1, y + 4, x + 12, y + 15), BOOT)
-        fill_rect(im, (x - 1, y + 15, x + 14, y + 18), SOLE)
-        fill_rect(im, (x + 2, y + 6, x + 11, y + 9), BRASS)
-        fill_rect(im, (x + 3, y + 11, x + 10, y + 13), BRASS_DK)
-        put(im, x + 3, y + 3, BOOT_HI)
+        fill_rect(im, (x + 2, y - 10, x + 14, y + 8), BOOT)
+        fill_ellipse(im, (x + 1, y - 12, x + 15, y + 2), BOOT)
+        fill_rect(im, (x + 1, y + 4, x + 15, y + 17), BOOT)
+        fill_ellipse(im, (x, y + 14, x + 16, y + 21), BOOT)
+        fill_rect(im, (x - 1, y + 19, x + 17, y + 22), SOLE)
+        fill_rect(im, (x + 3, y - 6, x + 13, y - 4), BRASS)
+        fill_rect(im, (x + 3, y + 2, x + 13, y + 4), BRASS_DK)
+        fill_rect(im, (x + 3, y + 10, x + 13, y + 12), BRASS)
+        put(im, x + 8, y - 5, BRASS_DK)
+        put(im, x + 3, y - 9, BOOT_HI)
+        put(im, x + 12, y + 15, BOOT_HI)
+
+
+def draw_eye(im: Image.Image, x: int, y: int, facing_right: bool = True) -> None:
+    # open stern eye: white sclera, blue-grey iris, pupil, highlight. Never a dark block.
+    fill_rect(im, (x, y + 1, x + 6, y + 4), WHITE)
+    fill_rect(im, (x + 1, y, x + 5, y), WHITE)
+    iris = x + (3 if facing_right else 2)
+    fill_rect(im, (iris, y + 1, iris + 1, y + 3), IRIS)
+    put(im, iris + (1 if facing_right else 0), y + 2, EYE)
+    put(im, iris + (1 if facing_right else 0), y + 3, EYE)
+    put(im, x + (1 if facing_right else 5), y + 1, (255, 255, 255, 255))
+    fill_rect(im, (x, y - 1, x + 6, y - 1), HAIR)
+    # angled brow, inner end lower
+    put(im, x, y - 2, HAIR)
+    put(im, x + 1, y - 2, HAIR)
+    put(im, x + 2, y - 3, HAIR)
+    put(im, x + 3, y - 3, HAIR)
+    put(im, x + 4, y - 3, HAIR)
+    put(im, x + 5, y - 3, HAIR)
 
 
 def draw_front_body(frame: int, walk: bool) -> Image.Image:
@@ -161,57 +192,65 @@ def draw_front_body(frame: int, walk: bool) -> Image.Image:
         left_dx = right_dx = 0
         left_lift = right_lift = 0
 
-    draw_boot(im, 107 + left_dx, 232 - left_lift, "front")
-    draw_boot(im, 136 + right_dx, 232 - right_lift, "front")
-    fill_rect(im, (109 + left_dx, 198 - left_lift + b, 121 + left_dx, 234 - left_lift), STOCKING)
-    fill_rect(im, (135 + right_dx, 198 - right_lift + b, 147 + right_dx, 234 - right_lift), STOCKING)
-    fill_rect(im, (111 + left_dx, 200 - left_lift + b, 114 + left_dx, 228 - left_lift), STOCKING_HI)
-    fill_rect(im, (109 + left_dx, 184 + b, 122 + left_dx, 200 - left_lift + b), SKIN)
-    fill_rect(im, (134 + right_dx, 184 + b, 147 + right_dx, 200 - right_lift + b), SKIN)
+    draw_boot(im, 106 + left_dx, 228 - left_lift, "front")
+    draw_boot(im, 134 + right_dx, 228 - right_lift, "front")
+    # tapered legs: fuller thigh, narrower calf, knee left bare above the boot
+    fill_poly(im, [
+        (108 + left_dx, 188 + b), (122 + left_dx, 188 + b),
+        (120 + left_dx, 214 - left_lift), (111 + left_dx, 228 - left_lift),
+        (109 + left_dx, 214 - left_lift),
+    ], STOCKING)
+    fill_poly(im, [
+        (134 + right_dx, 188 + b), (148 + right_dx, 188 + b),
+        (147 + right_dx, 214 - right_lift), (145 + right_dx, 228 - right_lift),
+        (136 + right_dx, 214 - right_lift),
+    ], STOCKING)
+    fill_rect(im, (111 + left_dx, 196 + b, 113 + left_dx, 214 - left_lift), STOCKING_HI)
+    fill_rect(im, (137 + right_dx, 196 + b, 139 + right_dx, 214 - right_lift), STOCKING_HI)
+    fill_ellipse(im, (109 + left_dx, 182 + b, 123 + left_dx, 198 - left_lift + b), SKIN)
+    fill_ellipse(im, (133 + right_dx, 182 + b, 147 + right_dx, 198 - right_lift + b), SKIN)
 
-    fill_poly(im, [(106, 166 + b), (150, 166 + b), (156, 190 + b), (100, 190 + b)], SKIRT)
-    for i, x in enumerate(range(106, 152, 5)):
-        fill_rect(im, (x, 168 + b, x + 2, 188 + b), SKIRT_HI if i % 2 == 0 else BODICE_DK)
+    # flared pleated mini-habit with a curved hem
+    fill_poly(im, [(114, 158 + b), (142, 158 + b), (156, 180 + b), (150, 194 + b), (106, 194 + b), (100, 180 + b)], SKIRT)
+    fill_ellipse(im, (100, 178 + b, 156, 198 + b), SKIRT)
+    for i, x in enumerate(range(108, 150, 6)):
+        fill_rect(im, (x, 166 + b, x + 1, 190 + b), SKIRT_HI if i % 2 == 0 else BODICE_DK)
 
-    fill_rect(im, (107, 158 + b, 149, 169 + b), BELT)
-    fill_rect(im, (107, 158 + b, 149, 161 + b), BELT_DK)
-    fill_rect(im, (123, 159 + b, 133, 168 + b), BRASS)
-    fill_rect(im, (102, 160 + b, 111, 174 + b), BELT_DK)
-    fill_rect(im, (145, 160 + b, 154, 174 + b), BELT_DK)
-    fill_rect(im, (147, 174 + b, 151, 188 + b), BRASS)
-    fill_rect(im, (143, 178 + b, 155, 181 + b), BRASS)
+    fill_rect(im, (114, 150 + b, 142, 160 + b), BELT)
+    fill_rect(im, (114, 150 + b, 142, 153 + b), BELT_DK)
+    fill_rect(im, (124, 151 + b, 132, 159 + b), BRASS)
+    fill_ellipse(im, (102, 152 + b, 114, 166 + b), BELT_DK)
+    fill_ellipse(im, (142, 152 + b, 154, 166 + b), BELT_DK)
 
-    fill_poly(im, [(111, 116 + b), (145, 116 + b), (149, 159 + b), (107, 159 + b)], BODICE)
-    fill_rect(im, (118, 122 + b, 138, 154 + b), BODICE_HI)
-    fill_ellipse(im, (98, 112 + b, 118, 132 + b), BODICE)
-    fill_ellipse(im, (138, 112 + b, 158, 132 + b), BODICE)
-    fill_ellipse(im, (101, 115 + b, 114, 128 + b), BODICE_HI)
-    fill_ellipse(im, (142, 115 + b, 155, 128 + b), BODICE_HI)
+    # pinched waist, soft bust, bare shoulders left open for IK arms
+    fill_poly(im, [(118, 114 + b), (138, 114 + b), (146, 128 + b), (140, 152 + b), (116, 152 + b), (110, 128 + b)], BODICE)
+    fill_ellipse(im, (116, 124 + b, 140, 144 + b), BODICE_HI)
+    fill_ellipse(im, (114, 116 + b, 128, 132 + b), BODICE)
+    fill_ellipse(im, (128, 116 + b, 142, 132 + b), BODICE)
+    fill_ellipse(im, (106, 110 + b, 122, 124 + b), BODICE)
+    fill_ellipse(im, (134, 110 + b, 150, 124 + b), BODICE)
 
-    fill_poly(im, [(113, 104 + b), (143, 104 + b), (147, 128 + b), (109, 128 + b)], COLLAR)
-    fill_rect(im, (116, 110 + b, 140, 124 + b), CREAM)
-    fill_ellipse(im, (135, 116 + b, 147, 128 + b), WAX)
-    fill_ellipse(im, (138, 119 + b, 144, 125 + b), WAX_HI)
+    # crisp white collar under the jaw, with a small red seal
+    fill_poly(im, [(116, 100 + b), (140, 100 + b), (144, 112 + b), (128, 118 + b), (112, 112 + b)], COLLAR)
+    fill_ellipse(im, (116, 98 + b, 140, 112 + b), WHITE)
+    fill_rect(im, (120, 106 + b, 136, 112 + b), CREAM)
+    fill_ellipse(im, (132, 108 + b, 142, 118 + b), WAX)
+    fill_ellipse(im, (134, 110 + b, 140, 116 + b), WAX_HI)
 
-    fill_rect(im, (122, 98 + b, 134, 110 + b), SKIN)
+    fill_rect(im, (124, 94 + b, 132, 104 + b), SKIN)
 
-    # structured wimple: black outer, cream coif, face opening
-    fill_ellipse(im, (106, 50 + b, 150, 86 + b), VEIL)
-    fill_poly(im, [(108, 64 + b), (148, 64 + b), (152, 98 + b), (104, 98 + b)], VEIL)
-    fill_poly(im, [(104, 78 + b), (112, 70 + b), (112, 96 + b), (104, 92 + b)], VEIL)
-    fill_poly(im, [(152, 78 + b), (144, 70 + b), (144, 96 + b), (152, 92 + b)], VEIL)
-    fill_ellipse(im, (114, 58 + b, 142, 80 + b), CREAM)
-    fill_rect(im, (116, 68 + b, 140, 80 + b), CREAM)
-    fill_ellipse(im, (116, 74 + b, 140, 102 + b), SKIN)
-    fill_rect(im, (118, 86 + b, 138, 100 + b), SKIN)
-    fill_rect(im, (119, 82 + b, 126, 86 + b), EYE)
-    fill_rect(im, (130, 82 + b, 137, 86 + b), EYE)
-    put(im, 122, 83 + b, WHITE)
-    put(im, 133, 83 + b, WHITE)
-    fill_rect(im, (118, 79 + b, 127, 81 + b), HAIR)
-    fill_rect(im, (129, 79 + b, 138, 81 + b), HAIR)
-    fill_rect(im, (124, 93 + b, 132, 95 + b), SKIN_DK)
-    fill_rect(im, (114, 54 + b, 142, 60 + b), VEIL_HI)
+    # short curved veil with shoulder drapes, cream coif rim, white headband, open face
+    fill_ellipse(im, (110, 50 + b, 146, 70 + b), VEIL)
+    fill_poly(im, [(112, 56 + b), (144, 56 + b), (150, 74 + b), (148, 96 + b), (140, 100 + b), (138, 78 + b), (118, 78 + b), (116, 100 + b), (108, 96 + b), (106, 74 + b)], VEIL)
+    fill_ellipse(im, (114, 66 + b, 142, 100 + b), CREAM)
+    fill_rect(im, (116, 62 + b, 140, 68 + b), WHITE)
+    fill_rect(im, (118, 63 + b, 138, 66 + b), COLLAR)
+    fill_ellipse(im, (118, 68 + b, 138, 92 + b), SKIN)
+    fill_ellipse(im, (120, 84 + b, 136, 98 + b), SKIN)
+    fill_ellipse(im, (123, 92 + b, 133, 100 + b), SKIN)
+    put(im, 119, 84 + b, WAX_HI)
+    put(im, 137, 84 + b, WAX_HI)
+    fill_rect(im, (118, 52 + b, 138, 55 + b), VEIL_HI)
     return im
 
 
@@ -228,36 +267,44 @@ def draw_back_body(frame: int, walk: bool) -> Image.Image:
         left_dx = right_dx = 0
         left_lift = right_lift = 0
 
-    draw_boot(im, 107 + left_dx, 232 - left_lift, "front")
-    draw_boot(im, 136 + right_dx, 232 - right_lift, "front")
-    fill_rect(im, (109 + left_dx, 198 - left_lift + b, 121 + left_dx, 234 - left_lift), STOCKING)
-    fill_rect(im, (135 + right_dx, 198 - right_lift + b, 147 + right_dx, 234 - right_lift), STOCKING)
-    fill_rect(im, (109 + left_dx, 184 + b, 122 + left_dx, 200 + b), SKIN)
-    fill_rect(im, (134 + right_dx, 184 + b, 147 + right_dx, 200 + b), SKIN)
+    draw_boot(im, 106 + left_dx, 228 - left_lift, "front")
+    draw_boot(im, 134 + right_dx, 228 - right_lift, "front")
+    fill_poly(im, [
+        (108 + left_dx, 188 + b), (122 + left_dx, 188 + b),
+        (120 + left_dx, 214 - left_lift), (111 + left_dx, 228 - left_lift),
+        (109 + left_dx, 214 - left_lift),
+    ], STOCKING)
+    fill_poly(im, [
+        (134 + right_dx, 188 + b), (148 + right_dx, 188 + b),
+        (147 + right_dx, 214 - right_lift), (145 + right_dx, 228 - right_lift),
+        (136 + right_dx, 214 - right_lift),
+    ], STOCKING)
+    fill_ellipse(im, (109 + left_dx, 182 + b, 123 + left_dx, 198 + b), SKIN)
+    fill_ellipse(im, (133 + right_dx, 182 + b, 147 + right_dx, 198 + b), SKIN)
 
-    fill_poly(im, [(106, 166 + b), (150, 166 + b), (156, 190 + b), (100, 190 + b)], SKIRT)
-    for i, x in enumerate(range(106, 152, 5)):
-        fill_rect(im, (x, 168 + b, x + 2, 188 + b), SKIRT_HI if i % 2 == 0 else BODICE_DK)
+    fill_poly(im, [(114, 158 + b), (142, 158 + b), (156, 180 + b), (150, 194 + b), (106, 194 + b), (100, 180 + b)], SKIRT)
+    fill_ellipse(im, (100, 178 + b, 156, 198 + b), SKIRT)
+    for i, x in enumerate(range(108, 150, 6)):
+        fill_rect(im, (x, 166 + b, x + 1, 190 + b), SKIRT_HI if i % 2 == 0 else BODICE_DK)
 
-    fill_rect(im, (107, 158 + b, 149, 169 + b), BELT)
-    fill_rect(im, (123, 159 + b, 133, 168 + b), BRASS)
-    fill_rect(im, (102, 160 + b, 111, 174 + b), BELT_DK)
-    fill_rect(im, (145, 160 + b, 154, 174 + b), BELT_DK)
-    fill_rect(im, (105, 174 + b, 109, 188 + b), BRASS)
-    fill_rect(im, (101, 178 + b, 113, 181 + b), BRASS)
+    fill_rect(im, (114, 150 + b, 142, 160 + b), BELT)
+    fill_rect(im, (124, 151 + b, 132, 159 + b), BRASS)
+    fill_ellipse(im, (102, 152 + b, 114, 166 + b), BELT_DK)
+    fill_ellipse(im, (142, 152 + b, 154, 166 + b), BELT_DK)
 
-    fill_poly(im, [(111, 116 + b), (145, 116 + b), (149, 159 + b), (107, 159 + b)], BODICE)
-    fill_rect(im, (120, 124 + b, 136, 154 + b), BODICE_DK)
-    fill_ellipse(im, (98, 112 + b, 118, 132 + b), BODICE)
-    fill_ellipse(im, (138, 112 + b, 158, 132 + b), BODICE)
+    fill_poly(im, [(118, 114 + b), (138, 114 + b), (146, 128 + b), (140, 152 + b), (116, 152 + b), (110, 128 + b)], BODICE)
+    fill_rect(im, (122, 122 + b, 134, 146 + b), BODICE_DK)
+    fill_ellipse(im, (106, 110 + b, 122, 124 + b), BODICE)
+    fill_ellipse(im, (134, 110 + b, 150, 124 + b), BODICE)
 
-    fill_rect(im, (122, 98 + b, 134, 110 + b), SKIN)
-    fill_ellipse(im, (106, 50 + b, 150, 88 + b), VEIL)
-    fill_poly(im, [(108, 64 + b), (148, 64 + b), (152, 102 + b), (104, 102 + b)], VEIL)
-    fill_poly(im, [(104, 80 + b), (112, 70 + b), (112, 98 + b)], VEIL)
-    fill_poly(im, [(152, 80 + b), (144, 70 + b), (144, 98 + b)], VEIL)
-    fill_rect(im, (114, 54 + b, 142, 62 + b), VEIL_HI)
-    fill_rect(im, (118, 90 + b, 138, 100 + b), CREAM_DK)
+    fill_rect(im, (124, 94 + b, 132, 104 + b), SKIN)
+    fill_ellipse(im, (112, 50 + b, 144, 70 + b), VEIL)
+    fill_poly(im, [(114, 56 + b), (142, 56 + b), (146, 78 + b), (142, 94 + b), (114, 94 + b), (110, 78 + b)], VEIL)
+    fill_rect(im, (118, 52 + b, 138, 54 + b), VEIL_HI)
+    fill_rect(im, (116, 88 + b, 140, 96 + b), WHITE)
+    fill_rect(im, (118, 62 + b, 138, 66 + b), WHITE)
+    fill_rect(im, (118, 52 + b, 138, 54 + b), VEIL_HI)
+    fill_rect(im, (118, 94 + b, 138, 102 + b), CREAM)
     return im
 
 
@@ -276,45 +323,68 @@ def draw_side_body(frame: int, walk: bool) -> Image.Image:
         front_lift = back_lift = 0
 
     # facing right: rear boot left, lead boot right
-    draw_boot(im, 96 + back_dx, 232 - back_lift, "side")
-    draw_boot(im, 118 + front_dx, 232 - front_lift, "side")
-    fill_rect(im, (100 + back_dx, 196 - back_lift + b, 112 + back_dx, 234 - back_lift), STOCKING)
-    fill_rect(im, (122 + front_dx, 196 - front_lift + b, 134 + front_dx, 234 - front_lift), STOCKING)
-    fill_rect(im, (100 + back_dx, 184 + b, 113 + back_dx, 200 + b), SKIN)
-    fill_rect(im, (122 + front_dx, 184 + b, 135 + front_dx, 200 + b), SKIN)
+    draw_boot(im, 100 + back_dx, 228 - back_lift, "side")
+    draw_boot(im, 118 + front_dx, 228 - front_lift, "side")
+    fill_poly(im, [
+        (104 + back_dx, 188 + b), (116 + back_dx, 188 + b),
+        (114 + back_dx, 214 - back_lift), (106 + back_dx, 228 - back_lift),
+        (103 + back_dx, 214 - back_lift),
+    ], STOCKING)
+    fill_poly(im, [
+        (122 + front_dx, 188 + b), (134 + front_dx, 188 + b),
+        (133 + front_dx, 214 - front_lift), (126 + front_dx, 228 - front_lift),
+        (122 + front_dx, 214 - front_lift),
+    ], STOCKING)
+    fill_ellipse(im, (104 + back_dx, 182 + b, 116 + back_dx, 198 + b), SKIN)
+    fill_ellipse(im, (122 + front_dx, 182 + b, 134 + front_dx, 198 + b), SKIN)
 
-    fill_poly(im, [(100, 166 + b), (142, 164 + b), (150, 190 + b), (96, 190 + b)], SKIRT)
-    for x in range(102, 146, 5):
-        fill_rect(im, (x, 168 + b, x + 2, 188 + b), SKIRT_HI)
+    fill_poly(im, [(110, 158 + b), (138, 156 + b), (152, 180 + b), (146, 194 + b), (102, 194 + b), (98, 180 + b)], SKIRT)
+    fill_ellipse(im, (98, 176 + b, 152, 198 + b), SKIRT)
+    for x in range(106, 144, 6):
+        fill_rect(im, (x, 166 + b, x + 1, 190 + b), SKIRT_HI)
 
-    fill_rect(im, (102, 158 + b, 140, 169 + b), BELT)
-    fill_rect(im, (128, 159 + b, 138, 168 + b), BRASS)
-    fill_rect(im, (96, 160 + b, 106, 174 + b), BELT_DK)
-    fill_rect(im, (134, 174 + b, 138, 188 + b), BRASS)
-    fill_rect(im, (130, 178 + b, 142, 181 + b), BRASS)
+    fill_rect(im, (110, 150 + b, 138, 160 + b), BELT)
+    fill_rect(im, (126, 151 + b, 136, 159 + b), BRASS)
+    fill_ellipse(im, (102, 152 + b, 114, 164 + b), BELT_DK)
 
-    fill_poly(im, [(108, 116 + b), (136, 114 + b), (140, 159 + b), (106, 159 + b)], BODICE)
-    fill_rect(im, (116, 122 + b, 132, 154 + b), BODICE_HI)
-    fill_ellipse(im, (96, 110 + b, 118, 132 + b), BODICE)
-    fill_ellipse(im, (124, 110 + b, 146, 130 + b), BODICE)
+    # Back stays behind the tucked shoulder caps; waist pinches, chest stays forward.
+    fill_poly(im, [(106, 114 + b), (132, 110 + b), (146, 128 + b), (138, 152 + b), (114, 152 + b), (108, 136 + b)], BODICE)
+    fill_ellipse(im, (118, 120 + b, 136, 144 + b), BODICE_HI)
+    fill_ellipse(im, (126, 112 + b, 146, 130 + b), BODICE)
 
-    fill_poly(im, [(116, 104 + b), (140, 104 + b), (142, 126 + b), (114, 126 + b)], COLLAR)
-    fill_ellipse(im, (130, 114 + b, 142, 126 + b), WAX)
+    fill_poly(im, [(116, 98 + b), (140, 98 + b), (144, 112 + b), (116, 116 + b)], COLLAR)
+    fill_ellipse(im, (118, 96 + b, 140, 110 + b), WHITE)
+    fill_ellipse(im, (130, 106 + b, 140, 116 + b), WAX)
 
-    fill_rect(im, (120, 96 + b, 134, 110 + b), SKIN)
+    fill_rect(im, (124, 92 + b, 134, 102 + b), SKIN)
 
-    fill_ellipse(im, (104, 50 + b, 142, 90 + b), VEIL)
-    fill_poly(im, [(106, 64 + b), (140, 66 + b), (138, 100 + b), (104, 98 + b)], VEIL)
-    fill_poly(im, [(104, 78 + b), (112, 70 + b), (110, 98 + b), (102, 92 + b)], VEIL)
-    fill_ellipse(im, (118, 72 + b, 142, 102 + b), SKIN)
-    fill_rect(im, (114, 62 + b, 136, 76 + b), CREAM)
-    fill_rect(im, (128, 82 + b, 136, 86 + b), EYE)
-    put(im, 132, 83 + b, WHITE)
-    fill_rect(im, (126, 79 + b, 136, 81 + b), HAIR)
-    fill_rect(im, (132, 93 + b, 138, 95 + b), SKIN_DK)
-    fill_poly(im, [(138, 86 + b), (148, 90 + b), (138, 94 + b)], SKIN)
-    fill_rect(im, (108, 52 + b, 136, 60 + b), VEIL_HI)
+    fill_ellipse(im, (112, 50 + b, 140, 68 + b), VEIL)
+    fill_poly(im, [(114, 56 + b), (136, 56 + b), (140, 72 + b), (136, 94 + b), (122, 98 + b), (114, 90 + b), (110, 72 + b)], VEIL)
+    fill_rect(im, (118, 62 + b, 138, 68 + b), WHITE)
+    fill_ellipse(im, (122, 68 + b, 140, 94 + b), SKIN)
+    fill_ellipse(im, (124, 86 + b, 138, 98 + b), SKIN)
+    fill_ellipse(im, (128, 92 + b, 136, 100 + b), SKIN)
+    fill_poly(im, [(138, 80 + b), (144, 84 + b), (138, 88 + b)], SKIN)
+    fill_rect(im, (116, 52 + b, 132, 55 + b), VEIL_HI)
     return im
+
+
+def stamp_face(im: Image.Image, facing: str, frame: int, walk: bool) -> None:
+    # Draw eyes and mouth after the outline so brows stay one pixel tall.
+    b = bob_of(frame, walk)
+    if facing == "front":
+        draw_eye(im, 118, 75 + b, True)
+        draw_eye(im, 131, 75 + b, False)
+        put(im, 127, 84 + b, SKIN_DK)
+        put(im, 128, 85 + b, SKIN_DK)
+        fill_rect(im, (125, 91 + b, 131, 91 + b), WAX)
+        put(im, 127, 90 + b, WAX_HI)
+    elif facing == "side":
+        draw_eye(im, 130, 76 + b, True)
+        put(im, 140, 84 + b, SKIN_DK)
+        put(im, 136, 91 + b, WAX)
+        put(im, 137, 91 + b, WAX)
+        put(im, 138, 90 + b, WAX_HI)
 
 
 def finish_cell(im: Image.Image) -> Image.Image:
@@ -336,6 +406,7 @@ def build_body_sheet() -> Image.Image:
     for row, (facing, walk) in enumerate(rows):
         for frame in range(8):
             cell = finish_cell(drawers[facing](frame, walk))
+            stamp_face(cell, facing, frame, walk)
             sheet.paste(cell, (frame * 256, row * 256), cell)
     return sheet
 
@@ -349,6 +420,19 @@ def draw_capsule(w: int, h: int, fill, shade, hi) -> Image.Image:
     fill_rect(im, (h // 2, h // 2 + 1, w - h // 2, h - 3), shade)
     fill_rect(im, (h // 2, 2, w - h // 2, 4), hi)
     outline_and_rim(im)
+    # Joint caps stay bare skin: no ink ring and no amber rim, so overlapping
+    # shoulder/elbow circles read as one continuous arm.
+    px = im.load()
+    r = h // 2
+    for cy, cx in ((r, r), (r, w - r)):
+        for y in range(h):
+            for x in range(w):
+                if (x - cx) ** 2 + (y - cy) ** 2 <= (r + 1) ** 2 and px[x, y][3] > 20:
+                    col = px[x, y][:3]
+                    if col == INK[:3] or col == AMBER[:3] or (
+                        col[0] > 180 and col[1] > 140 and col[2] < 140
+                    ):
+                        px[x, y] = fill if y < cy else shade
     return im
 
 
@@ -358,6 +442,22 @@ def draw_hand() -> Image.Image:
     fill_ellipse(im, (3, 8, 15, 16), SKIN_DK)
     fill_ellipse(im, (4, 3, 10, 8), SKIN_HI)
     outline_and_rim(im)
+    # soften the wrist rim so the hand seats on the forearm without a dark ring
+    px = im.load()
+    for y in range(18):
+        for x in range(18):
+            col = px[x, y][:3]
+            if (x - 9) ** 2 + (y - 9) ** 2 <= 49 and px[x, y][3] > 20 and (
+                col == INK[:3] or (col[0] > 180 and col[1] > 140 and col[2] < 140)
+            ):
+                edge = False
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    nx, ny = x + dx, y + dy
+                    if nx < 0 or ny < 0 or nx >= 18 or ny >= 18 or px[nx, ny][3] < 20:
+                        edge = True
+                        break
+                if not edge:
+                    px[x, y] = SKIN
     return im
 
 
@@ -801,6 +901,29 @@ def write_rig_data() -> None:
     head = head.replace(
         'const ITEM_ROOT := {"pmag": Vector2(5, 2), "smgmag": Vector2(5, 2), "shell": Vector2(4, 6), "shells2": Vector2(6, 6), "speedloader": Vector2(7, 7), "stake": Vector2(16, 7), "brass": Vector2(3, 4), "redshell": Vector2(4, 5)}',
         'const ITEM_ROOT := {"pmag": Vector2(5, 2), "smgmag": Vector2(5, 2), "shell": Vector2(4, 6), "shells2": Vector2(6, 6), "speedloader": Vector2(7, 7), "stake": Vector2(16, 7), "brass": Vector2(3, 4), "redshell": Vector2(4, 5), "battery": Vector2(5, 2), "incense": Vector2(4, 2), "gourd": Vector2(7, 7), "pipe": Vector2(3, 2), "candle": Vector2(3, 2), "vinyl": Vector2(7, 7), "toast": Vector2(6, 5)}',
+    )
+    # Tuck side shoulders inside Agnes's torso, and lift the front
+    # gun anchor so a downward aim still reads as a chest-high ready hold.
+    head = head.replace(
+        'const BELT := {"front": Vector2(16.8, 39.2), "back": Vector2(-16.8, 39.2), "side": Vector2(-20.0, 41.2)}',
+        'const BELT := {"front": Vector2(14.0, 36.0), "back": Vector2(-14.0, 36.0), "side": Vector2(-6.0, 38.0)}',
+    )
+    head = head.replace("const FORE_LEN := 25.2", "const FORE_LEN := 40.0")
+    head = head.replace(
+        '"front_idle": [[-16.0, -5.6, 16.0, -5.6, 0, -2.4], [-16.0, -5.31, 16.0, -5.31, 0, -2.11], [-16.0, -4.6, 16.0, -4.6, 0, -1.4], [-16.0, -3.89, 16.0, -3.89, 0, -0.69], [-16.0, -3.6, 16.0, -3.6, 0, -0.4], [-16.0, -3.89, 16.0, -3.89, 0, -0.69], [-16.0, -4.6, 16.0, -4.6, 0, -1.4], [-16.0, -5.31, 16.0, -5.31, 0, -2.11]]',
+        '"front_idle": [[-15.0, -7.2, 15.0, -7.2, 8.0, -10.0], [-15.0, -6.91, 15.0, -6.91, 8.0, -9.71], [-15.0, -6.2, 15.0, -6.2, 8.0, -9.0], [-15.0, -5.49, 15.0, -5.49, 8.0, -8.29], [-15.0, -5.2, 15.0, -5.2, 8.0, -8.0], [-15.0, -5.49, 15.0, -5.49, 8.0, -8.29], [-15.0, -6.2, 15.0, -6.2, 8.0, -9.0], [-15.0, -6.91, 15.0, -6.91, 8.0, -9.71]]',
+    )
+    head = head.replace(
+        '"front_walk": [[-14.6, -5.6, 17.4, -5.6, 1.4, -2.4], [-15.01, -7.01, 16.99, -7.01, 0.99, -3.81], [-16.0, -7.6, 16.0, -7.6, 0.0, -4.4], [-16.99, -7.01, 15.01, -7.01, -0.99, -3.81], [-17.4, -5.6, 14.6, -5.6, -1.4, -2.4], [-16.99, -7.01, 15.01, -7.01, -0.99, -3.81], [-16.0, -7.6, 16.0, -7.6, 0.0, -4.4], [-15.01, -7.01, 16.99, -7.01, 0.99, -3.81]]',
+        '"front_walk": [[-13.6, -7.2, 16.4, -7.2, 9.0, -10.0], [-14.01, -8.61, 15.99, -8.61, 8.6, -11.41], [-15.0, -9.2, 15.0, -9.2, 8.0, -12.0], [-15.99, -8.61, 14.01, -8.61, 7.4, -11.41], [-16.4, -7.2, 13.6, -7.2, 7.0, -10.0], [-15.99, -8.61, 14.01, -8.61, 7.4, -11.41], [-15.0, -9.2, 15.0, -9.2, 8.0, -12.0], [-14.01, -8.61, 15.99, -8.61, 8.6, -11.41]]',
+    )
+    head = head.replace(
+        '"side_idle": [[-24.56, -7.72, -30.56, -9.72, -27.56, -8.72], [-24.56, -7.13, -30.56, -9.13, -27.56, -8.13], [-24.56, -5.72, -30.56, -7.72, -27.56, -6.72], [-24.56, -4.3, -30.56, -6.3, -27.56, -5.3], [-24.56, -3.72, -30.56, -5.72, -27.56, -4.72], [-24.56, -4.3, -30.56, -6.3, -27.56, -5.3], [-24.56, -5.72, -30.56, -7.72, -27.56, -6.72], [-24.56, -7.13, -30.56, -9.13, -27.56, -8.13]]',
+        '"side_idle": [[-2.0, -8.2, -6.0, -9.4, -4.0, -10.0], [-2.0, -7.61, -6.0, -8.81, -4.0, -9.41], [-2.0, -6.2, -6.0, -7.4, -4.0, -8.0], [-2.0, -4.78, -6.0, -5.98, -4.0, -6.58], [-2.0, -4.2, -6.0, -5.4, -4.0, -6.0], [-2.0, -4.78, -6.0, -5.98, -4.0, -6.58], [-2.0, -6.2, -6.0, -7.4, -4.0, -8.0], [-2.0, -7.61, -6.0, -8.81, -4.0, -9.41]]',
+    )
+    head = head.replace(
+        '"side_walk": [[-24.56, -6.12, -30.56, -8.12, -27.56, -7.12], [-24.56, -7.52, -30.56, -9.52, -27.56, -8.52], [-24.56, -8.92, -30.56, -10.92, -27.56, -9.92], [-24.56, -7.52, -30.56, -9.52, -27.56, -8.52], [-24.56, -6.12, -30.56, -8.12, -27.56, -7.12], [-24.56, -7.52, -30.56, -9.52, -27.56, -8.52], [-24.56, -8.92, -30.56, -10.92, -27.56, -9.92], [-24.56, -7.52, -30.56, -9.52, -27.56, -8.52]]',
+        '"side_walk": [[-2.0, -6.6, -6.0, -7.8, -4.0, -8.4], [-2.0, -8.0, -6.0, -9.2, -4.0, -9.8], [-2.0, -9.4, -6.0, -10.6, -4.0, -11.2], [-2.0, -8.0, -6.0, -9.2, -4.0, -9.8], [-2.0, -6.6, -6.0, -7.8, -4.0, -8.4], [-2.0, -8.0, -6.0, -9.2, -4.0, -9.8], [-2.0, -9.4, -6.0, -10.6, -4.0, -11.2], [-2.0, -8.0, -6.0, -9.2, -4.0, -9.8]]',
     )
 
     # parse existing HANDS/HELD/DROPS from goth by exec? easier to splice original blocks

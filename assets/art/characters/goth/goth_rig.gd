@@ -183,6 +183,13 @@ func _data():
 	return AGNES_D if rig_skin == "agnes" else D
 
 
+func _gun_scale() -> float:
+	# The shared pistol sheet is authored small. Agnes reads it larger at deck scale.
+	if rig_skin == "agnes" and _sheet == "pistol":
+		return 1.58
+	return 1.0
+
+
 func _attachments() -> Dictionary:
 	return AGNES_ATTACHMENTS if rig_skin == "agnes" else ATTACHMENTS
 
@@ -298,7 +305,9 @@ func use_attachment(weapon_id: String) -> bool:
 		gun.play("aim")
 	_attachment = weapon_id
 	_sheet = sheet
-	muzzle.position = _data().MUZZLES[sheet]
+	var gun_scale := _gun_scale()
+	gun.scale = Vector2(gun_scale, gun_scale)
+	muzzle.position = _data().MUZZLES[sheet] * gun_scale
 	_drop_anim = ""
 	_drop_sheet = ""
 	_drop_cursor = -1
@@ -453,6 +462,12 @@ func _update_rig() -> void:
 	var grip_sh := Vector2(sh[0] * mx, sh[1])
 	var sup_sh := Vector2(sh[2] * mx, sh[3])
 	var anchor := Vector2(sh[4] * mx, sh[5])
+	if rig_skin == "agnes" and facing == "front":
+		# Balcony targets sit below her. Lift the pivot with the downward aim
+		# so the pistol stays in a chest-high ready hold, clear of the rail.
+		var down := clampf(sin(aim_angle), 0.0, 1.0)
+		anchor.y -= 22.0 + 16.0 * down
+		anchor.x = lerpf(anchor.x, 14.0, 0.35 + 0.2 * down)
 
 	var fs := -1.0 if _left else 1.0
 	gun_pivot.position = anchor
@@ -462,8 +477,9 @@ func _update_rig() -> void:
 	var ganim := _gun_anim()
 	var hands: Array = _pose_row(_data().HANDS, ganim)
 	var xf := gun_pivot.transform
-	var grip_target := xf * Vector2(hands[0], hands[1])
-	var on_gun := xf * Vector2(hands[2], hands[3])
+	var gun_scale := _gun_scale()
+	var grip_target := xf * (Vector2(hands[0], hands[1]) * gun_scale)
+	var on_gun := xf * (Vector2(hands[2], hands[3]) * gun_scale)
 	var belt: Vector2 = _data().BELT[facing]
 	var belt_target := Vector2((belt.x + float(hands[5])) * mx, belt.y + float(hands[6]))
 	var sup_target := on_gun.lerp(belt_target, float(hands[4]))
@@ -478,7 +494,7 @@ func _update_rig() -> void:
 		sup_held.texture = ITEMS[_held_id]
 		sup_held.centered = false
 		sup_held.offset = -_data().ITEM_ROOT[_held_id]
-		sup_held.position = sup_target + xf.basis_xform(Vector2(0, -5.2))
+		sup_held.position = sup_target + xf.basis_xform(Vector2(0, -5.2) * _gun_scale())
 		sup_held.rotation = aim_angle + fs * deg_to_rad(float(carried[1]))
 		sup_held.scale = Vector2(1, fs)
 	else:
@@ -538,7 +554,26 @@ func _solve_arm(shoulder: Vector2, hand: Vector2, anchor: Vector2, outward: bool
 	var e2 := shoulder + Vector2.from_angle(base - a) * l1
 	var elbow: Vector2
 	if outward:   # facing camera / away: elbows flare away from her centre line
-		elbow = e1 if absf(e1.x - anchor.x) > absf(e2.x - anchor.x) else e2
+		if rig_skin == "agnes" and facing == "front":
+			# Ready hold: let the elbow hang instead of cutting across her chest.
+			elbow = e1 if e1.y > e2.y else e2
+		else:
+			elbow = e1 if absf(e1.x - anchor.x) > absf(e2.x - anchor.x) else e2
+	elif rig_skin == "agnes":
+		# Side view: keep the hanging elbow, unless that bend swings behind her back.
+		var hang := e1 if e1.y > e2.y else e2
+		var other := e2 if hang == e1 else e1
+		var hand_dir := signf(hand.x - shoulder.x)
+		if hand_dir == 0.0:
+			hand_dir = 1.0
+		var hang_behind := (hang.x - shoulder.x) * hand_dir < -0.5
+		var other_behind := (other.x - shoulder.x) * hand_dir < -0.5
+		if hang_behind and not other_behind:
+			elbow = other
+		elif hang_behind and other_behind:
+			elbow = hang if (hang.x - shoulder.x) * hand_dir > (other.x - shoulder.x) * hand_dir else other
+		else:
+			elbow = hang
 	else:         # side view: elbows hang down
 		elbow = e1 if e1.y > e2.y else e2
 	upper.position = shoulder

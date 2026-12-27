@@ -33,8 +33,8 @@ func _capture_sheet_poses() -> String:
 	var stage := _stage()
 	var rig := _make_rig(stage, 280.0)
 	var poses := [
-		["front_idle", false, Vector2(0, 420), -1, "aim", 0],
-		["front_walk", true, Vector2(0, 420), 3, "aim", 0],
+		["front_idle", false, Vector2(250, 270), -1, "aim", 0],
+		["front_walk", true, Vector2(250, 270), 3, "aim", 0],
 		["side_idle", false, Vector2(520, 40), -1, "aim", 0],
 		["side_walk", true, Vector2(520, 40), 4, "aim", 0],
 		["back_idle", false, Vector2(0, -420), -1, "aim", 0],
@@ -112,8 +112,13 @@ func _capture_rooftop() -> String:
 		foe.slot_x = foe.x
 		foe.attack_timer = 30.0
 		field.sim.enemies.append(foe)
-	player.priority_enemy_id = 2
+	# Down-right of the balcony so the front hold stays readable above the rail.
+	player.priority_enemy_id = 5
 	player.priority_time = 4.0
+	var focus: EnemyState = field.sim.enemies[4]
+	focus.x = player.x + 360.0
+	focus.y = field.sim.config.attack_line_y + 40.0
+	focus.slot_x = focus.x
 	if field.has_method("_sync_views"):
 		field._sync_views()
 	if field._hud != null:
