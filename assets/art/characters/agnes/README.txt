@@ -9,7 +9,10 @@ the goth girl. She is fitted to player_height (112). Scale is 112 / 201.
 
 Sheets
   Body    agnes_body.png  front_/back_/side_ + idle/walk (8 frames each)
-  Arms    agnes_arm_upper/fore/hand.png  bare skin, rounded joint caps
+          Illustrated from the Gemini armless sheet by tools/import_agnes_gemini.py.
+          Every pose is keyed off magenta, despilled, and normalized to goth height 201
+          with the sole on y=250.
+  Arms    agnes_arm_upper/fore/hand.png  bare skin, rounded joint caps, bone axis left-to-right
   Guns    starter_pistol, revolver, shotgun, smg, and crossbow reuse
           res://assets/art/characters/goth/weapons/. Rifle, blunderbuss,
           tesla, censer, pumpkin, organ, chandelier, phonograph, and

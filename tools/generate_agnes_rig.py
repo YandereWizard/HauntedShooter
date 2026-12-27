@@ -1057,6 +1057,10 @@ def drops_for(gun_id: str) -> dict:
 
 
 def write_rig_data() -> None:
+    # Gemini shoulder sockets are tuned in agnes_rig_data.gd. Do not rebuild them.
+    data_path = os.path.join(OUT, "agnes_rig_data.gd")
+    if os.path.exists(data_path):
+        return
     # Reuse goth shoulder/arm/belt numbers so the shared IK solve still lands.
     goth_path = os.path.join(ROOT, "assets/art/characters/goth/goth_rig_data.gd")
     with open(goth_path, encoding="utf-8") as f:
@@ -1162,12 +1166,9 @@ def write_rig_data() -> None:
 
 def main() -> None:
     os.makedirs(WEAPONS, exist_ok=True)
-    body = build_body_sheet()
-    body.save(os.path.join(OUT, "agnes_body.png"))
+    # Body and bare arms come from tools/import_agnes_gemini.py.
+    # Regenerating weapons must not replace those illustrated sprites.
     write_body_frames_tres()
-    draw_capsule(45, 20, SKIN, SKIN_DK, SKIN_HI).save(os.path.join(OUT, "agnes_arm_upper.png"))
-    draw_capsule(39, 17, SKIN, SKIN_DK, SKIN_HI).save(os.path.join(OUT, "agnes_arm_fore.png"))
-    draw_hand().save(os.path.join(OUT, "agnes_arm_hand.png"))
     for gun_id in GUN_SPECS:
         sheet_for_gun(gun_id).save(os.path.join(WEAPONS, f"{gun_id}.png"))
         write_gun_frames_tres(gun_id, 8, 10, 18)

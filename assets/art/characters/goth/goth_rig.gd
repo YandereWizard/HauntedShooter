@@ -462,6 +462,13 @@ func _update_rig() -> void:
 	var grip_sh := Vector2(sh[0] * mx, sh[1])
 	var sup_sh := Vector2(sh[2] * mx, sh[3])
 	var anchor := Vector2(sh[4] * mx, sh[5])
+	# Side sockets sit on the back stump. Pull the upper-arm cap forward so it
+	# covers that socket without crossing the back outline.
+	var upper_off := Vector2(-11, -10)
+	if rig_skin == "agnes" and facing == "side":
+		upper_off = Vector2(-2, -10)
+	grip_upper.offset = upper_off
+	sup_upper.offset = upper_off
 	if rig_skin == "agnes" and facing == "front":
 		# Balcony targets sit below her. Lift the pivot with the downward aim
 		# so the pistol stays in a chest-high ready hold, clear of the rail.
