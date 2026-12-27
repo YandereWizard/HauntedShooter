@@ -46,6 +46,31 @@ func _ready() -> void:
 	visible = false
 
 
+func _process(_delta: float) -> void:
+	_sync_draw_order()
+
+
+func _sync_draw_order() -> void:
+	z_index = 12 if visible and not _pause_covers() else 0
+
+
+func _pause_covers() -> bool:
+	var host := get_parent()
+	if host == null:
+		return false
+	var seen := false
+	for child in host.get_children():
+		if child == self:
+			seen = true
+			continue
+		if not seen or not (child is Control):
+			continue
+		var overlay := child as Control
+		if overlay.visible and overlay.mouse_filter == Control.MOUSE_FILTER_STOP and overlay.size.x >= 800.0 and overlay.size.y >= 400.0:
+			return true
+	return false
+
+
 func _fill_viewport() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var view := Vector2(1920, 1080)
@@ -81,6 +106,7 @@ func refresh(sim: GameSimulation, local_id: int) -> void:
 	_local_id = local_id
 	var showing := sim != null and sim.phase == GameSimulation.Phase.SHOP
 	visible = showing
+	_sync_draw_order()
 	_fill_viewport()
 	_fit_sheet()
 	if not showing:
@@ -192,7 +218,7 @@ func _build() -> void:
 	add_child(_root)
 	var dim := ColorRect.new()
 	dim.name = "Dim"
-	dim.color = Color(0.03, 0.02, 0.06, 0.72)
+	dim.color = Color(0.055, 0.028, 0.078, 0.84)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(dim)
@@ -213,13 +239,15 @@ func _build() -> void:
 	title_row.add_theme_constant_override("separation", 10)
 	column.add_child(title_row)
 	_title = _label("The Armory", 32, Color("2A1C16"))
+	_title.add_theme_constant_override("outline_size", 3)
+	_title.add_theme_color_override("font_outline_color", Color("F6E7C8"))
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(_title)
 	title_row.add_child(_tab("Gunsmith", "guns"))
 	title_row.add_child(_tab("Ability", "ability"))
 	title_row.add_child(_tab("House", "house"))
 	title_row.add_child(_tab("Potting Shed", "shed"))
-	_sub = _label("", 18, Color("6B4A28"), true)
+	_sub = _label("", 18, Color("5C4030"), true)
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_sub)
 	_obituaries = _Obituaries.new()
@@ -275,12 +303,12 @@ func _build() -> void:
 	_ready_button.custom_minimum_size = Vector2(220, 46)
 	_ready_button.focus_mode = Control.FOCUS_NONE
 	_ready_button.add_theme_font_size_override("font_size", 22)
-	_ready_button.add_theme_color_override("font_color", Color("2A1C16"))
-	_ready_button.add_theme_color_override("font_hover_color", Color("2A1C16"))
+	_ready_button.add_theme_color_override("font_color", Color("F5E9D3"))
+	_ready_button.add_theme_color_override("font_hover_color", Color("FFF8E8"))
 	_ready_button.add_theme_color_override("font_disabled_color", Color("6B5A48"))
-	_ready_button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
-	_ready_button.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
-	_ready_button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
+	_ready_button.add_theme_stylebox_override("normal", _card_style(Color("8E2E2B"), Color("2A1C16")))
+	_ready_button.add_theme_stylebox_override("hover", _card_style(Color("B03B36"), Color("F0C975")))
+	_ready_button.add_theme_stylebox_override("pressed", _card_style(Color("6E201E"), Color("2A1C16")))
 	_ready_button.add_theme_stylebox_override("disabled", _card_style(Color("C9B89A"), Color("8A7A68")))
 	_ready_button.pressed.connect(func() -> void:
 		_emit("ready", "", true)
@@ -356,9 +384,9 @@ func _tab(text: String, id: String) -> Button:
 	button.custom_minimum_size = Vector2(118, 40)
 	button.add_theme_font_size_override("font_size", 20)
 	button.add_theme_color_override("font_color", Color("2A1C16"))
-	button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
+	button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("2A1C16")))
 	button.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
-	button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
+	button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("2A1C16")))
 	button.pressed.connect(func() -> void:
 		if page == id:
 			return
@@ -377,7 +405,7 @@ func _paint_tabs() -> void:
 		if button == null:
 			continue
 		var selected: bool = page == str(id)
-		button.add_theme_stylebox_override("normal", _card_style(Color("F5B951") if selected else Color("E7D3A1"), Color("8A4E16")))
+		button.add_theme_stylebox_override("normal", _card_style(Color("F0C975") if selected else Color("E7D3A1"), Color("2A1C16") if selected else Color("8A4E16")))
 		button.add_theme_color_override("font_color", Color("2A1C16"))
 
 
@@ -894,9 +922,9 @@ func _repair_button(id: String, text: String, full: bool, enabled: bool) -> Butt
 	button.add_theme_font_size_override("font_size", 15)
 	button.add_theme_color_override("font_color", Color("2A1C16"))
 	button.add_theme_color_override("font_disabled_color", Color("6B5A48"))
-	button.add_theme_stylebox_override("normal", _card_style(Color("E7D3A1"), Color("8A4E16")))
-	button.add_theme_stylebox_override("hover", _card_style(Color("FFF1D0"), Color("C47A32")))
-	button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("8A4E16")))
+	button.add_theme_stylebox_override("normal", _card_style(Color("F0C975"), Color("2A1C16")))
+	button.add_theme_stylebox_override("hover", _card_style(Color("FFE08A"), Color("8E2E2B")))
+	button.add_theme_stylebox_override("pressed", _card_style(Color("D9C08A"), Color("2A1C16")))
 	button.add_theme_stylebox_override("disabled", _card_style(Color("C9B89A"), Color("8A7A68")))
 	button.pressed.connect(func() -> void:
 		_emit("repair", id, full)
@@ -913,7 +941,7 @@ func _paint_ready(sim: GameSimulation) -> void:
 		var state := bits[1] if bits.size() > 1 else "shopping"
 		var ready := state == "ready"
 		var text := "%s  %s" % [name, "Ready" if ready else "Shopping"]
-		var label := _label(text, 16, Color("1E6B3A") if ready else Color("8A4E16"))
+		var label := _label(text, 18, Color("1E6B3A") if ready else Color("8A4E16"))
 		_ready_row.add_child(label)
 
 
@@ -1094,28 +1122,29 @@ func _style_small_button(button: Button) -> void:
 	button.custom_minimum_size = Vector2(0, 32)
 	button.clip_text = false
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_font_size_override("font_size", 15)
 	button.add_theme_color_override("font_color", Color("2A1C16"))
 	button.add_theme_color_override("font_hover_color", Color("2A1C16"))
 	button.add_theme_color_override("font_disabled_color", Color("6B5A48"))
-	button.add_theme_stylebox_override("normal", _slot_style(Color("E7D3A1"), Color("8A4E16")))
-	button.add_theme_stylebox_override("hover", _slot_style(Color("FFF1D0"), Color("C47A32")))
-	button.add_theme_stylebox_override("pressed", _slot_style(Color("D9C08A"), Color("8A4E16")))
+	button.add_theme_stylebox_override("normal", _slot_style(Color("F0C975"), Color("2A1C16")))
+	button.add_theme_stylebox_override("hover", _slot_style(Color("FFE08A"), Color("8E2E2B")))
+	button.add_theme_stylebox_override("pressed", _slot_style(Color("D9C08A"), Color("2A1C16")))
 	button.add_theme_stylebox_override("disabled", _slot_style(Color("C9B89A"), Color("8A7A68")))
 
 
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("F3E2C4")
-	style.border_color = Color("C47A32")
+	style.bg_color = Color("F6E7C8")
+	style.border_color = Color("2A1C16")
 	style.set_border_width_all(4)
 	style.set_corner_radius_all(18)
 	style.content_margin_left = 16
 	style.content_margin_right = 16
 	style.content_margin_top = 12
 	style.content_margin_bottom = 12
-	style.shadow_color = Color(0, 0, 0, 0.35)
-	style.shadow_size = 12
+	style.shadow_color = Color(0.18, 0.08, 0.04, 0.5)
+	style.shadow_size = 16
+	style.shadow_offset = Vector2(0, 6)
 	return style
 
 
@@ -1130,10 +1159,10 @@ func _card_style(fill: Color, border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(14)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 6
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8
 	style.content_margin_bottom = 8
 	return style

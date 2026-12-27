@@ -51,10 +51,10 @@ func _build() -> void:
 	paper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	paper.clip_contents = true
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("F4E6C4")
+	style.bg_color = Color("F8EBC8")
 	style.border_color = Color("2A1C16")
 	style.set_border_width_all(3)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(10)
 	style.content_margin_left = 10
 	style.content_margin_right = 10
 	style.content_margin_top = 6
@@ -77,7 +77,7 @@ func _build() -> void:
 	_deck.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_deck.clip_text = true
 	_deck.add_theme_font_size_override("font_size", 13)
-	_deck.add_theme_color_override("font_color", Color("6B4A28"))
+	_deck.add_theme_color_override("font_color", Color("5C4030"))
 	column.add_child(_deck)
 	_row = HBoxContainer.new()
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -160,6 +160,6 @@ func _chip(row: Dictionary) -> Control:
 		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mark.add_theme_font_size_override("font_size", 11)
-		mark.add_theme_color_override("font_color", Color("8C2F39") if tag == "NEW" else Color("8A4E16"))
+		mark.add_theme_color_override("font_color", Color("8E2E2B") if tag == "NEW" else Color("8A4E16"))
 		wrap.add_child(mark)
 	return wrap

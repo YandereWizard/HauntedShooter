@@ -46,7 +46,7 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 		Net.play_survivor = on
 		Net.save_settings()
 	))
-	var survivor_note := UiKit.label("Draws you as the groundskeeper on this machine. The goth girl stays the default.", 18, Color("A89BB3"))
+	var survivor_note := UiKit.label("Draws you as the groundskeeper on this machine. The goth girl stays the default.", 18, Color("E7D3A1"))
 	survivor_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	survivor_note.custom_minimum_size = Vector2(440, 0)
 	box.add_child(survivor_note)
@@ -55,7 +55,7 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 	)
 	testing.name = "TestingSwitch"
 	box.add_child(testing)
-	var testing_note := UiKit.label("Aim cone and loud tracers. F3 toggles this.", 18, Color("A89BB3"))
+	var testing_note := UiKit.label("Aim cone and loud tracers. F3 toggles this.", 18, Color("E7D3A1"))
 	testing_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	testing_note.custom_minimum_size = Vector2(440, 0)
 	box.add_child(testing_note)
@@ -74,7 +74,7 @@ static func populate(box: VBoxContainer, speed_locked: bool, shown_speed: int) -
 		speed_button.text = _speed_caption(_displayed_speed(), speed_locked)
 	)
 	box.add_child(speed_button)
-	var controls := UiKit.label("You carry one gun. Buy or equip a different gun in the Armory.", 20, Color("F5E9D3"))
+	var controls := UiKit.label("You carry one gun. Buy or equip a different gun in the Armory. E ability · T trap · Esc pause.", 18, Color("F5E9D3"))
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	controls.custom_minimum_size = Vector2(440, 0)
 	box.add_child(controls)
@@ -120,9 +120,10 @@ static func _slider_row(title: String, current: float, on_change: Callable) -> V
 	slider.max_value = 100.0
 	slider.step = 1.0
 	slider.value = round(current * 100.0)
-	slider.custom_minimum_size = Vector2(440, 28)
+	slider.custom_minimum_size = Vector2(440, 30)
 	slider.focus_mode = Control.FOCUS_NONE
 	slider.mouse_filter = Control.MOUSE_FILTER_STOP
+	_style_slider(slider)
 	slider.value_changed.connect(func(value: float) -> void:
 		var linear := clampf(value / 100.0, 0.0, 1.0)
 		caption.text = "%s  %d%%" % [title, int(round(linear * 100.0))]
@@ -134,6 +135,8 @@ static func _slider_row(title: String, current: float, on_change: Callable) -> V
 
 static var _icon_on: Texture2D
 static var _icon_off: Texture2D
+static var _grabber: Texture2D
+static var _grabber_hot: Texture2D
 
 static func _check(title: String, on: bool, toggled: Callable) -> CheckButton:
 	var button := CheckButton.new()
@@ -165,28 +168,74 @@ static func _apply_switch_icons(button: CheckButton) -> void:
 	for icon_name in ["unchecked", "unchecked_disabled", "unchecked_mirrored", "unchecked_disabled_mirrored"]:
 		button.add_theme_icon_override(icon_name, _icon_off)
 
+static func _style_slider(slider: HSlider) -> void:
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("120E18")
+	track.border_color = Color("C89B54")
+	track.set_border_width_all(2)
+	track.set_corner_radius_all(8)
+	track.content_margin_top = 7
+	track.content_margin_bottom = 7
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("E08A10")
+	fill.border_color = Color("F0C975")
+	fill.set_border_width_all(2)
+	fill.set_corner_radius_all(8)
+	var fill_hot := fill.duplicate() as StyleBoxFlat
+	fill_hot.bg_color = Color("F0C975")
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight", fill_hot)
+	if _grabber == null:
+		_grabber = _knob_texture(false)
+	if _grabber_hot == null:
+		_grabber_hot = _knob_texture(true)
+	slider.add_theme_icon_override("grabber", _grabber)
+	slider.add_theme_icon_override("grabber_highlight", _grabber_hot)
+	slider.add_theme_icon_override("grabber_disabled", _grabber)
+
+static func _knob_texture(hot: bool) -> ImageTexture:
+	var size := 26
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	var center := Vector2(float(size) * 0.5, float(size) * 0.5)
+	var fill := Color("F0C975") if hot else Color("E08A10")
+	for y in size:
+		for x in size:
+			var point := Vector2(float(x) + 0.5, float(y) + 0.5)
+			var dist := point.distance_to(center)
+			if dist <= 11.0:
+				var color := Color("120E18") if dist > 9.2 else fill
+				color.a = clampf(11.0 - dist, 0.0, 1.0) if dist > 10.0 else 1.0
+				image.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(image)
+
 static func _switch_texture(on: bool) -> ImageTexture:
-	var width := 64
-	var height := 34
+	var width := 68
+	var height := 36
 	var image := Image.create(width, height, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
-	var track := Color("F2EDE4") if on else Color("7A7268")
-	var knob := Color("FFFFFF") if on else Color("E7E1D6")
+	var track := Color("E08A10") if on else Color("4A3C58")
+	var rim := Color("120E18")
+	var knob := Color("FFF6E4") if on else Color("E7D3A1")
 	var radius := float(height) * 0.5
-	var knob_radius := radius - 4.0
+	var knob_radius := radius - 5.0
 	var knob_center := Vector2(float(width) - radius, radius) if on else Vector2(radius, radius)
 	for y in height:
 		for x in width:
 			var point := Vector2(float(x) + 0.5, float(y) + 0.5)
 			var along := clampf(point.x, radius, float(width) - radius)
-			var track_cover := radius - point.distance_to(Vector2(along, radius))
+			var dist := point.distance_to(Vector2(along, radius))
+			var track_cover := radius - dist
 			var knob_cover := knob_radius - point.distance_to(knob_center)
 			if knob_cover > 0.0:
 				var color := knob
+				if knob_cover < 1.6:
+					color = rim
 				color.a = clampf(knob_cover, 0.0, 1.0)
 				image.set_pixel(x, y, color)
 			elif track_cover > 0.0:
-				var color := track
+				var color := rim if track_cover < 2.2 else track
 				color.a = clampf(track_cover, 0.0, 1.0)
 				image.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(image)
