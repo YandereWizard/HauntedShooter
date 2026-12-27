@@ -596,17 +596,9 @@ func current_target(player: PlayerState) -> EnemyState:
 	return nearest_enemy(player)
 
 func nearest_enemy(player: PlayerState) -> EnemyState:
-	var best: EnemyState = null
-	var best_d := INF
-	var origin := Vector2(player.x, config.player_feet_y)
-	for enemy in enemies:
-		if enemy.hp <= 0.0 or is_untargetable(enemy) or not _engageable(enemy):
-			continue
-		var distance := origin.distance_squared_to(_body_center(enemy))
-		if distance < best_d:
-			best_d = distance
-			best = enemy
-	return best
+	# Name kept for views and tests. Scoring lives in DefenderTacticalBrain:
+	# bosses, house-breachers, and flankers beat distant stragglers.
+	return DefenderTacticalBrain.pick_target(self, player)
 
 func enemies_remaining() -> int:
 	var alive := 0
@@ -1320,6 +1312,10 @@ func _tick_players(delta: float, allow_fire: bool) -> void:
 		else:
 			player.no_target_time = 0.0
 		var ghost := AbilityRules.spectral_on(player)
+		if allow_fire and not ghost and player.reload_left <= 0.0 and player.ammo > 0:
+			if DefenderTacticalBrain.wants_early_reload(self, player):
+				_begin_reload(player, weapon)
+				continue
 		if allow_fire and gourd.is_empty() and target != null and player.cooldown <= 0.0 and player.reload_left <= 0.0 and (player.ammo > 0 or _magazine_size(player, weapon) <= 0):
 			if Masterworks.intercept_fire(self, player, target, weapon):
 				var mw_rate := aimed_shots_per_second(player, weapon, target) * Masterworks.rate_scale(self, player, weapon)
@@ -2605,47 +2601,22 @@ func _formation_offset(player: PlayerState) -> float:
 	return (float(_player_index(player)) - center) * 170.0
 
 func _destinations(targets: Dictionary, allow_fire: bool) -> Dictionary:
-	var desired := {}
-	var moving: Array[PlayerState] = []
-	for player in players:
-		if not player.active:
-			desired[player.id] = player.x
-			continue
-		var dest := _home_x(player)
-		if allow_fire:
-			var target: EnemyState = targets.get(player.id)
-			if target != null:
-				dest = clampf(target.x + _formation_offset(player), config.walk_x_min, config.walk_x_max)
-		desired[player.id] = dest
-		moving.append(player)
-	moving.sort_custom(func(a: PlayerState, b: PlayerState) -> bool:
-		return float(desired[a.id]) < float(desired[b.id])
-	)
-	var gap := 140.0
-	for i in range(1, moving.size()):
-		var prev: float = float(desired[moving[i - 1].id])
-		if float(desired[moving[i].id]) < prev + gap:
-			desired[moving[i].id] = prev + gap
-	if not moving.is_empty():
-		var overflow: float = float(desired[moving[moving.size() - 1].id]) - config.walk_x_max
-		if overflow > 0.0:
-			for walker in moving:
-				desired[walker.id] = desired[walker.id] - overflow
-		for i in range(1, moving.size()):
-			var left: float = float(desired[moving[i - 1].id])
-			if float(desired[moving[i].id]) < left + gap:
-				desired[moving[i].id] = left + gap
-		for walker in moving:
-			desired[walker.id] = clampf(float(desired[walker.id]), config.walk_x_min, config.walk_x_max)
+	var desired := DefenderTacticalBrain.plan_destinations(self, targets, allow_fire)
 	# Movement stays automatic. A click only marks a priority target; nothing
 	# in the fight is a move order. A threat on the far side of the roof still
 	# draws the defender across. Once that body is in front of the barrel, or
 	# the defender has reached the firing slot, hold the deck instead of
-	# pacing onto the body's x.
+	# pacing onto the body's x. Reloading defenders keep walking so the brain
+	# can step them off the hottest plank.
 	for player in players:
 		if not player.active or not allow_fire:
 			player.planted = false
 			continue
+		if player.reload_left > 0.0:
+			player.planted = false
+			continue
+		if not desired.has(player.id):
+			desired[player.id] = player.x
 		if _refresh_plant(player, float(desired[player.id])):
 			desired[player.id] = player.x
 	return desired

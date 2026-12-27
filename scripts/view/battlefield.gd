@@ -32,6 +32,7 @@ var _traps
 var _contraption
 var _trap_placing := false
 var _hud
+var _callouts
 var _sfx
 var _music
 var _enemy_views: Dictionary = {}
@@ -377,6 +378,11 @@ func _build_tree() -> void:
 	_players_root = Node2D.new()
 	_players_root.name = "Players"
 	_world.add_child(_players_root)
+	_callouts = preload("res://scenes/ai/comic_callout_layer.tscn").instantiate()
+	_callouts.name = "Callouts"
+	_callouts.z_as_relative = false
+	_callouts.z_index = 3600
+	_world.add_child(_callouts)
 	var air := preload("res://scripts/view/ability_layer.gd").new()
 	air.name = "AbilityAir"
 	air.ground = false
@@ -771,6 +777,8 @@ func _sync_views() -> void:
 		_horde.queue_redraw()
 	if _batch != null:
 		_batch.queue_redraw()
+	if _callouts != null:
+		_callouts.sync(sim, get_process_delta_time())
 
 
 func _sync_rind_fuse() -> void:
