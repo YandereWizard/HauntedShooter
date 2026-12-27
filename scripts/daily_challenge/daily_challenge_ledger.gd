@@ -169,6 +169,28 @@ func snapshot() -> Dictionary:
 	}
 
 
+func top_scores(limit: int = 3) -> Array:
+	var rows: Array = []
+	for key in days.keys():
+		var record: Dictionary = days[key]
+		if int(record.get("high_score", 0)) <= 0:
+			continue
+		rows.append({
+			"date": str(record.get("date", key)),
+			"score": int(record.get("high_score", 0)),
+			"medal": str(record.get("medal", "NONE")),
+			"seed_code": str(record.get("seed_code", "")),
+		})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a.score) == int(b.score):
+			return str(a.date) > str(b.date)
+		return int(a.score) > int(b.score)
+	)
+	if rows.size() > limit:
+		return rows.slice(0, limit)
+	return rows
+
+
 func _normalize_day(row: Dictionary) -> Dictionary:
 	var medal := str(row.get("medal", "NONE")).to_upper()
 	if not MEDAL_RANK.has(medal):

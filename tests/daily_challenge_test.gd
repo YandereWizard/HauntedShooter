@@ -157,6 +157,10 @@ func _check_config_shape() -> String:
 	var code := str(config.get("seed_code", ""))
 	if not code.begins_with("HS-20260704-"):
 		return "July 4 seed code mismatch: %s" % code
+	if str(config.get("weapon_id", "")) == "":
+		return "featured loadout weapon missing"
+	if GeneratorScript.parse_seed_code(code) != "2026-07-04":
+		return "seed ticket should parse back to its UTC date"
 	return ""
 
 
@@ -345,6 +349,23 @@ func _check_ui() -> String:
 	if str(launched["code"]) != str(expected.get("seed_code", "")):
 		board.queue_free()
 		return "launch signal should carry the previewed config"
+	var copied := str(board.call("copy_seed"))
+	if copied != str(expected.get("seed_code", "")):
+		board.queue_free()
+		return "COPY SEED should return the live seed code"
+	if not bool(board.call("apply_custom_seed", str(yesterday.get("seed_code", "")))):
+		board.queue_free()
+		return "CUSTOM SEED should accept a valid HS ticket"
+	if str(board.call("current_date")) != "2026-12-26":
+		board.queue_free()
+		return "custom seed should preview the ticket date"
+	if bool(board.call("apply_custom_seed", "HS-19990101-0000")):
+		board.queue_free()
+		return "CUSTOM SEED should reject a mismatched ticket"
+	var leaders: Array = ledger.top_scores(3)
+	if leaders.is_empty():
+		board.queue_free()
+		return "leaderboard should list recorded daily scores"
 	board.queue_free()
 	return ""
 

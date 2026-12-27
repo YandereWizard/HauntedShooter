@@ -1,51 +1,53 @@
 extends Control
 class_name DailyChallengeBoard
 
-## Interactive corkboard for the date-seeded Daily Challenge.
-## Preview past or future seeds with the date stepper, then emit
-## [signal daily_run_requested] with the flyer currently on the board.
+## Comic-book splash for the date-seeded Daily Challenge.
+## Illustrated panels first, short labels, then PLAY DAILY.
 
 signal daily_run_requested(config: Dictionary)
 signal date_changed(date: String, config: Dictionary)
+signal seed_copied(seed_code: String)
 
 const Ink := preload("res://scripts/daily_challenge/daily_challenge_ink.gd")
+const Art := preload("res://scripts/daily_challenge/daily_challenge_art.gd")
 const GeneratorScript := preload("res://scripts/daily_challenge/daily_challenge_generator.gd")
 const LedgerScript := preload("res://scripts/daily_challenge/daily_challenge_ledger.gd")
 const CorkboardScript := preload("res://scripts/daily_challenge/daily_challenge_corkboard.gd")
-const WaxSealScript := preload("res://scripts/daily_challenge/daily_challenge_wax_seal.gd")
-const PinScript := preload("res://scripts/daily_challenge/daily_challenge_pin.gd")
+const PanelScript := preload("res://scripts/daily_challenge/daily_challenge_panel.gd")
+const ButtonScript := preload("res://scripts/daily_challenge/daily_challenge_chunk_button.gd")
 
 var ledger: DailyChallengeLedger
 var today := ""
 var preview_date := ""
 var config: Dictionary = {}
 
-var _title: Label
+var _issue_label: Label
 var _date_label: Label
 var _seed_label: Label
-var _map_label: Label
-var _map_sub: Label
-var _defender_label: Label
-var _mutator_a: Label
-var _mutator_b: Label
-var _mutator_a_blurb: Label
-var _mutator_b_blurb: Label
-var _objective_label: Label
-var _objective_blurb: Label
-var _gold_label: Label
-var _silver_label: Label
-var _bronze_label: Label
 var _streak_label: Label
 var _best_streak_label: Label
-var _medal_label: Label
 var _best_score_label: Label
-var _status_label: Label
-var _launch: Button
-var _prev: Button
-var _next: Button
-var _today_btn: Button
-var _seal: DailyChallengeWaxSeal
-var _cleared_stamp: Label
+var _map_panel: DailyChallengePanel
+var _defender_panel: DailyChallengePanel
+var _weapon_panel: DailyChallengePanel
+var _mutator_a: DailyChallengePanel
+var _mutator_b: DailyChallengePanel
+var _objective_panel: DailyChallengePanel
+var _medal_bronze: DailyChallengePanel
+var _medal_silver: DailyChallengePanel
+var _medal_gold: DailyChallengePanel
+var _medal_cursed: DailyChallengePanel
+var _ticket: DailyChallengePanel
+var _callout_a: Label
+var _callout_b: Label
+var _callout_c: Label
+var _leader_rows: Array[Label] = []
+var _play: Button
+var _copy: Button
+var _custom: Button
+var _seed_edit: LineEdit
+var _custom_box: Control
+var _stage: Control
 
 
 func _ready() -> void:
@@ -115,6 +117,33 @@ func launch_daily_run() -> void:
 	daily_run_requested.emit(config.duplicate(true))
 
 
+func copy_seed() -> String:
+	var code := str(config.get("seed_code", ""))
+	if code == "":
+		return ""
+	DisplayServer.clipboard_set(code)
+	seed_copied.emit(code)
+	return code
+
+
+func apply_custom_seed(text: String) -> bool:
+	var date := GeneratorScript.parse_seed_code(text)
+	if date == "":
+		return false
+	show_date(date)
+	if _custom_box != null:
+		_custom_box.visible = false
+	return true
+
+
+func toggle_custom_seed() -> void:
+	if _custom_box == null:
+		return
+	_custom_box.visible = not _custom_box.visible
+	if _custom_box.visible and _seed_edit != null:
+		_seed_edit.grab_focus()
+
+
 func refresh() -> void:
 	if ledger == null:
 		ledger = LedgerScript.new()
@@ -131,315 +160,295 @@ func _build() -> void:
 	Ink.fill_rect(cork)
 	add_child(cork)
 
-	var margin := MarginContainer.new()
-	Ink.fill_rect(margin)
-	margin.add_theme_constant_override("margin_left", 34)
-	margin.add_theme_constant_override("margin_right", 34)
-	margin.add_theme_constant_override("margin_top", 26)
-	margin.add_theme_constant_override("margin_bottom", 22)
-	add_child(margin)
+	_stage = Control.new()
+	Ink.fill_rect(_stage)
+	add_child(_stage)
 
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
-	margin.add_child(root)
-
-	root.add_child(_build_header())
-	root.add_child(_build_body())
-	root.add_child(_build_footer())
+	_build_masthead()
+	_build_hero_row()
+	_build_stamp_row()
+	_build_medal_row()
+	_build_footer()
+	_build_custom_box()
+	resized.connect(_place)
+	call_deferred("_place")
 
 
-func _build_header() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+func _build_masthead() -> void:
+	var burst: DailyChallengePanel = PanelScript.new()
+	burst.name = "IssueBurst"
+	burst.setup(PanelScript.Kind.STARBURST, "", "HAUNT", "", Ink.GOLD)
+	_stage.add_child(burst)
 
 	var banner := PanelContainer.new()
-	banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	banner.add_theme_stylebox_override("panel", Ink.paper_style(Ink.VIOLET, 8, 16))
-	var banner_col := VBoxContainer.new()
-	banner_col.add_theme_constant_override("separation", 0)
-	banner.add_child(banner_col)
-	_title = Ink.shout_label("DAILY CHALLENGE", 36, Ink.CREAM)
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner_col.add_child(_title)
-	var kicker := Ink.shout_label("One seed. One night. Same dare for every defender.", 16, Ink.GOLD)
-	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner_col.add_child(kicker)
-	row.add_child(banner)
+	banner.name = "Masthead"
+	banner.add_theme_stylebox_override("panel", Ink.paper_style(Ink.VIOLET, 5, 12))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	banner.add_child(col)
+	var title := Ink.shout_label("TONIGHT'S HAUNT", 36, Ink.CREAM)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	_issue_label = Ink.ink_label("ISSUE #0", 18, Ink.GOLD)
+	_issue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_issue_label)
+	_date_label = Ink.ink_label("2026-12-27", 18, Ink.CREAM)
+	_date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_date_label)
+	_stage.add_child(banner)
 
-	var streak_card := PanelContainer.new()
-	streak_card.custom_minimum_size = Vector2(210, 0)
-	streak_card.add_theme_stylebox_override("panel", Ink.paper_style(Ink.GOLD, 8, 16))
+	var streak := PanelContainer.new()
+	streak.name = "StreakCard"
+	streak.add_theme_stylebox_override("panel", Ink.paper_style(Ink.GOLD, 5, 12))
 	var streak_col := VBoxContainer.new()
 	streak_col.add_theme_constant_override("separation", 0)
-	streak_card.add_child(streak_col)
-	var streak_kicker := Ink.ink_label("CURRENT STREAK", 16, Ink.INK)
-	streak_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	streak_col.add_child(streak_kicker)
-	_streak_label = Ink.shout_label("0 DAYS", 28, Ink.INK)
+	streak.add_child(streak_col)
+	var kicker := Ink.ink_label("STREAK", 14, Ink.INK)
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	streak_col.add_child(kicker)
+	_streak_label = Ink.ink_label("0 DAYS", 26, Ink.INK)
 	_streak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	streak_col.add_child(_streak_label)
-	_best_streak_label = Ink.ink_label("Best 0", 18, Ink.INK)
+	_best_streak_label = Ink.ink_label("BEST 0", 14, Ink.INK)
 	_best_streak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	streak_col.add_child(_best_streak_label)
-	row.add_child(streak_card)
-	return row
+	_stage.add_child(streak)
 
 
-func _build_body() -> Control:
-	var row := HBoxContainer.new()
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	row.clip_contents = true
-	row.add_theme_constant_override("separation", 12)
-	row.add_child(_pinned(_build_flyer(), Ink.PIN_RED, Ink.PIN_GOLD))
-	row.add_child(_pinned(_build_side(), Ink.PIN_VIOLET, Ink.PIN_RED))
-	return row
+func _build_hero_row() -> void:
+	_map_panel = _panel("MapCard", PanelScript.Kind.MAP, "northgate", "MANSION")
+	_defender_panel = _panel("DefenderCard", PanelScript.Kind.DEFENDER, "p1", "GUARD")
+	_weapon_panel = _panel("WeaponCard", PanelScript.Kind.WEAPON, "starter_pistol", "PISTOL")
+	_ticket = _panel("SeedTicket", PanelScript.Kind.TICKET, "", "HS-00000000-0000")
+	_seed_label = Ink.shout_label("HS-00000000-0000", 1, Color(0, 0, 0, 0))
+	_seed_label.visible = false
+	_stage.add_child(_seed_label)
+
+	var callouts := HBoxContainer.new()
+	callouts.name = "Callouts"
+	callouts.add_theme_constant_override("separation", 8)
+	_callout_a = _pill("WAVES: 30")
+	_callout_b = _pill("PAR: 04:30")
+	_callout_c = _pill("BEST: 0")
+	callouts.add_child(_callout_a.get_parent())
+	callouts.add_child(_callout_b.get_parent())
+	callouts.add_child(_callout_c.get_parent())
+	_best_score_label = _callout_c
+	_stage.add_child(callouts)
 
 
-func _pinned(content: Control, left_color: Color, right_color: Color) -> Control:
-	var wrap := Control.new()
-	wrap.size_flags_horizontal = content.size_flags_horizontal
-	wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	wrap.size_flags_stretch_ratio = content.size_flags_stretch_ratio
-	content.set_anchors_preset(Control.PRESET_FULL_RECT)
-	content.offset_left = 0
-	content.offset_top = 8
-	content.offset_right = 0
-	content.offset_bottom = 0
-	wrap.add_child(content)
-	var left_pin: Control = PinScript.new()
-	left_pin.pin_color = left_color
-	left_pin.position = Vector2(18, 0)
-	wrap.add_child(left_pin)
-	var right_pin: Control = PinScript.new()
-	right_pin.pin_color = right_color
-	right_pin.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_pin.offset_left = -40
-	right_pin.offset_top = 0
-	right_pin.offset_right = -18
-	right_pin.offset_bottom = 22
-	wrap.add_child(right_pin)
-	return wrap
+func _build_stamp_row() -> void:
+	_mutator_a = _panel("MutatorA", PanelScript.Kind.MUTATOR, "foggy_reloads", "FOG RELOADS", "RELOAD x1.4", Ink.PUMPKIN)
+	_mutator_b = _panel("MutatorB", PanelScript.Kind.MUTATOR, "glass_cannon", "GLASS CANNON", "DMG x1.5", Ink.TEAL)
+	_objective_panel = _panel("BonusCard", PanelScript.Kind.MUTATOR, "house_hp_80", "HP 80%", "BONUS", Ink.CHERRY)
 
 
-func _build_flyer() -> Control:
-	var flyer := PanelContainer.new()
-	flyer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	flyer.size_flags_stretch_ratio = 1.55
-	flyer.add_theme_stylebox_override("panel", Ink.paper_style(Ink.PAPER, 8, 18))
+func _build_medal_row() -> void:
+	_medal_bronze = _panel("MedalBronze", PanelScript.Kind.MEDAL, "BRONZE", "BRONZE", "0")
+	_medal_silver = _panel("MedalSilver", PanelScript.Kind.MEDAL, "SILVER", "SILVER", "0")
+	_medal_gold = _panel("MedalGold", PanelScript.Kind.MEDAL, "GOLD", "GOLD", "0")
+	_medal_cursed = _panel("MedalCursed", PanelScript.Kind.MEDAL, "CURSED", "CURSED", "0")
 
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	flyer.add_child(col)
-
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
-	col.add_child(top)
-
-	var heading := VBoxContainer.new()
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_theme_constant_override("separation", 2)
-	top.add_child(heading)
-	heading.add_child(Ink.ink_label("TODAY'S FLYER", 16, Ink.INK))
-	_date_label = Ink.shout_label("2026-12-27", 28, Ink.INK)
-	heading.add_child(_date_label)
-	_seed_label = Ink.shout_label("HS-20261227-0000", 20, Ink.VIOLET)
-	heading.add_child(_seed_label)
-
-	_seal = WaxSealScript.new()
-	top.add_child(_seal)
-
-	_cleared_stamp = Ink.shout_label("CLEARED!", 24, Ink.MOSS)
-	_cleared_stamp.visible = false
-	col.add_child(_cleared_stamp)
-
-	var facts := HBoxContainer.new()
-	facts.add_theme_constant_override("separation", 10)
-	col.add_child(facts)
-	facts.add_child(_fact_card("FEATURED MAP", true))
-	facts.add_child(_fact_card("STARTING DEFENDER", false))
-
-	col.add_child(Ink.ink_label("CURATED MUTATORS", 16, Ink.INK))
-	var mutators := HBoxContainer.new()
-	mutators.add_theme_constant_override("separation", 10)
-	col.add_child(mutators)
-	mutators.add_child(_mutator_card(true))
-	mutators.add_child(_mutator_card(false))
-
-	var objective := PanelContainer.new()
-	objective.add_theme_stylebox_override("panel", Ink.paper_style(Ink.CREAM, 6, 14))
-	var objective_col := VBoxContainer.new()
-	objective_col.add_theme_constant_override("separation", 2)
-	objective.add_child(objective_col)
-	objective_col.add_child(Ink.ink_label("BONUS OBJECTIVE", 16, Ink.INK))
-	_objective_label = Ink.ink_label("Clear Wave 6 with Shotgun only", 20, Ink.INK)
-	objective_col.add_child(_objective_label)
-	_objective_blurb = Ink.wrap_label("Holster every other gun until wave 6 is in the bag.", 16, Ink.INK)
-	objective_col.add_child(_objective_blurb)
-	col.add_child(objective)
-	return flyer
-
-
-func _fact_card(kicker: String, is_map: bool) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", Ink.paper_style(Ink.CARD, 6, 14))
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
-	card.add_child(col)
-	col.add_child(Ink.ink_label(kicker, 15, Ink.INK))
-	if is_map:
-		_map_label = Ink.ink_label("Northgate Mansion", 20, Ink.INK)
-		col.add_child(_map_label)
-		_map_sub = Ink.ink_label("Hold the rooftop.", 16, Ink.VIOLET)
-		col.add_child(_map_sub)
-	else:
-		_defender_label = Ink.ink_label("Pistol Guard", 20, Ink.INK)
-		col.add_child(_defender_label)
-		col.add_child(Ink.ink_label("Locked in for this seed.", 16, Ink.VIOLET))
-	return card
-
-
-func _mutator_card(first: bool) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var fill := Ink.PUMPKIN if first else Ink.TEAL
-	card.add_theme_stylebox_override("panel", Ink.paper_style(fill, 6, 14))
+	var board := PanelContainer.new()
+	board.name = "Leaderboard"
+	board.add_theme_stylebox_override("panel", Ink.paper_style(Ink.CREAM, 5, 12))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
-	card.add_child(col)
-	var name := Ink.ink_label("Foggy Reloads", 20, Ink.INK)
-	var blurb := Ink.wrap_label("Every reload takes a beat longer.", 16, Ink.INK)
-	col.add_child(name)
-	col.add_child(blurb)
-	if first:
-		_mutator_a = name
-		_mutator_a_blurb = blurb
-	else:
-		_mutator_b = name
-		_mutator_b_blurb = blurb
-	return card
+	board.add_child(col)
+	col.add_child(Ink.ink_label("TOP RUNS", 20, Ink.INK))
+	_leader_rows.clear()
+	for i in 3:
+		var row := Ink.ink_label("#%d  ----" % (i + 1), 22, Ink.INK)
+		col.add_child(row)
+		_leader_rows.append(row)
+	_stage.add_child(board)
 
 
-func _build_side() -> Control:
-	var side := PanelContainer.new()
-	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side.add_theme_stylebox_override("panel", Ink.paper_style(Ink.PAPER_DEEP, 8, 18))
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	side.add_child(col)
-
-	col.add_child(Ink.ink_label("MEDAL THRESHOLDS", 16, Ink.INK))
-	_gold_label = _medal_row(col, "GOLD", Ink.GOLD)
-	_silver_label = _medal_row(col, "SILVER", Color("D9D3C5"))
-	_bronze_label = _medal_row(col, "BRONZE", Color("D08A3A"))
-
-	var record := PanelContainer.new()
-	record.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	record.add_theme_stylebox_override("panel", Ink.paper_style(Ink.CREAM, 6, 14))
-	var record_col := VBoxContainer.new()
-	record_col.add_theme_constant_override("separation", 4)
-	record.add_child(record_col)
-	record_col.add_child(Ink.ink_label("PERSONAL BEST", 16, Ink.INK))
-	_best_score_label = Ink.shout_label("0", 28, Ink.INK)
-	record_col.add_child(_best_score_label)
-	_medal_label = Ink.ink_label("Medal: NONE", 18, Ink.INK)
-	record_col.add_child(_medal_label)
-	_status_label = Ink.wrap_label("Today's dare is still open.", 16, Ink.INK)
-	record_col.add_child(_status_label)
-	col.add_child(record)
-
-	var stepper := PanelContainer.new()
-	stepper.add_theme_stylebox_override("panel", Ink.paper_style(Ink.VIOLET, 6, 14))
-	var step_col := VBoxContainer.new()
-	step_col.add_theme_constant_override("separation", 8)
-	stepper.add_child(step_col)
-	var step_title := Ink.shout_label("SEED STEPPER", 20, Ink.CREAM)
-	step_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	step_col.add_child(step_title)
-	var step_row := HBoxContainer.new()
-	step_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	step_row.add_theme_constant_override("separation", 8)
-	step_col.add_child(step_row)
-	_prev = Ink.ink_button("PREV", _on_prev, Ink.GOLD, 100, 46)
-	_today_btn = Ink.ink_button("TODAY", jump_to_today, Ink.CREAM, 100, 46)
-	_next = Ink.ink_button("NEXT", _on_next, Ink.GOLD, 100, 46)
-	step_row.add_child(_prev)
-	step_row.add_child(_today_btn)
-	step_row.add_child(_next)
-	var hint := Ink.ink_label("Preview past and future seeds.", 15, Ink.GOLD)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	step_col.add_child(hint)
-	col.add_child(stepper)
-	return side
+func _build_footer() -> void:
+	var row := HBoxContainer.new()
+	row.name = "Actions"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	var prev: Button = ButtonScript.new()
+	prev.setup("PREV", _on_prev, Ink.GOLD, 92, 48)
+	var today_btn: Button = ButtonScript.new()
+	today_btn.setup("TODAY", jump_to_today, Ink.CREAM, 100, 48)
+	var next: Button = ButtonScript.new()
+	next.setup("NEXT", _on_next, Ink.GOLD, 92, 48)
+	_play = ButtonScript.new()
+	_play.setup("PLAY DAILY!", launch_daily_run, Ink.PUMPKIN, 210, 56)
+	_copy = ButtonScript.new()
+	_copy.setup("COPY SEED", copy_seed, Ink.TEAL, 150, 52)
+	_custom = ButtonScript.new()
+	_custom.setup("CUSTOM SEED", toggle_custom_seed, Ink.VIOLET, 170, 52)
+	_custom.add_theme_color_override("font_color", Ink.CREAM)
+	_custom.add_theme_color_override("font_hover_color", Ink.CREAM)
+	_custom.add_theme_color_override("font_pressed_color", Ink.CREAM)
+	row.add_child(prev)
+	row.add_child(today_btn)
+	row.add_child(next)
+	row.add_child(_play)
+	row.add_child(_copy)
+	row.add_child(_custom)
+	_stage.add_child(row)
 
 
-func _medal_row(parent: VBoxContainer, medal: String, fill: Color) -> Label:
+func _build_custom_box() -> void:
+	_custom_box = PanelContainer.new()
+	_custom_box.name = "CustomSeed"
+	_custom_box.visible = false
+	_custom_box.add_theme_stylebox_override("panel", Ink.paper_style(Ink.PAPER, 5, 12))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	parent.add_child(row)
-	row.add_child(Ink.badge(medal, fill, 16))
-	var value := Ink.ink_label("0", 22, Ink.INK)
-	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(value)
-	return value
+	_custom_box.add_child(row)
+	_seed_edit = LineEdit.new()
+	_seed_edit.placeholder_text = "HS-YYYYMMDD-XXXX"
+	_seed_edit.custom_minimum_size = Vector2(240, 40)
+	_seed_edit.add_theme_font_size_override("font_size", 18)
+	row.add_child(_seed_edit)
+	var go: Button = ButtonScript.new()
+	go.setup("GO!", _submit_custom, Ink.GOLD, 80, 40)
+	row.add_child(go)
+	_stage.add_child(_custom_box)
 
 
-func _build_footer() -> Control:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.custom_minimum_size = Vector2(0, 58)
-	row.add_theme_constant_override("separation", 12)
-	_launch = Ink.ink_button("LAUNCH DAILY RUN", launch_daily_run, Ink.PUMPKIN, 400, 54)
-	_launch.add_theme_font_size_override("font_size", 26)
-	row.add_child(_launch)
-	return row
+func _panel(node_name: String, kind: int, id: String, title: String, stamp: String = "", fill: Color = Ink.PAPER) -> DailyChallengePanel:
+	var panel: DailyChallengePanel = PanelScript.new()
+	panel.name = node_name
+	panel.setup(kind, id, title, stamp, fill)
+	_stage.add_child(panel)
+	return panel
+
+
+func _pill(text: String) -> Label:
+	var wrap := PanelContainer.new()
+	wrap.add_theme_stylebox_override("panel", Ink.badge_style(Ink.GOLD))
+	var label := Ink.ink_label(text, 18, Ink.INK)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wrap.add_child(label)
+	return label
+
+
+func _place() -> void:
+	if size.x < 64.0 or size.y < 64.0:
+		return
+	var w := size.x
+	var h := size.y
+	_set_rect("IssueBurst", Rect2(22, 18, 108, 108))
+	_set_rect("Masthead", Rect2(140, 22, w * 0.50, 96))
+	_set_rect("StreakCard", Rect2(w - 188, 22, 160, 96))
+	_tilt("MapCard", Rect2(36, 158, w * 0.28, h * 0.28), -2.2)
+	_tilt("DefenderCard", Rect2(w * 0.31, 146, w * 0.17, h * 0.28), 1.6)
+	_tilt("WeaponCard", Rect2(w * 0.49, 150, w * 0.17, h * 0.28), -1.3)
+	_tilt("SeedTicket", Rect2(w * 0.68, 140, w * 0.28, 108), 1.8)
+	_set_rect("Callouts", Rect2(w * 0.68, 256, w * 0.28, 42))
+	_tilt("MutatorA", Rect2(36, h * 0.50, w * 0.20, h * 0.20), -1.5)
+	_tilt("MutatorB", Rect2(w * 0.245, h * 0.505, w * 0.20, h * 0.20), 1.4)
+	_tilt("BonusCard", Rect2(w * 0.455, h * 0.50, w * 0.18, h * 0.20), -1.0)
+	_tilt("Leaderboard", Rect2(w * 0.66, h * 0.50, w * 0.30, h * 0.22), 1.2)
+	_tilt("MedalBronze", Rect2(40, h * 0.715, 168, 158), -1.6)
+	_tilt("MedalSilver", Rect2(220, h * 0.712, 168, 158), 1.1)
+	_tilt("MedalGold", Rect2(400, h * 0.715, 168, 158), -1.2)
+	_tilt("MedalCursed", Rect2(580, h * 0.710, 168, 158), 1.7)
+	_set_rect("Actions", Rect2(28, h - 92, w - 56, 62))
+	_set_rect("CustomSeed", Rect2(w * 0.34, h - 142, 380, 52))
+
+
+func _set_rect(node_name: String, rect: Rect2) -> void:
+	var node := _stage.get_node_or_null(node_name) as Control
+	if node == null:
+		return
+	node.position = rect.position
+	node.size = rect.size
+	node.custom_minimum_size = rect.size
+
+
+func _tilt(node_name: String, rect: Rect2, degrees: float) -> void:
+	_set_rect(node_name, rect)
+	var node := _stage.get_node_or_null(node_name) as Control
+	if node == null:
+		return
+	node.pivot_offset = rect.size * 0.5
+	node.rotation_degrees = degrees
 
 
 func _fill() -> void:
 	if _date_label == null or config.is_empty():
 		return
 	_date_label.text = str(config.get("date", preview_date))
+	_issue_label.text = "ISSUE #%d" % int(config.get("issue", 0))
 	_seed_label.text = str(config.get("seed_code", ""))
-	_map_label.text = str(config.get("map_name", ""))
-	_map_sub.text = str(config.get("map_subtitle", ""))
-	_defender_label.text = str(config.get("defender_name", ""))
+	_ticket.setup(PanelScript.Kind.TICKET, "", str(config.get("seed_code", "")))
+	_map_panel.setup(PanelScript.Kind.MAP, str(config.get("map_id", "")), _short_map(str(config.get("map_id", ""))))
+	_defender_panel.setup(PanelScript.Kind.DEFENDER, str(config.get("defender_id", "")), _short_defender(str(config.get("defender_id", ""))))
+	_weapon_panel.setup(PanelScript.Kind.WEAPON, str(config.get("weapon_id", "")), str(config.get("weapon_short", "GUN")))
 	var mutators: Array = config.get("mutators", [])
 	if mutators.size() >= 1:
-		_mutator_a.text = str(mutators[0].get("name", ""))
-		_mutator_a_blurb.text = str(mutators[0].get("blurb", ""))
+		_mutator_a.setup(PanelScript.Kind.MUTATOR, str(mutators[0].get("id", "")), str(mutators[0].get("short", "")), str(mutators[0].get("callout", "")), Ink.PUMPKIN)
 	if mutators.size() >= 2:
-		_mutator_b.text = str(mutators[1].get("name", ""))
-		_mutator_b_blurb.text = str(mutators[1].get("blurb", ""))
+		_mutator_b.setup(PanelScript.Kind.MUTATOR, str(mutators[1].get("id", "")), str(mutators[1].get("short", "")), str(mutators[1].get("callout", "")), Ink.TEAL)
 	var objective: Dictionary = config.get("bonus_objective", {})
-	_objective_label.text = str(objective.get("name", ""))
-	_objective_blurb.text = str(objective.get("blurb", ""))
+	_objective_panel.setup(PanelScript.Kind.MUTATOR, str(objective.get("id", "")), str(objective.get("short", "BONUS")), "BONUS", Ink.CHERRY)
 	var thresholds: Dictionary = config.get("thresholds", {})
-	_gold_label.text = str(int(thresholds.get("gold", 0)))
-	_silver_label.text = str(int(thresholds.get("silver", 0)))
-	_bronze_label.text = str(int(thresholds.get("bronze", 0)))
+	_medal_bronze.setup(PanelScript.Kind.MEDAL, "BRONZE", "BRONZE", str(int(thresholds.get("bronze", 0))))
+	_medal_silver.setup(PanelScript.Kind.MEDAL, "SILVER", "SILVER", str(int(thresholds.get("silver", 0))))
+	_medal_gold.setup(PanelScript.Kind.MEDAL, "GOLD", "GOLD", str(int(thresholds.get("gold", 0))))
+	_medal_cursed.setup(PanelScript.Kind.MEDAL, "CURSED", "CURSED", str(int(thresholds.get("cursed", 0))))
+	_callout_a.text = "WAVES: %d" % int(config.get("waves", 30))
+	_callout_b.text = "PAR: %s" % str(config.get("par_time", "04:30"))
+	var record: Dictionary = ledger.day_record(preview_date)
+	_best_score_label.text = "BEST: %d" % int(record.get("high_score", 0))
+	_callout_c.text = _best_score_label.text
 
 	var streak := ledger.current_streak(today)
 	_streak_label.text = "%d DAY%s" % [streak, "" if streak == 1 else "S"]
-	_best_streak_label.text = "Best %d" % ledger.best_streak_value()
+	_best_streak_label.text = "BEST %d" % ledger.best_streak_value()
 
-	var record: Dictionary = ledger.day_record(preview_date)
-	_best_score_label.text = str(int(record.get("high_score", 0)))
-	_medal_label.text = "Medal: %s" % str(record.get("medal", "NONE"))
-	var cleared := bool(record.get("cleared", false))
-	_cleared_stamp.visible = cleared
+	var leaders: Array = ledger.top_scores(3)
+	for i in 3:
+		if i < leaders.size():
+			var row: Dictionary = leaders[i]
+			_leader_rows[i].text = "#%d  %s  %d" % [i + 1, str(row.get("medal", "NONE")), int(row.get("score", 0))]
+		else:
+			_leader_rows[i].text = "#%d  ----" % (i + 1)
+
 	if preview_date == today:
-		_status_label.text = "Today's dare is cleared. Replay for a better medal." if cleared else "Today's dare is still open."
-		_launch.text = "REPLAY DAILY RUN" if cleared else "LAUNCH DAILY RUN"
-		_seal.set_caption("DONE" if cleared else "TODAY")
+		_play.text = "REPLAY!" if bool(record.get("cleared", false)) else "PLAY DAILY!"
 	elif preview_date < today:
-		_status_label.text = "Archive seed. Preview only, or launch a practice run."
-		_launch.text = "LAUNCH ARCHIVE RUN"
-		_seal.set_caption("PAST")
+		_play.text = "PLAY PAST!"
 	else:
-		_status_label.text = "Future seed preview. The dare locks in on that UTC day."
-		_launch.text = "LAUNCH PREVIEW RUN"
-		_seal.set_caption("SOON")
+		_play.text = "PREVIEW!"
+
+
+func _short_map(map_id: String) -> String:
+	match map_id:
+		"cemetery":
+			return "CHAPEL"
+		"orchard":
+			return "ORCHARD"
+		_:
+			return "MANSION"
+
+
+func _short_defender(defender_id: String) -> String:
+	match defender_id:
+		"p2":
+			return "RUST"
+		"p3":
+			return "BLUE"
+		"p4":
+			return "VIOLET"
+		"p5_agnes":
+			return "AGNES"
+		"p6_barnaby":
+			return "BARNABY"
+		_:
+			return "PISTOL"
+
+
+func _submit_custom() -> void:
+	if _seed_edit != null:
+		apply_custom_seed(_seed_edit.text)
 
 
 func _on_prev() -> void:

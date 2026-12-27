@@ -30,11 +30,12 @@ func _ready() -> void:
 func _seed_demo() -> void:
 	LedgerScript.store_path = "user://daily_challenge_demo.json"
 	ledger.clear_persistent()
-	var day := GeneratorScript.shift_date(demo_today, -2)
-	for _i in 2:
+	var day := GeneratorScript.shift_date(demo_today, -3)
+	var bumps := [400, 900, 200]
+	for i in 3:
 		var config: Dictionary = GeneratorScript.generate(day)
 		var gold := int(config.get("thresholds", {}).get("gold", 9000))
-		ledger.record_result(day, gold - 200, config)
+		ledger.record_result(day, gold - int(bumps[i]), config)
 		day = GeneratorScript.shift_date(day, 1)
 
 

@@ -75,6 +75,42 @@ const MUTATORS: Array[Dictionary] = [
 	},
 ]
 
+const WEAPONS: Array[Dictionary] = [
+	{"id": "starter_pistol", "name": "Pistol", "short": "PISTOL"},
+	{"id": "rifle", "name": "Rifle", "short": "RIFLE"},
+	{"id": "smg", "name": "SMG", "short": "SMG"},
+	{"id": "shotgun", "name": "Shotgun", "short": "SHOTGUN"},
+	{"id": "crossbow", "name": "Crossbow", "short": "BOW"},
+	{"id": "revolver", "name": "Revolver", "short": "REVOLVER"},
+]
+
+const MUTATOR_SHORT := {
+	"foggy_reloads": "FOG RELOADS",
+	"big_head_zombies": "BIG HEADS",
+	"double_candy_drops": "x2 CANDY",
+	"blood_moon_rush": "BLOOD RUSH",
+	"glass_cannon": "GLASS CANNON",
+	"turbo_skeletons": "TURBO BONES",
+}
+
+const MUTATOR_CALLOUT := {
+	"foggy_reloads": "RELOAD x1.4",
+	"big_head_zombies": "HEADS x2",
+	"double_candy_drops": "CANDY x2",
+	"blood_moon_rush": "WAVES FAST",
+	"glass_cannon": "DMG x1.5",
+	"turbo_skeletons": "SPEED x2",
+}
+
+const OBJECTIVE_SHORT := {
+	"shotgun_wave_6": "SHOTGUN W6",
+	"zero_barricade_breaks": "NO BREAKS",
+	"house_hp_80": "HP 80%",
+	"pistol_wave_10": "PISTOL W10",
+	"crits_25": "25 CRITS",
+	"coins_before_8": "200 COINS",
+}
+
 const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "shotgun_wave_6",
@@ -222,6 +258,34 @@ static func seed_code_for(date: String, seed: int) -> String:
 	return "HS-%s-%04X" % [compact, tag]
 
 
+static func parse_seed_code(code: String) -> String:
+	var text := code.strip_edges().to_upper()
+	if is_valid_date(text):
+		return text
+	if text.length() != 16:
+		return ""
+	if not text.begins_with("HS-") or text[11] != "-":
+		return ""
+	var compact := text.substr(3, 8)
+	for i in compact.length():
+		if compact[i] < "0" or compact[i] > "9":
+			return ""
+	var date := "%s-%s-%s" % [compact.substr(0, 4), compact.substr(4, 2), compact.substr(6, 2)]
+	if not is_valid_date(date):
+		return ""
+	var expected := seed_code_for(date, hash_date(date))
+	if expected != text:
+		return ""
+	return date
+
+
+static func issue_number(date: String) -> int:
+	var parts := parse_date(date)
+	if parts.is_empty():
+		return 0
+	return date_to_serial(int(parts.year), int(parts.month), int(parts.day))
+
+
 static func generate(date: String) -> Dictionary:
 	var parts := parse_date(date)
 	if parts.is_empty():
@@ -244,30 +308,53 @@ static func generate(date: String) -> Dictionary:
 	var bronze := 3200 + _next_index(rng, 9) * 100
 	var silver := bronze + 2800 + _next_index(rng, 7) * 100
 	var gold := silver + 3200 + _next_index(rng, 7) * 100
+	var weapon_row: Dictionary = WEAPONS[_next_index(rng, WEAPONS.size())]
+	var par_minutes := 4 + _next_index(rng, 3)
+	var par_seconds := _next_index(rng, 6) * 10
+	var cursed := gold + 1800 + _next_index(rng, 5) * 100
 	return {
 		"date": str(parts.text),
 		"seed": seed,
 		"seed_code": seed_code_for(str(parts.text), seed),
+		"issue": issue_number(str(parts.text)),
 		"map_id": str(map_row.id),
 		"map_name": str(map_row.name),
 		"map_subtitle": str(map_row.subtitle),
 		"map_kicker": str(map_row.kicker),
 		"defender_id": str(defender_row.id),
 		"defender_name": str(defender_row.name),
+		"weapon_id": str(weapon_row.id),
+		"weapon_name": str(weapon_row.name),
+		"weapon_short": str(weapon_row.short),
+		"waves": 30,
+		"par_time": "%02d:%02d" % [par_minutes, par_seconds],
 		"mutators": [
-			{"id": str(first.id), "name": str(first.name), "blurb": str(first.blurb)},
-			{"id": str(second.id), "name": str(second.name), "blurb": str(second.blurb)},
+			_mutator_payload(first),
+			_mutator_payload(second),
 		],
 		"bonus_objective": {
 			"id": str(objective.id),
 			"name": str(objective.name),
+			"short": str(OBJECTIVE_SHORT.get(str(objective.id), "BONUS")),
 			"blurb": str(objective.blurb),
 		},
 		"thresholds": {
 			"bronze": bronze,
 			"silver": silver,
 			"gold": gold,
+			"cursed": cursed,
 		},
+	}
+
+
+static func _mutator_payload(row: Dictionary) -> Dictionary:
+	var id := str(row.id)
+	return {
+		"id": id,
+		"name": str(row.name),
+		"short": str(MUTATOR_SHORT.get(id, str(row.name).to_upper())),
+		"callout": str(MUTATOR_CALLOUT.get(id, "MOD")),
+		"blurb": str(row.blurb),
 	}
 
 

@@ -77,15 +77,15 @@ static func paper_style(fill: Color = PAPER, border: int = 8, radius: int = 18) 
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = INK
-	style.set_border_width_all(border)
+	style.set_border_width_all(maxi(border, 3))
 	style.set_corner_radius_all(radius)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
 	style.shadow_size = 0
-	style.shadow_offset = Vector2(7, 7)
-	style.shadow_color = Color(0.10, 0.06, 0.04, 0.50)
+	style.shadow_offset = Vector2(5, 5)
+	style.shadow_color = Color(0.10, 0.06, 0.04, 0.62)
 	return style
 
 
