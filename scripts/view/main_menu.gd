@@ -129,6 +129,7 @@ var _help_box: Control
 var _help_toggle: Button
 var _help_open := false
 var _blood_moon = null
+var _progression = null
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
@@ -337,6 +338,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		return
+	if _screen == "progression":
+		if event.is_action_pressed("ui_cancel"):
+			_show_title()
+			get_viewport().set_input_as_handled()
+			return
+		return
 	var navigating := event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")
 	if navigating and get_viewport().gui_get_focus_owner() == null:
 		var button := _first_button(_body)
@@ -383,6 +390,8 @@ func _show_title() -> void:
 	if _ledger != null:
 		_ledger.visible = false
 	_hide_stage_box()
+	if _progression != null:
+		_progression.visible = false
 	_notice.visible = _notice_text != ""
 	_notice.text = _notice_text
 	_refresh_stage_copy()
@@ -398,6 +407,8 @@ func _show_title() -> void:
 	)
 	var stages := UiKit.button("Stage Select", _show_stages, 440, 52)
 	stages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var watch := UiKit.button("Night Watch", _show_progression, 440, 52)
+	watch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var ledger := UiKit.button("Estate Ledger", _show_ledger, 440, 52)
 	ledger.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var utils := _pair_row(
@@ -406,7 +417,7 @@ func _show_title() -> void:
 	)
 	var quit := UiKit.ghost_button("Quit", _quit_game, 160, 44, true)
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_fill([play, defender, coop, stages, ledger, utils, quit])
+	_fill([play, defender, coop, stages, watch, ledger, utils, quit])
 	_play_title_entrance()
 
 
@@ -436,6 +447,8 @@ func _show_weapons() -> void:
 	_codex.call("open", _db)
 	if _ledger != null:
 		_ledger.visible = false
+	if _progression != null:
+		_progression.visible = false
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus != null:
 		focus.release_focus()
@@ -449,6 +462,8 @@ func _show_ledger() -> void:
 	_panel.visible = false
 	if _codex != null:
 		_codex.visible = false
+	if _progression != null:
+		_progression.visible = false
 	_hide_stage_box()
 	if _ledger == null:
 		_ledger = preload("res://scripts/view/meta_ledger.gd").new()
@@ -792,6 +807,58 @@ func _play_solo() -> void:
 		Net.session.leave()
 		Net.session = null
 	Net.extras.clear()
+	Net.run_mode = "classic"
+	Net.challenge_card = {}
+	_launching = true
+	get_tree().change_scene_to_file(Net.BATTLE_SCENE)
+
+
+func _show_progression() -> void:
+	_screen = "progression"
+	_set_title_chrome(false)
+	_notice.visible = false
+	_panel.visible = false
+	if _codex != null:
+		_codex.visible = false
+	if _ledger != null:
+		_ledger.visible = false
+	_hide_stage_box()
+	if _progression == null:
+		_progression = preload("res://scripts/view/progression_hub.gd").new()
+		_progression.back_pressed.connect(_show_title)
+		_progression.play_endless.connect(_play_endless)
+		_progression.play_daily.connect(_play_daily)
+		_progression.play_weekly.connect(_play_weekly)
+		_ui.add_child(_progression)
+	_progression.visible = true
+	_progression.call("open")
+
+
+func _play_endless() -> void:
+	Net.run_mode = EndlessMode.MODE
+	Net.challenge_card = {}
+	_launch_mode_run()
+
+
+func _play_daily() -> void:
+	Net.run_mode = ChallengeRuns.DAILY
+	Net.challenge_card = ChallengeRuns.daily_card()
+	_launch_mode_run()
+
+
+func _play_weekly() -> void:
+	Net.run_mode = ChallengeRuns.WEEKLY
+	Net.challenge_card = ChallengeRuns.weekly_card()
+	_launch_mode_run()
+
+
+func _launch_mode_run() -> void:
+	_remember_name()
+	_notice_text = ""
+	if Net.session != null:
+		Net.session.leave()
+		Net.session = null
+	Net.extras.clear()
 	_launching = true
 	get_tree().change_scene_to_file(Net.BATTLE_SCENE)
 
@@ -1020,6 +1087,8 @@ func _show_stages() -> void:
 		_codex.visible = false
 	if _ledger != null:
 		_ledger.visible = false
+	if _progression != null:
+		_progression.visible = false
 	_build_stage_box(true)
 
 

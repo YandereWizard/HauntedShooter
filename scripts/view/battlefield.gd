@@ -48,6 +48,10 @@ var _hold_level_up := false
 var _online := false
 var _menu_open := false
 var _session: CoopSession
+var _progress_toast = null
+var _progress_saved := false
+var _progress_live_key := ""
+var _palette_mats: Dictionary = {}
 
 func _ready() -> void:
 	_db = ContentDB.load_default()
@@ -74,6 +78,7 @@ func _ready() -> void:
 		sim.setup(_db.config, _db.enemies, _db.weapons, _db.waves_for_stage(Net.current_stage()), seed_value, 1, _db.upgrades, _db.progression, _db.weapon_upgrades, _db.defenses, _db.abilities, _db.ability_upgrades)
 		sim.configure_run(Net.current_mutators(), Net.stage_id)
 		sim.apply_meta_loadouts([MetaProgression.run_loadout()])
+		sim.configure_mode(Net.run_mode, Net.challenge_card)
 		if sim.players.size() > 0:
 			sim.players[0].skin = Net.solo_skin
 	_shots.sim = sim
@@ -98,6 +103,9 @@ func _ready() -> void:
 	if _contraption != null:
 		_contraption.sim = sim
 	_wire_hud()
+	_progress_toast = preload("res://scripts/view/achievement_toast.gd").new()
+	_progress_toast.name = "AchievementToast"
+	add_child(_progress_toast)
 	if _music != null:
 		_music.start_gameplay()
 		_music.sync_match(sim, _db, _menu_open or _menu_paused())
@@ -283,6 +291,7 @@ func _process(delta: float) -> void:
 	_sync_rind_fuse()
 	_hud.refresh(sim)
 	_hud.set_match_chrome(_menu_open, _pause_banner(), int(speed))
+	_tick_progression()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if sim == null or _capturing:
@@ -448,6 +457,7 @@ func _wire_hud() -> void:
 	_hud.on_retry = _retry_match
 	_hud.on_menu = _leave_to_menu
 	_hud.on_ledger = _leave_to_ledger
+	_hud.on_continue_endless = _continue_endless
 	_hud.sfx = _sfx
 	_hud.on_resume = _close_menu
 	_hud.on_gear = _open_menu
@@ -552,6 +562,99 @@ func _retry_match() -> void:
 		_session.restart_match()
 		return
 	get_tree().reload_current_scene()
+
+
+func _continue_endless() -> void:
+	if sim == null:
+		return
+	if sim.continue_endless():
+		_progress_saved = false
+		_end_key_reset()
+
+
+func _end_key_reset() -> void:
+	if _hud != null:
+		_hud._end_key = ""
+
+
+func _apply_defender_palette(avatar: PlayerView, player: PlayerState) -> void:
+	if avatar == null or player == null or not player.active:
+		return
+	var slot := player.skin if player.skin >= 0 else player.coat
+	var defender_id := DefenderPalettes.defender_id_for_slot(slot)
+	var palette_id := DefenderPalettes.equipped_for(defender_id)
+	var mat: ShaderMaterial = null
+	if palette_id != DefenderPalettes.DEFAULT_ID:
+		if not _palette_mats.has(palette_id):
+			_palette_mats[palette_id] = DefenderPalettes.make_material(palette_id)
+		mat = _palette_mats[palette_id]
+	DefenderPalettes.paint_with(avatar, mat)
+
+
+func _tick_progression() -> void:
+	if sim == null:
+		return
+	var live_key := "%d:%d:%d:%d" % [sim.kills, sim.wave_index, sim.feat_trap_kills, sim.feat_bosses_this_wave]
+	if live_key != _progress_live_key:
+		_progress_live_key = live_key
+		_toast_unlocks(_consider_progress(sim))
+	if sim.phase != GameSimulation.Phase.WON and sim.phase != GameSimulation.Phase.LOST:
+		_progress_saved = false
+		return
+	if _progress_saved:
+		return
+	_progress_saved = true
+	var summary := {}
+	if _hud != null and _hud.has_method("_run_summary"):
+		summary = _hud._run_summary(sim, sim.player_by_id(local_player_id))
+	_toast_unlocks(_consider_progress(sim, summary))
+	_record_progression(summary)
+
+
+func _consider_progress(sim_ref: GameSimulation, summary: Dictionary = {}) -> Array:
+	var newly: Array = Achievements.consider_run(sim_ref, summary)
+	if DefenderPalettes.sync_unlocks_from_achievements() and Achievements.unlock("palette_debut"):
+		newly.append("palette_debut")
+	return newly
+
+
+func _toast_unlocks(ids: Array) -> void:
+	if _progress_toast == null:
+		return
+	for id in ids:
+		_progress_toast.push_unlock(str(id))
+
+
+func _record_progression(summary: Dictionary) -> void:
+	if sim == null:
+		return
+	var me := sim.player_by_id(local_player_id)
+	var defender := "Defender"
+	var weapon := "starter_pistol"
+	if me != null:
+		defender = me.display_name if me.display_name != "" else defender
+		weapon = me.weapon_id if me.weapon_id != "" else weapon
+	var wave := int(summary.get("wave", sim.wave_reached()))
+	var score := int(summary.get("score", 0))
+	var kills := int(summary.get("kills", sim.kills))
+	if EndlessMode.is_active(sim):
+		EndlessMode.record_run({
+			"wave": wave,
+			"score": score if score > 0 else EndlessMode.run_score(wave, kills, int(summary.get("crits", 0)), sim.house_hp),
+			"kills": kills,
+			"defender": defender,
+			"weapon": weapon,
+			"stage": sim.stage_id,
+		})
+	if ChallengeRuns.is_mode(sim.run_mode):
+		ChallengeRuns.record_run(sim.run_mode, sim.challenge_key, {
+			"score": score,
+			"wave": wave,
+			"kills": kills,
+			"won": sim.phase == GameSimulation.Phase.WON,
+			"seed": sim.challenge_seed,
+			"date": sim.challenge_key,
+		})
 
 func _close_menu() -> void:
 	_set_menu(false)
@@ -745,6 +848,7 @@ func _sync_views() -> void:
 			_player_views[player.id] = avatar
 		avatar.play_survivor = player.id == local_player_id and Net.play_survivor
 		avatar.sync(player, sim)
+		_apply_defender_palette(avatar, player)
 		if _shots != null:
 			if avatar.uses_goth_muzzle():
 				var anchor: Dictionary = avatar.goth_bullet_anchor()
@@ -772,7 +876,7 @@ func _sync_views() -> void:
 		_environment.sync_blood_moon(sim)
 		if sim.porch_dim_left > _environment.porch_dim_left:
 			_environment.dim_porch(sim.porch_dim_left)
-		_environment.set_blood_fog(BloodMoon.fog_on(sim.mutators))
+		_environment.set_blood_fog(BloodMoon.fog_on(sim.mutators) or ChallengeRuns.fog_on(sim))
 	if _horde != null:
 		_horde.queue_redraw()
 	if _batch != null:

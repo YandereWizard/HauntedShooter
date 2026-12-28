@@ -360,8 +360,8 @@ static func _tick_mirror(sim: GameSimulation, delta: float) -> void:
 
 
 static func _scaled_damage(sim: GameSimulation, base: float) -> float:
-	var wave := clampi(sim.reached_wave(), 1, RunRules.HEALTH_SCALE.size())
-	var scale: float = RunRules.HEALTH_SCALE[wave - 1]
+	var wave := maxi(sim.reached_wave(), 1)
+	var scale: float = RunRules.table_health_scale(wave)
 	scale *= 1.0 + 0.12 * float(maxi(sim.players.size(), 1) - 1)
 	return base * scale
 

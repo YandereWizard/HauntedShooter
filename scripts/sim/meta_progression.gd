@@ -438,7 +438,7 @@ static func summarize_run(sim: GameSimulation, me: PlayerState) -> Dictionary:
 	var won := sim.phase == GameSimulation.Phase.WON
 	return {
 		"waves_cleared": sim.waves_cleared(),
-		"wave": sim.waves.size() if won else sim.wave_reached(),
+		"wave": (EndlessMode.authored_count(sim) if won and not EndlessMode.is_active(sim) else sim.wave_reached()),
 		"kills": kills,
 		"coins": coins,
 		"bosses": bosses,

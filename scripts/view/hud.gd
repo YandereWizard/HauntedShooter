@@ -52,6 +52,7 @@ var on_reroll: Callable = Callable()
 var on_retry: Callable = Callable()
 var on_menu: Callable = Callable()
 var on_ledger: Callable = Callable()
+var on_continue_endless: Callable = Callable()
 var sfx = null
 var _meta_award_key := ""
 var _meta_award: Dictionary = {}
@@ -166,9 +167,7 @@ func refresh(sim: GameSimulation) -> void:
 		if shielded:
 			_shield_label.text = "Shield  %d    %.1fs" % [int(round(sim.house_shield)), sim.house_shield_left]
 
-	var wave_count := maxi(sim.waves.size(), 1)
-	var shown_wave := mini(sim.wave_index + 1, wave_count)
-	_wave_label.text = "Wave %d / %d" % [shown_wave, wave_count]
+	_wave_label.text = EndlessMode.hud_caption(sim)
 	var total := maxi(sim.wave_size, 1)
 	_progress.max_value = total
 	_progress.value = sim.wave_killed if sim.phase == GameSimulation.Phase.COMBAT else 0
@@ -642,7 +641,7 @@ func _fill_end(sim: GameSimulation) -> void:
 		_end_box.remove_child(child)
 		child.free()
 	var won := sim.phase == GameSimulation.Phase.WON
-	var total := maxi(sim.waves.size(), 1)
+	var total := EndlessMode.authored_count(sim)
 	var reached := total if won else sim.wave_reached()
 	var stage := StageCatalog.by_id(sim.stage_id)
 	var house_name := "House"
@@ -654,7 +653,9 @@ func _fill_end(sim: GameSimulation) -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_end_box.add_child(title)
 	var stage_name := stage.display_name if stage != null else "Northgate Mansion"
-	var sub_text := "%s   ·   %s" % [stage_name, "Cleared wave %d of %d" % [total, total] if won else "Fell on wave %d of %d" % [reached, total]]
+	var endless := EndlessMode.is_active(sim)
+	var clear_text := "Reached Endless wave %d" % reached if endless else ("Cleared wave %d of %d" % [total, total] if won else "Fell on wave %d of %d" % [reached, total])
+	var sub_text := "%s   ·   %s" % [stage_name, clear_text]
 	var sub := _label(sub_text, 22, Color("F5E9D3"))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -765,11 +766,15 @@ func _fill_end(sim: GameSimulation) -> void:
 			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	, true, 240.0)
 	buttons.add_child(_play_again)
+	if won and not EndlessMode.is_active(sim) and on_continue_endless.is_valid():
+		buttons.add_child(_end_button("Hold the Hill", func() -> void:
+			on_continue_endless.call()
+		, true, 240.0))
 	buttons.add_child(ledger)
 	buttons.add_child(menu)
 	_end_box.add_child(buttons)
 	_play_again.focus_neighbor_left = _play_again.get_path()
-	_play_again.focus_neighbor_right = ledger.get_path()
+	_play_again.focus_neighbor_right = ledger.get_path() if not (won and not EndlessMode.is_active(sim) and on_continue_endless.is_valid()) else _play_again.get_path()
 	_play_again.focus_neighbor_top = _play_again.get_path()
 	_play_again.focus_neighbor_bottom = _play_again.get_path()
 	ledger.focus_neighbor_left = _play_again.get_path()
@@ -849,17 +854,25 @@ func _refresh_mutators(sim: GameSimulation) -> void:
 	if _mutator_row == null:
 		return
 	var ids := BloodMoon.sanitize(sim.mutators)
+	for extra_id in ChallengeRuns.sanitize(sim.challenge_mutators):
+		ids.append(extra_id)
 	var key := ",".join(ids)
-	if key == _mutator_key and _mutator_row.get_child_count() == ids.size():
-		_mutator_row.visible = not ids.is_empty()
+	if ChallengeRuns.is_mode(sim.run_mode):
+		key += "|%s|%d" % [sim.challenge_key, sim.challenge_seed]
+	var shown := ids.size() + (1 if ChallengeRuns.is_mode(sim.run_mode) else 0)
+	if key == _mutator_key and _mutator_row.get_child_count() == shown:
+		_mutator_row.visible = shown > 0
 		return
 	_mutator_key = key
 	for child in _mutator_row.get_children():
 		_mutator_row.remove_child(child)
 		child.free()
-	_mutator_row.visible = not ids.is_empty()
+	_mutator_row.visible = shown > 0
+	if ChallengeRuns.is_mode(sim.run_mode):
+		_mutator_row.add_child(_mutator_pill("%s %d" % [sim.challenge_key, sim.challenge_seed]))
 	for id in ids:
-		_mutator_row.add_child(_mutator_pill(BloodMoon.short_name(id)))
+		var short := ChallengeRuns.short_name(id) if ChallengeRuns.known(id) and not BloodMoon.known(id) else BloodMoon.short_name(id)
+		_mutator_row.add_child(_mutator_pill(short))
 
 
 func _mutator_pills(ids, centered: bool) -> Control:
@@ -923,8 +936,10 @@ func _run_summary(sim: GameSimulation, me: PlayerState) -> Dictionary:
 		coins = me.stat_coins_earned
 		abilities = me.stat_abilities
 	var won := sim.phase == GameSimulation.Phase.WON
-	var reached := sim.waves.size() if won else sim.wave_reached()
+	var reached := sim.wave_reached() if EndlessMode.is_active(sim) else (EndlessMode.authored_count(sim) if won else sim.wave_reached())
 	var score := BloodMoon.run_score(kills, reached, crits, sim.house_hp, sim.mutators)
+	if EndlessMode.is_active(sim):
+		score = EndlessMode.run_score(reached, kills, crits, sim.house_hp)
 	return {
 		"wave": reached,
 		"kills": kills,
@@ -1244,11 +1259,15 @@ func xp_view() -> Dictionary:
 func _threshold(level: int) -> float:
 	if _sim == null or _sim.progression == null:
 		return 0.0 if level <= 1 else INF
-	return _sim.progression.xp_to_reach(level)
+	var authored := _sim.progression.xp_to_reach(level)
+	if is_inf(authored) and EndlessMode.is_active(_sim):
+		return EndlessMode.xp_to_reach(_sim.progression, level, _sim.wave_players)
+	return authored
 
 func _visual_level(total: float) -> int:
 	var level := 1
-	while level < 30:
+	var cap := 80 if _sim != null and EndlessMode.is_active(_sim) else 30
+	while level < cap:
 		var need := _threshold(level + 1)
 		if is_inf(need) or total + 0.001 < need:
 			return level
