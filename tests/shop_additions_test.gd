@@ -436,14 +436,16 @@ func _stage_sim(db: ContentDB, seed_value: int, stage_id: String) -> GameSimulat
 
 
 func _check_stages(db: ContentDB) -> String:
-	if db.stages.size() < 3:
-		return "need Northgate, Chapel, and Orchard to prove the shop additions travel"
+	if db.stages.size() < 4:
+		return "need Northgate, Chapel, Orchard, and Clocktower to prove the shop additions travel"
 	var north := _stage_sim(db, 14, "northgate")
 	var chapel := _stage_sim(db, 14, "cemetery")
 	var orchard := _stage_sim(db, 14, "orchard")
+	var clocktower := _stage_sim(db, 14, "clocktower")
 	_open_shop(north, 10)
 	_open_shop(chapel, 10)
 	_open_shop(orchard, 10)
+	_open_shop(clocktower, 10)
 	if Obituaries.fingerprint(north) != Obituaries.fingerprint(chapel):
 		return "Obituaries changed between Northgate and Chapel"
 	if Obituaries.fingerprint(north) == Obituaries.fingerprint(orchard):
@@ -452,6 +454,10 @@ func _check_stages(db: ContentDB) -> String:
 		return "trap offers changed between stages"
 	if Traps.offers_for_shop(orchard.reached_wave()) != Traps.offers_for_shop(north.reached_wave()):
 		return "Orchard trap offers drifted from the shared shop"
+	if Traps.offers_for_shop(clocktower.reached_wave()) != Traps.offers_for_shop(north.reached_wave()):
+		return "Clocktower trap offers drifted from the shared shop"
+	if Obituaries.fingerprint(north) == Obituaries.fingerprint(clocktower):
+		return "Clocktower Obituaries matched the shared Northgate fingerprint"
 	chapel.phase = GameSimulation.Phase.COMBAT
 	var player := chapel.players[0]
 	player.trap_id = Traps.SNARE
@@ -468,6 +474,13 @@ func _check_stages(db: ContentDB) -> String:
 	mill.trap_place_cd = 0.0
 	if not orchard.command_place_trap(mill.id, 960.0, 740.0):
 		return "could not plant a trap on the orchard hill"
+	clocktower.phase = GameSimulation.Phase.COMBAT
+	var keeper := clocktower.players[0]
+	keeper.trap_id = Traps.SNARE
+	keeper.trap_charges = 1
+	keeper.trap_place_cd = 0.0
+	if not clocktower.command_place_trap(keeper.id, 960.0, 740.0):
+		return "could not plant a trap on the clocktower hill"
 	_open_shop(orchard, 5)
 	if Obituaries.first_wave_of(orchard, "ghoul") != 6:
 		return "Orchard Ghoul debut drifted from wave 6"

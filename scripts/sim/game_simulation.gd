@@ -1162,7 +1162,11 @@ func _spawn_one(type_id: String) -> void:
 	enemy.id = next_enemy_id
 	next_enemy_id += 1
 	enemy.type_id = type_id
-	var spot := SpawnLanes.pick(config, rng, enemies)
+	var spawn_style := "center"
+	var stage := StageCatalog.by_id(stage_id)
+	if stage != null:
+		spawn_style = str(stage.spawn_style)
+	var spot := SpawnLanes.pick(config, rng, enemies, spawn_style)
 	enemy.x = spot.x
 	enemy.y = spot.y
 	enemy.hp = _spawn_hp(data, type_id)

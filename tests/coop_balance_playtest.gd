@@ -8,7 +8,7 @@ extends SceneTree
 const STEP := 1.0 / 60.0
 const MAX_SECONDS := 2400.0
 const SEEDS: Array[int] = [1, 2, 3, 4]
-const STAGES: Array[String] = ["northgate", "orchard", "cemetery"]
+const STAGES: Array[String] = ["northgate", "orchard", "cemetery", "clocktower"]
 const PLAYER_COUNTS: Array[int] = [1, 2, 3]
 const WACKY_IDS: Array[String] = ["chandelier", "phonograph", "toaster"]
 const CONTRAPTION_IDS: Array[String] = [

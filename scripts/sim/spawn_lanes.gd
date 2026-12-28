@@ -19,9 +19,18 @@ const FEET_Y := VIEW_H + SPRITE_ABOVE_FEET + SPAWN_MARGIN
 const LEFT_X := -(SPRITE_HALF_WIDTH + SPAWN_MARGIN)
 const RIGHT_X := VIEW_W + SPRITE_HALF_WIDTH + SPAWN_MARGIN
 
-static func pick(config: MatchConfig, rng: RandomNumberGenerator, enemies: Array) -> Vector2:
+static func pick(config: MatchConfig, rng: RandomNumberGenerator, enemies: Array, spawn_style: String = "center") -> Vector2:
 	# 0 left, 1 right, 2 and 3 the old center band. Center stays the common path.
+	# Clocktower Graveyard uses "flank": sides take four of six rolls.
 	var lane := rng.randi_range(0, 3)
+	if spawn_style == "flank":
+		var roll := rng.randi_range(0, 5)
+		if roll <= 1:
+			lane = 0
+		elif roll <= 3:
+			lane = 1
+		else:
+			lane = 2
 	var chosen := _x_for(config, rng, lane)
 	for _attempt in 6:
 		var candidate := _x_for(config, rng, lane)

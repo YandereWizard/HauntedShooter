@@ -136,6 +136,8 @@ var assist_halves: int = 0
 ## Potting Shed slot. One trap type, a charge count, and a short place cooldown.
 var trap_id: String = ""
 var trap_charges: int = 0
+## 0 on the first pack. Buying the same trap again raises this to 2.
+var trap_rank: int = 0
 var trap_place_cd: float = 0.0
 var trap_offers: Array[String] = []
 ## Volunteer Gourd the defender is shooting. Separate from enemy priority.
@@ -272,6 +274,7 @@ func to_dict() -> Dictionary:
 		"assist_halves": assist_halves,
 		"trap_id": trap_id,
 		"trap_charges": trap_charges,
+		"trap_rank": trap_rank,
 		"trap_place_cd": trap_place_cd,
 		"trap_offers": _string_list(trap_offers),
 		"priority_gourd_id": priority_gourd_id,
@@ -417,6 +420,7 @@ static func from_dict(data: Dictionary) -> PlayerState:
 	state.assist_halves = int(data.get("assist_halves", 0))
 	state.trap_id = str(data.get("trap_id", ""))
 	state.trap_charges = maxi(int(data.get("trap_charges", 0)), 0)
+	state.trap_rank = clampi(int(data.get("trap_rank", 0)), 0, 2)
 	state.trap_place_cd = maxf(float(data.get("trap_place_cd", 0.0)), 0.0)
 	state.trap_offers = []
 	for entry in data.get("trap_offers", []):

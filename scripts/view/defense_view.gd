@@ -241,9 +241,19 @@ func _splinters(rect: Rect2) -> void:
 
 
 func _iron_palette(stage_level: int) -> Dictionary:
-	var cemetery := stage != null and stage.gate_style == "cemetery"
+	var cemetery := stage != null and (stage.gate_style == "cemetery" or stage.gate_style == "clocktower")
 	var orchard := stage != null and stage.gate_style == "orchard"
+	var clocktower := stage != null and stage.gate_style == "clocktower"
 	if stage_level == 1:
+		if clocktower:
+			return {
+				"ink": Color("120E14"),
+				"iron": Color("3A3430"),
+				"mid": Color("5A5248"),
+				"shine": Color("C4A06A"),
+				"stone": Color("6A5E58"),
+				"stone_hi": Color("8A7A70"),
+			}
 		if orchard:
 			return {
 				"ink": Color("140E0C"),
@@ -278,6 +288,15 @@ func _iron_palette(stage_level: int) -> Dictionary:
 			"shine": Color("D4B078"),
 			"stone": Color("6E5A44"),
 			"stone_hi": Color("A08864"),
+		}
+	if clocktower:
+		return {
+			"ink": Color("120E14"),
+			"iron": Color("2E2A28"),
+			"mid": Color("4A4440"),
+			"shine": Color("E0B060"),
+			"stone": Color("6E645C"),
+			"stone_hi": Color("A09080"),
 		}
 	if cemetery:
 		return {
@@ -388,13 +407,21 @@ func _spike(at: Vector2, height: float, iron: Color, ink: Color) -> void:
 	]), iron)
 
 
-func _iron_bar(x: float, y0: float, y1: float, palette: Dictionary, bent: bool) -> void:
+func _iron_bar(x: float, y0: float, y1: float, palette: Dictionary, bent: bool, crook: float = 0.0) -> void:
 	if bent:
 		var mid := Vector2(x + 12.0, (y0 + y1) * 0.55)
 		_gate.draw_line(Vector2(x, y0), mid, palette["ink"], 6.0)
 		_gate.draw_line(mid, Vector2(x + 22.0, y1 - 4.0), palette["ink"], 6.0)
 		_gate.draw_line(Vector2(x, y0), mid, palette["iron"], 3.0)
 		_gate.draw_line(mid, Vector2(x + 22.0, y1 - 4.0), palette["mid"], 3.0)
+		return
+	if absf(crook) > 0.4:
+		var kink := Vector2(x + crook * 0.55, (y0 + y1) * 0.48)
+		var foot := Vector2(x + crook, y1)
+		_gate.draw_line(Vector2(x, y0), kink, palette["ink"], 6.0)
+		_gate.draw_line(kink, foot, palette["ink"], 6.0)
+		_gate.draw_line(Vector2(x, y0), kink, palette["iron"], 3.0)
+		_gate.draw_line(kink, foot, palette["mid"], 3.0)
 		return
 	_gate.draw_line(Vector2(x, y0), Vector2(x, y1), palette["ink"], 6.0)
 	_gate.draw_line(Vector2(x, y0), Vector2(x, y1), palette["iron"], 3.0)
@@ -415,11 +442,14 @@ func _draw_fence_wing(x0: float, x1: float, feet: float, cracked: bool, palette:
 		var x := lerpf(x0, x1, float(i) / float(count))
 		var bent := cracked and (i % 4 == 1)
 		var missing := cracked and (i % 5 == 3)
+		var crook := 0.0
+		if stage != null and stage.gate_style == "clocktower" and not bent:
+			crook = 9.0 if i % 2 == 0 else -7.0
 		if missing:
 			_gate.draw_line(Vector2(x - 6, feet - 6), Vector2(x + 16, feet - 22), palette["iron"], 3.0)
 			_gate.draw_line(Vector2(x + 4, top + 20), Vector2(x + 18, top + 48), palette["mid"], 2.5)
 			continue
-		_iron_bar(x, top + 8.0, feet - 6.0, palette, bent)
+		_iron_bar(x, top + 8.0, feet - 6.0, palette, bent, crook)
 		if not bent:
 			_spike(Vector2(x, top + 8.0), 13.0 if i % 3 != 0 else 18.0, palette["shine"], palette["ink"])
 	_draw_corner_post(x0 if x0 < x1 else x1, feet, palette)
@@ -479,10 +509,13 @@ func _draw_gate_standing(left: float, right: float, feet: float, cracked: bool, 
 		var crown := _arch_point(left, right, crown_y, t)
 		var missing := cracked and (i == 3 or i == 7)
 		var bent := cracked and (i == 1 or i == 5 or i == 8)
+		var crook := 0.0
+		if stage != null and stage.gate_style == "clocktower" and not bent:
+			crook = 11.0 if i % 2 == 0 else -8.0
 		if missing:
 			_gate.draw_line(Vector2(x - 8, feet - 6), Vector2(x + 16, feet - 18), palette["iron"], 3.0)
 			continue
-		_iron_bar(x, crown.y + 4.0, feet - 8.0, palette, bent)
+		_iron_bar(x, crown.y + 4.0, feet - 8.0, palette, bent, crook)
 		if not bent:
 			_spike(Vector2(x, crown.y + 2.0), 10.0, palette["shine"], palette["ink"])
 	if cracked:

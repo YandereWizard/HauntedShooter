@@ -1132,6 +1132,21 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.spec_burst(event["pos"], 42.0, Color("C4453A"))
 				if audio:
 					_sfx.play("trap_snare", 1.0, -5.0)
+			"trap_briar":
+				_fx.spec_burst(event["pos"], 46.0, Color("6B9A3A"))
+				if audio:
+					_sfx.play("trap_snare", 0.92, -5.0)
+			"sprinkler_pulse":
+				_fx.spec_burst(event["pos"], 54.0, Color("7EC8E8"))
+			"trap_tesla":
+				_fx.spec_burst(event["pos"], 48.0, Color("8AD4FF"))
+				if audio:
+					_sfx.play_varied("zap")
+			"keg_burst":
+				_fx.rind_burst(event["pos"], float(event.get("radius", 140.0)), false, 0)
+				_shake = maxf(_shake, 0.36)
+				if audio:
+					_sfx.play("gourd_burst", 0.88, -3.5)
 			"trap_expired":
 				if audio:
 					_sfx.play_varied("trap_place", 0.82)
