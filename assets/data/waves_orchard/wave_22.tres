@@ -10,5 +10,5 @@ spawn_interval = 0.40
 health_scale = 1.23
 speed_scale = 1.02
 lead_with = "banshee"
-xp_mult = 1.0700
-coin_mult = 1.0400
+xp_mult = 1.0254
+coin_mult = 0.9967

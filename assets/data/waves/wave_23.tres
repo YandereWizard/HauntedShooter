@@ -10,5 +10,5 @@ spawn_interval = 0.39
 health_scale = 1.28
 speed_scale = 1.03
 lead_with = "coffin_bearer"
-xp_mult = 1.0614
-coin_mult = 1.0437
+xp_mult = 1.0206
+coin_mult = 1.0036

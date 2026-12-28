@@ -12,5 +12,5 @@ speed_scale = 1.10
 lead_with = "grave_colossus"
 live_cap = 13
 set_piece = "finale"
-xp_mult = 1.1185
-coin_mult = 1.1412
+xp_mult = 1.0514
+coin_mult = 1.0727

@@ -131,29 +131,29 @@ A solo buyer on the current numbers, seeds 1–8, with `enemy_blend` at 0.30. Th
 
 | Seed | Result | Wave | House left | Kills | How it ended |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Lost | 23 | 0 / 580 | 329 / 342 | Shotgun. Died on wave 23 |
-| 2 | Lost | 30 | 0 / 580 | 593 / 606 | Tesla coil after the censer. Died on wave 30 |
-| 3 | Won | 30 | 524 / 580 (90%) | 607 / 607 | Crossbow. The finale left the house at 90% |
-| 4 | Lost | 24 | 0 / 580 | 370 / 372 | Tesla coil. Died on wave 24 |
-| 5 | Won | 30 | 580 / 580 (100%) | 609 / 609 | Blunderbuss. The finale left the house at 100% |
-| 6 | Lost | 24 | 0 / 580 | 343 / 359 | Pumpkin launcher. Died on wave 24 |
-| 7 | Won | 30 | 556 / 580 (96%) | 607 / 607 | Crossbow. The finale left the house at 96% |
-| 8 | Won | 30 | 347 / 580 (60%) | 611 / 611 | Censer. The finale left the house at 60% |
+| 1 | Lost | 22 | 0 / 580 | 305 / 320 | Shotgun. Died on wave 22 |
+| 2 | Lost | 20 | 0 / 580 | 264 / 274 | Censer. Died on wave 20 |
+| 3 | Won | 30 | 377 / 580 (65%) | 615 / 615 | Crossbow. The finale left the house at 65% |
+| 4 | Won | 30 | 197 / 580 (34%) | 619 / 619 | Tesla coil. The finale left the house at 34% |
+| 5 | Won | 30 | 264 / 580 (45%) | 609 / 609 | Blunderbuss. The finale left the house at 45% |
+| 6 | Lost | 23 | 0 / 580 | 330 / 342 | Tesla coil after the pumpkin. Died on wave 23 |
+| 7 | Won | 30 | 515 / 580 (89%) | 611 / 611 | Crossbow. The finale left the house at 89% |
+| 8 | Lost | 20 | 0 / 580 | 266 / 276 | Censer. Died on wave 20 |
 
-Four of eight clear wave 30 (seeds 3, 5, 7, and 8). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
+Four of eight clear wave 30 (seeds 3, 4, 5, and 7). All eight reach wave 20 and wave 12. The smoke log prints each seed's purchases on the same line.
 
 Bites that reached the house, as a share of that damage. Coffin spills are counted with the crawlers and skeletons they become. Banshees barely bite. The shriek and the close scream are the threat, not the 4 damage.
 
-| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Ghoul | Troll | Brute | Colossus | Rindwalker |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 0% | 52% | 1% | 1% | 3% | 1% | 0% | 3% | 17% | 0% | 23% |
-| 2 | 4% | 55% | 22% | 2% | 2% | 4% | 0% | 0% | 0% | 10% | 2% |
-| 3 | 20% | 22% | 41% | 2% | 0% | 0% | 15% | 0% | 0% | 0% | 0% |
-| 4 | 0% | 46% | 27% | 0% | 3% | 5% | 0% | 3% | 10% | 3% | 4% |
-| 5 | 89% | 0% | 11% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
-| 6 | 1% | 14% | 38% | 3% | 3% | 6% | 26% | 0% | 0% | 0% | 8% |
-| 7 | 100% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
-| 8 | 6% | 37% | 15% | 0% | 2% | 2% | 0% | 21% | 3% | 14% | 0% |
+| Seed | Regular | Heavy | Skeleton | Banshee | Coffin | Crawler | Ghoul | Troll | Brute | Colossus | Rindwalker | Wisp | Gargoyle |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0% | 36% | 19% | 1% | 5% | 14% | 0% | 0% | 5% | 0% | 12% | 0% | 8% |
+| 2 | 7% | 35% | 25% | 0% | 3% | 6% | 0% | 0% | 12% | 0% | 0% | 0% | 13% |
+| 3 | 6% | 20% | 38% | 1% | 4% | 6% | 9% | 0% | 0% | 0% | 3% | 0% | 14% |
+| 4 | 0% | 34% | 32% | 1% | 5% | 10% | 3% | 0% | 2% | 0% | 0% | 0% | 13% |
+| 5 | 16% | 14% | 21% | 0% | 0% | 20% | 0% | 0% | 21% | 0% | 0% | 8% | 0% |
+| 6 | 11% | 10% | 34% | 0% | 3% | 2% | 20% | 0% | 2% | 0% | 8% | 2% | 8% |
+| 7 | 5% | 20% | 17% | 0% | 9% | 11% | 0% | 0% | 0% | 0% | 0% | 0% | 37% |
+| 8 | 7% | 16% | 32% | 0% | 5% | 4% | 0% | 0% | 10% | 0% | 0% | 0% | 26% |
 
 `audio_test.gd` loads the looping stage ambience beds and `boss_theme.ogg`, including the `AudioStreamOggVorbis.load_from_file` fallback used before Godot writes the import cache. It checks the original five-bus layout plus the `Guns`, `Impacts`, and `Reloads` sub-buses, the 28-voice priority pool, round-robin recorded gun variations, material hit routing, the `tesla` cue, a 1–4 kHz gunshot crack / crest / peak check, per-event cooldowns, the ascending XP pentatonic combo on tiered orb pickups, stage ambience selection, and timer-free ducking. It starts a match, checks that the night bed is playing on the Ambience bus, that pause and the music slider hold it, that a Grave Colossus crossfades the boss theme in and ducks the ambience, and that a kill, a loss, and a restart fade the theme out, restore the bed, and reuse the same two players. A passing run prints `AUDIO PASS`. Rebuild synthesized beds with `python3 tools/generate_audio_assets.py`. Rebuild recorded combat cues from the CC0 sources listed in `assets/audio/CREDITS_CC0.md` with `python3 tools/import_cc0_combat_audio.py`.
 
@@ -206,7 +206,7 @@ Bites that reached the house, as a share of that damage. Coffin spills are count
 | `assets/data/enemies/choirless_bishop.tres` | Chapel boss, The Choirless Bishop (680 health, speed 18, height 324, hover, choir aura, brass notes) |
 | `assets/data/enemies/rindwalker.tres` | Rindwalker (80 rind + 70 body, speed 40, shelter and Lit burst) |
 | `assets/data/enemies/lantern_wisp.tres` | Lantern Wisp (36 health, speed 76, floats, darts, lantern haste buff) |
-| `assets/data/enemies/gargoyle_brute.tres` | Gargoyle Brute (148 health, speed 40, frontal plate 0.46) |
+| `assets/data/enemies/gargoyle_brute.tres` | Gargoyle Brute (186 health, speed 40, frontal plate 0.46) |
 | `assets/data/weapons/starter_pistol.tres` | Pistol damage, close fire rate, far interval penalty, cones, bloom, magazine size, and reload time |
 | `assets/data/weapons/rifle.tres` | Rifle damage, close rate, far falloff, cones, bloom, pierce, magazine, reload, and shop price |
 | `assets/data/weapons/smg.tres` | SMG damage, flat fire rate (`range_slowdown` off), cones, bloom, magazine, reload, and shop price |

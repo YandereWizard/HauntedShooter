@@ -11,5 +11,5 @@ health_scale = 1.42
 speed_scale = 1.07
 lead_with = "coffin_bearer"
 live_cap = 15
-xp_mult = 1.0608
-coin_mult = 1.0514
+xp_mult = 1.0035
+coin_mult = 0.9946

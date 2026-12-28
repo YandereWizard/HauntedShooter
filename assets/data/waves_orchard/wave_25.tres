@@ -12,5 +12,5 @@ speed_scale = 1.05
 lead_with = "banshee"
 live_cap = 15
 set_piece = "choir"
-xp_mult = 1.0873
-coin_mult = 1.0876
+xp_mult = 1.0172
+coin_mult = 1.0174
