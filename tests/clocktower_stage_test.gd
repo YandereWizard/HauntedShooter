@@ -42,6 +42,14 @@ func _check() -> String:
 		return "clocktower wave 20 should lead with the Grave Colossus"
 	if str(wave30.set_piece) != "finale":
 		return "clocktower wave 30 should keep the finale set piece"
+	var wave11: WaveData = waves[10]
+	var wave13: WaveData = waves[12]
+	if not wave11.enemy_ids.has("lantern_wisp"):
+		return "clocktower wave 11 should include the Lantern Wisp"
+	if wave11.enemy_ids.has("gargoyle_brute"):
+		return "clocktower wave 11 should not include the Gargoyle Brute yet"
+	if not wave13.enemy_ids.has("gargoyle_brute"):
+		return "clocktower wave 13 should include the Gargoyle Brute"
 
 	var env = EnvironmentScript.new()
 	env.build(db.config, stage)

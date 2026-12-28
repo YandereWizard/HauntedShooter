@@ -695,8 +695,8 @@ static func gourd_damage(sim: GameSimulation) -> float:
 
 
 static func keg_damage(sim: GameSimulation, rank: int = 0) -> float:
-	var wave := clampi(sim.reached_wave(), 1, RunRules.HEALTH_SCALE.size())
-	var scale: float = RunRules.HEALTH_SCALE[wave - 1]
+	var wave := maxi(sim.reached_wave(), 1)
+	var scale: float = RunRules.table_health_scale(wave)
 	scale *= 1.0 + 0.12 * float(maxi(sim.players.size(), 1) - 1)
 	scale *= 1.0 + 0.14 * float(clampi(rank, 0, RANK_CAP))
 	return KEG_BURST * scale
@@ -766,6 +766,7 @@ static func _tick_briar(sim: GameSimulation, row: Dictionary, owner: PlayerState
 	row["triggered"] = true
 	row["armed"] = false
 	row["life"] = BRIAR_SNAP
+	sim.note_trap_trigger()
 	sim.events.append({
 		"kind": "trap_briar",
 		"trap_id": int(row.get("id", 0)),
@@ -800,6 +801,7 @@ static func _tick_sprinkler(sim: GameSimulation, row: Dictionary, owner: PlayerS
 		sim.hurt_enemy(enemy, chip, owner_id, Vector2(enemy.x, enemy.y), "", "holy_sprinkler")
 		hit += 1
 	if hit > 0:
+		sim.note_trap_trigger()
 		sim.events.append({
 			"kind": "sprinkler_pulse",
 			"trap_id": int(row.get("id", 0)),
@@ -849,6 +851,7 @@ static func _tick_tesla(sim: GameSimulation, row: Dictionary, owner: PlayerState
 		sim.hurt_enemy(body, dealt, owner_id, Vector2(body.x, body.y), "", "tesla_post")
 		ids.append(body.id)
 		points.append(Vector2(body.x, body.y))
+	sim.note_trap_trigger()
 	sim.events.append({
 		"kind": "trap_tesla",
 		"trap_id": int(row.get("id", 0)),

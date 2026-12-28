@@ -58,8 +58,23 @@ def pack_ints(values: list[int]) -> str:
     return f"PackedInt32Array({inner})"
 
 
+def with_midgame(index: int, ids: list[str], counts: list[int]) -> tuple[list[str], list[int]]:
+    """Match the other nights: Lantern Wisp from wave 11, Gargoyle Brute from wave 13."""
+    ids = list(ids)
+    counts = list(counts)
+    wave = index
+    if wave >= 11 and "lantern_wisp" not in ids:
+        ids.append("lantern_wisp")
+        counts.append(2 if wave >= 21 else 1)
+    if wave >= 13 and "gargoyle_brute" not in ids:
+        ids.append("gargoyle_brute")
+        counts.append(2 if wave >= 24 else 1)
+    return ids, counts
+
+
 def write_wave(index: int, spec: tuple) -> None:
     ids, counts, interval, health, speed, lead, live_cap, set_piece, xp, coin = spec
+    ids, counts = with_midgame(index, ids, counts)
     lines = [
         '[gd_resource type="Resource" script_class="WaveData" load_steps=2 format=3]',
         "",
