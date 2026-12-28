@@ -811,6 +811,10 @@ func _sync_views() -> void:
 	for enemy in sim.enemies:
 		alive[enemy.id] = true
 		var view: EnemyView = _enemy_views.get(enemy.id)
+		if view != null and view.type_id != enemy.type_id:
+			view.free()
+			_enemy_views.erase(enemy.id)
+			view = null
 		if view == null:
 			view = EnemyView.new()
 			view.setup(enemy.type_id, _art.get_frames(enemy.type_id))
@@ -991,11 +995,15 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				var hit_look := _build_look(int(event.get("owner_id", -1)), str(event.get("weapon_id", "")))
 				_fx.hit(event["pos"], str(event.get("style", "")), str(event.get("weapon_id", "")), hit_look)
 				_fx.number(event["pos"], float(event.get("amount", 0.0)))
+				var crit_hit := bool(event.get("crit", false)) or bool(event.get("headshot", false))
+				var heavy_hit := bool(event.get("heavy", false)) or crit_hit
 				var view: EnemyView = _enemy_views.get(event["enemy_id"])
 				if view != null:
-					view.punch()
+					view.punch(crit_hit, heavy_hit)
+				if crit_hit or heavy_hit:
+					_hitstop = maxf(_hitstop, 0.055 if crit_hit else 0.034)
+					_shake = maxf(_shake, 0.22 if crit_hit else 0.12)
 				if audio:
-					var crit_hit := bool(event.get("crit", false)) or bool(event.get("headshot", false))
 					var hit_type := ""
 					if view != null:
 						hit_type = view.type_id
@@ -1037,7 +1045,8 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 					tex = dying.death_texture()
 					if dying._sprite != null:
 						fitted = dying._sprite.scale.y
-				_fx.death(tex, event["pos"], fitted, 80.0)
+				_fx.death(tex, event["pos"], fitted, float(event.get("height", 80.0)))
+				_fx.gib(str(event.get("type_id", "")), event["pos"], float(event.get("height", 80.0)))
 				if wisps:
 					var feet: Vector2 = event["pos"]
 					var height := float(event.get("height", 90.0))
@@ -1061,6 +1070,10 @@ func _apply_events(ev: Array, audio: bool, wisps: bool = true) -> void:
 				_fx.scream(event["pos"], float(event.get("radius", 220.0)))
 			"shriek_telegraph":
 				_fx.shriek_telegraph(event["pos"], float(event.get("radius", 280.0)))
+			"wisp_telegraph":
+				_fx.shriek_telegraph(event["pos"], float(event.get("radius", 150.0)))
+			"wisp_buff":
+				_fx.spec_burst(event["pos"], float(event.get("radius", 150.0)), Color("F5B951"))
 			"shriek":
 				_fx.shriek(event["pos"], float(event.get("radius", 280.0)))
 				if _environment != null:

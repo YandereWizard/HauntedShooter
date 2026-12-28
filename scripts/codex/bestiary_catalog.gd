@@ -16,6 +16,7 @@ const ELITE_IDS: Array[String] = [
 	"choirless_bishop",
 	"rindwalker",
 	"ghoul",
+	"gargoyle_brute",
 ]
 const ORDER: Array[String] = [
 	"regular_zombie",
@@ -23,8 +24,10 @@ const ORDER: Array[String] = [
 	"heavy_zombie",
 	"crawler",
 	"ghoul",
+	"lantern_wisp",
 	"rindwalker",
 	"banshee",
+	"gargoyle_brute",
 	"troll",
 	"coffin_bearer",
 	"grave_brute",
@@ -57,6 +60,11 @@ const NOTES := {
 		"tip": "Any hit that does not kill starts a short frenzy. Focus fire or accept the sprint.",
 		"debut": "Leads Northgate wave 10. The Orchard debuts ghouls on wave 6.",
 	},
+	"lantern_wisp": {
+		"blurb": "A floating lantern ghost that darts across the hill and hurries every climber in its glow.",
+		"tip": "Kill the wisp first. Its lantern haste buff makes the rest of the pack arrive early.",
+		"debut": "Leads wave 11, then keeps lighting later nights.",
+	},
 	"rindwalker": {
 		"blurb": "A pumpkin paladin towing a thick rind and a very serious headbutt. Crack the shell and the hill lights up.",
 		"tip": "Break the rind, then kill during the six-second Lit window for a comic burst that can chain to the next pumpkin.",
@@ -66,6 +74,11 @@ const NOTES := {
 		"blurb": "A floating gossip with a tiny bite and a huge personality. She phases, screams, and hurries the rest of the hill.",
 		"tip": "Shots miss while she is phased. The Silver Revolver hits spirits harder. Salt Line snags her on the climb.",
 		"debut": "Leads wave 12. Wave 25 is the three-banshee choir.",
+	},
+	"gargoyle_brute": {
+		"blurb": "A stone bruiser with a frontal iron plate and a very committed walk toward the porch.",
+		"tip": "Crits and heavy guns punch through the plate. Light chip shots bounce off the facing armor.",
+		"debut": "Leads wave 13, then escorts the heavier packs.",
 	},
 	"troll": {
 		"blurb": "A walking wall with a regeneration hobby. Slow as chilled molasses, slam like a cart of gravestones.",

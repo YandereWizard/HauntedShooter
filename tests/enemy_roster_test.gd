@@ -25,6 +25,10 @@ func _start() -> void:
 	if message == "":
 		message = _check_rewards_and_snapshot(db)
 	if message == "":
+		message = _check_midgame_roles(db)
+	if message == "":
+		message = _check_juice(db)
+	if message == "":
 		message = _check_boss_wave(db)
 	if message != "":
 		push_error(message)
@@ -81,12 +85,22 @@ func _check_stats(db: ContentDB) -> String:
 		return "grave brute should be armored and pay like a heavy kill"
 	if boss.xp_reward <= troll.xp_reward or boss.coin_reward <= brute.coin_reward:
 		return "the boss should pay more XP and coins than the other new enemies"
+	var wisp: EnemyData = db.enemies.get("lantern_wisp")
+	var gargoyle: EnemyData = db.enemies.get("gargoyle_brute")
+	if wisp == null or gargoyle == null:
+		return "mid-game lantern wisp or gargoyle brute data is missing"
+	if not wisp.floats or not wisp.is_spirit:
+		return "lantern wisp should float as a spirit"
+	if wisp.max_health >= regular.max_health:
+		return "lantern wisp should be frailer than a regular zombie"
+	if gargoyle.front_armor < 0.30 or gargoyle.max_health <= heavy.max_health:
+		return "gargoyle brute should carry a frontal plate and heavy health"
 	return ""
 
 func _check_art() -> String:
 	var art = ArtBankScript.new()
 	art.load_all()
-	for id in ["troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker"]:
+	for id in ["troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "rindwalker", "lantern_wisp", "gargoyle_brute"]:
 		var frames: Dictionary = art.get_frames(id)
 		if (frames.get("walk", []) as Array).size() < 2:
 			return "%s is missing walk frames" % id
@@ -228,6 +242,80 @@ func _check_rewards_and_snapshot(db: ContentDB) -> String:
 		return "snapshot dropped ghoul frenzy"
 	return ""
 
+func _check_midgame_roles(db: ContentDB) -> String:
+	var wave11: WaveData = db.waves[10]
+	var wave13: WaveData = db.waves[12]
+	if not wave11.enemy_ids.has("lantern_wisp") or wave11.lead_with != "lantern_wisp":
+		return "wave 11 should lead with the lantern wisp"
+	if wave11.enemy_ids.has("gargoyle_brute"):
+		return "gargoyle brute showed up before wave 13"
+	if not wave13.enemy_ids.has("gargoyle_brute") or wave13.lead_with != "gargoyle_brute":
+		return "wave 13 should lead with the gargoyle brute"
+	var sim := _fresh(db, 8)
+	var wisp := _plant("lantern_wisp", 980.0, db.config.attack_line_y + 260.0, 40.0)
+	LanternWisp.arm(wisp)
+	wisp.wisp_gap = 0.0
+	var buddy := _plant("regular_zombie", 1000.0, db.config.attack_line_y + 270.0, 54.0)
+	buddy.id = 2
+	sim.enemies = [wisp, buddy]
+	sim.tick(STEP)
+	if wisp.wisp_windup <= 0.0:
+		return "lantern wisp did not telegraph its buff"
+	for _i in 50:
+		sim.tick(STEP)
+	if buddy.haste_left <= 0.0:
+		return "lantern wisp buff missed a nearby zombie"
+	var start_x := wisp.x
+	var before := start_x
+	for _i in 20:
+		sim.tick(STEP)
+	if absf(wisp.x - before) < 0.4:
+		return "lantern wisp did not dart laterally"
+	var plated := _plant("gargoyle_brute", 980.0, db.config.attack_line_y + 220.0, 148.0)
+	plated.id = 3
+	sim.enemies = [plated]
+	var hp := plated.hp
+	sim.hurt_enemy(plated, 24.0, 1, Vector2(plated.x, plated.y - 20.0), "starter_pistol", "", false)
+	var pistol_taken := hp - plated.hp
+	plated.hp = hp
+	sim.hurt_enemy(plated, 24.0, 1, Vector2(plated.x, plated.y - 20.0), "starter_pistol", "", true)
+	var crit_taken := hp - plated.hp
+	if crit_taken < pistol_taken * 1.25:
+		return "gargoyle frontal plate ignored a crit (%.1f vs %.1f)" % [crit_taken, pistol_taken]
+	plated.hp = hp
+	sim.hurt_enemy(plated, 24.0, 1, Vector2(plated.x, plated.y - 20.0), "rifle", "", false)
+	var rifle_taken := hp - plated.hp
+	if rifle_taken < pistol_taken * 1.20:
+		return "gargoyle frontal plate ignored a heavy gun (%.1f vs %.1f)" % [rifle_taken, pistol_taken]
+	return ""
+
+
+func _check_juice(db: ContentDB) -> String:
+	var sim := _fresh(db, 9)
+	var foe := _plant("regular_zombie", 980.0, db.config.attack_line_y + 240.0, 54.0)
+	sim.enemies = [foe]
+	var y_before := foe.y
+	sim.hurt_enemy(foe, 24.0, 1, Vector2(foe.x, foe.y - 40.0), "starter_pistol", "", false)
+	if foe.knock_y <= 1.0:
+		return "a pistol hit did not apply knockback"
+	sim.tick(STEP)
+	if foe.y <= y_before:
+		return "knockback did not shove the zombie down the hill"
+	var heavy := _plant("heavy_zombie", 900.0, db.config.attack_line_y + 240.0, 105.0)
+	heavy.id = 2
+	sim.enemies = [foe, heavy]
+	sim.hurt_enemy(heavy, 24.0, 1, Vector2(heavy.x, heavy.y - 40.0), "starter_pistol", "", false)
+	if heavy.knock_y >= foe.knock_y:
+		return "a heavy zombie was knocked as far as a regular"
+	var snap := sim.snapshot()
+	var restored := GameSimulation.new()
+	restored.setup(db.config, db.enemies, db.weapons, db.waves, 9, 1, db.upgrades, db.progression, db.weapon_upgrades, db.defenses, db.abilities, db.ability_upgrades)
+	restored.apply_snapshot(snap)
+	if restored.enemies.is_empty() or absf(restored.enemies[0].knock_y - foe.knock_y) > 0.05:
+		return "snapshot dropped knockback"
+	return ""
+
+
 func _check_boss_wave(db: ContentDB) -> String:
 	var wave20: WaveData = db.waves[19]
 	var wave30: WaveData = db.waves[29]
@@ -237,6 +325,6 @@ func _check_boss_wave(db: ContentDB) -> String:
 		return "wave 30 should lead with the grave colossus"
 	var early: WaveData = db.waves[4]
 	for id in early.enemy_ids:
-		if str(id) in ["troll", "crawler", "ghoul", "grave_brute", "grave_colossus"]:
+		if str(id) in ["troll", "crawler", "ghoul", "grave_brute", "grave_colossus", "lantern_wisp", "gargoyle_brute"]:
 			return "a new enemy showed up in wave 5"
 	return ""

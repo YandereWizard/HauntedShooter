@@ -18,6 +18,8 @@ const TYPE_FIELDS := {
 	"coffin_bearer": "stat_kills_coffin",
 	"grave_brute": "stat_kills_brute",
 	"grave_colossus": "stat_kills_colossus",
+	"lantern_wisp": "stat_kills_wisp",
+	"gargoyle_brute": "stat_kills_gargoyle",
 }
 const BOSS_IDS: Array[String] = ["grave_colossus", "choirless_bishop"]
 

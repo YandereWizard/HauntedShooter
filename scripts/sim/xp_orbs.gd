@@ -15,8 +15,8 @@ const RANK_ELITE := "elite"
 const RANK_BOSS := "boss"
 
 const SMALL_IDS: Array[String] = ["regular_zombie", "fast_skeleton", "crawler"]
-const MEDIUM_IDS: Array[String] = ["ghoul", "heavy_zombie", "banshee", "rindwalker"]
-const ELITE_IDS: Array[String] = ["coffin_bearer", "grave_brute", "troll"]
+const MEDIUM_IDS: Array[String] = ["ghoul", "heavy_zombie", "banshee", "rindwalker", "lantern_wisp"]
+const ELITE_IDS: Array[String] = ["coffin_bearer", "grave_brute", "troll", "gargoyle_brute"]
 const BOSS_IDS: Array[String] = ["grave_colossus", "choirless_bishop"]
 
 
